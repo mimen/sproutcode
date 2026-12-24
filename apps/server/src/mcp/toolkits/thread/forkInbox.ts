@@ -1,4 +1,4 @@
-import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
@@ -285,13 +285,34 @@ export const inboxHandlers = {
         const recentMessages = input.requestId
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
+        const takenIds = new Set<string>();
+        for (const item of projection.turnItems) {
+          if (item.type === "comma_draft" && item.forkThreadId) takenIds.add(item.forkThreadId);
+          if (item.type === "user_input_request" && item.questions[0]?.forkThreadId) {
+            takenIds.add(item.questions[0].forkThreadId);
+          }
+        }
+        const liveTaken = new Set<string>();
+        for (const takenId of takenIds) {
+          const shell = yield* threads
+            .getThreadShell(ThreadId.make(takenId))
+            .pipe(Effect.orElseSucceed(() => null));
+          if (
+            shell !== null &&
+            shell.archivedAt === null &&
+            shell.deletedAt === null &&
+            shell.settledOverride !== "settled"
+          ) {
+            liveTaken.add(takenId);
+          }
+        }
         const drafts = projection.turnItems.flatMap((item) => {
           if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs)
             return [];
           const unanswered = unansweredWords(item);
+          const takenActive = item.forkThreadId !== undefined && liveTaken.has(item.forkThreadId);
           const replyConversationId =
-            item.forkThreadId ||
-            (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
+            takenActive || (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
               ? undefined
               : item.forkQuestion?.forkFacts?.replyConversationId;
           if (!unanswered && !replyConversationId) return [];
@@ -329,6 +350,8 @@ export const inboxHandlers = {
             )
               return [];
             const q = item.questions[0];
+            const startedThreadId =
+              q?.forkThreadId && liveTaken.has(q.forkThreadId) ? q.forkThreadId : undefined;
             return q?.forkRevision
               ? [
                   {
@@ -348,7 +371,7 @@ export const inboxHandlers = {
                     ...(q.forkManualAuth ? { manualAuth: true } : {}),
                     ...(q.forkTask ? { task: true } : {}),
                     ...(q.forkReportItemId ? { reportItemId: q.forkReportItemId } : {}),
-                    ...(q.forkThreadId ? { startedThreadId: q.forkThreadId } : {}),
+                    ...(startedThreadId ? { startedThreadId } : {}),
                     ...(q.forkFacts ? { facts: q.forkFacts } : {}),
                     ...(unansweredWords(item) ? { unanswered: unansweredWords(item)! } : {}),
                   },

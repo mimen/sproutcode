@@ -523,8 +523,8 @@ export const createMessageCjkSearchTriggers = Effect.fn("MessageSearchIndex.crea
     yield* sql`
       CREATE TRIGGER orchestration_v2_message_cjk_search_thread_exclude
       AFTER UPDATE OF deleted_at, archived_at, payload_json ON orchestration_v2_projection_threads
-      WHEN NOT (${sql.literal(excludedThreadSql("old"))})
-        AND (${sql.literal(excludedThreadSql("new"))})
+      WHEN NOT (${sql.literal(excludedThreadSql("old", true))}) -- fork: fleet-search
+        AND (${sql.literal(excludedThreadSql("new", true))}) -- fork: fleet-search
       BEGIN
         DELETE FROM orchestration_v2_message_cjk_search
         WHERE rowid IN (
@@ -538,8 +538,8 @@ export const createMessageCjkSearchTriggers = Effect.fn("MessageSearchIndex.crea
     yield* sql`
       CREATE TRIGGER orchestration_v2_message_cjk_search_thread_include
       AFTER UPDATE OF deleted_at, archived_at, payload_json ON orchestration_v2_projection_threads
-      WHEN (${sql.literal(excludedThreadSql("old"))})
-        AND NOT (${sql.literal(excludedThreadSql("new"))})
+      WHEN (${sql.literal(excludedThreadSql("old", true))}) -- fork: fleet-search
+        AND NOT (${sql.literal(excludedThreadSql("new", true))}) -- fork: fleet-search
       BEGIN
         DELETE FROM orchestration_v2_message_cjk_search
         WHERE rowid IN (

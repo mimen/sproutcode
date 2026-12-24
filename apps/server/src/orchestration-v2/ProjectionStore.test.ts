@@ -15659,7 +15659,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
         assert.deepStrictEqual(yield* countFts, [1, 1]);
         yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = '2026-12-01T00:06:00.000Z' WHERE thread_id = ${threadId}`;
-        assert.deepStrictEqual(yield* countFts, [1, 0]); // fork: fleet-search keeps archived threads
+        assert.deepStrictEqual(yield* countFts, [1, 1]); // fork: fleet-search keeps archived threads
         yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = NULL WHERE thread_id = ${threadId}`;
         assert.deepStrictEqual(yield* countFts, [1, 1]);
         yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-12-01T00:07:00.000Z' WHERE thread_id = ${threadId}`;

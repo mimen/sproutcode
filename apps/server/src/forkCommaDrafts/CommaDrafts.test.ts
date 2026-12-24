@@ -45,9 +45,9 @@ const TODAY: Record<string, ReadonlyArray<string>> = {
   prepare: ["to", "text", "note", "force", "attachments"],
   read: [...ids, "updatedAt", "recipientAddress"],
   history: [...ids, "updatedAt", "cursor"],
-  update: [...ids, "text"],
-  send: [...ids, "text", "subject", "baseUpdatedAt", "clientKey"],
-  discard: ids,
+  update: [...ids, "text", "baseUpdatedAt"],
+  send: [...ids, "text", "subject", "recipientAddress", "baseUpdatedAt", "clientKey"],
+  discard: [...ids, "baseUpdatedAt"],
 };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -241,6 +241,7 @@ it.effect("a send goes out as edited, closes the card, and tells the idle thread
           conversationId: "conv1",
           draftId: "draft1",
           text: "Running 10 min late",
+          recipientAddress: "(415) 555-0142",
           baseUpdatedAt: 100,
           clientKey: "t3:comma-draft:1:draft1",
         },
@@ -1344,4 +1345,102 @@ it.effect("discarding a wakeOnSend draft wakes nothing, and restoring preserves 
       expect(sent).toEqual([]);
     }),
   );
+});
+
+it.effect("send passes recipientAddress so registered email cards detect recipient changes", () => {
+  const comma = useComma({ send: { status: "queued" } });
+  const emailCard = {
+    ...card,
+    platform: "gmail",
+    recipientName: "Alice",
+    recipientAddress: "alice@example.com",
+    subject: "Re: Venue",
+  } as OrchestrationV2TurnItem;
+  const { layer } = harness([emailCard], null);
+  return Effect.gen(function* () {
+    const drafts = yield* CommaDrafts.CommaDrafts;
+    const result = yield* drafts.act({
+      threadId,
+      turnItemId: emailCard.id,
+      expected,
+      action: { type: "send", text: "See you Friday" },
+    });
+    expect(result.outcome).toBe("sent");
+    expect(comma.calls).toEqual([
+      {
+        route: "send",
+        body: {
+          conversationId: "conv1",
+          draftId: "draft1",
+          text: "See you Friday",
+          subject: "Re: Venue",
+          recipientAddress: "alice@example.com",
+          baseUpdatedAt: 100,
+          clientKey: "t3:comma-draft:1:draft1",
+        },
+      },
+    ]);
+  }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
+});
+
+it.effect("update and discard send baseUpdatedAt and apply a changed answer from Comma", () => {
+  const comma = useComma({
+    update: { status: "changed", text: "Words typed in Comma", updatedAt: 250 },
+    discard: { status: "changed", text: "Newer bot draft", updatedAt: 350 },
+  });
+  const editHarness = harness([card], null);
+  const discardHarness = harness([card], null);
+  return Effect.gen(function* () {
+    const updated = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "save", text: "Stale T3 edit" },
+        }),
+      ),
+      editHarness.layer,
+    );
+    expect(updated.outcome).toBe("changed");
+    expect(records(editHarness.dispatched)).toMatchObject([
+      { draftStatus: "open", text: "Words typed in Comma", draftUpdatedAt: 250 },
+    ]);
+
+    const discarded = yield* Effect.provide(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected,
+          action: { type: "discard" },
+        }),
+      ),
+      discardHarness.layer,
+    );
+    expect(discarded.outcome).toBe("changed");
+    expect(records(discardHarness.dispatched)).toMatchObject([
+      { draftStatus: "open", text: "Newer bot draft", draftUpdatedAt: 350 },
+    ]);
+
+    expect(comma.calls).toEqual([
+      {
+        route: "update",
+        body: {
+          conversationId: "conv1",
+          draftId: "draft1",
+          text: "Stale T3 edit",
+          baseUpdatedAt: 100,
+        },
+      },
+      {
+        route: "discard",
+        body: {
+          conversationId: "conv1",
+          draftId: "draft1",
+          baseUpdatedAt: 100,
+        },
+      },
+    ]);
+  }).pipe(Effect.provideService(FetchHttpClient.Fetch, comma.fetch));
 });

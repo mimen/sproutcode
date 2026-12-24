@@ -27,19 +27,22 @@ it.layer(layerTest)("comma draft cards", (it) => {
           { id: "later", ...facts, replySince: 5, snoozedUntil: "2099-01-01T00:00:00.000Z" },
         ],
       };
-      for (const id of ["bot", "archived", "ordinary", "settled"]) {
+      for (const id of ["bot", "archived", "ordinary", "settled", "taken", "taken-settled"]) {
         yield* sql`INSERT INTO orchestration_v2_projection_threads
           (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, archived_at, payload_json)
           VALUES (${id}, 'project:1', ${id}, 'codex', 'full-access', 'default', ${AT}, ${AT},
             ${id === "archived" ? AT : null}, ${JSON.stringify({
-              botId: id === "ordinary" ? null : "bookings",
-              ...(id === "settled" ? { settledOverride: "settled" } : {}),
+              botId:
+                id === "ordinary" || id === "taken" || id === "taken-settled" ? null : "bookings",
+              ...(id === "settled" || id === "taken-settled" ? { settledOverride: "settled" } : {}),
               botReport: report,
             })})`;
       }
+      const resumed = { ...facts, replyConversationId: "n57sk123abc45d67e89fg012h3ij456k" };
       for (const [id, q] of Object.entries({
         current: { forkFacts: { ...facts, replySince: 30 } },
         promoted: { forkReportItemId: "promoted", forkThreadId: "taken", forkFacts: facts },
+        resumedTaken: { forkThreadId: "taken-settled", forkFacts: resumed },
         closed: { forkFacts: { ...facts, replySince: 1 } },
         unlinked: { forkContext: facts.replyConversationId },
       })) {
@@ -77,6 +80,7 @@ it.layer(layerTest)("comma draft cards", (it) => {
           },
           { ...owner, conversationId: reported.replyConversationId, since: reported.replySince },
           { ...owner, conversationId: draft.replyConversationId, since: draft.replySince },
+          { ...owner, conversationId: resumed.replyConversationId, since: resumed.replySince },
         ],
       );
     }),

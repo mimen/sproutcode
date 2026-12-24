@@ -75,7 +75,15 @@ const make = Effect.gen(function* () {
           WHERE r.status = 'pending' AND r.kind = 'user_input' AND r.runtime_request_id GLOB 'fork:inbox:*'
         ), linked AS (
           SELECT thread_id, json_extract(q, '$.forkFacts') AS facts FROM pending
-          WHERE json_extract(q, '$.forkThreadId') IS NULL
+          WHERE (
+              json_extract(q, '$.forkThreadId') IS NULL
+              OR NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_threads ft
+                WHERE ft.thread_id = json_extract(q, '$.forkThreadId')
+                  AND ft.archived_at IS NULL AND ft.deleted_at IS NULL
+                  AND json_extract(ft.payload_json, '$.settledOverride') IS NOT 'settled'
+              )
+            )
             AND coalesce(julianday(json_extract(q, '$.forkSnoozedUntil')), 0) <= julianday(${now})
           UNION ALL
           SELECT t.thread_id, entry.value FROM orchestration_v2_projection_threads t,
@@ -92,7 +100,15 @@ const make = Effect.gen(function* () {
           WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
             AND json_extract(i.payload_json, '$.draftStatus') = 'open'
             AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
-            AND json_extract(i.payload_json, '$.forkThreadId') IS NULL
+            AND (
+              json_extract(i.payload_json, '$.forkThreadId') IS NULL
+              OR NOT EXISTS (
+                SELECT 1 FROM orchestration_v2_projection_threads ft
+                WHERE ft.thread_id = json_extract(i.payload_json, '$.forkThreadId')
+                  AND ft.archived_at IS NULL AND ft.deleted_at IS NULL
+                  AND json_extract(ft.payload_json, '$.settledOverride') IS NOT 'settled'
+              )
+            )
             AND coalesce(julianday(json_extract(i.payload_json, '$.forkSnoozedUntil')), 0) <= julianday(${now})
             AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r
               WHERE r.run_id = i.run_id AND r.status = 'rolled_back')

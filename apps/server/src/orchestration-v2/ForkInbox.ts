@@ -9,6 +9,7 @@ import {
   forkReplyLink,
   ForkReplyConversationId,
   withForkFacts,
+  withoutForkFacts,
   type ForkInboxFacts,
 } from "@t3tools/contracts/forkInboxFacts";
 import {
@@ -168,7 +169,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
-    forkContext: withForkFacts(context, forkFacts.facts),
+    forkContext: withForkFacts(withoutForkFacts(context, previous?.facts?.facts), forkFacts.facts),
     forkRevision: revision,
   };
 });

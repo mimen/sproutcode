@@ -146,6 +146,7 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
     return yield* Effect.fail(`A calendar covers at most ${FORK_CALENDAR_DAYS} days.`);
 
   const events: ForkCalendarEvent[] = [];
+  const eventInputIndex = new Map<ForkCalendarEvent, number>();
   for (const [index, event] of input.events.entries()) {
     const allDay = DAY.test(event.start);
     let start = allDay ? event.start : wallOf(event.start, timeZone);
@@ -175,14 +176,16 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
     const until = allDay && end === start ? dayAfter(start) : end;
     if (forkWallDay(start) > to || forkWallDay(until) < from || (allDay && until <= from)) continue;
     const color = event.color?.trim().toLowerCase();
-    events.push({
+    const entry: ForkCalendarEvent = {
       title: event.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX),
       start,
       end: until,
       ...(color && COLOR.test(color) ? { color } : {}),
       ...(event.answered === false ? { answered: false } : {}),
       ...(event.busy === undefined ? {} : { busy: event.busy }),
-    });
+    };
+    events.push(entry);
+    eventInputIndex.set(entry, index);
   }
 
   const offers: ForkCalendar["offers"][number][] = [];
@@ -195,7 +198,12 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
     const window = { start, end: endOf(start, wallEnd) };
     if (offer.gone) {
       // It is only crossed out, so it may lie over what took it, but still inside a day drawn here.
-      if (forkWallDay(window.end) !== forkWallDay(start) || start < from || forkWallDay(start) > to)
+      if (
+        window.end <= start ||
+        forkWallDay(window.end) !== forkWallDay(start) ||
+        start < from ||
+        forkWallDay(start) > to
+      )
         return yield* Effect.fail(`${name} has to fall inside one of the days covered.`);
       offers.push({ ...window, gone: true });
       continue;
@@ -207,7 +215,7 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
     const clash = clashes(window, events);
     if (clash)
       return yield* Effect.fail(
-        `${name} is over calendar.events[${events.indexOf(clash)}], ${clash.start} to ${clash.end}, which is ${clash.answered === false ? "an invite not answered yet" : "busy"}. Offer free time only. The user can add such a time, you cannot.`,
+        `${name} is over calendar.events[${eventInputIndex.get(clash) ?? events.indexOf(clash)}], ${clash.start} to ${clash.end}, which is ${clash.answered === false ? "an invite not answered yet" : "busy"}. Offer free time only. The user can add such a time, you cannot.`,
       );
     if (offers.some((other) => !other.gone && overlaps(other, window)))
       return yield* Effect.fail(`${name} overlaps another offer. Join them into one.`);
