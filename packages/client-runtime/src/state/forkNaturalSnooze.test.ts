@@ -238,4 +238,42 @@ suite("parseNaturalSnooze", () => {
     expect(result.reading.snoozedUntil).toBe("2027-03-15T16:00:00.000Z");
     expect(result.reading.label).toBe("Mon, Mar 15, 9:00 AM");
   });
+
+  it("formats relative labels without Intl.RelativeTimeFormat (Hermes iOS)", () => {
+    const original = Intl.RelativeTimeFormat;
+    Object.defineProperty(Intl, "RelativeTimeFormat", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const tomorrow = parseNaturalSnooze("tomorrow 9am", {
+        now: AFTERNOON_PST,
+        timeZone: PST,
+        locale: "en-US",
+        timestampFormat: "12-hour",
+      });
+      expect(tomorrow.kind).toBe("ok");
+      if (tomorrow.kind === "ok") {
+        expect(tomorrow.reading.relative).toBe("in 19 hours");
+      }
+
+      const inThreeDays = parseNaturalSnooze("in 3 days", {
+        now: AFTERNOON_PST,
+        timeZone: PST,
+        locale: "en-US",
+        timestampFormat: "12-hour",
+      });
+      expect(inThreeDays.kind).toBe("ok");
+      if (inThreeDays.kind === "ok") {
+        expect(inThreeDays.reading.relative).toBe("in 3 days");
+      }
+    } finally {
+      Object.defineProperty(Intl, "RelativeTimeFormat", {
+        value: original,
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
 });
