@@ -491,7 +491,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/speech/forkOpenRouterExchanges.test.ts`,
       `${server}/scheduledTasks/forkScheduleGrace.test.ts`,
       "apps/mobile-nitro/src/state/forkAttachmentUploadError.test.ts",
+      "packages/source-control-github/src/server/forkPullRequestChecks.test.ts",
     ],
+  },
+  {
+    id: "ssh-tunnel-safety",
+    does: "SSH tunnels bind localhost only, exit on crash, quote control paths, and avoid password lockouts and config-forward collisions.",
+    labels: ["ssh-tunnel-safety"],
+    tests: ["packages/ssh/src/forkSshTunnel.test.ts"],
   },
   {
     id: "compact-status",
@@ -587,6 +594,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "scripts/mobile-native-client.test.ts",
       "apps/desktop/src/app/DesktopEnvironment.test.ts",
       "apps/desktop/src/app/DesktopUserData.test.ts",
+      "apps/desktop/src/ssh/forkSshCliVersion.test.ts",
     ],
   },
   {

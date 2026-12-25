@@ -324,8 +324,11 @@ export const layer = Layer.effect(
       failure: (reason: "missing-key" | "unreadable-key", cause?: unknown) => E,
     ) {
       if (!source) return yield* Effect.fail(failure("missing-key"));
-      if (isSecretReference(source)) yield* resolver.invalidate([source]);
-      const key = yield* requireSettingsSecret(resolver, source).pipe(
+      // fork: live-turn-guard
+      const asked: typeof resolver = isSecretReference(source)
+        ? { ...resolver, read: (refs) => resolver.read(refs, { fresh: true }) }
+        : resolver;
+      const key = yield* requireSettingsSecret(asked, source).pipe(
         Effect.mapError((cause) => failure("unreadable-key", cause)),
       );
       if (!isApiKey(key)) return yield* Effect.fail(failure("unreadable-key"));

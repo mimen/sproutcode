@@ -3381,6 +3381,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           operation,
           cwd: input.cwd,
           args: [...longPaths, "reset", "--quiet", "--", ...scope],
+          timeoutMs: 30 * 60_000, // fork: live-turn-guard
         });
       });
       let mutationStarted = false;
@@ -3532,6 +3533,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             ...scope,
           ],
           onSpawn,
+          timeoutMs: 30 * 60_000, // fork: live-turn-guard
         });
         yield* restoreAll;
         yield* recreateWorkspace;
@@ -3614,6 +3616,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                 "--pathspec-file-nul",
               ],
               stdin: manual.map((entry) => `:(top,literal)${entry}\0`).join(""),
+              timeoutMs: 30 * 60_000, // fork: live-turn-guard
             });
           }
         }
@@ -3625,6 +3628,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         env: { LC_ALL: "C" },
         allowNonZeroExit: true,
         onSpawn,
+        timeoutMs: 30 * 60_000, // fork: live-turn-guard
       });
       let cleaned = yield* clean;
       const mayExposeHidden = (output: typeof cleaned) =>
@@ -3642,6 +3646,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           cwd: input.cwd,
           args: [...longPaths, "clean", "-dn", ...keepDeviceFiles, "--", ...scope],
           env: { LC_ALL: "C" },
+          timeoutMs: 30 * 60_000, // fork: live-turn-guard
         });
         if (/^Would remove /m.test(remaining.stdout)) {
           yield* resetIndex;

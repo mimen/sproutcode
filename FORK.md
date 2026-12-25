@@ -515,7 +515,18 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/mcp/McpClientOAuth.ts` | live-turn-guard: cap negative OAuth discovery cache TTL to 30 seconds |
 | `apps/server/src/guest/GuestShareService.ts` | live-turn-guard: keep guest submit commit uninterruptible after `onError` so disconnects do not orphan accepted files |
 | `apps/server/src/speech/OpenRouterSignIn.ts` | live-turn-guard: track and await in-flight OAuth exchanges via `forkOpenRouterExchanges.ts` with a 15-second timeout |
-| `apps/server/src/secrets/SecretRequests.ts` | live-turn-guard: key `answerLock` per card, use random UUID command IDs on retries, and skip sweep deletion on transient read errors |
+| `apps/server/src/secrets/SecretRequests.ts` | live-turn-guard: key `answerLock` per card, use random UUID command IDs on retries, skip sweep deletion on transient read errors, and use fresh reads instead of invalidating shared secrets |
+| `apps/server/src/speech/CloudSpeech.ts` | live-turn-guard: use fresh secret reads without invalidating held values when the vault is locked |
+| `apps/server/src/speech/CloudSpeech.test.ts` | live-turn-guard: verify fresh reads preserve held secrets when the vault locks |
+| `apps/server/src/htmlRender/headlessChrome.ts` | live-turn-guard: auto-dismiss blocking JS dialogs and bound `Target.closeTarget` with a 2s timeout |
+| `packages/source-control-github/src/server/gitHubPullRequestJson.ts` | live-turn-guard: preserve cross-origin CI failures when another event's run passes via `forkPullRequestChecks.ts` |
+| `packages/issue-tracker-linear/src/server/LinearApi.ts` | live-turn-guard: bound Linear API requests with a 30s timeout |
+| `apps/server/src/vcs/GitVcsDriver.ts` | live-turn-guard: bound checkpoint restore/clean/reset commands to 30m instead of the 30s default |
+| `apps/server/src/vcs/GitVcsDriverCore.ts` | live-turn-guard: give PR branch fetches the 5m remote fetch timeout |
+| `apps/desktop/src/ssh/DesktopSshEnvironment.ts` | identity: download the stamped upstream CLI release version on remote SSH hosts via `forkSshCliVersion.ts` |
+| `packages/ssh/src/command.ts` | ssh-tunnel-safety: cap password prompts at 1, quote ControlPath, and set `ClearAllForwardings=yes` after `preHostArgs` |
+| `packages/ssh/src/tunnel.ts` | ssh-tunnel-safety: bind direct tunnels to `127.0.0.1`, keep stdin piped with remote `cat` so crashes close tunnels, and pass `ClearAllForwardings=no` on `-O cancel` |
+| `packages/ssh/src/tunnel.test.ts` | ssh-tunnel-safety: match `127.0.0.1:` direct forwards and `-L` tunnel commands |
 | `apps/server/src/scheduledTasks/Schedule.ts` | live-turn-guard: scale fixed-time catch-up grace window by schedule cadence via `forkScheduleGrace.ts` so reboots and outages do not skip weekly or daily tasks |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts` | live-turn-guard: align missed daily-slot test with the 12-hour cadence-aware daily grace window |
 

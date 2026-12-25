@@ -32,7 +32,11 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       };
       let resolved: string | undefined;
       let cached: string | undefined;
-      const read = vi.fn(() => Effect.sync(() => [(cached ??= resolved)]));
+      const read = vi.fn((_refs, opts?: { readonly fresh?: boolean }) =>
+        Effect.sync(() => [
+          opts?.fresh ? (resolved !== undefined ? (cached = resolved) : undefined) : (cached ??= resolved),
+        ]),
+      );
       const upstream = vi.fn<typeof fetch>(async () => Response.json({ text: "hello" }));
       const service = yield* CloudSpeech.CloudSpeech.pipe(
         Effect.provide(
@@ -129,13 +133,15 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       expect(read).not.toHaveBeenCalled();
       resolved = "resolved-fixture";
       expect(yield* transcribe()).toBe("hello");
-      expect(read).toHaveBeenCalledWith([reference]);
+      expect(read).toHaveBeenCalledWith([reference], { fresh: true });
       expect(sentKey(upstream.mock.calls[2]?.[1])).toBe("resolved-fixture");
       resolved = undefined;
       expect(yield* Effect.flip(transcribe())).toMatchObject({
         provider,
         reason: "unreadable-key",
       });
+      // Locking the vault must not erase the held value for other features (Y3).
+      expect(cached).toBe("resolved-fixture");
       expect(upstream).toHaveBeenCalledTimes(3);
       yield* service.setKey(provider, Redacted.make("chosen"));
       const original = new TextEncoder().encode("....ftypM4A ...");

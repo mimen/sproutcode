@@ -147,9 +147,8 @@ const make = Effect.gen(function* () {
   const readReference = Effect.fn("SecretRequests.readReference")(function* (
     reference: SecretReference,
   ) {
-    // The resolver keeps failed reads for the server's life; a retry after unlocking must re-read.
-    yield* resolver.invalidate([reference]);
-    const [value] = yield* resolver.read([reference]);
+    // Fresh read avoids invalidating a held secret for other features when the vault is locked.
+    const [value] = yield* resolver.read([reference], { fresh: true }); // fork: live-turn-guard
     if (value === undefined || value.trim() === "") {
       return yield* new SecretRequestError({
         reason: "reference_unreadable",

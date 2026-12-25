@@ -1097,9 +1097,11 @@ export const make = Effect.gen(function* () {
               return "refused" as const;
             }
             if (Option.isSome(activeAction)) {
-              return activeAction.value === "check"
-                ? ("wait-for-check" as const)
-                : ("refused" as const);
+              // fork: auto-update
+              const wait =
+                activeAction.value === "check" ||
+                (activeAction.value === "download" && state.status === "downloaded");
+              return wait ? ("wait-for-check" as const) : ("refused" as const);
             }
             const hasInstallableDownload =
               state.status === "downloaded" ||
