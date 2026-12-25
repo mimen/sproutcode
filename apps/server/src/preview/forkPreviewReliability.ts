@@ -29,3 +29,19 @@ export async function forkLeaveBusyPage(
   }
   await ServerBrowserPage.stopUnresponsiveScript(cdp, budgetMs);
 }
+
+/**
+ * Triggers a non-blocking busy-page rescue before enqueueing navigation/reload/takeover
+ * when the control queue already has work running, the caller is allowed to act, and no
+ * dialog is currently open (U3). When the queue is idle, does nothing so normal paths stay
+ * unchanged.
+ */
+export function forkRescueIfBusy(
+  tab: { readonly control: { readonly isBusy: boolean }; dialog: DismissibleDialog | null },
+  cdp: CDPSession,
+  allowed: boolean,
+  broadcastControl: () => void,
+): void {
+  if (!tab.control.isBusy || !allowed || tab.dialog) return;
+  void forkLeaveBusyPage(tab, cdp, broadcastControl).catch(() => undefined);
+}

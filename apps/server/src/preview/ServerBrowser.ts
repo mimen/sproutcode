@@ -91,7 +91,7 @@ import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
-import { forkLeaveBusyPage } from "./forkPreviewReliability.ts"; // fork: live-turn-guard
+import { forkLeaveBusyPage, forkRescueIfBusy } from "./forkPreviewReliability.ts"; // fork: live-turn-guard
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import {
@@ -3264,6 +3264,12 @@ const make = Effect.gen(function* () {
         return executeTabOperation(tab, request, deadlineMs, signal);
       });
     }
+    // fork: live-turn-guard
+    if (request.operation === "navigate") {
+      forkRescueIfBusy(tab, tab.cdp, tab.control.agentCanActNow(agentSessionId), () =>
+        broadcastControl(tab),
+      );
+    }
     const acting = tab.control.agent(
       agentSessionId,
       async () => {
@@ -4128,6 +4134,7 @@ const make = Effect.gen(function* () {
         }),
     );
     if (input.canOperate && tab.control.agentId === null && tab.control.controller === null) {
+      forkRescueIfBusy(tab, session, true, () => broadcastControl(tab)); // fork: live-turn-guard
       yield* Effect.promise(() => settleOnDialog(tab, tab.control.take(viewer.id)));
     }
     broadcastControl(tab);
@@ -4280,6 +4287,7 @@ const make = Effect.gen(function* () {
           if (!message) return;
           try {
             if (message.type === "takeControl") {
+              forkRescueIfBusy(tab, session, true, () => broadcastControl(tab)); // fork: live-turn-guard
               const taking = tab.control.take(viewer.id);
               broadcastControl(tab);
               await taking;
@@ -4339,6 +4347,16 @@ const make = Effect.gen(function* () {
                   }),
                 );
               } else {
+                // fork: live-turn-guard
+                if (
+                  message.type === "reload" ||
+                  message.type === "navigate" ||
+                  message.type === "history"
+                ) {
+                  forkRescueIfBusy(tab, session, tab.control.controller === viewer.id, () =>
+                    broadcastControl(tab),
+                  );
+                }
                 const copyRead = await tab.control.human(viewer.id, async () =>
                   refusesPress(message, aimedAt)
                     ? undefined

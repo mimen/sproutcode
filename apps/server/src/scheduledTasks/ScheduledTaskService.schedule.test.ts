@@ -448,8 +448,8 @@ it.effect("a fixed-time slot missed while the server was off shows on the task",
       }),
     );
 
-    // The server is off across the 09:00 slot and comes back at 09:30.
-    yield* TestClock.setTime(DateTime.toEpochMillis(at(9, 30)));
+    // The server is off across the 09:00 slot and comes back past the 12h daily grace window.
+    yield* TestClock.setTime(DateTime.toEpochMillis(at(22, 0))); // fork: live-turn-guard
     const [listed] = yield* withServer(
       Effect.gen(function* () {
         const service = yield* ScheduledTaskService.ScheduledTaskService;

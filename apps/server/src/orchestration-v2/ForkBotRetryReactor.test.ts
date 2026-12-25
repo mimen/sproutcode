@@ -569,4 +569,104 @@ describe("ForkBotRetryReactor", () => {
         ).pipe(Effect.provide(layer));
       }),
   );
+
+  it.effect(
+    "retries transient gateway outages on ordinary non-bot scheduled-task runs without retrying plain user chats",
+    () =>
+      Effect.gen(function* () {
+        const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+        const reads = yield* Queue.unbounded<void>();
+        const sentQueue = yield* Queue.unbounded<{
+          readonly messageId: string;
+          readonly text: string;
+        }>();
+        const sent: Array<{ readonly messageId: string; readonly text: string }> = [];
+        const plainThread = botThread({ botId: null, creationSource: "server" });
+        const schedRun = makeRun(1, {
+          userMessageId: MessageId.make("scheduled-task-message:task-1:1"),
+        });
+        const userRun = makeRun(2, {
+          userMessageId: MessageId.make("msg:human:2"),
+        });
+        const runs: Array<OrchestrationV2Run> = [schedRun];
+        const turnItems: Array<OrchestrationV2TurnItem> = [
+          errorItem(schedRun.id, {
+            class: "provider_error",
+            message: "API Error: 400 unknown provider for model claude-opus-5-6",
+            code: "api_error_400",
+            retryable: null,
+          }),
+          errorItem(userRun.id, {
+            class: "provider_error",
+            message: "API Error: 502 Bad Gateway",
+            code: "api_error_502",
+            retryable: null,
+          }),
+        ];
+        const messages: Array<OrchestrationV2ConversationMessage> = [
+          userMsg(schedRun.userMessageId, "Resume the jobs and hub hunt."),
+          userMsg(userRun.userMessageId, "Plain user message."),
+        ];
+
+        const layer = ForkBotRetryReactor.makeLayer({ delaysMs: [1_000] }).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              layerNoLimits,
+              Layer.succeed(Orchestrator.OrchestratorV2, {
+                streamDomainEvents: Stream.fromQueue(events),
+              } as unknown as Orchestrator.OrchestratorV2Shape),
+              Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+                getThreadRecords: (_threadId: ThreadId, fields: ReadonlyArray<string>) =>
+                  Effect.gen(function* () {
+                    if (fields.includes("runs")) yield* Queue.offer(reads, undefined);
+                    return {
+                      thread: plainThread,
+                      runs: [...runs],
+                      turnItems,
+                      messages,
+                      runtimeRequests: [],
+                    };
+                  }),
+              } as unknown as ProjectionStore.ProjectionStoreV2Shape),
+              Layer.succeed(ThreadManagementService.ThreadManagementService, {
+                sendToThread: (input: { readonly messageId: string; readonly text: string }) =>
+                  Effect.gen(function* () {
+                    const record = { messageId: input.messageId, text: input.text };
+                    sent.push(record);
+                    yield* Queue.offer(sentQueue, record);
+                    return { delivery: "queued" };
+                  }),
+              } as unknown as ThreadManagementService.ThreadManagementServiceShape),
+            ),
+          ),
+        );
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const reactor = yield* ForkBotRetryReactor.ForkBotRetryReactor;
+            yield* reactor.start();
+
+            // Ordinary scheduled task failure on a non-bot thread -> retried after backoff.
+            yield* Queue.offer(events, runFailedEvent(schedRun));
+            yield* Queue.take(reads);
+            yield* reactor.drain;
+
+            yield* TestClock.adjust("1 second");
+            const retry = yield* Queue.take(sentQueue);
+            yield* Queue.take(reads);
+            assert.equal(retry.messageId, `fork-bot-retry:${schedRun.id}:1`);
+            assert.include(retry.text, "sign-in outage");
+            assert.include(retry.text, "Resume the jobs and hub hunt.");
+
+            // Plain interactive user message on a non-bot thread -> NOT auto-retried.
+            runs.push(userRun);
+            yield* Queue.offer(events, runFailedEvent(userRun));
+            yield* Queue.take(reads);
+            yield* reactor.drain;
+            yield* TestClock.adjust("5 seconds");
+            assert.lengthOf(sent, 1);
+          }),
+        ).pipe(Effect.provide(layer));
+      }),
+  );
 });

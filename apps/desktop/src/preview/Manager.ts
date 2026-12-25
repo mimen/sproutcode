@@ -1180,7 +1180,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
                 wcDebugger.sendCommand("Emulation.setDefaultBackgroundColorOverride", {
                   color: { r: 255, g: 255, b: 255, a: 1 },
                 }),
-            );
+            ).pipe(Effect.timeoutOption("1 second")); // fork: live-turn-guard
             return [
               control,
               replaceMap(sessions, (copy) => {
