@@ -550,7 +550,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "mobile-channel",
     does: "The fork's iPhone app installs beside the original and gets its own updates.",
     labels: ["mobile-channel"],
-    tests: ["apps/mobile/app.config.fork.test.ts"],
+    tests: ["apps/mobile/app.config.fork.test.ts", "scripts/fork/mobile-release.test.ts"],
   },
   {
     id: "scheduled-task-gate-script",
