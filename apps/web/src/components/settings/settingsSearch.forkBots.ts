@@ -33,6 +33,7 @@ export const FORK_BOTS_SETTINGS_SEARCH_ITEMS = [
     id: "fork-bot-rows",
     title: msg("Bot rows"),
     to: "/settings/bots",
+    scope: "environment-defaults",
     searchTerms: [
       msg("customize layout sidebar bot row asks status line next run group hide move"),
     ],

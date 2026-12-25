@@ -106,7 +106,7 @@ function ForkBotsSettingsSection() {
         description={gt`The token the hub expects, or an op:// reference this machine reads with the 1Password CLI. Prefer the reference: a token here is stored in plain text.`}
         placeholder="op://Vault/Item/credential"
       />
-      {scope.kind === "all" ? <ForkBotRowLayoutRow /> : null}
+      <ForkBotRowLayoutRow />
     </SettingsSection>
   );
 }

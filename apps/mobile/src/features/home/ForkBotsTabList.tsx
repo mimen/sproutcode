@@ -36,6 +36,7 @@ import type { ThreadListRowItem } from "../threads/threadList";
 import {
   type ForkBotsTabEntry,
   forkBotsTabTreeThreads,
+  forkSelectableBotsTabItems,
   resolveForkBotsTab,
 } from "./forkBotsTabTree";
 
@@ -298,8 +299,14 @@ export function useForkBotsTab(input: {
     );
   };
 
+  const threadItems = useMemo(
+    () => (tab ? forkSelectableBotsTabItems(items) : null),
+    [tab, items],
+  );
+
   return {
     items: tab ? items : null,
+    threadItems,
     inlineItems: inline && tree.count > 0 ? items : null,
     header,
     renderItem,

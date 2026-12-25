@@ -223,6 +223,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/threadActionMenu.forkBots.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/chat/forkBotReplyReveal.test.ts`,
+      `${web}/sidebar/forkVisibleBotThreads.test.ts`,
+      "apps/web/src/state/forkCheckIns.test.ts",
     ],
     also: [
       `${web}/settings/ForkBotsMap.logic.test.ts`,
@@ -271,7 +273,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
       "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+      "apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts",
     ],
+  },
+  {
+    id: "restore-defaults",
+    does: "Restore device defaults resets only keys changed on the target without writing project overrides.",
+    labels: ["restore-defaults"],
+    tests: [`${web}/settings/forkRestoreDefaults.test.ts`],
   },
 
   {

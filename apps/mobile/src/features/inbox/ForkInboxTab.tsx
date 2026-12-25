@@ -88,8 +88,8 @@ export function InboxRouteScreen({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it hand over to the tab and the entry it names
   useEffect(() => {
     settle();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for the link that opened this page
-  }, []);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per link params object that reaches this page
+  }, [route.params]);
   return (
     <>
       <AppBar

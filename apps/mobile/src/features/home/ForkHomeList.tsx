@@ -28,30 +28,29 @@ export const forkHomeItemsEqual = (previous: Listed, item: Listed) =>
 
 /** fork: bots-tab, bots, inbox. Upstream's list with the fork's rows in it, or the bots tab's own. */
 export function useForkHomeList(
-  home: Pick<BotsInput, "threads" | "bulkActions"> & {
+  home: Pick<BotsInput, "threads" | "bulkActions" | "onPinThread" | "onUnpinThread"> & {
     readonly selectedEnvironmentId: BotsInput["environmentId"];
   },
-  list: {
+  list: Pick<BotsInput, "now" | "queuedThreadKeys" | "resolvedSnoozePresets"> & {
     readonly needsYou: ReturnType<typeof useForkThreadList>["needsYou"];
     readonly threadListItems: ReadonlyArray<ThreadListRowItem>;
-    readonly spaced: ReadonlyArray<ThreadListRowItem | ThreadListShelfSpacerItem>;
   },
-  shown: Pick<BotsInput, "now" | "queuedThreadKeys"> & {
+  shown: {
     readonly selectedThreadKey: string | null;
     readonly scopedProjectGroup: unknown;
     readonly hasSearchQuery: boolean;
-  },
-  rows: Pick<BotsInput, "resolvedSnoozePresets"> & {
     readonly sidebarSurface: boolean;
-    readonly selectThread: (thread: EnvironmentThreadShell) => void;
-    readonly handlePinThread: BotsInput["onPinThread"];
-    readonly handleUnpinThread: BotsInput["onUnpinThread"];
   },
+  selectThread: (thread: EnvironmentThreadShell) => void,
+  insertSpacer: (
+    items: ReadonlyArray<ThreadListRowItem>,
+  ) => ReadonlyArray<ThreadListRowItem | ThreadListShelfSpacerItem>,
 ) {
-  const { needsYou, threadListItems, spaced } = list;
+  const { needsYou, threadListItems } = list;
+  const spaced = insertSpacer(threadListItems);
   const inboxCount = useForkInboxCounts();
-  const pane = rows.sidebarSurface ? "sidebar" : "screen";
-  const { items, inlineItems, header, renderItem, frame, extraData } = useForkBotsTab({
+  const pane = shown.sidebarSurface ? "sidebar" : "screen";
+  const { items, threadItems, inlineItems, header, renderItem, frame, extraData } = useForkBotsTab({
     routeThreadKey: shown.selectedThreadKey,
     waitingElsewhere: needsYou.waiting,
     projectFiltered: shown.scopedProjectGroup !== null,
@@ -59,13 +58,13 @@ export function useForkHomeList(
     threads: home.threads,
     environmentId: home.selectedEnvironmentId,
     searching: shown.hasSearchQuery,
-    now: shown.now,
-    queuedThreadKeys: shown.queuedThreadKeys,
-    resolvedSnoozePresets: rows.resolvedSnoozePresets,
+    now: list.now,
+    queuedThreadKeys: list.queuedThreadKeys,
+    resolvedSnoozePresets: list.resolvedSnoozePresets,
     pane,
-    onSelectThread: rows.selectThread,
-    onPinThread: rows.handlePinThread,
-    onUnpinThread: rows.handleUnpinThread,
+    onSelectThread: selectThread,
+    onPinThread: home.onPinThread,
+    onUnpinThread: home.onUnpinThread,
     bulkActions: home.bulkActions,
   });
   const homeListItems: ReadonlyArray<ThreadListRowItem | ThreadListShelfSpacerItem | ForkHomeItem> =
@@ -75,6 +74,7 @@ export function useForkHomeList(
       : spaced);
   return {
     homeListItems,
+    selectableItems: threadItems ?? threadListItems,
     hasShelves: items !== null || spaced !== threadListItems,
     inboxCount,
     header,

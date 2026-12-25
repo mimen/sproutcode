@@ -150,6 +150,17 @@ export function forkLaunchBotThread<
 
 export type ForkLaunchBotPhase = "pending" | "opening" | "done";
 
+/** Only a launch that starts on the index should open the Chief of staff bot. */
+export function forkInitialLaunchBotPhase(
+  location: { readonly pathname: string; readonly hash: string } | undefined,
+  electron: boolean,
+): ForkLaunchBotPhase {
+  if (location === undefined) return "done";
+  const raw = electron ? location.hash.replace(/^#/, "") : location.pathname;
+  const path = raw.split(/[?#]/, 1)[0] ?? "";
+  return path === "" || path === "/" ? "pending" : "done";
+}
+
 /**
  * Open the chief thread, give up, or keep waiting. An empty catalog still reports shells
  * bootstrapped, because there is no environment left to wait on. That is not a settled list.

@@ -18,7 +18,11 @@ import {
 } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingsMixed,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -29,6 +33,7 @@ export function ForkBotFallbacksRow() {
   const { environment } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["forkBotFallbacks"]);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const providers =
     (environment ? providersByEnvironment.get(environment.environmentId) : undefined) ??
@@ -47,7 +52,7 @@ export function ForkBotFallbacksRow() {
       serverScoped
       settingKeys={["forkBotFallbacks"]}
       resetAction={
-        Equal.equals(fallbacks, FORK_BOT_DEFAULT_FALLBACKS) ? null : (
+        !mixed && Equal.equals(fallbacks, FORK_BOT_DEFAULT_FALLBACKS) ? null : (
           <SettingResetButton
             ariaLabel={gt`Reset where bots run when limited`}
             onClick={() => save(FORK_BOT_DEFAULT_FALLBACKS)}

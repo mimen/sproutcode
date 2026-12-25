@@ -50,7 +50,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
 | `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
-| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation; restore-defaults: send only keys changed on the target via `forkApplyRestorePatch` |
+| `apps/web/src/routes/_chat.settings.tsx` | restore-defaults: scope Restore device defaults to device-only and the selected machine via `ForkRestoreDefaultsScope` |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
@@ -295,6 +296,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx` | bots-tab: the Bots tab draws Home; inbox: the Inbox tab draws `ForkInboxTab` |
 | `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx` | bots-tab: Bots search reads "Search threads"; inbox: the Inbox title, search and History button |
 | `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx` | bots-tab: iOS Chats never returns to a bot thread (`forkChatsSelectionCheck`) |
+| `apps/mobile/src/features/layout/workspace/workspace-selection-store.ts` | bots-tab: preserve Chats' remembered thread when a bot opens on iOS and filter persisted bot threads on cold launch (`forkChatsSelection.ts`) |
+| `apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts` | bots-tab: verify Chats keeps its remembered chat while clearing `reopened` when a bot opens |
+| `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx` | bots-tab: apply `forkTabSelectionCheck` when pre-rendering the hidden Chats tab |
 | `apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift` | bots-tab: the Bots tab bar item and its lucide `bot` icon; inbox: the Inbox tab bar item and its indigo count |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeControls.podspec` | bots-tab: bundles `bot*.png` with the tab icons |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeControlsModule.swift` | inbox: `forkInboxBadge` on the sidebar tab bar, the `forkInboxTab` constant JS checks before it uses it, `offerFileChoice` and its event; inbox: the `ContentBackSwipeOff` view |

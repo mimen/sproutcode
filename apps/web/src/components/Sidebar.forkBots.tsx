@@ -62,6 +62,7 @@ import type { SidebarListItem, SidebarListMarker } from "./Sidebar.logic";
 import { ScheduledRelativeLabel } from "./settings/ScheduledRelativeLabel";
 import { type ForkBotRowView } from "./sidebar/forkBotRow";
 import { RelativeTimeLabel } from "./sidebar/SidebarThreadRow";
+import { forkVisibleBotThreads } from "./sidebar/forkVisibleBotThreads";
 import { SortableSidebarMarker } from "./sidebar/SidebarListMarkers";
 import {
   FORK_BOT_DEFAULT_STORED_LAYOUT,
@@ -205,6 +206,7 @@ export function useBotsSection(
     groupHeaders.set(botGroupMarker(entry.group.key), entry.group);
     return [{ kind: "marker", marker: botGroupMarker(entry.group.key) }];
   });
+  const visible = forkVisibleBotThreads(section.ordered, listItems, routeThreadKey);
   const toggleGroup = (key: string) =>
     setExpandedGroups((keys) =>
       keys.includes(key) ? keys.filter((open) => open !== key) : [...keys, key],
@@ -224,6 +226,7 @@ export function useBotsSection(
   const rowsByKey = new Map(section.rows.map((row) => [threadKeyOf(row.thread), row]));
   return {
     ...section,
+    visible,
     inboxCounts,
     inboxTotal: Array.from(inboxCounts.values()).reduce((sum, entry) => sum + entry.count, 0),
     threads: bots,

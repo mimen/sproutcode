@@ -77,6 +77,7 @@ import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ForkTextGenerationFallbacksRow } from "./ForkTextGenerationFallbacks"; // fork: text-generation-fallbacks
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow, sameSnoozePresets } from "./SnoozePresetsSettings";
+import { forkApplyRestorePatch } from "./forkRestoreDefaults"; // fork: restore-defaults
 import { useDesktopUpdateState, useRunningAppVersion } from "../../state/desktopUpdate";
 import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import {
@@ -483,7 +484,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     themeHalves,
   } = useTheme();
   const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
+  // fork: restore-defaults
+  const updateScopedSettings = useUpdateScopedSettings();
+  const updateSettings = (patch: Parameters<typeof updateScopedSettings>[0]) =>
+    forkApplyRestorePatch(settings, updateScopedSettings, patch);
 
   const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,

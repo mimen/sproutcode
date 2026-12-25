@@ -13,6 +13,7 @@ import {
   commaDraftEdits,
   commaDraftFields,
   forkAttachmentQuestionId,
+  forkInitialLaunchBotPhase,
   forkPriorDrafts,
   forkBackgroundActions,
   forkQuestionsPrompt,
@@ -217,5 +218,20 @@ describe("forkQuestionsPrompt", () => {
     expect(forkQuestionsPrompt("cfo")).toBe("/here");
     expect(forkQuestionsPrompt(null)).toBe("/q");
     expect(forkQuestionsPrompt(undefined)).toBe("/q");
+  });
+});
+
+describe("forkInitialLaunchBotPhase", () => {
+  it("stays pending only when launching onto the index route on web or desktop", () => {
+    expect(forkInitialLaunchBotPhase(undefined, false)).toBe("done");
+    expect(forkInitialLaunchBotPhase({ pathname: "/", hash: "" }, false)).toBe("pending");
+    expect(forkInitialLaunchBotPhase({ pathname: "/env/thread", hash: "" }, false)).toBe("done");
+    expect(forkInitialLaunchBotPhase({ pathname: "/index.html", hash: "" }, true)).toBe("pending");
+    expect(forkInitialLaunchBotPhase({ pathname: "/index.html", hash: "#/" }, true)).toBe(
+      "pending",
+    );
+    expect(forkInitialLaunchBotPhase({ pathname: "/index.html", hash: "#/env/thread" }, true)).toBe(
+      "done",
+    );
   });
 });

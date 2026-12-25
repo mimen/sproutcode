@@ -75,7 +75,7 @@ export function useSections<
       botsSection.showAll,
       botsSection.groupsKey,
     ].join(":"),
-    forkOrdered: [...needsYou.visible, ...botsSection.ordered],
+    forkOrdered: [...needsYou.visible, ...botsSection.visible],
     /** Which section each thread lists in. A later list wins, upstream's included. */
     forkSectionLists: [
       [botThreads, "bots"],

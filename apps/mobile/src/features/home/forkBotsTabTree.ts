@@ -29,6 +29,18 @@ export type ForkBotsTabEntry =
 
 const WAITING_STATUSES = new Set(["input", "approval", "request", "failed", "limited"]);
 
+/** Only drawn owned thread rows carry selection checkboxes on the Bots tab. */
+export function forkSelectableBotsTabItems<Item extends { readonly type: string }>(
+  items: readonly Item[] | null,
+): readonly Extract<Item, { readonly type: "list-thread" }>[] | null {
+  return items === null
+    ? null
+    : items.filter(
+        (item): item is Extract<Item, { readonly type: "list-thread" }> =>
+          item.type === "list-thread",
+      );
+}
+
 /** An owned thread the user must act on: a question, an approval, or a failure. */
 export const forkBotsTabWaiting = (thread: EnvironmentThreadShell) =>
   WAITING_STATUSES.has(resolveThreadListRowStatus(thread));

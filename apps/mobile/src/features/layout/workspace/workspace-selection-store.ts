@@ -22,6 +22,11 @@ import { environmentPresentations } from "../../../state/presentation";
 import { environmentShell } from "../../../state/shell";
 import { environmentThreadShells, startOpeningEnvironmentThread } from "../../../state/threads";
 import {
+  forkChatsSelectionCheck,
+  forkFilterChatsSelection,
+  noteForkChatsSplit,
+} from "./forkChatsSelection"; // fork: bots-tab
+import {
   rememberedSettingsPage,
   rememberedThreadReopens,
   threadHasPageOpened,
@@ -78,6 +83,7 @@ export function hydrateWorkspaceSelections() {
   if (!REMEMBERS) return Promise.resolve();
   hydration ??= loadPreferences()
     .then((preferences) => {
+      noteForkChatsSplit(preferences.hiddenNavigationTabs); // fork: bots-tab
       selections = { ...withoutRouteKeys(preferences.workspaceSelections), ...selections };
       saved = selections;
       AppState.addEventListener("change", (status) => {
@@ -99,11 +105,13 @@ export function currentWorkspaceSelections() {
 export function recordWorkspaceSelections(state: NavigationState | undefined) {
   if (!REMEMBERS || !state) return;
   const routes = state.routes.slice(0, state.index + 1);
-  selections = workspaceSelectionsIn(routes, selections);
+  // fork: bots-tab
+  const next = workspaceSelectionsIn(routes, selections);
+  selections = forkFilterChatsSelection(next, selections);
   // Opening another chat, or anything from the reopened one, makes what is on screen the user's.
   if (
     reopened &&
-    (!sameThread(reopened, selections.threads) || threadHasPageOpened(routes, reopened))
+    (!sameThread(reopened, next.threads) || threadHasPageOpened(routes, reopened)) // fork: bots-tab
   ) {
     reopened = undefined;
   }
@@ -203,7 +211,9 @@ export async function launchWorkspaceURL(): Promise<string | null> {
   // Read the chat's cached copy while the layout metrics are still on their way.
   startOpeningEnvironmentThread(thread.environmentId as EnvironmentId, thread.threadId as ThreadId);
   await metrics;
-  if (!workspaceHasColumns() || !workspaceSelectionCheck.thread(thread)) return null;
+  // fork: bots-tab
+  if (!workspaceHasColumns() || !forkChatsSelectionCheck(workspaceSelectionCheck).thread(thread))
+    return null;
   markWorkspaceThreadReopened(thread);
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
