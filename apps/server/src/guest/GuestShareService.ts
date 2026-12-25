@@ -534,7 +534,10 @@ const make = Effect.gen(function* () {
       guestMessageId: GuestMessageId.make(yield* random.uuidV4()),
       text: request.text,
       ...(attachments.length === 0 ? {} : { attachments }),
-    }).pipe(Effect.onError(() => removeStored(attachments)));
+    }).pipe(
+      Effect.onError(() => removeStored(attachments)),
+      Effect.uninterruptible, // fork: live-turn-guard
+    );
     yield* analytics.record("feature.used", {
       feature: "guest_message.submit",
       variant: attachments.length === 0 ? "text_only" : "with_files",

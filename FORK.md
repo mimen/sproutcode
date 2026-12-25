@@ -505,5 +505,14 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `scripts/mobile-native-client.ts` | branding: use `SproutCodeDev` workspace, scheme, and `.app` artifact name for the rebranded Expo iOS dev client |
 | `scripts/mobile-native-client.test.ts` | branding: verify `resolveArtifact` resolves cached `SproutCodeDev.app` for Expo iOS dev clients |
 | `scripts/scenarios/t3-mobile.ts` | branding: install the cached `SproutCodeDev.app` bundle in mobile scenarios |
+| `apps/server/src/preview/SessionControl.ts` | live-turn-guard: make `system` async so closing-tab rejections return a rejected promise instead of throwing synchronously |
+| `apps/server/src/preview/ServerBrowser.ts` | live-turn-guard: avoid blocking the preview mirror loop on slow/stuck tabs, catch mirror errors, and dismiss blocking JS dialogs before reload via `forkPreviewReliability.ts` |
+| `apps/server/src/device/SshDeviceHost.ts` | live-turn-guard: clear `wantsAgent` on agent-start failure so hub-only fallback reconnects cleanly |
+| `apps/server/src/device/DeviceHubProxy.ts` | live-turn-guard: strip `sec-websocket-extensions` and apply drain backpressure via `forkDeviceHubProxy.ts` on hub-to-client frames |
+| `apps/server/src/device/LocalDeviceHost.ts` | live-turn-guard: bound device hub shutdown with `forceKillAfter` |
+| `apps/server/src/mcp/McpClientOAuth.ts` | live-turn-guard: cap negative OAuth discovery cache TTL to 30 seconds |
+| `apps/server/src/guest/GuestShareService.ts` | live-turn-guard: keep guest submit commit uninterruptible after `onError` so disconnects do not orphan accepted files |
+| `apps/server/src/speech/OpenRouterSignIn.ts` | live-turn-guard: track and await in-flight OAuth exchanges via `forkOpenRouterExchanges.ts` with a 15-second timeout |
+| `apps/server/src/secrets/SecretRequests.ts` | live-turn-guard: key `answerLock` per card, use random UUID command IDs on retries, and skip sweep deletion on transient read errors |
 
 <!-- prettier-ignore-end -->

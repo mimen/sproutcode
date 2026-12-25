@@ -490,6 +490,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
             {
               cwd: workingDirectory,
               detached: false,
+              forceKillAfter: "5 seconds", // fork: live-turn-guard
               shell: false,
               stdout: "pipe",
               stderr: "pipe",

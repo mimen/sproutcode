@@ -366,7 +366,12 @@ const make = Effect.gen(function* () {
   const discover = Effect.fn("McpClientOAuth.discover")(function* (url: string) {
     const now = yield* Clock.currentTimeMillis;
     const cached = discovered.get(url);
-    if (cached !== undefined && now - cached.at < DISCOVERY_TTL_MS) return cached.value;
+    // fork: live-turn-guard
+    if (
+      cached !== undefined &&
+      now - cached.at < (cached.value === null ? 30_000 : DISCOVERY_TTL_MS)
+    )
+      return cached.value;
     const resource = parseCredentialDestination(url);
     if (resource === undefined) return null;
     const resourcePath = resource.pathname === "/" ? "" : resource.pathname;

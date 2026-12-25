@@ -91,6 +91,7 @@ import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
+import { forkLeaveBusyPage } from "./forkPreviewReliability.ts"; // fork: live-turn-guard
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import {
@@ -2493,7 +2494,7 @@ const make = Effect.gen(function* () {
 
   /** A pending dialog also leaves the probe unanswered, but its script is waiting, not stuck. */
   const leaveBusyPage = (tab: ServerTab, cdp: CDPSession, budgetMs?: number) =>
-    tab.dialog ? Promise.resolve() : ServerBrowserPage.stopUnresponsiveScript(cdp, budgetMs);
+    forkLeaveBusyPage(tab, cdp, () => broadcastControl(tab), budgetMs); // fork: live-turn-guard
 
   const navigate = async (
     tab: ServerTab,
@@ -3524,12 +3525,16 @@ const make = Effect.gen(function* () {
       if (event.type === "opened" && event.snapshot.runtime === "server") {
         const key = tabKey(event.snapshot.threadId, event.snapshot.tabId);
         if (event.snapshot.automationOwner === undefined || pendingTabs.has(key) || tabs.has(key))
-          await ensureTab(event.snapshot).catch(Function.constVoid);
+          void ensureTab(event.snapshot).catch(Function.constVoid); // fork: live-turn-guard
         return;
       }
       const key = tabKey(event.threadId, event.tabId);
       const tab = tabs.get(key);
       if (event.type === "closed" && !tab && pendingTabs.has(key)) closedPendingTabs.add(key);
+      // fork: live-turn-guard
+      const opening = event.type === "resized" && !tab ? pendingTabs.get(key)?.promise : undefined;
+      if (opening)
+        void opening.then(() => runPromise(mirrorManagerEvent(event)), Function.constVoid);
       if (!tab) return;
       if (event.type === "closed") {
         closedSessions.add(key);
@@ -3541,7 +3546,7 @@ const make = Effect.gen(function* () {
         const setting = event.snapshot.viewport ?? FILL_PREVIEW_VIEWPORT;
         // Desktop tabs record the setting at once, so status need not wait behind an agent action.
         if (tab.desktop) tab.setting = setting;
-        await tab.control
+        void tab.control // fork: live-turn-guard
           .system(async () => {
             const applied = tab.desktop ? tab.desktopSetting : tab.setting;
             if (!viewportSettingsEqual(setting, applied)) await applySetting(tab, setting);
@@ -4354,7 +4359,14 @@ const make = Effect.gen(function* () {
   // right after startup would publish its `opened` event to no one and never load.
   const managerEvents = yield* manager.subscribeEvents;
   yield* Stream.fromSubscription(managerEvents).pipe(
-    Stream.runForEach(mirrorManagerEvent),
+    // fork: live-turn-guard
+    Stream.runForEach((event) =>
+      mirrorManagerEvent(event).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("server preview mirror event failed", { cause }),
+        ),
+      ),
+    ),
     Effect.forkScoped,
   );
   if (

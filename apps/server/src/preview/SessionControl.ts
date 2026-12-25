@@ -151,7 +151,8 @@ export class SessionControl {
     return this.around(run, true);
   }
 
-  system<A>(run: () => Promise<A>) {
+  async system<A>(run: () => Promise<A>) {
+    // fork: live-turn-guard
     this.assertOpen();
     return this.enqueue(async () => {
       this.assertOpen();
