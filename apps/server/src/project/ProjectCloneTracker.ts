@@ -224,29 +224,18 @@ export const make = Effect.gen(function* () {
   ) {
     const pulses = yield* Queue.sliding<void>(1);
     yield* watchForStall(projectId, pulses).pipe(Effect.forkScoped);
-    return yield* repositories
-      .cloneRepository(
-        {
-          remoteUrl: tracked.input.cloneUrl,
-          destinationPath: tracked.input.destinationPath,
-          protocol: tracked.input.protocol,
-        },
-        {
-          onProgress: (update) =>
-            Queue.offer(pulses, undefined).pipe(Effect.andThen(progress(projectId, update))),
-          timeoutMs: null,
-        },
-      )
-      .pipe(
-        // fork: live-turn-guard
-        Effect.catch((error) =>
-          forkCleanupFailedGitClone(
-            error,
-            tracked.input.destinationPath,
-            repositories.discardClone,
-          ),
-        ),
-      );
+    return yield* repositories.cloneRepository(
+      {
+        remoteUrl: tracked.input.cloneUrl,
+        destinationPath: tracked.input.destinationPath,
+        protocol: tracked.input.protocol,
+      },
+      {
+        onProgress: (update) =>
+          Queue.offer(pulses, undefined).pipe(Effect.andThen(progress(projectId, update))),
+        timeoutMs: null,
+      },
+    );
   }, Effect.scoped);
 
   /**
@@ -258,6 +247,14 @@ export const make = Effect.gen(function* () {
   const runClone = (projectId: ProjectId, tracked: TrackedClone) =>
     Effect.uninterruptibleMask((restore) =>
       restore(cloneWatchingForStall(projectId, tracked)).pipe(
+        // fork: live-turn-guard
+        Effect.catch((error) =>
+          forkCleanupFailedGitClone(
+            error,
+            tracked.input.destinationPath,
+            repositories.discardClone,
+          ),
+        ),
         Effect.onExit((exit) =>
           Exit.isSuccess(exit)
             ? Effect.void
