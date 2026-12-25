@@ -33,9 +33,7 @@ function keyOf(workflowName: string | null, name: string): string {
 }
 
 /**
- * Prevents a passing run from one GitHub event or app from hiding a failed run of the same
- * job name from another origin (Z1). Steps aside when any entry is still running/held, and
- * leaves `cancelled` runs untouched so cancelled duplicate push runs do not fail passing PRs.
+ * Keep a cross-origin `failure` visible when another event or app passes the same check name.
  */
 export function forkPreserveCrossOriginFailures(
   raw: ReadonlyArray<RawCheckOrigin> | null | undefined,
