@@ -222,6 +222,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/Sidebar.forkBots.logic.test.ts`,
       `${web}/threadActionMenu.forkBots.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/forkBotReplyReveal.test.ts`,
     ],
     also: [
       `${web}/settings/ForkBotsMap.logic.test.ts`,
@@ -492,6 +493,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/scheduledTasks/forkScheduleGrace.test.ts`,
       "apps/mobile-nitro/src/state/forkAttachmentUploadError.test.ts",
       "packages/source-control-github/src/server/forkPullRequestChecks.test.ts",
+      `${server}/project/forkFailedCloneCleanup.test.ts`,
+      "apps/web/src/markdown/forkWordsHastDepth.test.ts",
     ],
   },
   {

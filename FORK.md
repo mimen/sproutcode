@@ -527,6 +527,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/ssh/src/command.ts` | ssh-tunnel-safety: cap password prompts at 1, quote ControlPath, and set `ClearAllForwardings=yes` after `preHostArgs` |
 | `packages/ssh/src/tunnel.ts` | ssh-tunnel-safety: bind direct tunnels to `127.0.0.1`, keep stdin piped with remote `cat` so crashes close tunnels, and pass `ClearAllForwardings=no` on `-O cancel` |
 | `packages/ssh/src/tunnel.test.ts` | ssh-tunnel-safety: match `127.0.0.1:` direct forwards and `-L` tunnel commands |
+| `apps/server/src/project/ProjectCloneTracker.ts` | live-turn-guard: clean up partial Git clones immediately at failure and never delete hand-made checkouts on Retry or Remove project via `forkFailedCloneCleanup.ts` |
+| `apps/server/src/project/ProjectCloneTracker.test.ts` | live-turn-guard: non-Git clone failure no longer discards the destination folder on retry |
+| `apps/web/src/markdown/wordsHast.ts` | live-turn-guard: cap raw HTML tag nesting depth at 256 to prevent call-stack crashes |
 | `apps/server/src/scheduledTasks/Schedule.ts` | live-turn-guard: scale fixed-time catch-up grace window by schedule cadence via `forkScheduleGrace.ts` so reboots and outages do not skip weekly or daily tasks |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts` | live-turn-guard: align missed daily-slot test with the 12-hour cadence-aware daily grace window |
 
