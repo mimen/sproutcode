@@ -299,10 +299,7 @@ export function useForkBotsTab(input: {
     );
   };
 
-  const threadItems = useMemo(
-    () => (tab ? forkSelectableBotsTabItems(items) : null),
-    [tab, items],
-  );
+  const threadItems = useMemo(() => (tab ? forkSelectableBotsTabItems(items) : null), [tab, items]);
 
   return {
     items: tab ? items : null,

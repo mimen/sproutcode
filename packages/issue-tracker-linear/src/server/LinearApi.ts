@@ -278,16 +278,16 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ "linear.operation": operation });
     const key = token ?? (yield* storedToken(operation));
     return yield* run(client).pipe(
-      // fork: live-turn-guard
-      Effect.timeoutOrElse({
-        duration: "30 seconds",
-        orElse: () => Effect.fail(fail(operation, "failed", "Linear did not respond in time.")),
-      }),
       Effect.catch((error) =>
         Effect.flatMap(Clock.currentTimeMillis, (now) =>
           Effect.fail(toTrackerError(operation, error, now)),
         ),
       ),
+      // fork: live-turn-guard
+      Effect.timeoutOrElse({
+        duration: "30 seconds",
+        orElse: () => Effect.fail(fail(operation, "failed", "Linear did not respond in time.")),
+      }),
       Effect.provideService(LinearToken, key),
     );
   });

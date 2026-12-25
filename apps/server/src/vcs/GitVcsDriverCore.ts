@@ -11879,7 +11879,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     "fetchRemoteBranch",
   )(function* (input) {
     const targetRef = `refs/remotes/${input.remoteName}/${input.remoteBranch}`;
-    yield* runLongFetch("GitVcsDriver.fetchRemoteBranch.fetch", input.cwd, [ // fork: live-turn-guard
+    yield* runLongFetch("GitVcsDriver.fetchRemoteBranch.fetch", input.cwd, [
+      // fork: live-turn-guard
       "fetch",
       "--quiet",
       "--no-tags",

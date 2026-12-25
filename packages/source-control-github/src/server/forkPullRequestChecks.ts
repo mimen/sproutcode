@@ -10,10 +10,13 @@ interface RawCheckOrigin {
   readonly name?: string | null | undefined;
   readonly context?: string | null | undefined;
   readonly workflowName?: string | null | undefined;
-  readonly workflowRun?: {
-    readonly event: string;
-    readonly workflow: { readonly id: string };
-  } | null | undefined;
+  readonly workflowRun?:
+    | {
+        readonly event: string;
+        readonly workflow: { readonly id: string };
+      }
+    | null
+    | undefined;
 }
 
 const UNFINISHED_AT = new Set(["9999-12-31T23:59:59Z", "9999-12-31T23:59:58Z"]);
@@ -72,11 +75,16 @@ export function forkPreserveCrossOriginFailures(
   const failingOverride = new Map<string, PullRequestCheck>();
   for (const [key, list] of entriesByKey) {
     if ((rawOriginsByKey.get(key)?.size ?? 0) < 2) continue;
-    if (list.some((e) => e.check.status === "pending" || (e.at !== null && UNFINISHED_AT.has(e.at)))) {
+    if (
+      list.some((e) => e.check.status === "pending" || (e.at !== null && UNFINISHED_AT.has(e.at)))
+    ) {
       continue;
     }
     // Check per-origin latest status so a rerun within the SAME origin still supersedes its own failure.
-    const latestByOrigin = new Map<string, { readonly at: string; readonly check: PullRequestCheck }>();
+    const latestByOrigin = new Map<
+      string,
+      { readonly at: string; readonly check: PullRequestCheck }
+    >();
     let rawIndex = 0;
     for (const entry of list) {
       let origin = "unknown";

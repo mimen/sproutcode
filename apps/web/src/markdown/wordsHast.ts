@@ -425,7 +425,8 @@ function tokenize(
       );
     }
     // The HTML parser ignores `/>` on elements that are not void, such as `<a/>`.
-    if (stack.length < 256 && !VOID.has(tagName) && (!match[4] || !inSvg)) { // fork: live-turn-guard
+    if (stack.length < 256 && !VOID.has(tagName) && (!match[4] || !inSvg)) {
+      // fork: live-turn-guard
       stack.push(element);
       if (tagName === "svg") svgDepth++;
     }

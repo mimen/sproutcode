@@ -224,23 +224,29 @@ export const make = Effect.gen(function* () {
   ) {
     const pulses = yield* Queue.sliding<void>(1);
     yield* watchForStall(projectId, pulses).pipe(Effect.forkScoped);
-    return yield* repositories.cloneRepository(
-      {
-        remoteUrl: tracked.input.cloneUrl,
-        destinationPath: tracked.input.destinationPath,
-        protocol: tracked.input.protocol,
-      },
-      {
-        onProgress: (update) =>
-          Queue.offer(pulses, undefined).pipe(Effect.andThen(progress(projectId, update))),
-        timeoutMs: null,
-      },
-    ).pipe(
-      // fork: live-turn-guard
-      Effect.catch((error) =>
-        forkCleanupFailedGitClone(error, tracked.input.destinationPath, repositories.discardClone),
-      ),
-    );
+    return yield* repositories
+      .cloneRepository(
+        {
+          remoteUrl: tracked.input.cloneUrl,
+          destinationPath: tracked.input.destinationPath,
+          protocol: tracked.input.protocol,
+        },
+        {
+          onProgress: (update) =>
+            Queue.offer(pulses, undefined).pipe(Effect.andThen(progress(projectId, update))),
+          timeoutMs: null,
+        },
+      )
+      .pipe(
+        // fork: live-turn-guard
+        Effect.catch((error) =>
+          forkCleanupFailedGitClone(
+            error,
+            tracked.input.destinationPath,
+            repositories.discardClone,
+          ),
+        ),
+      );
   }, Effect.scoped);
 
   /**
@@ -451,7 +457,8 @@ export const make = Effect.gen(function* () {
     // Git may have finished while the interrupt was landing; the project
     // is going away either way, but a complete checkout is the user's.
     const after = yield* get(projectId);
-    if (tracked.snapshot.phase === "running" && after?.phase !== "done") { // fork: live-turn-guard
+    if (tracked.snapshot.phase === "running" && after?.phase !== "done") {
+      // fork: live-turn-guard
       yield* repositories.discardClone(tracked.input.destinationPath).pipe(Effect.ignore);
     }
     yield* clearRetention(projectId);

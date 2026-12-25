@@ -576,7 +576,8 @@ describe("ssh tunnel scripts", () => {
       let staleRequests = 0;
       const spawner = ChildProcessSpawner.make((command) =>
         Effect.sync(() => {
-          if (!commandArgs(command).includes("-L")) // fork: ssh-tunnel-safety
+          if (!commandArgs(command).includes("-L"))
+            // fork: ssh-tunnel-safety
             return makeSuccessfulProcess('{"remotePort":3773}\n');
           const first = ++forwards === 1;
           return ChildProcessSpawner.makeHandle({
@@ -649,7 +650,8 @@ describe("ssh tunnel scripts", () => {
               makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport ${configPort}\n`),
             );
           }
-          if (args.includes("-L")) { // fork: ssh-tunnel-safety
+          if (args.includes("-L")) {
+            // fork: ssh-tunnel-safety
             const port = Number(args[args.indexOf("-p") + 1]);
             return Effect.succeed(makeRunningProcess(() => killedPorts.push(port)));
           }
@@ -702,7 +704,8 @@ describe("ssh tunnel scripts", () => {
             makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport 22\n`),
           );
         }
-        if (args.includes("-L")) { // fork: ssh-tunnel-safety
+        if (args.includes("-L")) {
+          // fork: ssh-tunnel-safety
           return Effect.succeed(makeRunningProcess(() => undefined));
         }
         return Effect.succeed(makeSuccessfulProcess('{"remotePort":3773}\n'));
@@ -888,7 +891,8 @@ describe("ssh tunnel scripts", () => {
               }
               return makeSuccessfulProcess("");
             }
-            if (args.includes("-L")) { // fork: ssh-tunnel-safety
+            if (args.includes("-L")) {
+              // fork: ssh-tunnel-safety
               const tunnel = makeRunningProcess(() => undefined);
               if (isTarget && ++tunnels === 1 && stalledStep === "local tunnel") {
                 return {

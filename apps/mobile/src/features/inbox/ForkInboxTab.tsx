@@ -1,6 +1,6 @@
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -69,6 +69,8 @@ export function useForkInboxHistoryButton(tab: string) {
   ) : null;
 }
 
+const UNHANDLED_LINK = Symbol("unhandled");
+
 /** The Inbox as a page: how Android reaches it from Chats, and where a link to it leads. */
 export function InboxRouteScreen({
   route,
@@ -79,17 +81,15 @@ export function InboxRouteScreen({
   const hasTab = useEnabledNavigationTabs().includes("inbox");
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
-  const item = route.params?.item;
-  const settle = () => {
-    // Where the Inbox has a tab, a link opens that rather than a second one over it.
-    if (hasTab) selectTab("inbox");
-    if (item) openEntry(item);
-  };
+  const handled = useRef<typeof route.params | typeof UNHANDLED_LINK>(UNHANDLED_LINK);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it hand over to the tab and the entry it names
   useEffect(() => {
-    settle();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once per link params object that reaches this page
-  }, [route.params]);
+    if (handled.current === route.params) return;
+    handled.current = route.params;
+    // Where the Inbox has a tab, a link opens that rather than a second one over it.
+    if (hasTab) selectTab("inbox");
+    if (route.params?.item) openEntry(route.params.item);
+  }, [hasTab, openEntry, route.params, selectTab]);
   return (
     <>
       <AppBar

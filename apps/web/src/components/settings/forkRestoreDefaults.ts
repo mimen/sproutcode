@@ -1,10 +1,7 @@
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 
-import {
-  isDefaultSidebarRowLayout,
-  resolveSidebarRowLayout,
-} from "../sidebar/sidebarRowLayout";
+import { isDefaultSidebarRowLayout, resolveSidebarRowLayout } from "../sidebar/sidebarRowLayout";
 import type { ScopedSettingsPatch } from "./scopedSettings";
 import type { SettingsScopeSearch } from "./settingsScope";
 import { sameSnoozePresets } from "./SnoozePresetsSettings";

@@ -38,24 +38,26 @@ export function useForkBotReplyReveal(input: {
   }
   const revealed = useRef<string | null>(null);
   const { messageId } = current;
+  const { listRef, onLeaveEnd, ready, rows } = input;
+  const rowCount = rows.length;
   const index =
     messageId === null
       ? -1
-      : input.rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
+      : rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the external virtual list once its rows include the reply
   useEffect(() => {
-    if (!input.ready || index < 0 || messageId === null) return;
+    if (!ready || index < 0 || messageId === null) return;
     const once = `${key}\n${messageId}`;
     if (revealed.current === once) return;
     revealed.current = once;
-    const list = input.listRef.current;
-    if (forkReplyJumpLeavesEnd(list?.getState?.(), index, input.rows.length)) {
-      input.onLeaveEnd?.();
+    const list = listRef.current;
+    if (forkReplyJumpLeavesEnd(list?.getState?.(), index, rowCount)) {
+      onLeaveEnd?.();
     }
     void list?.scrollToIndex({
       index,
       animated: false,
       viewOffset: FORK_BOT_REPLY_VIEW_OFFSET,
     });
-  }, [input.ready, index, messageId, key, input.listRef, input.onLeaveEnd, input.rows.length]);
+  }, [ready, index, messageId, key, listRef, onLeaveEnd, rowCount]);
 }

@@ -1,5 +1,7 @@
-import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import { SourceControlRepositoryError } from "@t3tools/source-control-core/server/SourceControlRepositoryError";
+import {
+  SourceControlProviderKind,
+  SourceControlRepositoryError,
+} from "@t3tools/contracts/sourceControl";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 

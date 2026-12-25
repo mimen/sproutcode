@@ -111,6 +111,7 @@ it("lets free subscriptions run while limited bots wait without exceeding three 
   // All three accepted Claude bots hit a subscription hold (on: null).
   const hold = {
     home: { instanceId: claude, model: "default" },
+    homeName: "Claude",
     on: null,
     resetAt: "2026-12-25T10:00:00.000Z",
     since: "2026-12-25T09:00:00.000Z",
@@ -124,9 +125,7 @@ it("lets free subscriptions run while limited bots wait without exceeding three 
   }
 
   // Free Codex bots now start, while lim-4 and lim-5 stay paused on the held Claude subscription.
-  await vi.waitFor(() =>
-    expect(started).toEqual(["lim-1", "lim-2", "lim-3", "free-1", "free-2"]),
-  );
+  await vi.waitFor(() => expect(started).toEqual(["lim-1", "lim-2", "lim-3", "free-1", "free-2"]));
   expect(started).not.toContain("lim-4");
   expect(started).not.toContain("lim-5");
 });

@@ -34,7 +34,11 @@ it.effect.each(["openai", "xai", "elevenlabs"] as const)(
       let cached: string | undefined;
       const read = vi.fn((_refs, opts?: { readonly fresh?: boolean }) =>
         Effect.sync(() => [
-          opts?.fresh ? (resolved !== undefined ? (cached = resolved) : undefined) : (cached ??= resolved),
+          opts?.fresh
+            ? resolved !== undefined
+              ? (cached = resolved)
+              : undefined
+            : (cached ??= resolved),
         ]),
       );
       const upstream = vi.fn<typeof fetch>(async () => Response.json({ text: "hello" }));

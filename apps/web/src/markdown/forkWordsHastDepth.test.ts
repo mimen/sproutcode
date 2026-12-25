@@ -1,9 +1,9 @@
-import type { Element, ElementContent, Root } from "hast";
+import type { Element, Root, RootContent } from "hast";
 import { expect, it } from "vite-plus/test";
 
-import { markdownToHast } from "./wordsHast";
+import { wordsHast } from "./wordsHast";
 
-function maxDepth(node: Root | ElementContent, depth = 0): number {
+function maxDepth(node: Root | RootContent, depth = 0): number {
   if (node.type !== "root" && node.type !== "element") return depth;
   let deepest = depth;
   for (const child of (node as Root | Element).children) {
@@ -13,9 +13,9 @@ function maxDepth(node: Root | ElementContent, depth = 0): number {
   return deepest;
 }
 
-it("caps deeply nested unclosed HTML tags instead of overflowing the call stack (AA3)", async () => {
+it("caps deeply nested unclosed HTML tags instead of overflowing the call stack (AA3)", () => {
   const input = `${"<b>".repeat(4_500)}hello`;
-  const hast = await markdownToHast(input, {
+  const hast = wordsHast(input, {
     math: false,
     breaks: false,
     escapeHtml: false,

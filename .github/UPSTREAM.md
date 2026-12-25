@@ -72,8 +72,8 @@ Each link points to an example from 2026. These changes still need to be separat
 | [Oct 19](https://github.com/mimen/sproutcode/commit/dada3d110b9) Pairing              | Handle a new pairing link in a tab already on the pairing screen. The route has changed since this fix. <!-- features: pairing-hash -->                                                                                                |
 | [Oct 11](https://github.com/mimen/sproutcode/commit/633f9f86a6f) Sender device        | Identify which device sent a message. Review the [earlier proposal](https://github.com/pingdotgg/t3code/pull/20112) before revisiting what agents should see. <!-- features: device-sender -->                                         |
 | [Oct 10](https://github.com/mimen/sproutcode/commit/42b3b543711) One-shot threads     | Settle on successful completion while respecting pins and open questions. Compare [the related request](https://github.com/pingdotgg/t3code/discussions/13070) before deciding when to hide the thread. <!-- features: one-shot -->    |
-| SSH tunnel safety | Bind direct forwards to `127.0.0.1`, quote `ControlPath`, cap password prompts at 1, clear user config forwardings, and exit tunnels when the desktop crashes. <!-- features: ssh-tunnel-safety --> |
-| Scoped restore defaults | Reset only keys changed on the target (comparing snooze presets order-insensitively) and drop project/checkout axes from Restore device defaults. <!-- features: restore-defaults --> |
+| SSH tunnel safety                                                                     | Bind direct forwards to `127.0.0.1`, quote `ControlPath`, cap password prompts at 1, clear user config forwardings, and exit tunnels when the desktop crashes. <!-- features: ssh-tunnel-safety -->                                    |
+| Scoped restore defaults                                                               | Reset only keys changed on the target (comparing snooze presets order-insensitively) and drop project/checkout axes from Restore device defaults. <!-- features: restore-defaults -->                                                  |
 
 ## What stays in this fork
 

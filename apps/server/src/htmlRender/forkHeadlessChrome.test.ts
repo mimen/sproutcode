@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,19 +18,23 @@ interface FakeChromeOptions {
 }
 
 function fakeChromeSpawner(options: FakeChromeOptions) {
-  const received: Array<{ readonly method: string; readonly params?: Record<string, unknown> }> = [];
+  const received: Array<{ readonly method: string; readonly params?: Record<string, unknown> }> =
+    [];
   const encoder = new TextEncoder();
 
   const spawner = ChildProcessSpawner.make((command) =>
     Effect.gen(function* () {
-      const incoming = yield* Queue.unbounded<Uint8Array>();
+      const incoming = yield* Queue.unbounded<Uint8Array, Cause.Done>();
       const exited = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
       const push = (payload: unknown) =>
         Queue.offer(incoming, encoder.encode(`${JSON.stringify(payload)}\0`)).pipe(Effect.asVoid);
 
       const standard = ChildProcess.isStandardCommand(command) ? command : null;
       const fd3 = standard?.options.additionalFds?.fd3;
-      const outgoing = fd3?.type === "input" ? fd3.stream : Stream.empty;
+      const outgoing: Stream.Stream<Uint8Array> =
+        typeof fd3 === "object" && fd3 !== null && "type" in fd3 && fd3.type === "input"
+          ? (fd3.stream as Stream.Stream<Uint8Array>)
+          : Stream.empty;
 
       let partial = "";
       let sessionCounter = 0;

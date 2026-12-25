@@ -109,7 +109,11 @@ it("keeps Chats' remembered thread while clearing reopened when a bot opens on i
     index: 1,
     routes: [
       { key: "home", name: "Home" },
-      { key: "bot-1", name: "Thread", params: { environmentId: ENVIRONMENT_ID, threadId: BOT_THREAD_ID } },
+      {
+        key: "bot-1",
+        name: "Thread",
+        params: { environmentId: ENVIRONMENT_ID, threadId: BOT_THREAD_ID },
+      },
     ],
   } as never);
   expect(currentWorkspaceSelections().threads).toMatchObject(chat);
