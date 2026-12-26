@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
-  appendUnsentAnswers,
   forkInboxLabel,
   NO_QUESTION_REPLY,
   openQuestionsKey,
@@ -9,7 +8,6 @@ import {
   type PendingThreadRequests,
   takesReply,
   type ThreadPendingUserInput,
-  unsentCustomAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -34,7 +32,6 @@ import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useStableCallback } from "../lib/useStableCallback";
 import { appAtomRegistry } from "./atom-registry";
-import { userInputDraftsByRequestKeyAtom } from "./fork-answer-drafts";
 import {
   adoptSavedReply,
   carryReply,
@@ -47,9 +44,9 @@ import {
 import { useQueuedRunEdit } from "./queued-run-edit";
 import { useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
-import { getComposerDraftSnapshot, setComposerDraftText } from "./use-composer-drafts";
+import { setComposerDraftText } from "./use-composer-drafts";
 import {
-  returnUnsentAttachmentsToThreadDraft,
+  returnUnsentAnswersToThreadDraft,
   useThreadRequestsForInbox,
 } from "./use-selected-thread-requests";
 import { useQuietThreadStructure } from "./use-thread-detail";
@@ -73,27 +70,6 @@ export const questionJumpAtom = Atom.family((_threadKey: string) =>
 );
 /** Answers on their way, whether the card or the composer sent them. */
 const respondingAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
-
-/** Hands a reply's words and files to the thread's own message. */
-function moveReplyToMessage(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  requestId: RuntimeRequestId,
-) {
-  const threadKey = scopedThreadKey(environmentId, threadId);
-  const answers = unsentCustomAnswers(
-    appAtomRegistry.get(userInputDraftsByRequestKeyAtom),
-    environmentId,
-    threadId,
-    [requestId],
-  );
-  if (answers.length > 0)
-    setComposerDraftText(
-      threadKey,
-      appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, answers),
-    );
-  returnUnsentAttachmentsToThreadDraft(environmentId, threadId, [requestId]);
-}
 
 /** Open secrets and drafts, which have their own cards in the conversation. */
 function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
@@ -298,7 +274,7 @@ export function useForkQuestions(
     }),
     onMoveToMessage: useStableCallback((requestId: RuntimeRequestId) => {
       if (!ref) return;
-      moveReplyToMessage(ref.environmentId, ref.threadId, requestId);
+      returnUnsentAnswersToThreadDraft(ref.environmentId, ref.threadId, [requestId]);
       questionReplies.discard(ref, requestId);
       sync();
     }),

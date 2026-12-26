@@ -40,7 +40,7 @@ export function scheduledRunTaskId(
   return prompt?.type === "user_message" ? prompt.scheduledTaskId : undefined;
 }
 
-/** Ordinal of the latest started fresh-context run. Runs before it never reach a provider again. */
+/** Ordinal of the latest started, not rolled back, fresh-context run. Runs before it never reach a provider again. */
 export function contextBoundaryOrdinal(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & ForkBotProjection, // fork: bots
 ): number {
@@ -49,6 +49,7 @@ export function contextBoundaryOrdinal(
     if (
       run.freshContext === true &&
       run.status !== "queued" &&
+      run.status !== "rolled_back" &&
       !cancelledBeforeStart(run) &&
       run.ordinal > boundary &&
       !isSideRun(projection, run) // fork: bots

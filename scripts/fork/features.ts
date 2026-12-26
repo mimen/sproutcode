@@ -454,7 +454,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "subagents-reload",
     does: "A thread opened again shows what its running subagent did meanwhile.",
     labels: ["live-turn-guard"],
-    paths: /state\/threads\.ts/,
+    paths: /state\/environmentThreads\.ts/,
     tests: [
       `${runtime}/state/forkLiveSubagentReload.test.ts`,
       `${runtime}/state/threads-sync.test.ts`,

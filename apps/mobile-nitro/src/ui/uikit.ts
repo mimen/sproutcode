@@ -14,6 +14,11 @@ export function dismissKeyboard(): void {
   native.dismiss();
 }
 
+export function androidBottomChromeLine(): number {
+  native ??= new T3UIKit();
+  return native.androidBottomChromeLine();
+}
+
 export function isListScrolling(): boolean {
   native ??= new T3UIKit();
   return native.isListScrolling();
@@ -176,11 +181,19 @@ export function confirm(input: {
 /** Resolves the entered text, or undefined when cancelled. */
 export function prompt(input: {
   readonly title: string;
+  readonly message?: string;
+  readonly placeholder?: string;
   readonly initialValue: string;
   readonly confirmText: string;
 }): Promise<string | undefined> {
   native ??= new T3UIKit();
-  return native.prompt(input.title, input.initialValue, input.confirmText);
+  return native.prompt(
+    input.title,
+    input.message ?? "",
+    input.placeholder ?? "",
+    input.initialValue,
+    input.confirmText,
+  );
 }
 
 /**

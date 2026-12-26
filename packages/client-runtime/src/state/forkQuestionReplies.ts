@@ -4,7 +4,6 @@ import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { scopedThreadKey } from "../environment/index.ts";
-import type { PendingUserInputDraftAnswer } from "./pendingUserInput.ts";
 import {
   type HeldReply,
   keepHeldReplies,
@@ -23,26 +22,6 @@ import {
   type ThreadRequestsResolved,
   userInputDraftKey,
 } from "./threadRequests.ts";
-
-/** Typed answers these requests hold, each trimmed, without the empty ones. */
-export function unsentCustomAnswers(
-  draftsByRequestKey: Record<string, Record<string, PendingUserInputDraftAnswer>>,
-  environmentId: string,
-  threadId: string,
-  requestIds: ReadonlyArray<string>,
-): string[] {
-  return requestIds.flatMap((requestId) =>
-    Object.values(draftsByRequestKey[userInputDraftKey(environmentId, threadId, requestId)] ?? {})
-      .map((draft) => draft.customAnswer?.trim() ?? "")
-      .filter((answer) => answer.length > 0),
-  );
-}
-
-/** The composer text with unsent answers after it, each in its own paragraph. */
-export function appendUnsentAnswers(draftText: string, answers: ReadonlyArray<string>): string {
-  const text = draftText.trimEnd();
-  return [...(text ? [text] : []), ...answers].join("\n\n");
-}
 
 /** Someone who just emptied a message to retype it is still writing to the thread. */
 const MESSAGE_TYPING_IDLE_MS = 1_500;

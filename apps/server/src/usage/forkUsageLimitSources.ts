@@ -5,7 +5,7 @@ import type { UsageLimitSourceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
+import { windowLimitsModel } from "@t3tools/shared/usageLimits";
 
 /** A Codex plan's own windows decide its limit, so its separate credit window counts only without them. */
 export function forkPlanUsageWindows(

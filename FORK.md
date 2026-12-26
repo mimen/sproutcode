@@ -228,7 +228,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots, collab, inbox: exports `dispatch` for `forkCommands.ts`; inbox: `startTurn` and `respondToThreadUserInput` pass `forkInboxTalk`, `forkBotResolutions`, `forkLand`, `forkOffer` and `forkRevision` |
-| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner`; bots: settling a bot's chat ends the chat in the list at once |
+| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner` |
+| `packages/client-runtime/src/state/threadShellUpdates.ts` | bots: settling a bot's chat ends the chat in the list at once, and un-settling reopens it |
 | `apps/web/src/components/sidebar/SidebarThreadGroup.tsx` | bots: a bot section's groups stay pinnable, and so do its Needs you groups; pin-chip: a pinned group's heading carries the pin |
 | `apps/web/src/components/sidebar/SidebarThreadRow.tsx` | bots: a card with a `bot` view sits on the tray at the old bot row's height, with a fixed-width status slot and an icon-only Settle, draws bot items and status (an asking bot keeps the row status), dims, adds a hover-card line; exported `RelativeTimeLabel`; bots: a bot row's hover action sits beside Settle; compact-status: status words carry `data-status-text` and hide in the icon-only form; bot-rails: a bot row draws `ForkBotRail`; pin-chip: the pin draws where the layout puts the Pin item (folder and outline rows keep it fixed and hide it when Pin is hidden); no-project-label: no icon for a thread without a project; bots: a bot among the threads carries its own icon; owner-item: the Owner item draws the owning bots where the layout puts it; pin-chip: rows of a pinned group draw no pin |
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot |
@@ -299,6 +300,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `.agents/skills/test-t3-app/references/sqlite-fixtures.md` | test-harness-provider-safety: document `--disable-providers` / `--no-restart-continuation` guards for isolated dev servers against copied live `statev2.sqlite` |
 | `apps/server/src/config.ts` | live-turn-guard: optional `disableProviders` and `noRestartContinuation` flags on `ServerConfig` |
 | `apps/server/src/cli/config.ts` | live-turn-guard: resolves `--disable-providers` / `T3CODE_DISABLE_PROVIDERS` and `--no-restart-continuation` / `T3CODE_NO_RESTART_CONTINUATION` |
+| `apps/server/src/cli/serverFlags.ts` | live-turn-guard: offers `--disable-providers` and `--no-restart-continuation` on the server commands |
 | `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` | live-turn-guard: disables startup/shutdown restart continuations when guarded; bots: a restart does not hold the queue of a bot waiting for a subscription; inbox: retry cut Inbox answers instead of holding them for thread queue review |
 | `apps/server/src/orchestration-v2/RestartContinuation.ts` | live-turn-guard: skips `continueRestartedRun` when guarded |
 | `apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts` | live-turn-guard: blocks non-replay provider `openSession` calls when `--disable-providers` is set |
@@ -475,7 +477,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
 | `apps/mobile/src/features/settings/SettingsProviderAccountsRouteScreen.tsx` | inbox: open one account's sign-in from an Inbox request |
 | `apps/mobile/src/features/threads/threadList.ts` | flat-settled: no group headings among settled threads |
-| `apps/server/src/binCli.ts` | live-turn-guard: pass the fork's two flags to the default command |
 | `apps/server/src/httpResponseErrorGuard.ts` | branding: use the fork name on the page shown while the server starts |
 | `apps/server/src/provider/CodexAuthCallbackPage.ts` | branding: use the fork name on the Codex sign-in page |
 | `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: keep `refreshAll` claim-and-fork uninterruptible via `forkProviderRegistryRefresh.ts` |
@@ -489,7 +490,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/preview/usePreviewSession.ts` | live-turn-guard: evict idle empty preview threads when the session sync finalizer runs |
 | `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
 | `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |
-| `packages/client-runtime/src/state/threads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `packages/client-runtime/src/state/environmentThreads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
 | `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: a child result whose wake failed is named on the parent's next turn |
 | `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |

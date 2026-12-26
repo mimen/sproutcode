@@ -40,7 +40,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import { applyToProjection, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
+import { windowLimitsModel } from "@t3tools/shared/usageLimits";
 import { forkPlanUsageWindows } from "../usage/forkUsageLimitSources.ts";
 
 const MINUTE_MS = 60_000;
