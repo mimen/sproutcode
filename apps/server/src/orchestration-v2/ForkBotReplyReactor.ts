@@ -1,6 +1,7 @@
 import { CommandId, type ThreadId } from "@t3tools/contracts";
 import type { OrchestrationV2ConversationMessage, OrchestrationV2Run } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -84,7 +85,7 @@ const make = Effect.gen(function* () {
         WHERE thread_id = ${input.threadId} AND run_id = ${run.id} AND role = 'assistant'
         ORDER BY created_at DESC
         LIMIT 1
-      `;
+      `.pipe(NodeSqliteClient.readOnly);
       yield* orchestrator.dispatch({
         type: "thread.bot.reply",
         // Deterministic, so a replayed completion records the reply once.

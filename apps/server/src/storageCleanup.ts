@@ -58,6 +58,8 @@ import { checkpointRefForScopeOrdinal } from "./orchestration-v2/CheckpointServi
 import { providerThreadLogPath } from "./provider/EventNdjsonLogger.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 // fork: live-turn-guard
+import { forkWithTaskFolderWorkspaceLeases } from "./workspace/forkTaskFolderWorkspaceLease.ts";
+// fork: live-turn-guard
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { MAX_OVERDUE_ARM_MS } from "./orchestration-v2/usageLimitRecovery.ts";
 import * as WorktreeBranchSync from "./orchestration-v2/WorktreeBranchSync.ts";
@@ -1904,8 +1906,10 @@ const make = Effect.gen(function* () {
         ) {
           const blockedTaskFolder = yield* blockedSinceCheck();
           if (blockedTaskFolder !== null) return keep(blockedTaskFolder);
-          return yield* withWorkspaceLease(
-            worktreePath,
+          // fork: live-turn-guard
+          return yield* forkWithTaskFolderWorkspaceLeases(
+            path,
+            taskFolder,
             Effect.gen(function* () {
               const blockedSinceLease = yield* blockedSinceCheck();
               if (blockedSinceLease !== null) return keep(blockedSinceLease);
@@ -1971,7 +1975,7 @@ const make = Effect.gen(function* () {
                   yield* noteLeftover(adminDir, { ...entry, path: keptCheckout.path });
               }
               if (result.kept.length > 0 && deleted && settings.worktreeOnDelete)
-                kept.push(worktreePath);
+                kept.push(taskFolder.root); // fork: live-turn-guard
               yield* gitManager.invalidateStatus(project.workspaceRoot);
               yield* Effect.logInfo("storage cleanup removed task folder", {
                 threadId: thread.id,

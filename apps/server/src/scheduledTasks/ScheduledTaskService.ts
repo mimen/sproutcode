@@ -97,6 +97,11 @@ import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookF
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
 import { withLocalTracing } from "@t3tools/shared/relayTracing";
 import { routineSpan } from "@t3tools/shared/observability";
+// fork: live-turn-guard
+import {
+  forkEnqueueImmediateWebhook,
+  forkRunImmediateWebhookDelivery,
+} from "./forkImmediateWebhookQueue.ts";
 
 export const WEBHOOK_ROUTE_PREFIX = "/api/hooks";
 
@@ -2402,7 +2407,8 @@ export const layer = Layer.effect(
     ) =>
       sql<WebhookDeliveryRow>`
         SELECT d.*, EXISTS (SELECT 1 FROM scheduled_task_webhook_pending p
-          WHERE p.delivery_id = d.delivery_id AND p.state IN ('pending', 'dispatching')) AS pending_window
+          WHERE p.delivery_id = d.delivery_id AND p.state IN ('pending', 'dispatching')
+            AND p.coalesce_key != '') AS pending_window -- fork: live-turn-guard
         FROM scheduled_task_webhook_deliveries d WHERE task_id = ${input.id}
         ORDER BY received_at DESC, rowid DESC
       `.pipe(
@@ -2424,7 +2430,8 @@ export const layer = Layer.effect(
     )(function* (input) {
       const rows = yield* sql<WebhookDeliveryRow>`
           SELECT d.*, EXISTS (SELECT 1 FROM scheduled_task_webhook_pending p
-            WHERE p.delivery_id = d.delivery_id AND p.state IN ('pending', 'dispatching')) AS pending_window
+            WHERE p.delivery_id = d.delivery_id AND p.state IN ('pending', 'dispatching')
+              AND p.coalesce_key != '') AS pending_window -- fork: live-turn-guard
           FROM scheduled_task_webhook_deliveries d WHERE task_id = ${input.id} AND delivery_id = ${input.deliveryId}
         `.pipe(
         NodeSqliteClient.readOnly,
@@ -2649,6 +2656,10 @@ export const layer = Layer.effect(
           yield* sql`DELETE FROM scheduled_task_webhook_relay_deliveries WHERE relay_delivery_id = ${deliveryId.slice("delivery:relay:".length)}`.pipe(
             Effect.mapError(dedupeError),
           );
+        // fork: live-turn-guard
+        yield* sql`DELETE FROM scheduled_task_webhook_pending WHERE delivery_id = ${deliveryId} AND coalesce_key = ''`.pipe(
+          Effect.mapError(dedupeError),
+        );
       },
       (effect) => sql.withTransaction(effect).pipe(Effect.mapError(dedupeError)),
     );
@@ -3072,14 +3083,8 @@ export const layer = Layer.effect(
             });
           });
           // Serialize immediate reservations with persisted window admission.
-          const reserveImmediate = Effect.gen(function* () {
-            yield* checkCapacity;
-            yield* reserve;
-            yield* Ref.update(webhookQueued, (counts) =>
-              new Map(counts).set(queueKey, (counts.get(queueKey) ?? 0) + 1),
-            );
-            queueReserved = true;
-          });
+          // fork: live-turn-guard
+          const reserveImmediate = Effect.andThen(checkCapacity, reserve);
           const admitted = yield* admit(
             Effect.gen(function* () {
               const outcome = yield* acceptImmediateWebhookDedupe(
@@ -3092,12 +3097,22 @@ export const layer = Layer.effect(
               if (outcome === "duplicate") {
                 if (yield* takeDedupeLogSlot(task.id, DateTime.toEpochMillis(now)))
                   yield* log("duplicate", { signatureVerified: signature !== null });
-              } else
+              } else {
+                // fork: live-turn-guard
                 yield* log("accepted", {
                   signatureVerified: signature !== null,
                   missing: rendered.missing,
                   renderedPrompt: rendered.prompt,
                 });
+                // fork: live-turn-guard
+                yield* forkEnqueueImmediateWebhook(
+                  sql,
+                  task,
+                  request,
+                  deliveryId,
+                  DateTime.toEpochMillis(now),
+                );
+              }
               return outcome;
             }),
           ).pipe(Effect.onError(() => release));
@@ -3121,11 +3136,14 @@ export const layer = Layer.effect(
           }
           yield* observe("accepted");
           const permit = yield* webhookPermit(task.id);
-          yield* runWebhookDelivery(task, deliveryId, rendered.prompt).pipe(
+          // fork: live-turn-guard
+          yield* forkRunImmediateWebhookDelivery(
+            sql,
+            deliveryId,
+            runWebhookDelivery(task, deliveryId, rendered.prompt),
+          ).pipe(
             permit.withPermits(1),
             Effect.ensuring(release),
-            // A relay-delivered webhook is traced to the relay; the run it starts is local work
-            // whose spans carry workspace paths.
             withLocalTracing,
             Effect.forkIn(serviceScope),
           );
@@ -3171,16 +3189,18 @@ export const layer = Layer.effect(
           const dispatch = Effect.gen(function* () {
             while (true) {
               const [entry] = yield* sql<{
+                rowid: number; // fork: live-turn-guard
                 delivery_id: string;
                 task_json: string;
                 request_json: string;
                 state: string;
               }>`
-              SELECT delivery_id, task_json, request_json, state FROM scheduled_task_webhook_pending
+              SELECT /* fork: live-turn-guard */ rowid, delivery_id, task_json, request_json, state FROM scheduled_task_webhook_pending
               WHERE task_id = ${taskId} AND state IN ('dispatching', 'running', 'completed', 'failed') ORDER BY due_at, rowid LIMIT 1
             `.pipe(NodeSqliteClient.readOnly);
               if (entry === undefined) return;
-              const remove = sql`DELETE FROM scheduled_task_webhook_pending WHERE delivery_id = ${entry.delivery_id}`;
+              // fork: live-turn-guard
+              const remove = sql`DELETE FROM scheduled_task_webhook_pending WHERE rowid = ${entry.rowid}`;
               if (entry.state === "completed" || entry.state === "failed") {
                 if (entry.state === "failed") {
                   yield* markDeliveryFailed(entry.delivery_id, "The run failed to start.");

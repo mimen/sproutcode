@@ -335,6 +335,14 @@ describe("pending v2 questions", () => {
       expect(see(reply, [approval]).attached).toBe(approval);
     });
 
+    it("never attaches by itself to a pull request the user merges", () => {
+      const merge = ask("merge", 1, {
+        forkFacts: { pullRequest: { repository: "acme/app", number: 42 } },
+      });
+      expect(see(NO_QUESTION_REPLY, [merge]).attached).toBeNull();
+      expect(see(NO_QUESTION_REPLY, [merge, a]).attached).toBe(a);
+    });
+
     it("attaches a new question once, and never over an ordinary message", () => {
       const first = see(NO_QUESTION_REPLY, [a]);
       expect(first.attached).toBe(a);

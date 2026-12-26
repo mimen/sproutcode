@@ -16994,11 +16994,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 Effect.tap(() => Effect.sync(commitOffer)),
               ),
             ).pipe(
-              Effect.onError(() =>
-                currentTurn.pendingSteers.delete(steerUuid)
-                  ? emitSteerStatus(currentTurn, messageId, "completed")
-                  : Effect.void,
-              ),
+              // fork: live-turn-guard -- keep rejected steers pending so failed or stopped turns rescue them.
+              Effect.onError(() => Effect.sync(() => currentTurn.pendingSteers.delete(steerUuid))),
             );
             yield* scheduleSteerBackgroundMoves(currentTurn, existing);
           },
