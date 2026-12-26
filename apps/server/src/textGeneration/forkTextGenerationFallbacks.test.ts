@@ -173,7 +173,7 @@ const makeService = (input: {
   );
 };
 
-it.effect("walks default fallbacks (helium -> opus -> sol) when primary fails at runtime", () =>
+it.effect("walks default fallbacks (opus -> helium -> sol) when primary fails at runtime", () =>
   Effect.gen(function* () {
     const calls: ModelSelection[] = [];
     const service = yield* makeService({
@@ -210,10 +210,10 @@ it.effect("walks default fallbacks (helium -> opus -> sol) when primary fails at
     });
 
     expect(result).toEqual({ title: "Title from codex" });
-    // Opus is not tried twice; Helium is tried first, then Sol.
+    // Opus is not tried twice; Helium is tried next, then Sol.
     expect(calls).toEqual([
       primary,
-      FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[0],
+      FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[1],
       FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[2],
     ]);
   }),
@@ -259,7 +259,7 @@ it.effect("uses helium first when primary Claude usage window is already exhaust
     });
 
     expect(result).toEqual({ title: "Title from antigravity" });
-    expect(calls).toEqual([FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[0]]);
+    expect(calls).toEqual([FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[1]]);
   }),
 );
 
@@ -356,7 +356,7 @@ it.effect("falls back from a failing text generator to configured providers", ()
     });
 
     expect(result).toEqual({ title: "Title from antigravity" });
-    expect(calls).toEqual([FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[0]]);
+    expect(calls).toEqual([FORK_TEXT_GENERATION_DEFAULT_FALLBACKS[1]]);
   }),
 );
 
