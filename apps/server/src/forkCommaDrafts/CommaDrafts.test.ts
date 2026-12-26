@@ -1,8 +1,11 @@
 // fork: comma-drafts
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { NodeId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
-import type { OrchestrationV2ServerCommand, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { NodeId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ServerCommand,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

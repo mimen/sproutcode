@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { pullRequestHostAnswer } from "@t3tools/client-runtime/state/pull-requests";
-import type { PullRequestDetail } from "@t3tools/contracts";
+import type { PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -262,6 +262,7 @@ function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: Pull
       section: "overview",
       selectSection: nothing,
       guidesEnabled: false,
+      artifactsEnabled: false,
       expanded: NOTHING_OPEN,
       toggleExpanded: nothing,
     }),

@@ -1,4 +1,4 @@
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCalendar } from "@t3tools/contracts/forkCalendar";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource } from "gt-i18n";

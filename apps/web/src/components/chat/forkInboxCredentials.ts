@@ -1,8 +1,8 @@
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { TurnItemId } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 
 export type ForkCredentialRef = ScopedThreadRef & { readonly turnItemId?: TurnItemId };
 

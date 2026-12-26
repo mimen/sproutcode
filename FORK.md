@@ -228,7 +228,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots, collab, inbox: exports `dispatch` for `forkCommands.ts`; inbox: `startTurn` and `respondToThreadUserInput` pass `forkInboxTalk`, `forkBotResolutions`, `forkLand`, `forkOffer` and `forkRevision` |
-| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner`; bots: settling a bot's chat ends the chat in the list at once |
+| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner` |
+| `packages/client-runtime/src/state/threadShellUpdates.ts` | bots: settling a bot's chat ends the chat in the list at once, and reopening starts it again |
 | `apps/web/src/components/sidebar/SidebarThreadGroup.tsx` | bots: a bot section's groups stay pinnable, and so do its Needs you groups; pin-chip: a pinned group's heading carries the pin |
 | `apps/web/src/components/sidebar/SidebarThreadRow.tsx` | bots: a card with a `bot` view sits on the tray at the old bot row's height, with a fixed-width status slot and an icon-only Settle, draws bot items and status (an asking bot keeps the row status), dims, adds a hover-card line; exported `RelativeTimeLabel`; bots: a bot row's hover action sits beside Settle; compact-status: status words carry `data-status-text` and hide in the icon-only form; bot-rails: a bot row draws `ForkBotRail`; pin-chip: the pin draws where the layout puts the Pin item (folder and outline rows keep it fixed and hide it when Pin is hidden); no-project-label: no icon for a thread without a project; bots: a bot among the threads carries its own icon; owner-item: the Owner item draws the owning bots where the layout puts it; pin-chip: rows of a pinned group draw no pin |
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot |
@@ -332,7 +333,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/WireProjection.ts` | inbox: a thread goes to clients with a count of its reports, not months of them; a question goes without its calendar, which only the opened Inbox item carries |
 | `packages/provider-core/src/server/McpProviderSessions.ts` | inbox: `findHtmlRender` reads a published page without consuming it, for the page a bot sends as a report |
 | `apps/mobile/src/features/threads/HtmlRenderWebView.tsx` | inbox: `forkPage` draws a report as tall as its page, so the screen scrolls it (`forkPageHeight.ts`) |
-| `apps/server/src/orchestration-v2/threadGroups.ts` | bots: a bot's threads never group launched or forked threads by themselves |
+| `apps/server/src/orchestration-v2/threadGroups.ts` | bots: a bot's threads never group launched or forked threads, nor the threads the bot launches, by themselves |
 | `apps/mobile/src/features/threads/use-composer-command-menu.test.ts` | settle-command: verify `/settle` replaces a provider command of that name |
 | `apps/mobile/src/features/threads/use-composer-command-menu.ts` | settle-command: offers `/settle` |
 | `apps/web/src/components/chat/useComposerMenuItems.ts` | settle-command: offers `/settle` |
@@ -473,9 +474,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/project/RepositoryIdentityResolver.ts` | fork-default-origin: default unmarked `FORK.md` checkouts to `origin` via `forkDefaultOriginIdentity.ts` |
 | `apps/server/src/pullRequest/PullRequestService.ts` | inbox: bound `serveHeld` and `summary` stale fallbacks to `STALE_DETAIL_WINDOW` and publish `stateChanges` after `runAction` via `forkPullRequestReliability.ts` |
 | `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
-| `apps/mobile/src/features/settings/SettingsProviderAccountsRouteScreen.tsx` | inbox: open one account's sign-in from an Inbox request |
-| `apps/mobile/src/features/threads/threadList.ts` | flat-settled: no group headings among settled threads |
-| `apps/server/src/binCli.ts` | live-turn-guard: pass the fork's two flags to the default command |
+| `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: open one account's sign-in from an Inbox request |
+| `apps/server/src/cli/serverFlags.ts` | live-turn-guard: the fork's two flags on the server commands |
 | `apps/server/src/httpResponseErrorGuard.ts` | branding: use the fork name on the page shown while the server starts |
 | `apps/server/src/provider/CodexAuthCallbackPage.ts` | branding: use the fork name on the Codex sign-in page |
 | `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: keep `refreshAll` claim-and-fork uninterruptible via `forkProviderRegistryRefresh.ts` |
@@ -489,15 +489,16 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/preview/usePreviewSession.ts` | live-turn-guard: evict idle empty preview threads when the session sync finalizer runs |
 | `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
 | `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |
-| `packages/client-runtime/src/state/threads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `packages/client-runtime/src/state/environmentThreads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
 | `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: a child result whose wake failed is named on the parent's next turn |
 | `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |
-| `apps/web/src/components/GitHubStarPrompt.tsx` | branding: ask for a star on the fork's repository |
+| `packages/client-runtime/src/state/homeProjectScopes.ts` | no-project-label: a thread without a project shows no project name on the phone |
+| `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay in the message indexes |
+| `packages/client-runtime/src/githubStarPrompt.ts` | branding: ask for a star on the fork's repository |
 | `apps/server/src/orchestration-v2/ProviderEventIngestor.ts` | inbox: a stored tool call leaves out the user's calendar via `ForkInboxCalendar.ts` |
 | `apps/server/src/speech/http.ts` | branding: use the fork name on the voice sign-in page |
 | `packages/client-runtime/src/state/threadCommands.test.ts` | bots: settling a bot's chat ends it before the server answers |
-| `apps/server/src/mcp/spawnGroup.ts` | bots: a thread a bot launches joins no group of the bot's |
 | `packages/client-runtime/src/state/threads-sync.test.ts` | live-turn-guard: a thread with a running subagent loads whole after a dropped connection |
 | `apps/server/src/mcp/toolkits/project/handlers.test.ts` | one-shot: a launch settles its thread when done only when asked to |
 | `apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts` | live-turn-guard: the outbox is the only one that sends a message again |

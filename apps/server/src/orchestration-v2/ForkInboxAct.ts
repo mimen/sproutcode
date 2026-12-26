@@ -14,7 +14,7 @@ import {
   type RuntimeRequestId,
   type ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import {
   type ForkInboxAct,
   forkInboxItemRequestId,
@@ -29,7 +29,7 @@ import type {
   OrchestrationV2ServerCommand,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

@@ -1,5 +1,5 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 
 import type { McpInvocationScope } from "./McpInvocationContext.ts";

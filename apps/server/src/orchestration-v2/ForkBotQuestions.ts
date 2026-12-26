@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type ForkBotDraft,
   type ForkBotQuestion,
@@ -11,7 +11,7 @@ import {
   ForkCommaDraftMoved,
   ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
-import { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
+import { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

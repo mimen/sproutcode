@@ -1,5 +1,5 @@
 import type { userInputRequestQuestions } from "@t3tools/client-runtime/work-log/user-input";
-import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts";
+import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/providerPolicy";
 import type { ComponentType } from "react";
 
 import type { WorkLogEntry } from "../../session-logic";

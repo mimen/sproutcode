@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- git CLI fixture setup for submodule tests
 import * as NodeChildProcess from "node:child_process";
 
-import { GitCommandError } from "@t3tools/contracts";
+import { GitCommandError } from "@t3tools/contracts/git";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";

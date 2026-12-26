@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -89,6 +89,7 @@ const reads = {
         : { threads: found, archivedThreads: [] },
     );
   },
+  listActiveThreadPage: () => Effect.die("A bot's threads are paged from its own list."),
 } satisfies {
   readonly [Read in keyof ThreadReads]: (input: {
     readonly projectId?: string;
@@ -120,6 +121,13 @@ it.effect("lists a bot's threads newest first, archived too, or only the unowned
     const shells = yield* owned.getShellSnapshot({ location: "active", threadIds: [] });
     assert.deepStrictEqual(shells.threads, shells.archivedThreads);
     assert.strictEqual(shells.threads.length, 3);
+
+    const page = yield* owned.listActiveThreadPage({ projectId: null, cursor: 1, limit: 1 });
+    assert.strictEqual(page.total, 3);
+    assert.deepStrictEqual(
+      page.threads.map(({ id }) => String(id)),
+      ["owned-elsewhere"],
+    );
 
     const unowned = yield* of(null);
     const free = yield* unowned.listProjectThreads({ includeSubagents: true });

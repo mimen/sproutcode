@@ -1,7 +1,7 @@
 import { phoneChatRest } from "@t3tools/client-runtime/state/fork-bots-phone";
 import { splitNeedsYou } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { Pressable } from "react-native";
@@ -11,7 +11,8 @@ import { cn } from "../../lib/cn";
 import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
 import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
-import { buildThreadListRowItems, type ThreadListRowItem } from "../threads/threadList";
+import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListRowItem } from "../threads/threadList";
 
 export interface ForkNeedsYouItem {
   readonly type: "list-fork-needs-you";

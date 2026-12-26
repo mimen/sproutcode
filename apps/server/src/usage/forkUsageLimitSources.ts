@@ -1,11 +1,14 @@
-import type { ProviderDriverKind } from "@t3tools/contracts";
-import type { ServerProviderUsageWindow, UsageLimitSourceSnapshot } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderUsageWindow,
+  UsageLimitSourceSnapshot,
+} from "@t3tools/contracts/providerUsageLimits";
 import type { ServerSettings, UsageLimitSourceConfig } from "@t3tools/contracts/settings";
-import type { UsageLimitSourceId } from "@t3tools/contracts";
+import type { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
+import { windowLimitsModel } from "@t3tools/shared/usageLimits";
 
 /** A Codex plan's own windows decide its limit, so its separate credit window counts only without them. */
 export function forkPlanUsageWindows(

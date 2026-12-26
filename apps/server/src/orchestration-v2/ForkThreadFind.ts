@@ -1,5 +1,5 @@
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 /** Fork: a decision card as thread find reads it, or undefined for an ordinary question. */

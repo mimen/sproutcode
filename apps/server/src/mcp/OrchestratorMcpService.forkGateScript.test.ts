@@ -8,16 +8,19 @@ import {
   ProjectId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
-import type { OrchestrationV2DomainEvent, OrchestrationV2ThreadShell } from "@t3tools/contracts";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as McpSchema from "effect/ai/McpSchema";
-import { McpServer } from "effect/ai";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import { makeRun, runEvent, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";

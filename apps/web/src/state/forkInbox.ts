@@ -16,7 +16,7 @@ import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 

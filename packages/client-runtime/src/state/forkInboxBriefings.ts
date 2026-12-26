@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxBriefingRow } from "@t3tools/contracts/forkInboxList";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";

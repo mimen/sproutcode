@@ -3,7 +3,7 @@ import { questionReplies, withoutReplyMirror } from "./fork-question-replies"; /
 import { answersFor, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
 import { seededDraft, setUserInputDraftCustomAnswer } from "./fork-answer-drafts"; // fork: inbox
 import { userInputDraftsByRequestKeyAtom } from "./fork-answer-drafts"; // fork: inbox
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as Dialog from "../components/ui/Dialog";
 import { useMessages, msg } from "gt-react-native";
 
@@ -22,7 +22,9 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 import {
   clearComposerDraft,
   composerDraftsAtom,
+  getComposerDraftSnapshot,
   questionAttachmentDraftsAtom,
+  setComposerDraftText,
 } from "./use-composer-drafts";
 import {
   composerAttachmentUploadsAtom,
@@ -32,23 +34,22 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
-import {
-  type EnvironmentId,
-  type ProviderApprovalDecision,
-  type RuntimeRequestId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import {
   type PendingThreadRequests,
   type ThreadUserInputQuestion,
+  appendUnsentAnswers,
+  displacedCustomAnswer,
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
   questionAnswerModel,
   resolvedQuestionDraftKeys,
   seedUserInputDraftAnswers,
+  unsentCustomAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 
 import { environmentThreadDetails, threadEnvironment } from "./threads";
 import {
@@ -66,23 +67,20 @@ const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInput
 
 // fork: inbox. The answer drafts live in fork-answer-drafts.ts, which the reply store reads too.
 
+/** Returns the typed answer text the option replaced, "" when none. */
 function setUserInputDraftOption(
   requestKey: string,
   question: ThreadUserInputQuestion,
   value: string,
-): void {
+): string {
   const current = appAtomRegistry.get(userInputDraftsByRequestKeyAtom);
+  const draft = seededDraft(current[requestKey], question);
+  const next = togglePendingUserInputOptionSelection(question, draft, value);
   appAtomRegistry.set(userInputDraftsByRequestKeyAtom, {
     ...current,
-    [requestKey]: {
-      ...current[requestKey],
-      [question.id]: togglePendingUserInputOptionSelection(
-        question,
-        seededDraft(current[requestKey], question),
-        value,
-      ),
-    },
+    [requestKey]: { ...current[requestKey], [question.id]: next },
   });
+  return displacedCustomAnswer(draft, next);
 }
 
 /** Drops a thread's answer and attachment drafts for every request outside `pendingRequestIds`. */
@@ -124,16 +122,30 @@ function pruneResolvedRequestDrafts(
 }
 
 /**
- * Stop cancels an open question and a provider timeout expires it; neither sent
- * its attachments, so they move to the thread's own draft before pruning.
+ * A question closed by Stop, a provider timeout or a dismissal never sent
+ * its typed answers or attachments, so they move to the thread's own draft before pruning.
  */
 // fork: inbox
-export function returnUnsentAttachmentsToThreadDraft(
+export function returnUnsentAnswersToThreadDraft(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   unansweredRequestIds: ReadonlyArray<RuntimeRequestId>,
 ): void {
   if (unansweredRequestIds.length === 0) return;
+  const threadKey = scopedThreadKey(environmentId, threadId);
+  const unsentAnswers = unsentCustomAnswers(
+    appAtomRegistry.get(userInputDraftsByRequestKeyAtom),
+    environmentId,
+    threadId,
+    unansweredRequestIds,
+  );
+  if (unsentAnswers.length > 0) {
+    setComposerDraftText(
+      threadKey,
+      appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, unsentAnswers),
+    );
+  }
+
   const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
   const drafts = appAtomRegistry.get(questionAttachmentDraftsAtom(prefix));
   const otherRequestKeys = new Set(
@@ -142,7 +154,7 @@ export function returnUnsentAttachmentsToThreadDraft(
   const attachments = Object.entries(drafts).flatMap(([key, draft]) =>
     otherRequestKeys.has(key) ? [] : draft.attachments,
   );
-  appendUnsentQuestionAttachments(scopedThreadKey(environmentId, threadId), attachments);
+  appendUnsentQuestionAttachments(threadKey, attachments);
 }
 
 // Resolution can come from anywhere: another device, an interrupt, the turn
@@ -150,7 +162,7 @@ export function returnUnsentAttachmentsToThreadDraft(
 onThreadRequestsResolved((event) => {
   const { environmentId, threadId, pendingRequestIds, unansweredRequestIds } =
     questionReplies.keepUnsent(event); // fork: inbox
-  returnUnsentAttachmentsToThreadDraft(environmentId, threadId, unansweredRequestIds);
+  returnUnsentAnswersToThreadDraft(environmentId, threadId, unansweredRequestIds);
   pruneResolvedRequestDrafts(environmentId, threadId, pendingRequestIds, unansweredRequestIds);
 });
 
@@ -316,7 +328,15 @@ export function useThreadRequestsForInbox(
         return;
       }
     }
-    setUserInputDraftOption(requestKey, question, value);
+    // The typed text is the user's own words: keep it in the thread's draft, not nowhere.
+    const displaced = setUserInputDraftOption(requestKey, question, value);
+    if (displaced) {
+      const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
+      setComposerDraftText(
+        threadKey,
+        appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, [displaced]),
+      );
+    }
   };
 
   // fork: inbox. Moving the files clears the draft the typed answer is also in.
@@ -399,7 +419,7 @@ export function useThreadRequestsForInbox(
     if (userInputResponsesInFlight.current.has(responseKey)) return;
     const attachmentsByQuestionId = new Map<
       string,
-      import("@t3tools/contracts").UserInputAttachments[string]
+      import("@t3tools/contracts/providerPolicy").UserInputAttachments[string]
     >();
     for (const question of activePendingUserInput.questions) {
       const key = questionAttachmentDraftKey(
@@ -487,13 +507,6 @@ export function useThreadRequestsForInbox(
     setRespondingUserInputId((current) =>
       current === activePendingUserInput.requestId ? null : current,
     );
-    if (result._tag === "Success") {
-      collectAnsweredRequestDrafts(
-        selectedThreadShell.environmentId,
-        selectedThreadShell.id,
-        activePendingUserInput.requestId,
-      );
-    }
     return result;
   };
 

@@ -1,4 +1,4 @@
-import { CommandId, type RuntimeRequestId, type ThreadId } from "@t3tools/contracts";
+import { CommandId, type RuntimeRequestId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

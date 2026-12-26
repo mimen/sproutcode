@@ -4,7 +4,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger";
 import { msg, useMessages } from "gt-react";
 import type { RefObject } from "react";

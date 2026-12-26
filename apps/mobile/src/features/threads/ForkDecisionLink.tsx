@@ -1,6 +1,6 @@
 import type { ThreadFeedActivity } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { getQuestionAnswerHistory } from "@t3tools/client-runtime/work-log/user-input";
-import { MessageId, type EnvironmentId } from "@t3tools/contracts";
+import { MessageId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
@@ -8,7 +8,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
-import { requestThreadMessageJump } from "./threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { WorkLogIconSlot, WorkLogPressable } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };

@@ -1,10 +1,5 @@
-import type {
-  deriveThreadFeedPresentation,
-  ThreadFeedEntry,
-} from "@t3tools/client-runtime/work-log/thread-feed";
-import type { MessageId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import {
   cloneElement,
@@ -30,48 +25,38 @@ export function useForkTimeline(input: {
   readonly items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly ready: boolean;
   readonly setExpandedRows: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  /** Lets go of a jump to a message, which would hold the list on its row. */
+  readonly endMessageJump: () => void;
 }) {
-  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows } = input;
+  const { threadRef, questions, forkDecisionId, items, ready, setExpandedRows, endMessageJump } =
+    input;
   const decision = useForkDecisionJump(threadRef, forkDecisionId, items, ready, questions?.reveal);
-  const { decisionKey } = decision;
+  const { decisionKey, decisionAlignment } = decision;
   const measureQuestions = useForkQuestionPlaces(questions, threadRef, items);
   const [openedDecision, setOpenedDecision] = useState<string | null>(null);
-  if (openedDecision !== decisionKey) {
-    setOpenedDecision(decisionKey);
-    if (decisionKey) setExpandedRows((current) => new Set(current).add(decisionKey));
+  const shownDecision = decisionKey && `${decisionKey}:${decisionAlignment}`;
+  if (openedDecision !== shownDecision) {
+    setOpenedDecision(shownDecision);
+    if (decisionKey) {
+      setExpandedRows((current) => new Set(current).add(decisionKey));
+      endMessageJump();
+    }
   }
   return { ...decision, threadRef, questions, measureQuestions };
 }
-
-/** `present`, with the work a decision led to kept out of the folds. */
-export const revealing =
-  (
-    present: typeof deriveThreadFeedPresentation,
-    revealedMessageId: MessageId | null,
-  ): typeof deriveThreadFeedPresentation =>
-  (feed, run, runs, groups, started, runless, cache, display, ...rest): ThreadFeedEntry[] =>
-    present(
-      feed,
-      run,
-      runs,
-      groups,
-      started,
-      runless,
-      cache,
-      display && { ...display, revealedMessageId },
-      ...rest,
-    );
 
 /** Wraps the screen's list, inside its own provider, so the list and `actions` stay upstream's. */
 export function ForkTimeline(props: {
   readonly actions: TimelineActions;
   readonly fork: ReturnType<typeof useForkTimeline>;
+  /** The list follows a jump to a message, which came after the decision. */
+  readonly jumping: boolean;
   readonly children: ReactElement<{
-    readonly anchorItem?: { type: "activity-group"; key: string; alignment: number };
+    readonly anchorItem?: { type: string; key: string; alignment?: number };
     readonly onScroll?: () => void;
   }>;
 }) {
-  const { actions, children } = props;
+  const { actions, jumping, children } = props;
   const { threadRef, questions, decisionKey, decisionAlignment, jumpDecision, measureQuestions } =
     props.fork;
   const forkActions = useMemo<TimelineActions>(
@@ -89,7 +74,7 @@ export function ForkTimeline(props: {
   const list = useMemo(
     () =>
       cloneElement(children, {
-        ...(decisionKey
+        ...(decisionKey && !jumping
           ? {
               anchorItem: {
                 type: "activity-group" as const,
@@ -100,7 +85,7 @@ export function ForkTimeline(props: {
           : {}),
         onScroll: measureQuestions,
       }),
-    [children, decisionKey, decisionAlignment, measureQuestions],
+    [children, decisionKey, decisionAlignment, jumping, measureQuestions],
   );
   return (
     <TimelineContext.Provider value={forkActions}>

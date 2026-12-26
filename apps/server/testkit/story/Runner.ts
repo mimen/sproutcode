@@ -1,13 +1,10 @@
-import {
-  CommandId,
-  MessageId,
-  type ModelSelection,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2StoredEvent,
-  ProjectId,
-  ProviderInstanceId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2StoredEvent,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -36,6 +33,7 @@ import * as ForkBotsRuntime from "./ForkBotsRuntime.ts"; // fork: bots
 import { isRecord } from "./Match.ts";
 import { makeProviderOps, type ProviderOps } from "./ProviderOps.ts";
 import { describeStep, renderReport, StepFailed, type StepReport, StoryFailure } from "./Report.ts";
+import type { ProviderEventBuilder } from "./ProviderEvents.ts";
 import type { Step, Steps } from "./Step.ts";
 import * as StubAdapter from "./StubAdapter.ts";
 import { type CommandContext, projectionOf } from "./ThreadCommands.ts";
@@ -59,7 +57,7 @@ export interface StoryOptions extends Pick<
   readonly defaultModel?: ModelSelection;
   readonly settings?: Pick<
     NonNullable<ProviderReplayHarness.ProviderReplayLayerOptions["settings"]>,
-    "backgroundCompactionEnabled" | "forkBotFallbacks"
+    "backgroundCompactionEnabled" | "forkBotFallbacks" // fork: bots
   >;
   /** fork: bots. Runs the reactor that keeps a bot's work going when its run fails. */
   readonly forkBots?: true;
@@ -85,7 +83,8 @@ const run = Effect.fn("Story.run")(function* (
     name,
     defaultModel,
     providers,
-    forkBots: runsForkBots,
+    settings,
+    forkBots: runsForkBots, // fork: bots
     ...harnessOptions
   }: StoryOptions & {
     readonly providers: ReadonlyArray<readonly [string, StubAdapter.StoryProviderConfig]>;
@@ -124,7 +123,7 @@ const run = Effect.fn("Story.run")(function* (
           databaseLayer: layerDatabase,
           runEffectWorker: false,
           settings: {
-            ...harnessOptions.settings, // fork: bots
+            ...settings,
             providerInstances: Object.fromEntries(
               adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
             ),
@@ -206,15 +205,22 @@ const run = Effect.fn("Story.run")(function* (
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     return Option.isSome(next) && DateTime.toEpochMillis(next.value) <= now;
   });
-  const quiet = Effect.gen(function* () {
+  const unchanged = Effect.gen(function* () {
     const before = yield* eventSink.latestSequence().pipe(Effect.orDie);
     for (let turn = 0; turn < QUIET_TURNS; turn += 1) {
       yield* Effect.yieldNow;
       if (!quiescence.isIdle()) return false;
     }
     if (forkBots !== undefined) yield* forkBots.drain; // fork: bots
-    const after = yield* eventSink.latestSequence().pipe(Effect.orDie);
-    return before === after && !(yield* claimable);
+    return before === (yield* eventSink.latestSequence().pipe(Effect.orDie));
+  });
+  const quiet = Effect.gen(function* () {
+    return (yield* unchanged) && !(yield* claimable);
+  });
+  /** Waits for running work only; due outbox effects stay unclaimed. */
+  const idle = Effect.gen(function* () {
+    do yield* quiescence.awaitIdle;
+    while (!(yield* unchanged));
   });
   /** Runs due outbox effects until each finished or parked on the provider and nothing is due. */
   const settle = Effect.gen(function* () {
@@ -230,6 +236,24 @@ const run = Effect.fn("Story.run")(function* (
 
   let lastOutcome: StepOutcome | undefined;
   let unasserted: { readonly step: number; readonly error: string } | undefined;
+
+  const emitEvent = Effect.fn("Story.emitEvent")(function* (event: ProviderEventBuilder) {
+    const threadId = resolve(event.threadId);
+    touched.add(threadId);
+    const turn = turns.get(threadId);
+    if (turn === undefined) {
+      return yield* new StepFailed({ message: `no turn has started on ${threadId}` });
+    }
+    const built = yield* event.build(turn, {
+      orchestrator,
+      nextMessageId: commandContext.nextMessageId,
+    });
+    const afterSequence = yield* eventSink.latestSequence().pipe(Effect.orDie);
+    yield* Queue.offerAll(turn.session, built.events);
+    if (built.end === "eof") yield* Queue.end(turn.session);
+    else if (built.end !== undefined) yield* Queue.fail(turn.session, built.end);
+    if (built.ingested !== undefined) yield* awaitRecorded(afterSequence, built.ingested);
+  });
 
   const execute = Effect.fn("Story.execute")(function* (step: Step, index: number) {
     if (unasserted !== undefined && step._tag !== "Rejected") {
@@ -259,6 +283,10 @@ const run = Effect.fn("Story.run")(function* (
             unasserted = { step: index, error: rejectionText(result.failure) };
             break;
           }
+        }
+        if (step.beforeEffects !== undefined) {
+          yield* emitEvent(step.beforeEffects);
+          yield* idle;
         }
         return yield* settle;
       }
@@ -297,21 +325,7 @@ const run = Effect.fn("Story.run")(function* (
         return yield* settle;
       }
       case "Emit": {
-        const threadId = resolve(step.event.threadId);
-        touched.add(threadId);
-        const turn = turns.get(threadId);
-        if (turn === undefined) {
-          return yield* new StepFailed({ message: `no turn has started on ${threadId}` });
-        }
-        const built = yield* step.event.build(turn, {
-          orchestrator,
-          nextMessageId: commandContext.nextMessageId,
-        });
-        const afterSequence = yield* eventSink.latestSequence().pipe(Effect.orDie);
-        yield* Queue.offerAll(turn.session, built.events);
-        if (built.end === "eof") yield* Queue.end(turn.session);
-        else if (built.end !== undefined) yield* Queue.fail(turn.session, built.end);
-        if (built.ingested !== undefined) yield* awaitRecorded(afterSequence, built.ingested);
+        yield* emitEvent(step.event);
         return yield* settle;
       }
       case "Projection": {

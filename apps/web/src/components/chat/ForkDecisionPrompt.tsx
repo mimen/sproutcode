@@ -20,11 +20,11 @@ import {
 } from "../ui/dialog";
 import { ForkQuestionSnooze } from "./ForkInboxSnooze";
 import type { PendingUserInput } from "../../session-logic";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { StarIcon, BanIcon, ExpandIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { createContext, use } from "react";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import ChatMarkdown from "../ChatMarkdown";
 
 /** False where the page around a card already shows its date, snooze and dismiss. */

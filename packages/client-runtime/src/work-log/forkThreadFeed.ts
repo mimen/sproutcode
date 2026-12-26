@@ -1,5 +1,5 @@
 // What the fork adds to the thread feed's public names.
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 
 import type { ThreadFeedActivity } from "./threadFeed.ts";
 

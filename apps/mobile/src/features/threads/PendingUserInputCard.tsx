@@ -1,11 +1,13 @@
 import { useQuestionImages } from "./forkQuestionImages"; // fork: inbox
 import { ForkPreparedAction } from "./ForkPreparedAction"; // fork: inbox
 import { ForkInboxSignIn } from "./ForkInboxSignIn"; // fork: inbox
+import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { Button } from "../../components/ui/Button";
 import { ForkQuestionAttachments as QuestionAttachments } from "./ForkPriorAnswers"; // fork: inbox
-import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 import {
+  markdownFieldsDirection,
   markdownProseDirection,
   textDirection,
   type TextDirection,
@@ -112,7 +114,7 @@ export function QuestionText(props: {
       environmentId: String(props.environmentId),
       threadId: String(props.threadId),
       path: fileRoutePathSegments(
-        resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path,
+        projectPanelPath(resolveWorkspaceRelativeFilePath(props.workspaceRoot, path) ?? path),
       ),
       ...(link.line ? { line: String(link.line) } : {}),
     });
@@ -149,14 +151,12 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const signIn = props.pendingUserInput.questions[0]?.forkSignInInstanceId; // fork: inbox
   const responseDisabled = !canRespond || isResponding;
-  const setDirection = markdownProseDirection(
-    props.pendingUserInput.questions
-      .flatMap((question) => [
-        question.header,
-        question.question,
-        ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
-      ])
-      .join(" "),
+  const setDirection = markdownFieldsDirection(
+    props.pendingUserInput.questions.flatMap((question) => [
+      question.header,
+      question.question,
+      ...question.options.flatMap((option) => [option.label, option.description ?? ""]),
+    ]),
   );
 
   const { cardCoverage, cardProgress, maxHeight } = props;
@@ -420,7 +420,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           {/* fork: inbox */}
           {!signIn && (
             <Button
-              label={gt`Submit answers`}
+              label={count === 1 ? gt`Submit answer` : gt`Submit answers`}
               fullWidth
               tone={props.answers ? "primary" : "secondary"}
               disabled={!props.canOperateThread || responseDisabled || props.answers === null}

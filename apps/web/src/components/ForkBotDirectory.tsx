@@ -5,7 +5,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { botDirectory, botDirectoryRows } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell as Thread } from "@t3tools/client-runtime/state/shell";
 import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, useGT } from "gt-react";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";

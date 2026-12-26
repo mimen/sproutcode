@@ -1,5 +1,7 @@
 import { isTodayTab, type TodayTab } from "@t3tools/client-runtime/state/fork-today"; // fork: today
 import { promptLinkSearchFromQuery } from "../features/prompt-links/prompt-link-model.ts";
+import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+
 import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
 
 /**
@@ -89,20 +91,59 @@ export type SettingsLinkScreen =
   | { readonly name: "Settings" }
   | { readonly name: "Environments" }
   | { readonly name: "Environment"; readonly environmentId: string }
+  | {
+      readonly name: "AccessClient";
+      readonly clientKey: string;
+      readonly everywhere?: boolean;
+    }
   | { readonly name: "AddEnvironment"; readonly pairingUrl?: string }
   | { readonly name: "ServerSettings"; readonly page: ServerSettingsPage }
   | { readonly name: "ScheduledTaskNew"; readonly environmentId?: string }
   | {
+      readonly name: "SourceControlProvider";
+      readonly environmentId: string;
+      readonly kind: SourceControlProviderKind;
+    }
+  | {
       readonly name: Exclude<
         keyof SettingsRoutes,
         | "Environment"
+        | "AccessPermissions"
+        | "AccessClient"
+        | "PairingLink"
         | "AddEnvironment"
         | "ServerSettings"
+        | "ProviderEnvironments"
+        | "Provider"
+        | "ProviderModels"
+        | "CustomModel"
+        | "CustomModelOption"
+        | "CustomModelChoice"
+        | "CustomModelCopy"
+        | "ProviderSecret"
+        | "ProviderSessions"
+        | "ProviderVariable"
+        | "UsageSource"
+        | "AddUsageSource"
+        | "TextGenerator"
+        | "TextGeneratorForm"
+        | "TextGeneratorModels"
+        | "AddProvider"
+        | "AddProviderEnvironments"
+        | "AddProviderAgent"
+        | "AddProviderDetails"
+        | "AddProviderSecret"
+        | "AddProviderVariable"
+        | "AddProviderSignIn"
+        | "SourceControlProvider"
         | "VoiceModels"
         | "CloudVoice"
         | "ScheduledTask"
         | "ScheduledTaskBranch"
         | "ScheduledTaskThread"
+        | "ToolsServer"
+        | "McpServer"
+        | "McpServerVariable"
         | "Project"
         | "LicenseDetail"
         | "OverflowChats"
@@ -121,13 +162,16 @@ const IGNORED_LIFECYCLE_LINK =
 const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   "": { name: "Settings" },
   environments: { name: "Environments" },
+  access: { name: "Access" },
   "environment-new": { name: "AddEnvironment" },
   notifications: { name: "Notifications" },
   appearance: { name: "Appearance" },
   "thread-rows": { name: "ThreadRows" },
   navigation: { name: "NavigationTabs" },
+  "navigation-tabs": { name: "NavigationTabs" },
   language: { name: "Language" },
   "project-grouping": { name: "General" },
+  organization: { name: "General" },
   "follow-ups": { name: "Chat" },
   keyboard: { name: "Keyboard" },
   voice: { name: "Voice" },
@@ -135,10 +179,12 @@ const SETTINGS_PAGES: Readonly<Record<string, SettingsLinkScreen>> = {
   "provider-accounts": { name: "Providers" },
   "new-threads": { name: "ServerSettings", page: "threads" },
   "agent-behavior": { name: "ServerSettings", page: "threads" },
+  "thread-preferences": { name: "ServerSettings", page: "threads" },
   "source-control": { name: "ServerSettings", page: "source-control" },
   worktrees: { name: "ServerSettings", page: "worktrees" },
   maintenance: { name: "ServerSettings", page: "maintenance" },
   "scheduled-tasks": { name: "ScheduledTasks" },
+  tools: { name: "Tools" },
   "home-widgets": { name: "HomeWidgets" },
   project: { name: "Projects" },
   about: { name: "About" },
@@ -205,7 +251,9 @@ export function parseAppLink(href: string): AppLink | null {
     case undefined:
       return { kind: "chats" };
     case "new": {
-      if (segments.length !== 1) return null;
+      if (segments.length !== 1 && !(segments.length === 2 && segments[1] === "project")) {
+        return null;
+      }
       const promptSearch = promptLinkSearchFromQuery(query);
       return promptSearch ? { kind: "new-chat", promptSearch } : { kind: "new-chat" };
     }
@@ -333,6 +381,8 @@ export function parseAppLink(href: string): AppLink | null {
         return environmentId
           ? { kind: "settings", screen: { name: "Environment", environmentId } }
           : null;
+      } else if (segments[1] === "voice" && segments[2] === "advanced" && segments.length === 3) {
+        return { kind: "settings", screen: { name: "VoiceAdvanced" } };
       } else if (
         segments[1] === "scheduled-tasks" &&
         segments[2] === "new" &&
@@ -347,7 +397,11 @@ export function parseAppLink(href: string): AppLink | null {
         };
       }
       const page = segments[0] === "connections" ? "environment-new" : (segments[1] ?? "");
-      const screen = segments.length <= 2 ? SETTINGS_PAGES[page] : undefined;
+      // An own-key check, or `settings/constructor` would open a page named after Object's.
+      const screen =
+        segments.length <= 2 && Object.hasOwn(SETTINGS_PAGES, page)
+          ? SETTINGS_PAGES[page]
+          : undefined;
       if (!screen) return null;
       if (screen.name !== "AddEnvironment") return { kind: "settings", screen };
       // The form is only filled in; the user still reads the address and taps Add.

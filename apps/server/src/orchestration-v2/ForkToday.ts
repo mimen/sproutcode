@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxRow } from "@t3tools/contracts/forkInboxList";
 import type { ForkTodayIssue, ForkTodayRow } from "@t3tools/contracts/forkToday";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

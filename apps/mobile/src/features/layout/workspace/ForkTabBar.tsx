@@ -2,7 +2,6 @@ import { requireOptionalNativeModule } from "expo";
 import type { ComponentType } from "react";
 import { type NativeSyntheticEvent, Pressable, View, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useMessages } from "gt-react-native";
 
 import { type AppSymbolName, SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText } from "../../../components/ui/AppText";
@@ -10,12 +9,13 @@ import { GlassSurface } from "../../../components/ui/GlassSurface";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../../native/native-glass";
 import { cn } from "../../../lib/cn";
 import { useForkInboxCount } from "../../../state/fork-inbox-list";
-import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
+import { NAVIGATION_TAB_ICONS } from "./navigation-tabs";
 import type { NavigationTab } from "./navigation-tab-order";
 
 interface TabBarProps extends ViewProps {
   readonly tabs: readonly string[];
   readonly selectedTab: string;
+  readonly tabLabels: Readonly<Record<string, string>>;
   readonly selectedColor: string;
   readonly appearance: string;
   readonly showsCompose: boolean;
@@ -60,15 +60,13 @@ const icon = (tab: string, selected: boolean): AppSymbolName =>
         : NAVIGATION_TAB_ICONS[tab as NavigationTab];
 
 export function DrawnTabBar(props: TabBarProps) {
-  const m = useMessages();
   const insets = useSafeAreaInsets();
   const { tabs, selectedTab } = props;
   const glass = NATIVE_LIQUID_GLASS_SUPPORTED;
   const items = tabs.map((tab) => {
     const selected = tab === selectedTab;
     const badge = tab === "inbox" ? (props.forkInboxBadge ?? 0) : 0;
-    const label =
-      tab === "settings" ? m("Settings") : m(WORKSPACE_TAB_LABELS[tab as NavigationTab]);
+    const label = props.tabLabels[tab] ?? tab;
     return (
       <Pressable
         key={tab}

@@ -1,5 +1,5 @@
 import type { SidebarRowLayout } from "./threadRowLayout.ts";
-import { SCRATCH_PROJECT_TITLE } from "./state/projectGrouping.ts";
+import { SCRATCH_PROJECT_TITLE } from "./state/scratchProjectTitle.ts";
 
 /**
  * The project a thread row names. `isScratch` compares path strings, so it misses a scratch folder
@@ -12,6 +12,24 @@ export function forkShownProject<
   if (!project) return null;
   if (!project.isScratch && project.title !== SCRATCH_PROJECT_TITLE) return project;
   return keepIconSlot ? { ...project, title: "" } : null;
+}
+
+/** The names rows show for their projects, by `environmentId:projectId`. "No project" is not one. */
+export function forkProjectNames(
+  projects: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly id: string;
+    readonly title: string;
+    readonly isScratch?: true;
+  }>,
+  names: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> {
+  const nameless = new Set(
+    projects.flatMap((project) =>
+      forkShownProject(project) ? [] : [`${project.environmentId}:${project.id}`],
+    ),
+  );
+  return new Map([...names].filter(([key]) => !nameless.has(key)));
 }
 
 /**

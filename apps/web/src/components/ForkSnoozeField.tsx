@@ -3,7 +3,7 @@ import {
   type SnoozePresetSetting,
   type TimestampFormat,
 } from "@t3tools/contracts/settings";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   NATURAL_SNOOZE_HINT_DELAY_MS,
   parseNaturalSnooze,

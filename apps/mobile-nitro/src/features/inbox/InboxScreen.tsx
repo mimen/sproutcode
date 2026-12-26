@@ -34,7 +34,7 @@ import {
 } from "../../state/forkInboxList.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
-import { useListBottomPadding } from "../../ui/forkBottomInsets.ts";
+import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";

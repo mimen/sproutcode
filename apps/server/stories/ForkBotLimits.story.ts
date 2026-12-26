@@ -1,12 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 import { activeForkBotLimit, ForkBotId } from "@t3tools/contracts/forkBots";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
-import type { ThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import type { ProviderEventBuilder } from "../testkit/story/ProviderEvents.ts";
 import type { CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 const claudeModel = { instanceId: ProviderInstanceId.make("claude"), model: "claude-opus-5-5" };
@@ -564,10 +566,39 @@ describe("Spec: historical limits and idle compactions do not lock out bots", ()
     },
   );
 
+  /** Its turn leaves a large context in Claude's prompt cache, which an idle compaction needs. */
+  const warmed = (progress: ProviderEventBuilder): ProviderEventBuilder => ({
+    ...progress,
+    build: (turn, ctx) =>
+      Effect.map(progress.build(turn, ctx), (built) => ({
+        ...built,
+        events: built.events.map((event) =>
+          event.type === "provider_turn.updated"
+            ? {
+                ...event,
+                providerTurn: {
+                  ...event.providerTurn,
+                  tokenUsage: {
+                    usedTokens: 500_000,
+                    updatedAt: DateTime.formatIso(turn.startedAt),
+                    promptCacheExpiresAt: DateTime.formatIso(
+                      DateTime.add(turn.startedAt, { hours: 1 }),
+                    ),
+                  },
+                },
+              }
+            : event,
+        ),
+      })),
+  });
+
   it.effect("an idle compaction leaves a limited bot's place alone", () => {
     const bot = Thread.ref("idle-compact-bot");
     return story(
-      ...idleBot(bot),
+      Story.runningTurn(bot, "Hello"),
+      Story.emit(warmed(Provider.turnRunning(bot))),
+      Story.when(setBot(bot)),
+      Story.emit(Provider.turnCompleted(bot)),
       // Put the Claude subscription in a limited state via a sibling bot.
       ...idleBot(Thread.ref("sibling-limiter")),
       Story.when(Thread.send(Thread.ref("sibling-limiter"), "Hit limit")),

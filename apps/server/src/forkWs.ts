@@ -1,10 +1,10 @@
 // What the fork adds to ws.ts, behind one import there.
-import { AuthOrchestrationOperateScope, type AuthEnvironmentScope } from "@t3tools/contracts";
-import type { EnvironmentAuthorizationError } from "@t3tools/contracts";
-import type { AuthSessionId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import type { EnvironmentAuthorizationError } from "@t3tools/contracts/auth";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2MessageSender } from "@t3tools/contracts/forkMessageSender";
-import type { ProviderAuthStartInput } from "@t3tools/contracts";
-import { WS_METHODS } from "@t3tools/contracts";
+import type { ProviderAuthStartInput } from "@t3tools/contracts/providerSetup";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 
 import type * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";

@@ -1,9 +1,9 @@
-import type { ProjectId, RunId, ThreadId } from "@t3tools/contracts";
+import type { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type OrchestratorMcpFailure,
   OrchestratorMcpThreadReadResult,
   OrchestratorMcpThreadWaitResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Schedule from "effect/Schedule";

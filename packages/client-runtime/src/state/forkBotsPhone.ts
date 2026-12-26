@@ -2,10 +2,10 @@ import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, type M } from "gt-i18n";
-import type { ComposerContextRecord } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBot, ForkBotsListResult } from "@t3tools/contracts/forkBots";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { botDirectory, botRowState, botSuggestions, openBotChats } from "./forkBotsSection.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";

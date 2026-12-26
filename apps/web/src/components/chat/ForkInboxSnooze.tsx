@@ -1,5 +1,5 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotQuestion } from "@t3tools/contracts/forkBotQuestions";
 import { T, useGT, useMessages } from "gt-react";
 import { AlarmClockOffIcon, ClockIcon } from "lucide-react";

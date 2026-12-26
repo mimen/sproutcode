@@ -1,7 +1,7 @@
 // fork: comma-drafts
 import { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
-import { RuntimeRequestId, TrimmedNonEmptyString } from "@t3tools/contracts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { RuntimeRequestId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";

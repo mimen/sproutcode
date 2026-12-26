@@ -16,7 +16,7 @@ import {
 import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
 import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
 import { type DependencyList, useCallback, useMemo, useState } from "react";
@@ -35,7 +35,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ForkBotIcon } from "./ForkBotIcon.tsx";
 import { ForkInboxCount } from "./ForkInboxCount.tsx";
-import { relativeTime } from "./threadRowStatus.ts";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 
 type Shell = EnvironmentThreadShell;
 type Entry = PhoneBotEntry<Shell>;
@@ -244,7 +244,7 @@ export function useForkHomeSections(input: {
             ...(thread &&
               isForkBotChatting(thread) &&
               thread.botChatAt && {
-                time: relativeTime(thread.botChatAt, nowMs, resolve),
+                time: formatCompactRelativeTime(thread.botChatAt, resolve, nowMs),
               }),
             selected: thread !== null && selectedThreadKey === entry.key,
             sidebarPane,

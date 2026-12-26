@@ -1,12 +1,12 @@
 // fork: comma-drafts. The two native renderers share paging, but each owns its registry.
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
   ForkCommaDraftHistoryResult,
   ForkCommaDraftMessage,
 } from "@t3tools/contracts/forkCommaDrafts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { createServerEnvironmentAtoms } from "@t3tools/client-runtime/state/server";

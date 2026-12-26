@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- The watch belongs to a screen, outside an Effect runtime.
 
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkTodayRow } from "@t3tools/contracts/forkToday";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
 import * as Effect from "effect/Effect";

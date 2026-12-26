@@ -4,7 +4,7 @@ import { environmentThreadShells } from "./threads.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { botEnvironments, phoneBotAtoms } from "@t3tools/client-runtime/state/fork-bots-phone";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { forkInbox } from "./forkInbox.ts";

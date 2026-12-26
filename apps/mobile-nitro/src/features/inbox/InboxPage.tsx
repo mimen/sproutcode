@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxSubject } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { msg } from "gt-i18n";
 import { type ReactNode, useEffect, useRef, useState } from "react";

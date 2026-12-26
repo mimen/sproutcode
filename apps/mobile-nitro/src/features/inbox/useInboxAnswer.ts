@@ -9,8 +9,8 @@ import {
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import type { ProviderUserInputAnswers } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { useLayoutEffect } from "react";
 

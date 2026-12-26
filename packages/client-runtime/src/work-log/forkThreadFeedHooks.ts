@@ -1,5 +1,8 @@
 // What threadFeed.ts calls for the fork, behind one import there.
-import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import type { M } from "gt-i18n";
 
 import { forkInboxDetail, forkInboxLink, forkInboxWorkDetail } from "./forkInboxLinks.ts";

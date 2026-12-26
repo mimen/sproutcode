@@ -1,4 +1,4 @@
-import type { TaskFolder } from "@t3tools/contracts";
+import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
 

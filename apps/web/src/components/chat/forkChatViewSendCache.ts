@@ -1,5 +1,5 @@
-import type { ThreadId } from "@t3tools/contracts";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as Atom from "effect/reactivity/Atom";
 
 interface DraftSendStateEntry {

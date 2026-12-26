@@ -1,9 +1,15 @@
 import { makeForkBotQuestions } from "./ForkBotQuestions.ts";
 import { assert, it } from "@effect/vitest";
-import { EventId, MessageId, ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import {
+  EventId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import { ForkBotQuestionsResult } from "@t3tools/contracts/forkBotQuestions";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

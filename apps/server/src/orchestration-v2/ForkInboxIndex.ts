@@ -26,12 +26,12 @@ import { forkInboxItemRequestId, isForkInboxItemRequest } from "@t3tools/contrac
 import { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import { ForkOffered } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
-import { MessageId, RunId, ThreadId } from "@t3tools/contracts";
+import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2RunJson,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { readForkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";

@@ -13,7 +13,7 @@ import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thre
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { activeForkBotLimit, isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { part, plural, useGT, useMessages } from "gt-react-native";
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
@@ -22,14 +22,15 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useForkBotRanking, useForkBots } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
-import { buildThreadListRowItems, type ThreadListRowItem } from "../threads/threadList";
+import { buildThreadListRowItems } from "@t3tools/client-runtime/state/thread-list";
+import type { ThreadListRowItem } from "../threads/threadList";
 import {
   type ForkBotsTabEntry,
   forkBotsTabTreeThreads,
@@ -624,7 +625,7 @@ function ForkBotRow(props: {
             </View>
           ) : isForkBotChatting(thread) ? (
             <Text className="text-xs text-foreground-muted">
-              {relativeTime(timestamp, props.nowMs, m)}
+              {formatCompactRelativeTime(timestamp, m, props.nowMs)}
             </Text>
           ) : null}
         </Pressable>

@@ -15,9 +15,9 @@ import {
   type ForkCommaDraftAction,
   type ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { T, msg, useMessages } from "gt-react";
 import {

@@ -14,7 +14,7 @@ import {
   type TodayPage,
   type TodayTab,
 } from "@t3tools/client-runtime/state/fork-today";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";

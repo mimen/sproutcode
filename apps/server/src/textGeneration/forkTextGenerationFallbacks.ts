@@ -1,8 +1,8 @@
-import type { ProjectId } from "@t3tools/contracts";
-import { TextGenerationError } from "@t3tools/contracts";
-import type { ModelSelection } from "@t3tools/contracts";
-import type { ProviderInstanceId } from "@t3tools/contracts";
-import { isProviderAvailable, isProviderTextGenerationCapable } from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { isProviderAvailable, isProviderTextGenerationCapable } from "@t3tools/contracts/server";
 import {
   resolveProjectProviderInstanceEnabled,
   textGeneratorForSelection,

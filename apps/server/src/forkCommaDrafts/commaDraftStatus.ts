@@ -4,7 +4,7 @@ import {
   ForkCommaDraftDelivery,
   type ForkCommaDraftMoved,
 } from "@t3tools/contracts/forkCommaDrafts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 

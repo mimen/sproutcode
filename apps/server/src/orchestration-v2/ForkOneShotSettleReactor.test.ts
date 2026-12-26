@@ -1,13 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
-import { EventId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { EventId, MessageId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ServerCommand,
   OrchestrationV2ConversationMessage,
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

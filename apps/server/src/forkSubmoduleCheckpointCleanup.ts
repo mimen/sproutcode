@@ -1,5 +1,5 @@
 // fork: live-turn-guard — remove parent root-scope checkpoint refs inside Git submodules before erasing scope rows.
-import type { GitCommandError } from "@t3tools/contracts";
+import type { GitCommandError } from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";

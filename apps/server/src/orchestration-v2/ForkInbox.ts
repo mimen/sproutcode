@@ -17,8 +17,8 @@ import {
   type ForkBotItem,
   resolveForkBotItems,
 } from "@t3tools/contracts/forkBots";
-import { CommandId, type ThreadId, NodeId, TurnItemId } from "@t3tools/contracts";
-import { canonicalJsonDigest } from "@t3tools/contracts";
+import { CommandId, type ThreadId, NodeId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import type {
   OrchestrationV2Command,
   OrchestrationV2ThreadProjection,
@@ -27,7 +27,7 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

@@ -1,5 +1,5 @@
-import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -79,7 +79,7 @@ export class ForkThreadOwners extends Context.Reference<ForkThreadOwnersShape>(
 
 type ThreadLists = Pick<
   ThreadManagementService["Service"],
-  "getShellSnapshot" | "listProjectThreads"
+  "getShellSnapshot" | "listProjectThreads" | "listActiveThreadPage"
 >;
 type ReadError = SqlError.SqlError | Effect.Error<ReturnType<ThreadLists[keyof ThreadLists]>>;
 /** The same reads. Any of them may now fail the way the owner lookup or another one does. */
@@ -88,6 +88,17 @@ type OwnerThreadLists = {
     ...args: Parameters<ThreadLists[Read]>
   ) => Effect.Effect<Effect.Success<ReturnType<ThreadLists[Read]>>, ReadError>;
 };
+
+/** One page of a filtered list, which upstream's page read knows nothing of. */
+const pageOf =
+  (list: OwnerThreadLists["listProjectThreads"]): OwnerThreadLists["listActiveThreadPage"] =>
+  ({ projectId, cursor, limit }) =>
+    list({ projectId: projectId ?? undefined, includeSubagents: true, archived: false }).pipe(
+      Effect.map((threads) => ({
+        total: threads.length,
+        threads: threads.slice(cursor, cursor + limit),
+      })),
+    );
 
 /**
  * fork: bots. What `t3_thread_list` reads for its `ownerBotThreadId`: every thread that bot owns,
@@ -110,6 +121,7 @@ export const forkThreadLists = (threads: ThreadLists) =>
       return {
         getShellSnapshot: threads.getShellSnapshot,
         listProjectThreads: unowned,
+        listActiveThreadPage: pageOf(unowned),
       };
     }
     // The handler lists first and then asks for the page's shells, so one read serves both.
@@ -143,6 +155,7 @@ export const forkThreadLists = (threads: ThreadLists) =>
           Effect.map(([empty, shells]) => ({ ...empty, threads: shells, archivedThreads: shells })),
         ),
       listProjectThreads: ({ projectId }) => ownedIn(projectId),
+      listActiveThreadPage: pageOf(({ projectId }) => ownedIn(projectId)),
     };
   });
 
