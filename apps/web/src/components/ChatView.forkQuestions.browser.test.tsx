@@ -2,7 +2,10 @@ import "./forkSidebarRows.testkit";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -12,6 +15,8 @@ import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
+  PROJECT_ID,
+  answerRpc,
   dispatchedCommands,
   installFakeEnvironment,
   rejectPendingCommand,
@@ -202,4 +207,195 @@ it("a reply outlives a revision and a lost race without going anywhere by itself
   await expect.element(page.getByText("Reply to Fee")).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("No cabin");
   expect(answers()).toHaveLength(1);
+});
+
+it("opens a botLands thread PR card in the right panel and blocks direct merge before and after approval", async () => {
+  const name = "pr-bot-lands";
+  const headSha = "c3658bbe7660e9d643b5b9fa471ba1f63a806bbd";
+  const requestId = RuntimeRequestId.make(`fork:inbox:${name}:0`);
+  const question = {
+    id: "decision-1",
+    header: "PR #91",
+    question: "Approve PR #91 to land?",
+    options: [],
+    forkRevision: 1,
+    forkContext: "Carries bot state, Inbox items, and enabled schedules across linked machines.",
+    forkFacts: {
+      pullRequest: { repository: "mimen/sproutcode", number: 91, botLands: true },
+    },
+  };
+  const threadFor = (approved: boolean) => {
+    const thread = threadWithHistory(name, 1);
+    const { messageId: _, ...base } = thread.items[0] as Extract<
+      (typeof thread.items)[number],
+      { type: "user_message" }
+    >;
+    return {
+      ...thread,
+      items: [
+        ...thread.items,
+        {
+          ...base,
+          type: "user_input_request" as const,
+          id: TurnItemId.make(`item:${requestId}`),
+          ordinal: 2,
+          requestId,
+          questions: [question],
+          responseMode: "message" as const,
+          status: approved ? ("completed" as const) : ("waiting" as const),
+          ...(approved
+            ? {
+                forkLanding: { number: 91, headSha },
+                questionAnswer: {
+                  requestId,
+                  answers: { [question.id]: `Approved 91@${headSha} to land.` },
+                  attachmentsByQuestionId: {},
+                  questionTextById: { [question.id]: question.question },
+                },
+              }
+            : { completedAt: null }),
+        },
+      ],
+      runtimeRequests: [
+        {
+          id: requestId,
+          nodeId: NodeId.make(`node:${requestId}`),
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "user_input" as const,
+          status: approved ? ("resolved" as const) : ("pending" as const),
+          responseCapability: { type: "message" as const },
+          createdAt: base.updatedAt,
+          resolvedAt: approved ? base.updatedAt : null,
+        },
+      ],
+    };
+  };
+
+  const prDetail = {
+    provider: SourceControlProviderKind.make("github"),
+    projectId: PROJECT_ID,
+    projectTitle: "SproutCode",
+    workspaceRoot: "/workspace/render",
+    repository: "mimen/sproutcode",
+    number: 91,
+    title: "feat(handoff): allow moving bot threads across linked machines",
+    body: "Removes the bot-thread move refusal and carries bot state across linked machines.",
+    url: "https://github.com/mimen/sproutcode/pull/91",
+    author: { login: "mimen", name: null, avatarUrl: null },
+    viewer: "mimen",
+    state: "open" as const,
+    isDraft: false,
+    headSha,
+    mergeability: "mergeable" as const,
+    additions: 1273,
+    deletions: 82,
+    changedFiles: 18,
+    headBranch: "fork/bot-thread-handoff",
+    baseBranch: "main",
+    createdAt: "2026-12-26T18:00:00Z",
+    updatedAt: "2026-12-26T18:00:00Z",
+    mergedAt: null,
+    closedAt: null,
+    reviewers: [],
+    labels: [],
+    checks: [{ name: "Fork check", status: "success" as const, description: null, url: null }],
+    mergeCapabilities: { merge: false, squash: true, rebase: false },
+    capabilities: {
+      diff: true,
+      comment: false,
+      search: true,
+      actions: ["merge" as const],
+      mergeMethods: ["squash" as const],
+      review: { inlineComment: false, reply: false, resolve: false, verdicts: [] },
+      reviewers: { request: false, listCandidates: false },
+      edit: { changeRequest: false, comment: false },
+    },
+    viewerPermissions: {
+      actions: ["merge" as const],
+      comment: false,
+      resolve: false,
+      verdicts: [],
+      requestReviewers: false,
+    },
+  };
+
+  using _environment = installFakeEnvironment([threadFor(false)], {
+    acceptCommands: true,
+    repositoryIdentity: {
+      canonicalKey: "github.com/mimen/sproutcode",
+      owner: "mimen",
+      name: "sproutcode",
+      provider: SourceControlProviderKind.make("github"),
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/mimen/sproutcode.git",
+      },
+    },
+  });
+  using _prDetail = answerRpc(WS_METHODS.pullRequestsDetail, () => Effect.succeed(prDetail));
+  using _prActivity = answerRpc(WS_METHODS.pullRequestsActivity, () =>
+    Effect.succeed({
+      author: prDetail.author,
+      reviewers: [],
+      comments: [],
+      commentCount: 0,
+      commentsTruncated: false,
+      reviewThreads: [],
+      commits: [],
+    }),
+  );
+  using _prStack = answerRpc(WS_METHODS.pullRequestsStack, () => Effect.succeed(null));
+  using _prChecks = answerRpc(WS_METHODS.pullRequestsChecks, () => Effect.succeed(null));
+  using _prLinked = answerRpc(WS_METHODS.pullRequestsLinkedThreads, () =>
+    Effect.succeed({ threads: [] }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  const openButton = page.getByRole("button", { name: "Open PR #91" });
+  await expect.element(openButton, { timeout: 5_000 }).toBeVisible();
+  await expect.element(page.getByText(headSha.slice(0, 7))).toBeVisible();
+  expect(
+    document.querySelector(`[data-fork-question="${requestId}"] a[target="_blank"]`),
+  ).toBeNull();
+
+  await userEvent.click(openButton);
+  await expect
+    .element(page.getByRole("heading", { name: prDetail.title }), { timeout: 5_000 })
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Squash and merge" }))
+    .not.toBeInTheDocument();
+
+  // Both the card and the right-panel PR viewer offer Approve to land; click the right-panel one.
+  const panelApprove = page.getByRole("button", { name: "Approve to land" }).nth(1);
+  await expect.element(panelApprove, { timeout: 5_000 }).toBeVisible();
+  await userEvent.click(panelApprove);
+  await userEvent.click(page.getByRole("button", { name: "Confirm approval?" }));
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands().filter((command) => command.type === "runtime-request.respond"),
+    ).toMatchObject([
+      {
+        requestId,
+        forkLand: { repository: "mimen/sproutcode", number: 91, headSha, revision: 1 },
+      },
+    ]),
+  );
+
+  // While the bot waits to land the approved commit, direct merge remains hidden in the viewer.
+  updateFakeThread(threadFor(true));
+  await expect
+    .element(page.getByRole("button", { name: "Approve to land" }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Squash and merge" }))
+    .not.toBeInTheDocument();
 });

@@ -115,6 +115,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/client-runtime/src/state/threadRequests.ts` | inbox: select an asynchronous question without blocking chat |
 | `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the attached question, and a card answers its own |
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
+| `apps/web/src/components/chat/RightPanelSurfaceContent.tsx` | inbox: pass bot-landing guard to PullRequestDetailPanel for open or approved botLands PR requests on the thread |
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
 | `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open questions to the conversation and the composer, and give the composer back for what only a message can carry; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |

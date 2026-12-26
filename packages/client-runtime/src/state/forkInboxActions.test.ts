@@ -31,9 +31,11 @@ import {
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import {
+  findThreadPullRequestLanding,
   forkInboxLandingControl,
   forkInboxPullRequestLink,
   forkInboxPullRequestTarget,
+  selectThreadPullRequestLandings,
 } from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
 import { forkInboxClosing } from "./forkInboxText.ts";
@@ -494,6 +496,99 @@ it("finds the project that can read the pull request, on the bot's machine first
   expect(find(linked(`${url}/42 or ${url}/43`), [own])).toBeNull();
   expect(find(linked(`${url}/42`), [own], "decision")).toBeNull();
   expect(forkInboxPullRequestLink(named)).toBe(`\n\n[acme/app#42](${url}/42)`);
+});
+
+it("matches open and approved botLands PR requests on a thread without blocking ended or normal PRs", () => {
+  const question = (
+    id: string,
+    revision: number,
+    pullRequest: { repository: string; number: number; botLands?: boolean; host?: string },
+  ) => ({
+    id,
+    header: "PR",
+    question: `Merge #${pullRequest.number}?`,
+    options: [],
+    forkRevision: revision,
+    forkFacts: { pullRequest },
+  });
+  const reqId = (suffix: string) => RuntimeRequestId.make(`fork:inbox:pr:${suffix}`);
+  const structure = {
+    runtimeRequests: [
+      {
+        id: reqId("open"),
+        kind: "user_input" as const,
+        status: "pending" as const,
+        createdAt: DateTime.makeUnsafe(1),
+        responseCapability: { type: "message" as const },
+      },
+      {
+        id: reqId("normal"),
+        kind: "user_input" as const,
+        status: "pending" as const,
+        createdAt: DateTime.makeUnsafe(2),
+        responseCapability: { type: "message" as const },
+      },
+    ],
+    turnItems: [
+      {
+        type: "user_input_request" as const,
+        requestId: reqId("approved-old"),
+        ordinal: 1,
+        questions: [question("q-1", 1, { repository: "Acme/App", number: 42, botLands: true })],
+        forkLanding: { number: 42, headSha: HEAD },
+      },
+      {
+        type: "user_input_request" as const,
+        requestId: reqId("approved-waiting"),
+        ordinal: 2,
+        questions: [question("q-2", 1, { repository: "acme/app", number: 43, botLands: true })],
+        forkLanding: { number: 43, headSha: HEAD },
+      },
+      {
+        type: "user_input_request" as const,
+        requestId: reqId("ended"),
+        ordinal: 3,
+        questions: [question("q-3", 1, { repository: "acme/app", number: 44, botLands: true })],
+        forkLanding: { number: 44, headSha: HEAD, endedAs: "merged" },
+      },
+      {
+        type: "user_input_request" as const,
+        requestId: reqId("open"),
+        ordinal: 4,
+        questions: [question("q-4", 2, { repository: "Acme/App", number: 42, botLands: true })],
+      },
+      {
+        type: "user_input_request" as const,
+        requestId: reqId("normal"),
+        ordinal: 5,
+        questions: [question("q-5", 1, { repository: "acme/app", number: 45 })],
+      },
+    ],
+  };
+
+  expect(selectThreadPullRequestLandings(null)).toEqual([]);
+  const landings = selectThreadPullRequestLandings(structure as never);
+  // Open revision beats an earlier approved item for the same PR, matching repo/host case-insensitively.
+  expect(
+    findThreadPullRequestLanding(landings, {
+      repository: "acme/app",
+      number: 42,
+      host: "GITHUB.COM",
+    }),
+  ).toMatchObject({
+    kind: "open",
+    request: { requestId: reqId("open") },
+    landing: { repository: "Acme/App", number: 42, revision: 2 },
+  });
+  // Approved and waiting to land still suppresses direct merge.
+  expect(findThreadPullRequestLanding(landings, { repository: "acme/app", number: 43 })).toEqual({
+    kind: "approved",
+    repository: "acme/app",
+    number: 43,
+  });
+  // Ended or non-botLands PRs are not guarded.
+  expect(findThreadPullRequestLanding(landings, { repository: "acme/app", number: 44 })).toBeNull();
+  expect(findThreadPullRequestLanding(landings, { repository: "acme/app", number: 45 })).toBeNull();
 });
 
 it("shows how a pull request ended, with nothing to take back", () => {

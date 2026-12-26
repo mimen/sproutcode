@@ -16,6 +16,8 @@ import { sourceControlClients } from "../sourceControlClients.ts";
 import type { ForkInboxActions } from "./forkInboxActions.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import type { ThreadStructure } from "./models.ts";
+import { derivePendingThreadRequests, type ThreadPendingUserInput } from "./threadRequests.ts";
 
 export interface ForkInboxPullRequestTarget {
   /** Where it is read. Another connected machine when the bot's own has no project for it. */
@@ -161,9 +163,102 @@ export function forkInboxLandingControl(
   };
 }
 
-/** On T3's own pull request screen, opened from an item whose bot lands it. */
+export type ThreadPullRequestLanding =
+  | {
+      readonly kind: "open";
+      readonly request: ThreadPendingUserInput;
+      readonly landing: Omit<ForkInboxLand, "headSha">;
+    }
+  | {
+      readonly kind: "approved";
+      readonly repository: string;
+      readonly number: number;
+      readonly host?: string | undefined;
+    };
+
+const EMPTY_THREAD_LANDINGS: ReadonlyArray<ThreadPullRequestLanding> = Object.freeze([]);
+
+const normalizePullRequestHost = (host: string | undefined) => (host ?? "github.com").toLowerCase();
+
+const samePullRequestTarget = (
+  left: {
+    readonly repository: string;
+    readonly number: number;
+    readonly host?: string | undefined;
+  },
+  right: {
+    readonly repository: string;
+    readonly number: number;
+    readonly host?: string | undefined;
+  },
+) =>
+  left.number === right.number &&
+  left.repository.toLowerCase() === right.repository.toLowerCase() &&
+  normalizePullRequestHost(left.host) === normalizePullRequestHost(right.host);
+
+/**
+ * Pull requests this thread asks a bot to land, either still open or approved and waiting to land.
+ * Module-level selector for `useThreadStructureValue`.
+ */
+export function selectThreadPullRequestLandings(
+  structure: Pick<ThreadStructure, "runtimeRequests" | "turnItems"> | null,
+): ReadonlyArray<ThreadPullRequestLanding> {
+  if (structure === null) return EMPTY_THREAD_LANDINGS;
+  const landings: ThreadPullRequestLanding[] = [];
+  for (const request of derivePendingThreadRequests(structure).userInputs) {
+    const question = request.questions.length === 1 ? request.questions[0] : null;
+    const named = question?.forkFacts?.pullRequest;
+    if (!question?.forkRevision || !named?.botLands) continue;
+    landings.push({
+      kind: "open",
+      request,
+      landing: {
+        repository: named.repository,
+        number: named.number,
+        ...(named.host ? { host: named.host } : {}),
+        revision: question.forkRevision,
+      },
+    });
+  }
+  for (const item of structure.turnItems) {
+    if (item.type !== "user_input_request" || !item.forkLanding || item.forkLanding.endedAs) {
+      continue;
+    }
+    const named = item.questions.length === 1 ? item.questions[0]?.forkFacts?.pullRequest : null;
+    if (!named?.botLands) continue;
+    landings.push({
+      kind: "approved",
+      repository: named.repository,
+      number: named.number,
+      ...(named.host ? { host: named.host } : {}),
+    });
+  }
+  return landings.length === 0 ? EMPTY_THREAD_LANDINGS : landings;
+}
+
+/** Matches a PR opened beside a thread against its bot-landed requests; open wins over approved. */
+export function findThreadPullRequestLanding(
+  landings: ReadonlyArray<ThreadPullRequestLanding>,
+  reference: {
+    readonly repository: string;
+    readonly number: number;
+    readonly host?: string | undefined;
+  },
+): ThreadPullRequestLanding | null {
+  const open = landings.findLast(
+    (entry) => entry.kind === "open" && samePullRequestTarget(entry.landing, reference),
+  );
+  if (open) return open;
+  return (
+    landings.findLast(
+      (entry) => entry.kind === "approved" && samePullRequestTarget(entry, reference),
+    ) ?? null
+  );
+}
+
+/** On T3's own pull request screen, opened from a card whose bot lands it. */
 export const forkInboxLandingElsewhere = (m: M) =>
-  m(msg("The bot lands this one. Approve it from its Inbox item."));
+  m(msg("The bot lands this one. Approve it from its card."));
 
 /** The link to a pull request its bot only named, for the plain card where T3 cannot read it. */
 export function forkInboxPullRequestLink(item: ForkInboxQuestionItem): string {

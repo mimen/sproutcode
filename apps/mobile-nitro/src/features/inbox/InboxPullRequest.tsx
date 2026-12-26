@@ -282,6 +282,7 @@ export function ThreadPullRequest(props: ThreadPullRequestProps) {
   const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
   const m = useMessages();
   const theme = useTheme();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   useSettleInboxPullRequest({ ...threadPullRequestEntry(props), review });
   if (!review?.current)
     return (
@@ -291,7 +292,42 @@ export function ThreadPullRequest(props: ThreadPullRequestProps) {
           : m(msg("Pull request unavailable"))}
       </Text>
     );
-  if (!review.target.landing) return <MergeRow pr={review.current} params={review.params} />;
+  const status = pullRequestStatus(review.current);
   const approve = threadLandingApproval(props, review.target, inboxActions);
-  return <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />;
+  return (
+    <View>
+      <View layout={{ height: 1 }} style={{ background: theme.borderSubtle }} />
+      <Pressable
+        onPress={() => navigation.push("PullRequest", review.params)}
+        layout={{
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          paddingHorizontal: 16,
+        }}
+      >
+        <Icon name={status.icon} size={16} color={toneColor(theme, status.tone)} />
+        <Text
+          fontSize={14}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={1}
+          layout={{ flex: 1 }}
+        >
+          {review.current.title}
+        </Text>
+        <Text fontSize={14} color={theme.muted}>
+          {`#${review.params.number}`}
+        </Text>
+        <Icon name="arrow.up.right" size={12} color={theme.muted} />
+      </Pressable>
+      <View layout={{ height: 1 }} style={{ background: theme.borderSubtle }} />
+      {review.target.landing ? (
+        <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />
+      ) : (
+        <MergeRow pr={review.current} params={review.params} />
+      )}
+    </View>
+  );
 }

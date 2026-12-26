@@ -4,8 +4,10 @@ import type {
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
+  findThreadPullRequestLanding,
   type ForkInboxPullRequestTarget,
   forkInboxPullRequestTarget,
+  selectThreadPullRequestLandings,
   threadLandingApproval,
   threadPullRequestEntry,
   type ThreadPullRequestProps,
@@ -13,16 +15,26 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { pullRequestHostAnswer } from "@t3tools/client-runtime/state/pull-requests";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ForkPullRequestState } from "@t3tools/contracts/forkInboxPullRequest";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { isElectron } from "../../env";
-import { useProjects, useServerConfigs, useThreadShell } from "../../state/entities";
+import {
+  useProjects,
+  useServerConfigs,
+  useThreadShell,
+  useThreadStructureValue,
+} from "../../state/entities";
 import { inboxThreadRef } from "../../state/forkInbox";
 import { pullRequestEnvironment } from "../../state/pullRequests";
 import { useEnvironmentQuery } from "../../state/query";
+import { useEnvironmentScope } from "../../state/session";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
+import { preloadPullRequestDetailPanel } from "../chat/rightPanelSurfacePreload";
+import type { ForkLanding } from "../pullRequest/forkLanding";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { Button } from "../ui/button";
 import { InboxApproveToLand } from "./InboxApproveToLand";
@@ -157,14 +169,20 @@ export function ThreadPullRequest(props: ThreadPullRequestProps) {
   const approve = threadLandingApproval(props, review.target, inboxActions);
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <a
-        className="text-xs text-muted-foreground underline"
-        href={review.target.url}
-        target="_blank"
-        rel="noreferrer"
+      {review.current.headSha ? (
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {review.current.headSha.slice(0, 7)}
+        </span>
+      ) : null}
+      <Button
+        size="xs"
+        variant="outline"
+        onPointerEnter={preloadPullRequestDetailPanel}
+        onFocus={preloadPullRequestDetailPanel}
+        onClick={(event) => openPullRequest(event, review.target.url)}
       >
-        #{review.current.number} {review.current.headSha?.slice(0, 7)}
-      </a>
+        {gt`Open PR #${{ number: review.current.number }}`}
+      </Button>
       <InboxApproveToLand
         shown={review.current}
         approve={approve}
@@ -172,4 +190,39 @@ export function ThreadPullRequest(props: ThreadPullRequestProps) {
       />
     </div>
   );
+}
+
+/** Guards a PR panel opened beside a thread while that thread has an open or approved botLands PR. */
+export function useThreadPullRequestLanding(
+  threadRef: ScopedThreadRef | null,
+  reference: {
+    readonly repository: string;
+    readonly number: number;
+    readonly host?: string | undefined;
+  } | null,
+): ForkLanding | undefined {
+  const landings = useThreadStructureValue(
+    reference ? threadRef : null,
+    selectThreadPullRequestLandings,
+  );
+  const canOperate = useEnvironmentScope(
+    reference && threadRef ? threadRef.environmentId : null,
+    AuthOrchestrationOperateScope,
+  );
+  const inboxActions = useInboxActions();
+  if (!threadRef || !reference) return undefined;
+  const match = findThreadPullRequestLanding(landings, reference);
+  if (!match) return undefined;
+  if (match.kind === "approved") return { approve: undefined };
+  const disabled = !canOperate || match.request.responseCapability === "not_resumable";
+  return {
+    approve: disabled
+      ? null
+      : (headSha: string) =>
+          inboxActions.approveLanding(
+            { ...threadRef, title: match.request.questions[0]!.question },
+            match.request,
+            { ...match.landing, headSha },
+          ),
+  };
 }

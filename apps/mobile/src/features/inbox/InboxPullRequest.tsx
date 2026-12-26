@@ -199,6 +199,8 @@ function MergeRow(props: { readonly pr: PullRequestDetail; readonly params: Pull
 export function ThreadPullRequest(props: ThreadPullRequestProps) {
   const review = useInboxPullRequest({ ...props.thread, category: "code" }, props.request);
   const gt = useGT();
+  const m = useMessages();
+  const navigation = useNavigation();
   useSettleInboxPullRequest({ ...threadPullRequestEntry(props), review });
   if (!review?.current)
     return (
@@ -206,7 +208,36 @@ export function ThreadPullRequest(props: ThreadPullRequestProps) {
         {review && !review.error ? gt`Checking pull request…` : gt`Pull request unavailable`}
       </AppText>
     );
-  if (!review.target.landing) return <MergeRow pr={review.current} params={review.params} />;
+  const status = pullRequestStatus(review.current, m);
+  const number = `#${review.params.number}`;
   const approve = threadLandingApproval(props, review.target, inboxActions);
-  return <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={[review.current.title, number].filter(Boolean).join(", ")}
+        className="min-h-[44px] flex-row items-center gap-2.5 border-t border-border-subtle px-4 active:opacity-60"
+        onPress={() => navigation.dispatch(StackActions.push("PullRequest", review.params))}
+      >
+        <SymbolView name={status.icon} size={16} tintColorClassName={status.tint} />
+        <AppText textRole="footnote" numberOfLines={1} className="min-w-0 flex-1 font-t3-medium">
+          {review.current.title}
+        </AppText>
+        <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+          {number}
+        </AppText>
+        <SymbolView
+          name="arrow.up.right"
+          size={12}
+          weight="medium"
+          tintColorClassName="accent-foreground-muted"
+        />
+      </Pressable>
+      {review.target.landing ? (
+        <InboxApproveToLand pr={review.current} approve={approve} showNewest={review.refresh} />
+      ) : (
+        <MergeRow pr={review.current} params={review.params} />
+      )}
+    </View>
+  );
 }

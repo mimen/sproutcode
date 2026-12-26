@@ -29,6 +29,7 @@ import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
+import { useThreadPullRequestLanding } from "../inbox/InboxPullRequest"; // fork: inbox
 import { IssueGlyph } from "../issue/issuePresentation";
 import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
@@ -251,6 +252,11 @@ function FilePanel(
 function SelectedSurface(props: RightPanelSurfaceContentProps) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const pullRequestLanding = useThreadPullRequestLanding(
+    // fork: inbox
+    props.serverThreadRef,
+    surface?.kind === "pull-request" ? surface : null,
+  );
   if (surface === null) return null;
   switch (surface.kind) {
     case "preview":
@@ -347,6 +353,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
             )}
             composerDraftTarget={props.composerDraftTarget}
             onBack={pullRequest.onBack}
+            landing={pullRequestLanding} // fork: inbox
           />
         </Suspense>
       );
