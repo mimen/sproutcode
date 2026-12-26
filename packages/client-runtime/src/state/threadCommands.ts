@@ -76,12 +76,7 @@ import {
   visitThread,
   watchThreadPullRequest,
 } from "../operations/commands.ts";
-import * as Fork from "../operations/forkCommands.ts"; // fork: collab
-import {
-  endForkBotChat,
-  isForkBotChatting,
-  reopenedForkBotChat,
-} from "@t3tools/contracts/forkBots"; // fork: bots
+import * as Fork from "../operations/forkCommands.ts"; // fork: bots, collab
 import { forkThreadCommands } from "./forkThreadCommands.ts"; // fork: bots, collab, inbox
 import { connectionProjectionPhase } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -104,7 +99,7 @@ function applySettle(
   now: DateTime.Utc,
   accepted: boolean,
 ): OrchestrationV2ThreadShell {
-  if (isForkBotChatting(thread)) return endForkBotChat(thread); // fork: bots. Whatever the bot is doing.
+  if (Fork.isForkBotChatting(thread)) return Fork.endForkBotChat(thread); // fork: bots. Whatever the bot is doing.
   return !accepted &&
     (thread.pendingRuntimeRequest !== null ||
       ["preparing", "queued", "starting", "running", "waiting"].includes(thread.status))
@@ -700,7 +695,7 @@ export function createThreadEnvironmentAtoms<R, E>(
               : input.restoreUnsettledAt === null
                 ? null
                 : DateTime.makeUnsafe(input.restoreUnsettledAt),
-        ...reopenedForkBotChat(thread, now), // fork: bots
+        ...Fork.reopenedForkBotChat(thread, now), // fork: bots
       })),
       "settle",
     ),

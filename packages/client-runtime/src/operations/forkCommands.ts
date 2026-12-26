@@ -5,6 +5,11 @@ import * as Effect from "effect/Effect";
 
 import { dispatch, type ThreadCommandInput } from "./commands.ts";
 
+export {
+  endForkBotChat,
+  isForkBotChatting,
+  reopenedForkBotChat,
+} from "@t3tools/contracts/forkBots";
 export { editForkOwners } from "@t3tools/contracts/forkCollab";
 
 const allocateCommandId = Effect.fn("EnvironmentCommands.allocateForkCommandId")(function* (
