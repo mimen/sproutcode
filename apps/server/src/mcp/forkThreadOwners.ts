@@ -79,7 +79,7 @@ export class ForkThreadOwners extends Context.Reference<ForkThreadOwnersShape>(
 
 type ThreadLists = Pick<
   ThreadManagementService["Service"],
-  "getShellSnapshot" | "listActiveThreadPage" | "listProjectThreads"
+  "readShellSnapshot" | "listActiveThreadPage" | "listProjectThreads"
 >;
 type ReadError = SqlError.SqlError | Effect.Error<ReturnType<ThreadLists[keyof ThreadLists]>>;
 /** The same reads. Any of them may now fail the way the owner lookup or another one does. */
@@ -108,7 +108,7 @@ export const forkThreadLists = (threads: ThreadLists) =>
         },
       );
       return {
-        getShellSnapshot: threads.getShellSnapshot,
+        readShellSnapshot: threads.readShellSnapshot,
         listProjectThreads: unowned,
         listActiveThreadPage: ({ projectId, cursor, limit }) =>
           unowned({ projectId: projectId ?? undefined, includeSubagents: true }).pipe(
@@ -129,7 +129,7 @@ export const forkThreadLists = (threads: ThreadLists) =>
           );
           return threadIds.length === 0
             ? Effect.succeed([])
-            : threads.getShellSnapshot({ location, threadIds }).pipe(
+            : Effect.flatten(threads.readShellSnapshot({ location, threadIds })).pipe(
                 // An archive read returns its shells as `archivedThreads`.
                 Effect.map((result) => [...result.threads, ...result.archivedThreads]),
               );
@@ -145,9 +145,17 @@ export const forkThreadLists = (threads: ThreadLists) =>
         shells.filter((shell) => projectId == null || shell.projectId === projectId),
       );
     return {
-      getShellSnapshot: (options) =>
-        Effect.all([threads.getShellSnapshot({ ...options, threadIds: [] }), owned]).pipe(
-          Effect.map(([empty, shells]) => ({ ...empty, threads: shells, archivedThreads: shells })),
+      readShellSnapshot: (options) =>
+        Effect.all([threads.readShellSnapshot({ ...options, threadIds: [] }), owned]).pipe(
+          Effect.map(([decodeEmpty, all]) => {
+            const asked = new Set(options?.threadIds);
+            const shells = all.filter((shell) => asked.has(shell.id));
+            return Effect.map(decodeEmpty, (empty) => ({
+              ...empty,
+              threads: shells,
+              archivedThreads: shells,
+            }));
+          }),
         ),
       listProjectThreads: ({ projectId }) => ownedIn(projectId),
       listActiveThreadPage: ({ projectId, cursor, limit }) =>

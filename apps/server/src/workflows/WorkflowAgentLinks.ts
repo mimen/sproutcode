@@ -86,7 +86,11 @@ export const make = Effect.gen(function* () {
     callPeer(environment, tool, success, args).pipe(
       Effect.retry(retried),
       Effect.mapError(
-        (error) => new WorkflowAgentError({ reason: refused(environment, tool, error) }),
+        (error) =>
+          new WorkflowAgentError({
+            reason: refused(environment, tool, error),
+            final: isFinal(error),
+          }),
       ),
     );
   // fork: live-turn-guard
@@ -298,16 +302,25 @@ export const make = Effect.gen(function* () {
         left = Duration.toMillis(quiet);
       }
     });
+    // A wait that found the turn at work makes a later wait's failure a new drop of the link.
+    let reached = false;
     while (true) {
       // fork: live-turn-guard
-      const waitedOpt = yield* callOrGone.waitTurn(
-        environment,
-        turn,
-        Duration.toMillis(WAIT_PIECE),
-      );
+      const waitedOpt = yield* callOrGone
+        .waitTurn(environment, turn, Duration.toMillis(WAIT_PIECE))
+        .pipe(
+          Effect.mapError((error) =>
+            reached && error.final !== true
+              ? new WorkflowAgentError({ reason: error.reason, reached })
+              : error,
+          ),
+        );
       if (Option.isNone(waitedOpt)) return forkStoppedDeletedThread(turn.threadId);
       const waited = waitedOpt.value;
-      if (waited.timedOut) continue;
+      if (waited.timedOut) {
+        reached = true;
+        continue;
+      }
       // The wait follows restart continuations, so the run it names may be a later one.
       const turnId = waited.runId ?? turn.turnId;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
@@ -359,7 +372,7 @@ export const make = Effect.gen(function* () {
     const request = callPeer(environment, tool, OrchestratorMcpThreadInterruptResult, {
       threadId,
       ...(runId === undefined ? {} : { runId }),
-      reason: "Its workflow run was cancelled",
+      reason: options?.reason ?? "Its workflow run was cancelled",
     });
     return (options?.once ? request : request.pipe(Effect.retry(retried))).pipe(
       Effect.map((stopped): "stopped" | "ended" =>

@@ -303,7 +303,7 @@ export function ThreadHtmlRender(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const { attachmentId, title } = props.render;
-  const forkPageHeight = useForkPageHeight(); // fork: inbox
+  const forkPageHeight = useForkPageHeight(props.frameWidth); // fork: inbox
   const height = props.forkPage
     ? forkPageHeight.height
     : htmlRenderFrameHeight(props.render, props.frameWidth);

@@ -129,6 +129,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   botLimit: "keep", // fork: bots
   ownerBotThreadId: "keep", // fork: bots
   coOwnerBotThreadIds: "keep", // fork: collab
+  lastResultAt: "null",
   lastVisitedAt: "null",
   opens: "null",
   titleRegeneration: "null",

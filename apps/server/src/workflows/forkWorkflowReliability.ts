@@ -87,7 +87,11 @@ export function forkMakeLinkedCallOrGone(
         () => Effect.succeedNone,
       ),
       Effect.mapError(
-        (error) => new WorkflowAgentError({ reason: refused(environment, tool, error) }),
+        (error) =>
+          new WorkflowAgentError({
+            reason: refused(environment, tool, error),
+            final: !retried.while(error),
+          }),
       ),
     );
   return Object.assign(callOrGone, {

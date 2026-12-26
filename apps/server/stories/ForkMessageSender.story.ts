@@ -72,6 +72,22 @@ describe("Spec: a stored message keeps the device it was sent from", () => {
     );
   });
 
+  it.effect("on a steer that joins the first prompt, where the agent also reads it", () => {
+    const t1 = Thread.ref("sender-joined");
+    const slowStart = Story.make({
+      name: "fork-message-sender-joined",
+      providers: { codex: { driver: "codex", scriptEnsureThread: true } },
+    });
+    return slowStart(
+      Story.when(Thread.create(t1), Thread.send(t1, "Book the venue")),
+      Story.call(Provider.ensureThread, { threadId: t1 }),
+      Story.when(fromPhone(Thread.steer(t1, "Take the small room"))),
+      Story.succeed(Provider.ensureThread),
+      Story.turnStarts(t1, /^Book the venue\s+<user_device>[^<]*"Pixel"[^]*Take the small room$/),
+      keepsPhone(t1, "joined", "Take the small room"),
+    );
+  });
+
   // The promotion itself names no device: any client, or a scheduled task, may ask for it.
   it.effect("on a queued message promoted into the running turn", () => {
     const t1 = Thread.ref("sender-promoted");

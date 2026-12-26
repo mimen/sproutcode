@@ -23,8 +23,8 @@ export function readForkPageHeight(message: unknown): number | null {
     : null;
 }
 
-export function useForkPageHeight() {
+export function useForkPageHeight(width: number) {
   const [follow] = useState(htmlRenderHeightFollower);
   const [height, setHeight] = useState(LOADING_HEIGHT);
-  return { height, report: (reported: number) => setHeight(follow(reported, Date.now())) };
+  return { height, report: (reported: number) => follow(reported, width, setHeight) };
 }

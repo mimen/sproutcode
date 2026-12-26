@@ -80,14 +80,16 @@ const reads = {
       ),
     ),
   listActiveThreadPage: () => Effect.die("an owner list pages its own threads"),
-  getShellSnapshot: ({ location, threadIds }) => {
+  readShellSnapshot: ({ location, threadIds }) => {
     const found = listed.filter(
       (thread) => threadIds.includes(thread.id) && thread.archived === (location === "archive"),
     );
     return Effect.succeed(
-      location === "archive"
-        ? { threads: [], archivedThreads: found }
-        : { threads: found, archivedThreads: [] },
+      Effect.succeed(
+        location === "archive"
+          ? { threads: [], archivedThreads: found }
+          : { threads: found, archivedThreads: [] },
+      ),
     );
   },
 } satisfies {
@@ -119,7 +121,9 @@ it.effect("lists a bot's threads newest first, archived too, or only the unowned
       [["owned-old"], 2],
     );
     // The handler picks one of the two lists by `archived`; an owner's list holds both kinds.
-    const shells = yield* owned.getShellSnapshot({ location: "active", threadIds: [] });
+    const shells = yield* Effect.flatten(
+      owned.readShellSnapshot({ location: "active", threadIds: all.map(({ id }) => id) }),
+    );
     assert.deepStrictEqual(shells.threads, shells.archivedThreads);
     assert.strictEqual(shells.threads.length, 3);
 
