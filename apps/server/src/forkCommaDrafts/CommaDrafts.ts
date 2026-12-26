@@ -83,9 +83,11 @@ type CardFields = Pick<
   | "failureTold"
   | "refusedAt"
   | "wakeOnSend"
+  | "forkFollowUp"
 >;
 type CardTarget = { readonly threadId: ThreadId; readonly runId: RunId; readonly nodeId: NodeId };
 type SendAction = Extract<ForkCommaDraftAction, { readonly type: "send" }>;
+type FollowUpAction = Extract<ForkCommaDraftAction, { readonly type: "follow_up" }>;
 
 export interface CommaConfig {
   readonly secret: string;
@@ -668,7 +670,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       id: `comma-draft-sent${attemptId(delivery)}`,
       wake: item.wakeOnSend === true,
       steer: item.wakeOnSend !== true,
-      text: `[T3 Code: the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
+      text:
+        item.forkFollowUp === true
+          ? `[T3 Code: the user sent a follow-up message to ${item.recipientName} (${PLATFORM_LABEL[item.platform]}), conversation ${item.conversationId}, from the sent message card. Sent text follows.]\n\n${item.text}`
+          : `[T3 Code: the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
     });
 
   const tellFailure = (item: CommaDraftItem, delivery: ForkCommaDraftDelivery, outcome: string) =>
@@ -1136,6 +1141,128 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     }
   });
 
+  const followUp = Effect.fn("CommaDrafts.followUp")(function* (
+    target: CardTarget,
+    item: CommaDraftItem,
+    action: FollowUpAction,
+  ) {
+    if (item.draftStatus !== "sent" || item.forkSettledAs !== undefined) {
+      return yield* new ForkCommaDraftError({ reason: "not_open" });
+    }
+    if ((yield* loadOpenCards(item.conversationId)).length > 0) {
+      return yield* failed(
+        "Resolve the open draft for this conversation before sending a follow-up.",
+      );
+    }
+    const { appOrigin } = yield* getConfig;
+    const prepared = yield* call(
+      "prepare",
+      { to: item.conversationId, text: action.text },
+      decodePrepare,
+    );
+    if (prepared.baseline !== undefined) reportsDelivery = true;
+    const followUpId = TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`);
+    const subject = action.subject ?? prepared.subject ?? item.subject;
+    const next: CardFields = {
+      ...cardFields(prepared, action.text, appOrigin, "open"),
+      ...(subject === undefined ? {} : { subject }),
+      kept: "edited",
+      forkFollowUp: true,
+    };
+    const followUpItem: CommaDraftItem = {
+      ...item,
+      ...next,
+      id: followUpId,
+      forkContext: undefined,
+      forkFollows: undefined,
+      forkTitle: undefined,
+      forkSnoozedUntil: undefined,
+      forkThreadId: undefined,
+      draftDelivery: undefined,
+      moved: undefined,
+      repliedAt: undefined,
+      failureTold: undefined,
+      refusedAt: undefined,
+      wakeOnSend: undefined,
+    };
+    const knowsDelivery = prepared.baseline !== undefined || reportsDelivery === true;
+    if (!knowsDelivery) {
+      const sent = yield* call("send", sendBody(followUpItem, next), decodeSend);
+      switch (sent.status) {
+        case "changed":
+          yield* record(target, followUpId, {
+            ...next,
+            text: sent.text,
+            draftUpdatedAt: sent.updatedAt,
+          });
+          return { outcome: "changed" as const };
+        case "gone":
+          yield* record(target, followUpId, { ...next, draftStatus: "discarded" });
+          return { outcome: "gone" as const };
+        default:
+          yield* record(target, followUpId, { ...next, draftStatus: "sent" });
+          yield* tellSent({ ...followUpItem, ...next, draftStatus: "sent" });
+          return { outcome: "sent" as const };
+      }
+    }
+    const now = yield* nowMillis;
+    const sent = yield* call(
+      "send",
+      {
+        ...sendBody(followUpItem, next),
+        baseline: baselineOf(followUpItem),
+        attempt: 1,
+        allowChanged: true,
+      },
+      decodeSend,
+    ).pipe(
+      // Comma may have taken it before the answer got lost. Keep the card open so delivery sync catches it.
+      Effect.tapError(() =>
+        record(target, followUpId, next).pipe(
+          Effect.andThen(followSend(followUpItem)),
+          Effect.ignore,
+        ),
+      ),
+    );
+    switch (sent.status) {
+      case "changed":
+        yield* record(target, followUpId, {
+          ...next,
+          text: sent.text,
+          draftUpdatedAt: sent.updatedAt,
+        });
+        return { outcome: "changed" as const };
+      case "conversation_changed": {
+        const moved: ForkCommaDraftMoved = {
+          by: sent.by,
+          at: sent.at,
+          ...(sent.senderName ? { senderName: sent.senderName } : {}),
+        };
+        yield* record(target, followUpId, { ...next, moved });
+        return { outcome: "changed" as const, moved };
+      }
+      case "existing":
+        yield* recordDelivery(target, followUpItem, sent.delivery);
+        if (sent.delivery.state === "failed") return yield* failed("It did not go out. Try again.");
+        yield* followSend(followUpItem);
+        return { outcome: "sent" as const };
+      case "gone":
+        yield* record(target, followUpId, { ...next, draftStatus: "discarded" });
+        return { outcome: "gone" as const };
+      case "queued":
+        yield* record(target, followUpId, {
+          ...next,
+          draftStatus: "sent",
+          draftDelivery: { state: "sending", at: now, attempt: 1 },
+          moved: undefined,
+          failureTold: undefined,
+          refusedAt: undefined,
+        });
+        yield* followSend(followUpItem);
+        return { outcome: "sent" as const };
+    }
+  });
+
   const act = Effect.fn("CommaDrafts.act")(function* (input: ForkCommaDraftActInput) {
     return yield* acting.withPermit(
       Effect.gen(function* () {
@@ -1151,6 +1278,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           return { outcome: "changed" as const };
         }
         const base = cardOf(item);
+        if (action.type === "follow_up") {
+          return yield* followUp(target, item, action);
+        }
         if (action.type === "restore") {
           if (item.draftStatus === "open" || item.draftStatus === "sent") {
             return yield* new ForkCommaDraftError({ reason: "not_open" });
@@ -1320,6 +1450,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.failureTold === undefined ? {} : { failureTold: item.failureTold }),
     ...(item.refusedAt === undefined ? {} : { refusedAt: item.refusedAt }),
     ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
+    ...(item.forkFollowUp === true ? { forkFollowUp: true } : {}),
   };
 }
 

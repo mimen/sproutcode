@@ -1345,3 +1345,108 @@ it.effect("discarding a wakeOnSend draft wakes nothing, and restoring preserves 
     }),
   );
 });
+
+it.effect(
+  "a follow-up on a sent card prepares and sends a fresh message without altering the original",
+  () => {
+    const sentCard = {
+      ...fresh,
+      draftStatus: "sent" as const,
+      draftDelivery: { state: "delivered" as const, at: 50, attempt: 1 },
+    } as OrchestrationV2TurnItem;
+    const { comma, dispatched, drafts, act, sync, run } = scene(sentCard);
+    return run(
+      Effect.gen(function* () {
+        const result = yield* act({ type: "follow_up", text: "Actually, let's do 4pm instead." });
+        expect(result.outcome).toBe("sent");
+        expect(comma.calls.map((c) => c.route)).toEqual(["prepare", "send"]);
+        expect(comma.calls[0]!.body).toEqual({
+          to: "conv1",
+          text: "Actually, let's do 4pm instead.",
+        });
+        expect(comma.calls[1]!.body).toMatchObject({
+          conversationId: "conv1",
+          text: "Actually, let's do 4pm instead.",
+          attempt: 1,
+          allowChanged: true,
+        });
+        expect(drafts()).toHaveLength(2);
+        expect(drafts()[0]).toMatchObject({
+          id: sentCard.id,
+          draftStatus: "sent",
+          text: "Running late",
+        });
+        expect(drafts()[1]).toMatchObject({
+          draftStatus: "sent",
+          text: "Actually, let's do 4pm instead.",
+          forkFollowUp: true,
+          draftDelivery: { state: "sending", attempt: 1 },
+        });
+        expect(drafts()[1]!.id).not.toBe(sentCard.id);
+
+        comma.state.delivery = { state: "sent", at: 90, attempt: 1 };
+        yield* sync;
+        expect(drafts()[1]).toMatchObject({
+          draftStatus: "sent",
+          draftDelivery: { state: "sent", at: 90, attempt: 1 },
+        });
+        expect(notes(dispatched)).toEqual([
+          expect.stringContaining(
+            "the user sent a follow-up message to Jordan Lee (iMessage), conversation conv1, from the sent message card. Sent text follows.]\n\nActually, let's do 4pm instead.",
+          ),
+        ]);
+      }),
+    );
+  },
+);
+
+it.effect(
+  "a follow-up refuses non-sent cards and refuses when another draft is open on the conversation",
+  () => {
+    const sentCard = {
+      ...fresh,
+      draftStatus: "sent" as const,
+      draftDelivery: { state: "delivered" as const, at: 50, attempt: 1 },
+    } as OrchestrationV2TurnItem;
+    const otherOpen = {
+      ...fresh,
+      id: TurnItemId.make("comma-draft:2"),
+      draftId: "draft2",
+      draftStatus: "open" as const,
+    } as OrchestrationV2TurnItem;
+    const comma = newComma();
+    const openWorld = harness([fresh], null);
+    const conflictWorld = harness([sentCard, otherOpen], null);
+    return Effect.gen(function* () {
+      const openErr = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: fresh.id,
+          expected,
+          action: { type: "follow_up", text: "Ping" },
+        }),
+      ).pipe(
+        Effect.flip,
+        Effect.provide(openWorld.layer),
+        Effect.provideService(FetchHttpClient.Fetch, comma.fetch),
+      );
+      expect(openErr.reason).toBe("not_open");
+
+      const conflictErr = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: sentCard.id,
+          expected,
+          action: { type: "follow_up", text: "Ping" },
+        }),
+      ).pipe(
+        Effect.flip,
+        Effect.provide(conflictWorld.layer),
+        Effect.provideService(FetchHttpClient.Fetch, comma.fetch),
+      );
+      expect(conflictErr.reason).toBe("comma_failed");
+      expect(conflictErr.detail).toContain("Resolve the open draft");
+      expect(comma.calls).toEqual([]);
+    });
+  },
+);

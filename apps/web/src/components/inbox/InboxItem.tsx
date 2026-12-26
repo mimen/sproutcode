@@ -1415,7 +1415,7 @@ export function ClosedDraft(props: {
       }
     >
       {item.forkContext && <Prose text={item.forkContext} threadRef={inboxThreadRef(entry)} />}
-      <CommaDraftCard environmentId={entry.environmentId} item={item} />
+      <CommaDraftCard environmentId={entry.environmentId} item={item} defaultViewing />
     </Frame>
   );
 }

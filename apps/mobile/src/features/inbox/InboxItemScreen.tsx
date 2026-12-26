@@ -1064,6 +1064,7 @@ function PastItem({ id }: { readonly id: string }) {
           threadId={item.threadId}
           environmentId={entry.environmentId}
           projectedItem={projected(item)}
+          defaultViewing
         />
       ) : pending || (entry && !detail) ? (
         <AppActivityIndicator className="my-12" colorClassName="accent-icon" />

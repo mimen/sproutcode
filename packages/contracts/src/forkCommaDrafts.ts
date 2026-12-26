@@ -85,6 +85,8 @@ export const ForkCommaDraftFields = {
   refusedAt: Schema.optional(Schema.Number),
   /** Start or queue one run on the owning thread once this draft is confirmed sent. */
   wakeOnSend: Schema.optional(Schema.Boolean),
+  /** Sent by the user as a follow-up from an already-sent message card. */
+  forkFollowUp: Schema.optional(Schema.Boolean),
 } as const;
 
 export type ForkCommaDraftState =
@@ -138,6 +140,11 @@ export const ForkCommaDraftAction = Schema.Union([
   Schema.Struct({ type: Schema.Literal("discard") }),
   Schema.Struct({ type: Schema.Literal("restore") }),
   Schema.Struct({ type: Schema.Literal("snooze"), snoozedUntil: Schema.NullOr(IsoDateTime) }),
+  Schema.Struct({
+    type: Schema.Literal("follow_up"),
+    text: TrimmedNonEmptyString,
+    subject: Schema.optional(Schema.String),
+  }),
 ]);
 export type ForkCommaDraftAction = typeof ForkCommaDraftAction.Type;
 

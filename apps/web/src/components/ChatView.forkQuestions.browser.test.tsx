@@ -1,8 +1,10 @@
 import "./forkSidebarRows.testkit";
 import { createMemoryHistory } from "@tanstack/react-router";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -12,6 +14,7 @@ import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
   ENVIRONMENT_ID,
+  answerRpc,
   dispatchedCommands,
   installFakeEnvironment,
   rejectPendingCommand,
@@ -202,4 +205,83 @@ it("a reply outlives a revision and a lost race without going anywhere by itself
   await expect.element(page.getByText("Reply to Fee")).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("No cabin");
   expect(answers()).toHaveLength(1);
+});
+
+it("a sent Comma message card opens in Comma and sends a follow-up", async () => {
+  const name = "sent-comma-follow-up";
+  const thread = threadWithHistory(name, 1);
+  const { messageId: _, ...base } = thread.items[0] as Extract<
+    (typeof thread.items)[number],
+    { type: "user_message" }
+  >;
+  const sentDraftId = TurnItemId.make("comma-draft:sent-1");
+  const withSentDraft = {
+    ...thread,
+    items: [
+      ...thread.items,
+      {
+        ...base,
+        type: "comma_draft" as const,
+        id: sentDraftId,
+        ordinal: 2,
+        status: "completed" as const,
+        conversationId: "conv-alex-1",
+        draftId: "draft-alex-1",
+        draftUpdatedAt: 1_700_000_000_000,
+        platform: "imessage" as const,
+        recipientName: "Alex Rivera",
+        recipientAddress: "+1 (555) 014-8921",
+        text: "Hey Alex, are we still on for Thursday at 3pm?",
+        attachments: [],
+        url: "https://comma.example.com/c/conv-alex-1",
+        draftStatus: "sent" as const,
+        draftDelivery: { state: "delivered" as const, at: 1_700_000_060_000, attempt: 1 },
+      },
+    ],
+  };
+
+  using _environment = installFakeEnvironment([withSentDraft], { acceptCommands: true });
+  const rpcCalls: Array<unknown> = [];
+  using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
+    rpcCalls.push(payload);
+    return Effect.succeed({ outcome: "sent" as const });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  await expect
+    .element(page.getByText("Delivered to Alex Rivera"), { timeout: 5_000 })
+    .toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "View" }));
+
+  await expect
+    .element(page.getByText("Hey Alex, are we still on for Thursday at 3pm?"))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("link", { name: "Open in Comma" }))
+    .toHaveAttribute("href", "https://comma.example.com/c/conv-alex-1");
+
+  const input = page.getByLabelText("Follow-up to Alex Rivera");
+  await userEvent.click(input);
+  await userEvent.keyboard("Actually 4pm works better for me.");
+  await userEvent.click(page.getByRole("button", { name: "Send follow-up" }));
+
+  await vi.waitFor(() =>
+    expect(rpcCalls).toEqual([
+      {
+        threadId: name,
+        turnItemId: sentDraftId,
+        expected: { draftId: "draft-alex-1", draftUpdatedAt: 1_700_000_000_000 },
+        action: { type: "follow_up", text: "Actually 4pm works better for me." },
+      },
+    ]),
+  );
+  await expect.element(input).toHaveValue("");
+  await expect.element(page.getByText("Follow-up sent")).toBeVisible();
+  await expect.element(page.getByText("Actually 4pm works better for me.")).toBeVisible();
 });

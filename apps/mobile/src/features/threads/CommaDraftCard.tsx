@@ -115,6 +115,7 @@ export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly page?: DraftPage;
+  readonly defaultViewing?: boolean;
 }) {
   const { item } = props.projectedItem;
   if (item.type !== "comma_draft") return null;
@@ -123,7 +124,13 @@ export function CommaDraftCard(props: {
     props.projectedItem.sourceThreadId === props.threadId &&
     item.threadId === props.threadId;
   return (
-    <CommaDraft environmentId={props.environmentId} item={item} local={local} page={props.page} />
+    <CommaDraft
+      environmentId={props.environmentId}
+      item={item}
+      local={local}
+      page={props.page}
+      defaultViewing={props.defaultViewing}
+    />
   );
 }
 
@@ -132,6 +139,7 @@ function CommaDraft(props: {
   readonly page: DraftPage | undefined;
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
+  readonly defaultViewing: boolean | undefined;
 }) {
   const { item } = props;
   const m = useMessages();
@@ -150,10 +158,10 @@ function CommaDraft(props: {
   const busy = useAtomValue(busyAtom);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState(props.defaultViewing === true);
   // Both surfaces can be mounted at once, so share the guard before dispatch.
   const run = async (action: ForkCommaDraftAction) => {
-    if (!canAct || appAtomRegistry.get(busyAtom)) return;
+    if (!canAct || appAtomRegistry.get(busyAtom)) return null;
     appAtomRegistry.set(busyAtom, true);
     setError(null);
     const result = await act({
@@ -173,13 +181,14 @@ function CommaDraft(props: {
       );
       refreshForkWaiting(props.environmentId);
       setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
-      return;
+      return result.value.outcome;
     }
-    if (isAtomCommandInterrupted(result)) return;
+    if (isAtomCommandInterrupted(result)) return null;
     setError(
       commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
         m(msg("Could not reach Comma. Try again.")),
     );
+    return null;
   };
 
   if (item.draftStatus !== "open") {
@@ -235,11 +244,15 @@ function CommaDraft(props: {
           )}
         </View>
         {sent && viewing ? (
-          <Text selectable className="pl-6 font-sans text-sm text-foreground-muted">
-            {item.text}
-          </Text>
+          <SentDraftDetails
+            item={item}
+            busy={busy}
+            canAct={canAct}
+            error={error}
+            onFollowUp={(action) => run(action)}
+          />
         ) : null}
-        {error !== null ? (
+        {!(sent && viewing) && error !== null ? (
           <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
             {error}
           </Text>
@@ -266,7 +279,9 @@ function CommaDraft(props: {
       canAct={canAct}
       error={error}
       editedInComma={editedInComma}
-      onAction={run}
+      onAction={async (action) => {
+        await run(action);
+      }}
       onClarify={
         canReply && props.local
           ? (value) => {
@@ -280,6 +295,130 @@ function CommaDraft(props: {
           : undefined
       }
     />
+  );
+}
+
+function SentDraftDetails(props: {
+  readonly item: CommaDraftItem;
+  readonly busy: boolean;
+  readonly canAct: boolean;
+  readonly error: string | null;
+  readonly onFollowUp: (
+    action: Extract<ForkCommaDraftAction, { readonly type: "follow_up" }>,
+  ) => Promise<string | null>;
+}) {
+  const { item } = props;
+  const m = useMessages();
+  const gt = useGT();
+  const [text, setText] = useState("");
+  const [subject, setSubject] = useState(item.subject ?? "");
+  const [sentFollowUps, setSentFollowUps] = useState<
+    ReadonlyArray<{ readonly id: number; readonly text: string }>
+  >([]);
+  const disabled = props.busy || !props.canAct;
+
+  const sendFollowUp = async () => {
+    const trimmed = text.trim();
+    if (disabled || trimmed.length === 0) return;
+    const outcome = await props.onFollowUp({
+      type: "follow_up",
+      text: trimmed,
+      ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+    });
+    if (outcome === "sent") {
+      setText("");
+      setSentFollowUps((prev) => [...prev, { id: prev.length + 1, text: trimmed }]);
+    }
+  };
+
+  return (
+    <View className="gap-3 rounded-[20px] border border-border bg-card-alt p-4">
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1">
+          <Text className="font-t3-medium text-sm text-foreground">{item.recipientName}</Text>
+          {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
+            <Text className="font-sans text-xs text-foreground-muted">
+              {forkPhoneNumber(item.recipientAddress)}
+            </Text>
+          ) : null}
+        </View>
+        {item.url !== "" ? (
+          <Pressable
+            accessibilityRole="link"
+            className="min-h-[44px] min-w-[44px] items-center justify-center"
+            onPress={() => void Linking.openURL(item.url)}
+          >
+            <Text className="font-sans text-sm text-primary-text">
+              <T>Open in Comma</T>
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View className="gap-1.5">
+        {item.subject ? (
+          <Text className="font-t3-medium text-xs text-foreground-muted">{item.subject}</Text>
+        ) : null}
+        <Text selectable className="font-sans text-sm text-foreground">
+          {item.text}
+        </Text>
+        {item.attachments.length > 0 ? (
+          <Text className="font-sans text-xs text-foreground-muted">
+            {item.attachments.join(", ")}
+          </Text>
+        ) : null}
+      </View>
+      {sentFollowUps.length > 0 ? (
+        <View className="gap-2 border-t border-border pt-3">
+          {sentFollowUps.map((entry) => (
+            <View key={entry.id} className="gap-0.5">
+              <Text className="font-t3-medium text-xs text-foreground-muted">
+                <T>Follow-up sent</T>
+              </Text>
+              <Text selectable className="font-sans text-sm text-foreground">
+                {entry.text}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {props.canAct ? (
+        <View className="gap-2 border-t border-border pt-3">
+          {item.subject !== undefined ? (
+            <TextInput
+              accessibilityLabel={gt`Follow-up subject`}
+              value={subject}
+              onChangeText={setSubject}
+              editable={!disabled}
+            />
+          ) : null}
+          <TextInput
+            accessibilityLabel={m(msg`Follow-up to ${{ name: item.recipientName }}`)}
+            placeholder={gt`Send a follow-up...`}
+            value={text}
+            onChangeText={setText}
+            editable={!disabled}
+            multiline
+            className="min-h-20"
+          />
+          {props.error !== null ? (
+            <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
+              {props.error}
+            </Text>
+          ) : null}
+          <Button
+            label={gt`Send follow-up`}
+            tone="primary"
+            fullWidth
+            disabled={disabled || text.trim().length === 0}
+            onPress={() => void sendFollowUp()}
+          />
+        </View>
+      ) : props.error !== null ? (
+        <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
+          {props.error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
