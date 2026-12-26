@@ -1889,30 +1889,15 @@ const make = Effect.gen(function* () {
         )
       )
         return true;
-      const later = records.runs.filter(
+      // A message removed from the queue, or moved into this turn by Send now, leaves a run that
+      // never started. It did nothing, so it does not supersede the request.
+      const following = records.runs.filter(
         // fork: live-turn-guard
         (candidate) =>
-          candidate.ordinal > run.ordinal ||
-          (candidate.id !== run.id &&
-            (!isTerminalRunStatus(candidate.status) || pendingAtRequest.has(candidate.id))),
-      );
-      const cancelledMessageIds = later
-        .filter((candidate) => candidate.status === "cancelled")
-        .map((candidate) => candidate.userMessageId);
-      // Send now cancels a queued run and moves its message into the running turn.
-      const steeredMessageIds =
-        cancelledMessageIds.length === 0
-          ? new Set()
-          : new Set(
-              (yield* getProjectThreadRecords(input, ["messages"], {
-                messageIds: cancelledMessageIds,
-              })).messages
-                .filter((message) => message.runId === run.id)
-                .map((message) => message.id),
-            );
-      const following = later.filter(
-        (candidate) =>
-          candidate.status !== "cancelled" || !steeredMessageIds.has(candidate.userMessageId),
+          (candidate.ordinal > run.ordinal ||
+            (candidate.id !== run.id &&
+              (!isTerminalRunStatus(candidate.status) || pendingAtRequest.has(candidate.id)))) &&
+          !cancelledBeforeStart(candidate),
       );
       if (following.length > 0) {
         const { messages } = yield* getProjectThreadRecords(input, ["messages"], {

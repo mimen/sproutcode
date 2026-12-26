@@ -542,6 +542,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onSettleThread: props.onSettleThread, // fork: settle-command
     enabled: !props.forkReply, // fork: inbox. An answer has no commands.
     onOpenModelPicker: settingsSheetPresentation.open,
+    onOpenWrapped: () => (navigation as { navigate: (name: string) => void }).navigate("Wrapped"),
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
