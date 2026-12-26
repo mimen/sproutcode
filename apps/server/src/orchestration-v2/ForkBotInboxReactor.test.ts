@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  CommandId,
   EventId,
   MessageId,
   NodeId,
@@ -12,7 +13,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import { FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD } from "@t3tools/contracts/forkBots";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -20,6 +21,7 @@ import type {
   OrchestrationV2ServerCommand,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,9 +29,14 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import { makeRun, runEvent, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
+import * as EventSink from "./EventSink.ts";
 import * as ForkBotInboxReactor from "./ForkBotInboxReactor.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const NOW = DateTime.makeUnsafe("2026-12-01T12:00:00.000Z");
@@ -533,3 +540,87 @@ describe("ForkBotInboxReactor", () => {
       }),
   );
 });
+
+const CODEX_ID = ProviderInstanceId.make("codex");
+/** The real orchestrator and thread service, with a provider that would take a turn. */
+const layerRealThreads = McpToolkitSupport.makeMcpTestBaseLayer({
+  adapterRegistry: ProviderAdapterRegistry.layerSingle(
+    McpToolkitSupport.makeScriptedProviderAdapter({
+      instanceId: CODEX_ID,
+      driver: ProviderDriverKind.make("codex"),
+      model: "test",
+      cwd: "/tmp",
+      capabilities: ClaudeProviderCapabilities,
+      turns: [],
+    }),
+  ),
+});
+
+// A turn can end before its waiting notes go out, and a note
+// sent as a steer must then wait for the bot's next turn instead of starting one.
+it.effect("a note in the inbox does not wake a bot whose turn already ended", () =>
+  Effect.gen(function* () {
+    const events = yield* EventSink.EventSinkV2;
+    const provider = {
+      providerInstanceId: CODEX_ID,
+      modelSelection: { instanceId: CODEX_ID, model: "test" },
+    };
+    const run = makeRun(THREAD_ID, RunId.make("run:ended"), NOW, {
+      ...provider,
+      status: "completed",
+      startedAt: NOW,
+      completedAt: NOW,
+    });
+    yield* events.write({
+      events: [
+        threadCreatedEvent("seed:bot", { ...botThread, ...provider }),
+        runEvent("seed:run", "run.created", run),
+      ],
+    });
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const looked = yield* Queue.unbounded<void>();
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const services = yield* Layer.build(ForkBotInboxReactor.layer).pipe(
+      Effect.provideService(Orchestrator.OrchestratorV2, {
+        ...orchestrator,
+        streamDomainEvents: Stream.make(turnRunning("turn:ended")),
+      }),
+      Effect.provideService(ProjectionStore.ProjectionStoreV2, {
+        ...projections,
+        getThreadRecords: (...input) =>
+          Effect.tap(projections.getThreadRecords(...input), () => Queue.offer(looked, undefined)),
+      }),
+    );
+    const reactor = Context.get(services, ForkBotInboxReactor.ForkBotInboxReactor);
+    yield* reactor.start();
+    yield* Queue.take(looked);
+    yield* reactor.drain;
+
+    const { thread, runs } = yield* projections.getThreadRecords(THREAD_ID, ["runs"]);
+    assert.deepEqual(
+      runs.map(({ status }) => status),
+      ["completed"],
+      "the note started a turn",
+    );
+    assert.deepEqual(
+      thread.botInbox?.map(({ messageId }) => messageId),
+      ["message:a", "message:b"],
+      "a note left the inbox unread",
+    );
+
+    // Nothing else held the note back: a message that asks for a turn gets one here.
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const asked = yield* threads.sendToThread({
+      projectId: botThread.projectId,
+      threadId: THREAD_ID,
+      commandId: CommandId.make("ask"),
+      messageId: MessageId.make("message:ask"),
+      text: "Check the queue",
+      attachments: [],
+      mode: "queue",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    assert.equal(asked.delivery, "started");
+  }).pipe(Effect.scoped, Effect.provide(layerRealThreads)),
+);

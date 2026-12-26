@@ -24,12 +24,18 @@ import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReact
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
+const running: Array<string> = [];
+const runs = (job: string) => Effect.sync(() => void running.push(job));
 const started = <I, S extends { readonly start: () => Effect.Effect<void, never, Scope.Scope> }>(
   service: Context.Key<I, S>,
-) => Layer.effectDiscard(Effect.flatMap(service, (reactor) => reactor.start()));
+) =>
+  Layer.effectDiscard(
+    Effect.flatMap(service, (reactor) => reactor.start()).pipe(
+      Effect.andThen(runs(service.key.split("/").at(-1)!)),
+    ),
+  );
 
-/** Everything the fork keeps running beside upstream's own reactors. */
-export const reactors = Layer.mergeAll(
+const jobs = Layer.mergeAll(
   started(ForkOneShotSettleReactor.ForkOneShotSettleReactor).pipe(
     Layer.provide(ForkOneShotSettleReactor.layer),
   ),
@@ -67,6 +73,11 @@ export const reactors = Layer.mergeAll(
   ),
   started(CommaDrafts.CommaDrafts),
 ).pipe(Layer.provide(ProjectionStore.layer));
+
+/** Everything the fork keeps running beside upstream's own reactors. */
+export const reactors = Layer.effectDiscard(
+  Effect.suspend(() => Effect.logInfo(`fork jobs running: ${running.join(" ")}`)),
+).pipe(Layer.provide(jobs));
 
 /** What the fork's tools and commands need wherever upstream's handlers run. */
 export const services = Layer.mergeAll(
