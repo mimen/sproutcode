@@ -1,8 +1,10 @@
 // fork: live-turn-guard
-import type { ScheduledTask } from "@t3tools/contracts";
+import type { CommandId, ScheduledTask, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 const ONCE_RETRY_DELAY_SECONDS = 60;
 const ONCE_RETRY_WINDOW_MS = 15 * 60_000;
@@ -42,3 +44,25 @@ export function forkOnceRetryNextRunAt(
   }
   return DateTime.formatIso(DateTime.add(completedUtc, { seconds: ONCE_RETRY_DELAY_SECONDS }));
 }
+
+/**
+ * A send can reach the thread and still report a failure, when only its reply got lost. The
+ * thread's receipt tells, so a one-time task that ran counts as run and is not sent again.
+ */
+export const forkOnceReceipt = Effect.fnUntraced(function* <
+  Dispatch extends Exit.Exit<{ readonly threadId: ThreadId; readonly queued: boolean }, unknown>,
+>(
+  sql: SqlClient.SqlClient,
+  task: Pick<ScheduledTask, "schedule">,
+  commandId: CommandId,
+  dispatch: Dispatch,
+) {
+  if (dispatch._tag === "Success" || task.schedule.type !== "once") return dispatch;
+  const [receipt] = yield* sql<{ readonly thread_id: ThreadId }>`
+    SELECT aggregate_id AS thread_id FROM orchestration_command_receipts
+    WHERE command_id = ${commandId} AND status = 'accepted'
+  `;
+  return receipt === undefined
+    ? dispatch
+    : Exit.succeed({ threadId: receipt.thread_id, queued: false });
+});

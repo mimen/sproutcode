@@ -247,3 +247,31 @@ it.effect("rewrites the times on what the user typed, starting from what they ch
     }),
   ),
 );
+
+it.effect("keeps the user's events out of the stored tool call that offers the times", () => {
+  const call = Thread.ref("calendar-call");
+  return story(
+    Story.runningTurn(call, "Set up a call with Ada"),
+    Story.emit(
+      Provider.turnItem(call, {
+        id: "ask-user",
+        type: "dynamic_tool",
+        status: "completed",
+        toolName: "mcp__t3-code__t3_ask_user",
+        input: { questions: [asked] },
+        output: "Asked.",
+      }),
+    ),
+    Story.events(call, (events) => {
+      const json = JSON.stringify(events);
+      assert.include(json, asked.question);
+      assert.notInclude(json, "Dentist with Dr. Vance");
+    }),
+    Story.projection(call, (p) => {
+      const stored = JSON.stringify(p.turnItems.find((found) => found.id === "ask-user"));
+      assert.include(stored, asked.question);
+      assert.notInclude(stored, "Dentist with Dr. Vance");
+    }),
+    Story.emit(Provider.turnCompleted(call)),
+  );
+});

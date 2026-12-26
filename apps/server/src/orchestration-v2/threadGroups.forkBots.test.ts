@@ -64,6 +64,12 @@ it.effect("groupSpawnedThread skips auto-grouping when a bot thread launches a t
     yield* SpawnGroup.groupSpawnedThread(scope, threads, botThreadId, (group) =>
       Effect.sync(() => void joined.push(group)),
     );
+    // Nor into the group a bot's own thread was in before.
+    const grouped = { group: { id: "group:old", name: "Old group" } };
+    shells.set(botThreadId, { ...shells.get(botThreadId)!, ...grouped });
+    yield* SpawnGroup.groupSpawnedThread(scope, threads, botThreadId, (group) =>
+      Effect.sync(() => void joined.push(group)),
+    );
     expect(dispatched).toEqual([]);
     expect(joined).toEqual([]);
 

@@ -229,7 +229,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots, collab, inbox: exports `dispatch` for `forkCommands.ts`; inbox: `startTurn` and `respondToThreadUserInput` pass `forkInboxTalk`, `forkBotResolutions`, `forkLand`, `forkOffer` and `forkRevision` |
-| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner` |
+| `packages/client-runtime/src/state/threadCommands.ts` | bots, collab, inbox: registers the commands in `forkThreadCommands.ts`; bots, collab: optimistic updates for `setBot` and `editOwner`; bots: settling a bot's chat ends the chat in the list at once |
 | `apps/web/src/components/sidebar/SidebarThreadGroup.tsx` | bots: a bot section's groups stay pinnable, and so do its Needs you groups; pin-chip: a pinned group's heading carries the pin |
 | `apps/web/src/components/sidebar/SidebarThreadRow.tsx` | bots: a card with a `bot` view sits on the tray at the old bot row's height, with a fixed-width status slot and an icon-only Settle, draws bot items and status (an asking bot keeps the row status), dims, adds a hover-card line; exported `RelativeTimeLabel`; bots: a bot row's hover action sits beside Settle; compact-status: status words carry `data-status-text` and hide in the icon-only form; bot-rails: a bot row draws `ForkBotRail`; pin-chip: the pin draws where the layout puts the Pin item (folder and outline rows keep it fixed and hide it when Pin is hidden); no-project-label: no icon for a thread without a project; bots: a bot among the threads carries its own icon; owner-item: the Owner item draws the owning bots where the layout puts it; pin-chip: rows of a pinned group draw no pin |
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot |
@@ -495,5 +495,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: a child result whose wake failed is named on the parent's next turn |
 | `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |
 | `apps/web/src/components/GitHubStarPrompt.tsx` | branding: ask for a star on the fork's repository |
+| `apps/server/src/orchestration-v2/ProviderEventIngestor.ts` | inbox: a stored tool call leaves out the user's calendar via `ForkInboxCalendar.ts` |
+| `apps/server/src/speech/http.ts` | branding: use the fork name on the voice sign-in page |
+| `packages/client-runtime/src/state/threadCommands.test.ts` | bots: settling a bot's chat ends it before the server answers |
+| `apps/server/src/mcp/spawnGroup.ts` | bots: a thread a bot launches joins no group of the bot's |
 
 <!-- prettier-ignore-end -->

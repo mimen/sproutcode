@@ -1,4 +1,4 @@
-import { forkOnceRetryNextRunAt } from "./forkOnceRetry.ts"; // fork: live-turn-guard
+import { forkOnceReceipt, forkOnceRetryNextRunAt } from "./forkOnceRetry.ts"; // fork: live-turn-guard
 import {
   CommandId,
   MessageId,
@@ -1575,7 +1575,7 @@ export const layer = Layer.effect(
             );
 
         // Capture defects and interrupts too so dispatch failures still reach markCompleted.
-        const result =
+        const dispatch = // fork: live-turn-guard
           boundThreadId === null
             ? yield* Effect.exit(
                 resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy).pipe(
@@ -1617,6 +1617,7 @@ export const layer = Layer.effect(
                 ),
               );
 
+        const result = yield* forkOnceReceipt(sql, task, commandId, dispatch); // fork: live-turn-guard
         const runSucceeded = result._tag === "Success";
         if (webhook !== undefined && runSucceeded) yield* Ref.set(webhook.dispatched, true);
         const completedAt = yield* localNow;

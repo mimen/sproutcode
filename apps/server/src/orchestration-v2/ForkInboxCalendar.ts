@@ -15,6 +15,7 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
+import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -338,4 +339,12 @@ export function withoutCalendarInput(value: unknown, depth = 0): unknown {
     return [key, next] as const;
   });
   return changed ? Object.fromEntries(entries) : value;
+}
+
+/** A turn item as the thread stores it. An MCP app's frame receives its call's exact arguments. */
+export function withoutStoredCalendar(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
+  if (item.type !== "dynamic_tool" || Predicate.hasProperty(item.output, MCP_APP_OUTPUT_KEY))
+    return item;
+  const input = withoutCalendarInput(item.input);
+  return input === item.input ? item : { ...item, input };
 }

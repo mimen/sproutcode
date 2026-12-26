@@ -1474,6 +1474,58 @@ it.effect(
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+// fork: live-turn-guard
+it.effect("does not send a one-time task again when only the reply to its send was lost", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:test");
+    const threadId = ThreadId.make("thread:once-lost-reply");
+    const layer = makeScheduledTaskServiceLayer({
+      sql,
+      scheduler: { register: () => Effect.void },
+      decorateThreadManagement: (real) => ({
+        ...real,
+        sendToThread: (input) =>
+          Effect.andThen(
+            real.sendToThread(input),
+            Effect.fail(
+              new Orchestrator.OrchestratorThreadMovedError({
+                commandId: input.commandId,
+                threadId: input.threadId,
+                label: "Work laptop",
+                state: "departing",
+              }),
+            ),
+          ),
+      }),
+    });
+    yield* Effect.gen(function* () {
+      yield* seedThread(threadId, projectId);
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const now = yield* DateTime.now;
+      const runAt = DateTime.formatIso(DateTime.add(now, { seconds: 10 }));
+      const { task } = yield* service.upsert({
+        id: ScheduledTaskId.make("task:once-lost-reply"),
+        title: "One-shot check",
+        prompt: "Verify release",
+        enabled: true,
+        schedule: { type: "once", runAt },
+        projectId,
+        threadId,
+        workspaceStrategy: { type: "root" },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      yield* TestClock.adjust("15 seconds");
+      yield* service.runNow({ id: task.id });
+      const [stored] = (yield* service.list()).tasks;
+      assert.equal(stored?.lastRunStatus, "succeeded");
+      assert.isNull(stored?.nextRunAt);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect("refuses saving an enabled task above the policy ceiling", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
