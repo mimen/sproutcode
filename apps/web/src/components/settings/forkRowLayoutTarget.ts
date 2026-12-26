@@ -74,6 +74,7 @@ export function useEditedLayout(ThreadPreview: ForkRowLayoutTarget["Preview"]) {
   const threadLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   return {
     layout: resolveSidebarRowLayout(target?.stored ?? threadLayout, target?.defaults),
+    defaults: target?.defaults,
     Preview: target?.Preview ?? ThreadPreview,
   };
 }
