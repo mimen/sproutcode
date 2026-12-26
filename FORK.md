@@ -500,5 +500,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/lib/attachmentUploadQueue.ts` | live-turn-guard: re-upload or re-verify failed same-environment ready uploads on retry via `forkAttachmentUploadRetry.ts` |
 | `apps/web/src/previewStateStore.ts` | live-turn-guard: back `previewStateAtom` with a non-`keepAlive` sparse family and evict idle/cleared threads via `forkPreviewStateCleanup.ts` |
 | `packages/client-runtime/src/state/threads.ts` | live-turn-guard: force a full snapshot on warm reopens and reconnects with active subagents via `forkLiveSubagentReload.ts` |
+| `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
+| `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: a child result whose wake failed is named on the parent's next turn |
+| `apps/web/src/components/ChatView.browser.test.tsx` | live-turn-guard: a failed message with only an image offers Copy message too |
+| `apps/web/src/components/GitHubStarPrompt.tsx` | branding: ask for a star on the fork's repository |
 
 <!-- prettier-ignore-end -->

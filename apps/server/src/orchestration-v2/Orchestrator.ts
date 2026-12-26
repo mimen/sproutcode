@@ -1754,6 +1754,8 @@ function conversationProviderThread(
   // A fresh-session schedule that launched the thread sent its first run without freshContext;
   // once another run continued that session, it is the thread's conversation.
   const startedByScheduledFreshRun = (providerThread: OrchestrationV2ProviderThread) =>
+    // fork: bots. On a bot thread, a fresh-session scheduled run is the bot's own conversation, not a side thread.
+    projection.thread.botId == null &&
     projection.runs.some(
       (run) =>
         run.ordinal === providerThread.firstRunOrdinal &&

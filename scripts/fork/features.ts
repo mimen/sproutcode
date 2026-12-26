@@ -178,7 +178,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths:
       /ProviderRuntimeRecovery|ProviderTurnStart|RunExecution|UsageLimit|contextBoundary|testkit/,
     shared: ["server"],
-    tests: ["apps/server/stories/ForkBotLimits.story.ts"],
+    tests: [
+      `${server}/usage/forkUsageLimitSources.test.ts`,
+      "apps/server/stories/ForkBotLimits.story.ts",
+    ],
     also: [`${v2}/ForkBotRetryReactor.test.ts`],
   },
   {
@@ -236,6 +239,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
     ],
     also: [
+      `${v2}/forkSqliteIndexes.test.ts`,
       `${v2}/ForkBotHubReporter.test.ts`,
       `${v2}/ForkBotInboxReactor.test.ts`,
       `${v2}/ForkBotQueue.test.ts`,
@@ -310,6 +314,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/auth/messageSender.test.ts`,
       "packages/provider-core/src/server/runtimeInstructions.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      "apps/server/stories/ForkMessageSender.story.ts",
     ],
   },
   {
@@ -365,6 +370,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths:
       /server\/src\/(git|workspace)\/|Checkpoint(Capture|Rollback)Service|storageCleanup|HandoffGit|server\/src\/ws\.ts/,
     tests: [
+      `${server}/workspace/forkTaskFolderWorkspaceLease.test.ts`,
       `${server}/forkArea3ServerReliability.test.ts`,
       `${server}/peer/handoff/HandoffGit.test.ts`,
     ],
@@ -374,7 +380,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A task scheduled to run once tries again when its start fails.",
     labels: ["live-turn-guard"],
     paths: /ScheduledTaskService/,
-    tests: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
+    tests: [
+      `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
+      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+    ],
   },
   {
     id: "stays-connected",
@@ -432,6 +441,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/web/src/forkPreviewStateCleanup.test.ts",
       "apps/web/src/lib/forkAttachmentUploadRetry.test.ts",
     ],
+  },
+  {
+    id: "subagents-reload",
+    does: "A thread opened again shows what its running subagent did meanwhile.",
+    labels: ["live-turn-guard"],
+    paths: /state\/threads\.ts/,
+    tests: [`${runtime}/state/forkLiveSubagentReload.test.ts`],
   },
   {
     id: "live-turn-guard",

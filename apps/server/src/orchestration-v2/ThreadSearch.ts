@@ -771,7 +771,7 @@ export const make = Effect.gen(function* () {
       (right.row.messageCreatedAt ?? "").localeCompare(left.row.messageCreatedAt ?? "");
     const compareHits = (left: Hit, right: Hit) =>
       right.quality - left.quality ||
-      Number(left.row.source !== "user") - Number(right.row.source !== "user") ||
+      Number(left.row.author !== "user") - Number(right.row.author !== "user") || // fork: fleet-search
       newer(left, right);
     const limit = input.limit ?? 50;
     const rows = yield* read(

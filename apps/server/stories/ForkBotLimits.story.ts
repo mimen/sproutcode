@@ -564,31 +564,29 @@ describe("Spec: historical limits and idle compactions do not lock out bots", ()
     },
   );
 
-  it.effect(
-    "drops an idle compaction without mutating botLimit or queueing /compact on a limited bot",
-    () => {
-      const bot = Thread.ref("idle-compact-bot");
-      return story(
-        ...idleBot(bot),
-        // Put the Claude subscription in a limited state via a sibling bot.
-        ...idleBot(Thread.ref("sibling-limiter")),
-        Story.when(Thread.send(Thread.ref("sibling-limiter"), "Hit limit")),
-        Story.turnStarts(Thread.ref("sibling-limiter"), "Hit limit", { provider: claude }),
-        limited(Thread.ref("sibling-limiter"), 60 * 60_000),
-        Story.call(claude.unloadThread, { threadId: Thread.ref("sibling-limiter") }),
-        Story.succeed(claude.unloadThread),
-        Story.turnStarts(Thread.ref("sibling-limiter"), /Hit limit/, { provider: antigravity }),
-        Story.emit(Provider.turnCompleted(Thread.ref("sibling-limiter"))),
+  it.effect("an idle compaction leaves a limited bot's place alone", () => {
+    const bot = Thread.ref("idle-compact-bot");
+    return story(
+      ...idleBot(bot),
+      // Put the Claude subscription in a limited state via a sibling bot.
+      ...idleBot(Thread.ref("sibling-limiter")),
+      Story.when(Thread.send(Thread.ref("sibling-limiter"), "Hit limit")),
+      Story.turnStarts(Thread.ref("sibling-limiter"), "Hit limit", { provider: claude }),
+      limited(Thread.ref("sibling-limiter"), 60 * 60_000),
+      Story.call(claude.unloadThread, { threadId: Thread.ref("sibling-limiter") }),
+      Story.succeed(claude.unloadThread),
+      Story.turnStarts(Thread.ref("sibling-limiter"), /Hit limit/, { provider: antigravity }),
+      Story.emit(Provider.turnCompleted(Thread.ref("sibling-limiter"))),
 
-        // Dispatch an idle compaction on `bot` (its cache window is ineligible here, so Orchestrator drops it).
-        // Must NOT call placeForkBot, mutate botLimit, switch provider, or queue /compact.
-        Story.when(idleCompact(bot)),
-        Story.projection(bot, (p) => {
-          assert.strictEqual(place(p), null);
-          assert.strictEqual(p.thread.providerInstanceId, claudeModel.instanceId);
-          assert.strictEqual(p.runs.length, 1);
-        }),
-      );
-    },
-  );
+      // It tends the bot's own session, so it must not mark the bot limited or move it to another provider.
+      Story.when(idleCompact(bot)),
+      Story.projection(bot, (p) => {
+        assert.strictEqual(place(p), null);
+        assert.strictEqual(p.thread.providerInstanceId, claudeModel.instanceId);
+        assert.strictEqual(p.runs.at(-1)?.providerInstanceId, claudeModel.instanceId);
+      }),
+      Story.call(claude.compactThread, { threadId: bot }),
+      Story.succeed(claude.compactThread),
+    );
+  });
 });

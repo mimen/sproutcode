@@ -851,7 +851,9 @@ export const Composer = memo(function Composer(props: {
         : null,
     label: props.run !== undefined ? m(msg("Thread")) : m(msg("New thread")),
     readDraft: () => {
-      const loader = draftLoaders.get(composerKey);
+      // fork: inbox. A reply's words stay with its question wherever the composer went since.
+      const open = draftLoaders.get(composerKey);
+      const loader = voiceKey === composerKey || open?.draftKey === voiceKey ? open : undefined;
       const live = loader?.editor.current?.readDocument();
       const text = live?.text ?? readComposerDraft(voiceKey).text; // fork: inbox
       return {
