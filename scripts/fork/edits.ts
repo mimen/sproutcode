@@ -10,6 +10,8 @@ export interface Edit {
   readonly id: string;
   readonly path: string;
   readonly line: number;
+  /** Upstream's line that `removed` starts at, or that `added` stands in front of. */
+  readonly from: number;
   readonly added: ReadonlyArray<string>;
   readonly removed: ReadonlyArray<string>;
 }
@@ -66,21 +68,30 @@ const editId = (path: string, added: ReadonlyArray<string>, removed: ReadonlyArr
     .slice(0, 10);
 
 /** The fork's edits in files upstream also has: `upstream` against `fork`. */
-export function forkEdits(cwd: string, upstream: string, fork: string): ReadonlyArray<Edit> {
+export function forkEdits(
+  cwd: string,
+  upstream: string,
+  fork: string,
+  options: ReadonlyArray<string> = ["--no-renames", "--diff-filter=M"],
+  paths: ReadonlyArray<string> = [],
+): ReadonlyArray<Edit> {
   const diff = git(
     cwd,
     "diff",
     "-U0",
-    "--no-renames",
     "--no-color",
     "--no-ext-diff",
-    "--diff-filter=M",
+    ...options,
     upstream,
     fork,
+    "--",
+    ...paths,
   );
   const edits: Array<Edit> = [];
   let path = "";
-  let hunk: { line: number; added: Array<string>; removed: Array<string> } | undefined;
+  let hunk:
+    | { line: number; from: number; added: Array<string>; removed: Array<string> }
+    | undefined;
   const flush = () => {
     if (hunk === undefined) return;
     edits.push({ id: editId(path, hunk.added, hunk.removed), path, ...hunk });
@@ -94,7 +105,14 @@ export function forkEdits(cwd: string, upstream: string, fork: string): Readonly
       path = line.slice(6).replace(/\t$/, "");
     } else if (line.startsWith("@@ ")) {
       flush();
-      hunk = { line: Number(/\+(\d+)/.exec(line)?.[1] ?? 0), added: [], removed: [] };
+      const [, from, count] = /^@@ -(\d+)(?:,(\d+))?/.exec(line)!;
+      hunk = {
+        line: Number(/\+(\d+)/.exec(line)?.[1] ?? 0),
+        // Git names the line above an insertion.
+        from: Number(from) + (count === "0" ? 1 : 0),
+        added: [],
+        removed: [],
+      };
     } else if (hunk !== undefined && line.startsWith("+")) {
       hunk.added.push(line.slice(1));
     } else if (hunk !== undefined && line.startsWith("-")) {
@@ -125,8 +143,11 @@ const isScript = (path: string) => /\.[cm]?[jt]sx?$/.test(path);
 const isTest = (path: string) => /\.(test|story|e2e)\.[jt]sx?$|\/testkit\//.test(path);
 
 interface Token {
-  readonly kind: "word" | "other";
+  /** An implied one isn't written there: what an operator takes as one value, or `x: x` for `{ x }`. */
+  readonly kind: "word" | "implied" | "other";
   readonly text: string;
+  /** Where a name is used that may be a local one. */
+  readonly name?: ts.Node;
 }
 
 interface Script {
@@ -134,22 +155,133 @@ interface Script {
   readonly words: Counts;
   /** Names declared here and not exported, which a tidy-up may rename. */
   readonly locals: ReadonlySet<string>;
-  /** The code as tokens with local names blanked, so renames and reformatting read the same. */
-  readonly shape: string;
+  /** The code as tokens with those names blanked, so renames and reformatting read the same. */
+  readonly shape: (blanked: ReadonlySet<string>) => string;
   readonly tokensByLine: ReadonlyMap<number, ReadonlyArray<Token>>;
 }
 
 const SEPARATOR = "\u0001";
 const BLANK = "$";
+const isWritten = (token: Token) => token.kind !== "implied";
+const GROUP = ["\u27e8", "\u27e9"] as const;
+
+/** `a && (b || c)`: what an operator takes as one value, whether or not it needs parentheses. */
+const isGroup = (node: ts.Node): boolean => {
+  if (!ts.isBinaryExpression(node) && !ts.isConditionalExpression(node)) return false;
+  let parent = node.parent;
+  while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
+  if (ts.isBinaryExpression(parent))
+    return !ts.isBinaryExpression(node) || parent.operatorToken.kind !== node.operatorToken.kind;
+  return ts.isConditionalExpression(parent) || ts.isPrefixUnaryExpression(parent);
+};
 
 /** Trailing commas and wrapping parentheses come and go with the formatter. */
-const shapeOf = (tokens: ReadonlyArray<Token>, locals: ReadonlySet<string>) =>
+const isFormatting = (token: Token) => /^[,()]$/.test(token.text);
+
+const shapeOf = (tokens: ReadonlyArray<Token>, blanked: ReadonlySet<string>) =>
   SEPARATOR +
   tokens
-    .filter((token) => !/^[,()]$/.test(token.text))
-    .map((token) => (token.kind === "word" && locals.has(token.text) ? BLANK : token.text))
+    .filter((token) => !isFormatting(token))
+    .map((token) => (token.kind === "word" && blanked.has(token.text) ? BLANK : token.text))
     .join(SEPARATOR) +
   SEPARATOR;
+
+const isScope = (node: ts.Node) =>
+  ts.isFunctionLike(node) ||
+  ts.isSourceFile(node) ||
+  ts.isBlock(node) ||
+  ts.isCaseBlock(node) ||
+  ts.isCatchClause(node) ||
+  ts.isForStatement(node) ||
+  ts.isForOfStatement(node) ||
+  ts.isForInStatement(node);
+
+const declared = new WeakMap<ts.Node, ReadonlySet<string>>();
+/** The names a scope declares itself, not the ones inside its inner scopes. */
+function declaredIn(scope: ts.Node): ReadonlySet<string> {
+  const known = declared.get(scope);
+  if (known !== undefined) return known;
+  const names = new Set<string>();
+  const look = (node: ts.Node) => {
+    const name = ts.isImportClause(node) ? node.name : (node as Partial<ts.NamedDeclaration>).name;
+    if (
+      name !== undefined &&
+      ts.isIdentifier(name) &&
+      (ts.isVariableDeclaration(node) ||
+        ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isFunctionDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isImportClause(node) ||
+        ts.isImportSpecifier(node) ||
+        ts.isNamespaceImport(node))
+    )
+      names.add(name.text);
+    if (!isScope(node)) ts.forEachChild(node, look);
+  };
+  ts.forEachChild(scope, look);
+  declared.set(scope, names);
+  return names;
+}
+
+function isKnownAt(place: ts.Node, name: string): boolean {
+  for (let at = place; at !== undefined; at = at.parent)
+    if (isScope(at) && declaredIn(at).has(name)) return true;
+  return false;
+}
+
+/**
+ * Whether two pieces of code are the same but for formatting and renamed local names. It's a rename
+ * when neither side knows the other's name there. Where both names are known, they are two values.
+ */
+function isSameCode(was: ReadonlyArray<Token>, now: ReadonlyArray<Token>): boolean {
+  const oldNames = new Map<string, string>();
+  return (
+    was.length === now.length &&
+    was.every((old, index) => {
+      const current = now[index]!;
+      if (old.text === current.text) return true;
+      if (old.name === undefined || current.name === undefined) return false;
+      const oldName = oldNames.get(current.text) ?? old.text;
+      oldNames.set(current.text, oldName);
+      return (
+        oldName === old.text &&
+        isKnownAt(old.name, old.text) &&
+        isKnownAt(current.name, current.text) &&
+        !isKnownAt(old.name, current.text) &&
+        !isKnownAt(current.name, old.text)
+      );
+    })
+  );
+}
+
+/** Not the `x` of `a.x`, `{ x: 1 }`, `{ x: own } = a` or `<A x="1" />`, which belongs to something else. */
+const isOwnName = (node: ts.Node) => {
+  const { parent } = node;
+  return (
+    ts.isIdentifier(node) &&
+    !(
+      (ts.isPropertyAccessExpression(parent) ||
+        ts.isPropertyAssignment(parent) ||
+        ts.isPropertySignature(parent) ||
+        ts.isPropertyDeclaration(parent) ||
+        ts.isMethodDeclaration(parent) ||
+        ts.isJsxAttribute(parent)) &&
+      parent.name === node
+    ) &&
+    !(ts.isBindingElement(parent) && parent.propertyName === node)
+  );
+};
+
+/** `{ x }` means `{ x: x }`, and only the second `x` changes in a rename. */
+const isShorthand = (node: ts.Node) =>
+  ts.isShorthandPropertyAssignment(node.parent)
+    ? node.parent.name === node
+    : ts.isBindingElement(node.parent) &&
+      ts.isObjectBindingPattern(node.parent.parent) &&
+      node.parent.name === node &&
+      node.parent.propertyName === undefined &&
+      node.parent.dotDotDotToken === undefined;
 
 function script(path: string, source: string): Script {
   const file = ts.createSourceFile(
@@ -177,15 +309,25 @@ function script(path: string, source: string): Script {
   const words: Counts = new Map();
   const tokens: Array<Token> = [];
   const tokensByLine = new Map<number, Array<Token>>();
+  const add = (token: Token, position: number) => {
+    tokens.push(token);
+    const line = file.getLineAndCharacterOfPosition(position).line + 1;
+    const known = tokensByLine.get(line);
+    if (known === undefined) tokensByLine.set(line, [token]);
+    else known.push(token);
+  };
   const visit = (node: ts.Node, exported: boolean) => {
     if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && !exported) addName(node.name);
     const children = node.getChildren(file);
     if (children.length > 0) {
+      const group = isGroup(node);
+      if (group) add({ kind: "implied", text: GROUP[0] }, node.getStart(file));
       const inExport =
         ts.isVariableStatement(node) &&
         node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true;
       const passOn = ts.isVariableDeclarationList(node) || node.kind === ts.SyntaxKind.SyntaxList;
       for (const child of children) visit(child, inExport || (exported && passOn));
+      if (group) add({ kind: "implied", text: GROUP[1] }, node.getEnd());
       return;
     }
     const raw = node.getText(file);
@@ -193,17 +335,33 @@ function script(path: string, source: string): Script {
     const isText = ts.isStringLiteralLike(node) || ts.isJsxText(node);
     const token: Token = isText
       ? { kind: "word", text: node.text.trim() }
-      : { kind: /^[A-Za-z_$][\w$]*$/.test(raw) ? "word" : "other", text: raw };
+      : {
+          kind: /^[A-Za-z_$][\w$]*$/.test(raw) ? "word" : "other",
+          text: raw,
+          ...(isOwnName(node) ? { name: node } : {}),
+        };
     if (token.text === "") return;
-    tokens.push(token);
     if (token.kind === "word") bump(words, token.text);
-    const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-    const known = tokensByLine.get(line);
-    if (known === undefined) tokensByLine.set(line, [token]);
-    else known.push(token);
+    if (isShorthand(node))
+      for (const text of [raw, ":"]) add({ kind: "implied", text }, node.getStart(file));
+    add(token, node.getStart(file));
   };
   visit(file, false);
-  return { words, locals, shape: shapeOf(tokens, locals), tokensByLine };
+  return {
+    words,
+    locals,
+    shape: lastOnly((blanked: ReadonlySet<string>) => shapeOf(tokens.filter(isWritten), blanked)),
+    tokensByLine,
+  };
+}
+
+/** Remembers one answer. Edits come file by file, and everything about every file doesn't fit in memory. */
+function lastOnly<K, A>(make: (key: K) => A): (key: K) => A {
+  let last: { readonly key: K; readonly made: A } | undefined;
+  return (key) => {
+    if (last?.key !== key) last = { key, made: make(key) };
+    return last.made;
+  };
 }
 
 function occurrences(haystack: string, needle: string): number {
@@ -214,6 +372,8 @@ function occurrences(haystack: string, needle: string): number {
 }
 
 interface Version {
+  /** The file's lines, the first one at 0. */
+  readonly rows: ReadonlyArray<string>;
   readonly lines: Counts;
   readonly script: Script | undefined;
 }
@@ -222,6 +382,7 @@ interface Version {
 function version(path: string, source: string | undefined): Version {
   let parsed: Script | undefined;
   return {
+    rows: source?.split("\n") ?? [],
     lines: source === undefined ? new Map() : lineCounts(source),
     get script() {
       if (source === undefined || !isScript(path)) return undefined;
@@ -238,7 +399,13 @@ interface Sides<A> {
   readonly before: A;
   readonly after: A;
 }
-type Versions = Sides<Version>;
+interface Versions extends Sides<Version> {
+  /**
+   * Local names a rename can explain. In a merge those are the ones only the fork before or only the
+   * result declares. A change on purpose may exchange any of them.
+   */
+  readonly renamed: ReadonlySet<string>;
+}
 
 /** How many there should be now: the fork's own, on top of however many upstream has today. */
 const expected = <A>(count: (version: A) => number, at: Sides<A>) =>
@@ -258,7 +425,7 @@ const forkLines = (edit: Edit): ReadonlyArray<ForkLine> =>
     .filter((line) => isSignificant(line.text));
 
 const tokensOf = (line: ForkLine, at: Versions) =>
-  at.before.script?.tokensByLine.get(line.number) ?? [];
+  at.before.script?.tokensByLine.get(line.number)?.filter(isWritten) ?? [];
 
 /** Words on a line that upstream's file never had, other than names local to the file. */
 function forkWords(line: ForkLine, at: Versions): ReadonlyArray<string> {
@@ -282,9 +449,11 @@ function lineSurvives(line: ForkLine, at: Versions): boolean {
   // A later line of a multi-line string has no token of its own, so only its text can match.
   if (tokens.length === 0) return false;
   if (!tokens.some((token) => token.kind === "word")) return true;
-  const { locals } = at.before.script;
-  const shape = shapeOf(tokens, locals);
-  return survives((v) => (v.script === undefined ? 0 : occurrences(v.script.shape, shape)), at);
+  const shape = shapeOf(tokens, at.renamed);
+  return survives(
+    (v) => (v.script === undefined ? 0 : occurrences(v.script.shape(at.renamed), shape)),
+    at,
+  );
 }
 
 /** Lines the fork took out that are back, other than ones upstream added itself. */
@@ -297,142 +466,92 @@ const returned = (edit: Edit, at: Versions) =>
     return count(at.after) > count(at.before) + upstreamAdded;
   });
 
-/** How many upstream lines on each side of an edit say where it belongs, and how far up to look for more when those repeat. */
-const SPOT_LINES = 3;
-const MAX_SPOT_LINES = 12;
+/** Upstream lines around an edit that say where it belongs. The second is for one git drew elsewhere. */
+const MARGINS = [1, 4];
 
-interface Layout {
-  /** The lines that say something, as compared. */
-  readonly text: ReadonlyArray<string>;
-  /** The same lines with their indentation, which changes when upstream wraps them in a block. */
-  readonly raw: ReadonlyArray<string>;
-  /** Their line numbers in the file. */
-  readonly number: ReadonlyArray<number>;
-}
-
-function layoutOf(source: string): Layout {
-  const rows = source
-    .split("\n")
-    .map((line, index) => ({ text: plain(line), raw: line.trimEnd(), number: index + 1 }))
-    .filter(({ text }) => text !== "");
+/** Where lines `[from, to)` of the old side went, given that no change crosses an end of them. */
+function carried(changes: ReadonlyArray<Edit>, from: number, to: number) {
+  const growth = (some: ReadonlyArray<Edit>) =>
+    some.reduce((sum, { added, removed }) => sum + added.length - removed.length, 0);
   return {
-    text: rows.map((row) => row.text),
-    raw: rows.map((row) => row.raw),
-    number: rows.map((row) => row.number),
+    start: from + growth(changes.filter((change) => change.from + change.removed.length <= from)),
+    end: to + growth(changes.filter((change) => change.from < to)),
   };
 }
 
-function indexesOf(text: ReadonlyArray<string>, wanted: ReadonlyArray<string>, from = 0) {
-  const found: Array<number> = [];
-  for (let at = from; at + wanted.length <= text.length; at += 1)
-    if (wanted.every((line, offset) => text[at + offset] === line)) found.push(at);
-  return found;
-}
-
 /**
- * Whether an edit whose text is all still in the file has left its place, or stands there twice.
- * Asked only where upstream left the lines around it alone: then the edit has to come through where
- * it was, and anything else is a merge that put it out of reach. Says nothing when it can't tell.
+ * Whether an edit still stands where it belongs and reads the same, and what is wrong if not. Only
+ * known where upstream left the lines around it alone: then the edit has to come through as it was,
+ * and anything else is a mistake in the merge.
  */
 function outOfPlace(
   edit: Edit,
   at: Versions,
-  layouts: { readonly before: Layout; readonly newUpstream: Layout; readonly after: Layout },
-  isFork: (line: number) => boolean,
-):
-  | {
-      readonly reason: "displaced" | "twice" | "changed";
-      readonly lost: ReadonlyArray<string>;
-    }
-  | undefined {
-  const { before, newUpstream, after } = layouts;
+  changes: {
+    /** From upstream's old file to the fork's, to upstream's new one, and from that to the result. */
+    readonly fork: ReadonlyArray<Edit>;
+    readonly upstream: ReadonlyArray<Edit>;
+    readonly result: ReadonlyArray<Edit>;
+  },
+): Pick<LostEdit, "reason" | "lost"> | "same" | undefined {
   const own = forkLines(edit);
-  if (own.every((line) => /^\s*(import|export) /.test(line.text))) return undefined;
-  const first = before.number.findIndex((line) => line >= edit.line);
-  const past = before.number.findIndex((line) => line >= edit.line + edit.added.length);
-  if (first < 0 || past < 0) return undefined;
-  const above: Array<string> = [];
-  for (let row = first - 1; row >= 0 && above.length < MAX_SPOT_LINES; row -= 1) {
-    if (isFork(before.number[row]!)) break;
-    if (above.length >= SPOT_LINES && indexesOf(before.text, above).length === 1) break;
-    above.unshift(before.text[row]!);
+  if (own.length > 0 && own.every((line) => /^\s*(import |export (type )?[{*])/.test(line.text)))
+    return undefined;
+  type Range = ReturnType<typeof carried>;
+  const text = ({ rows }: Version, { start, end }: Range) =>
+    rows
+      .slice(start - 1, end - 1)
+      .map(plain)
+      .filter((line) => line !== "");
+  const code = ({ tokensByLine }: Script, { start, end }: Range) =>
+    Array.from({ length: end - start }, (_, line) => tokensByLine.get(start + line) ?? [])
+      .flat()
+      .filter((token) => !isFormatting(token));
+  const isSame = (was: Range, now: Range) =>
+    at.before.script === undefined || at.after.script === undefined
+      ? text(at.before, was).join("\n") === text(at.after, now).join("\n")
+      : isSameCode(code(at.before.script, was), code(at.after.script, now));
+  let here: ReadonlyArray<string> | undefined;
+  for (const margin of MARGINS) {
+    let from = Math.max(1, edit.from - margin);
+    let to = Math.min(at.oldUpstream.rows.length + 1, edit.from + edit.removed.length + margin);
+    for (;;) {
+      const theirs = changes.upstream.some(
+        (change) => change.from <= to && change.from + change.removed.length >= from,
+      );
+      if (theirs) break;
+      const shift = carried(changes.upstream, from, to).start - from;
+      const crossing = (change: Edit, by: number) => {
+        const [start, end] = [change.from - by, change.from - by + change.removed.length];
+        return start < to && end > from && (start < from || end > to) ? { start, end } : undefined;
+      };
+      const wider =
+        changes.fork.map((change) => crossing(change, 0)).find(Boolean) ??
+        changes.result.map((change) => crossing(change, shift)).find(Boolean);
+      if (wider !== undefined) {
+        [from, to] = [Math.min(from, wider.start), Math.max(to, wider.end)];
+        continue;
+      }
+      const now = carried(changes.result, from + shift, to + shift);
+      if (isSame(carried(changes.fork, from, to), now)) return "same";
+      here ??= text(at.after, now);
+      break;
+    }
   }
-  const below: Array<string> = [];
-  for (let row = past; row < before.text.length && below.length < SPOT_LINES; row += 1) {
-    if (isFork(before.number[row]!)) break;
-    below.push(before.text[row]!);
-  }
-  if (!above.some(isSignificant) || below.length === 0) return undefined;
-
-  const untouched = [
-    ...before.raw.slice(first - above.length, first),
-    ...edit.removed.map((line) => line.trimEnd()).filter((line) => plain(line) !== ""),
-    ...before.raw.slice(past, past + below.length),
-  ];
-  if (indexesOf(newUpstream.raw, untouched).length !== 1) return undefined;
-  const starts = indexesOf(after.text, above);
-  if (starts.length !== 1) return undefined;
-  const start = starts[0]! + above.length;
-  const added = edit.added.map(plain).filter((line) => line !== "");
-  // The edit can hold the same lines itself, and those don't end its place.
-  const end =
-    indexesOf(after.text, below, start)[indexesOf(added, below).length] ??
-    (added.includes(below[0]!) ? undefined : indexesOf(after.text, below.slice(0, 1), start)[0]);
-  // Upstream still has the code below the edit, and the merge doesn't.
-  if (end === undefined)
-    return added.includes(below[0]!)
-      ? undefined
-      : { reason: "changed", lost: own.map((line) => line.text) };
-  const spot = after.text.slice(start, end);
-  const spotText = spot.join("\n");
-
-  const left = own.filter((line) => {
-    const words = forkWords(line, at);
-    return words.length > 0 && !words.some((word) => spotText.includes(word));
-  });
-  if (left.length > 0) return { reason: "displaced", lost: left.map((line) => line.text) };
-
-  const times = (lines: ReadonlyArray<string>, text: string) =>
-    lines.filter((line) => line === text).length;
-  const twice = own.filter(
-    (line) =>
-      forkWords(line, at).length > 0 &&
-      times(spot, plain(line.text)) > times(added, plain(line.text)),
-  );
-  if (twice.length > 0) return { reason: "twice", lost: twice.map((line) => line.text) };
-
-  // Lines found once on both sides keep their order: a hook after the `return` it stood above is lost.
-  const placed = own
-    .filter((line) => times(added, plain(line.text)) === 1 && times(spot, plain(line.text)) === 1)
-    .map((line) => ({ line, row: spot.indexOf(plain(line.text)) }));
-  const swapped = placed.find(({ row }, index) => index > 0 && row < placed[index - 1]!.row);
-  if (swapped !== undefined) return { reason: "displaced", lost: [swapped.line.text] };
-
-  // Upstream gave this spot no reason to change, so the code has to be the same, tidied or not.
-  const [was, now] = [at.before.script, at.after.script];
-  if (was === undefined || now === undefined) return undefined;
-  const locals = was.locals.union(now.locals);
-  const shape = (version: Script, from: number, to: number) => {
-    const tokens: Array<Token> = [];
-    for (let line = from; line <= to; line += 1)
-      tokens.push(...(version.tokensByLine.get(line) ?? []));
-    return shapeOf(tokens, locals);
-  };
-  const last = edit.line + edit.added.length - 1;
-  const same =
-    spot.length > 0 &&
-    shape(was, edit.line, last) === shape(now, after.number[start]!, after.number[end - 1]!);
-  if (same) return undefined;
+  if (here === undefined) return undefined;
+  const spot = here;
   const missing = own.filter((line) => !spot.includes(plain(line.text)));
-  return { reason: "changed", lost: (missing.length > 0 ? missing : own).map((line) => line.text) };
-}
-
-/** Remembers one answer. Edits come file by file, and everything about every file doesn't fit in memory. */
-function lastOnly<K, A>(make: (key: K) => A): (key: K) => A {
-  let last: { readonly key: K; readonly made: A } | undefined;
-  return (key) => {
-    if (last?.key !== key) last = { key, made: make(key) };
-    return last.made;
+  const times = (lines: ReadonlyArray<string>, text: string) =>
+    lines.filter((line) => plain(line) === text).length;
+  const twice = own.filter(({ text }) => times(spot, plain(text)) > times(edit.added, plain(text)));
+  const [reason, lost] = missing.some((line) => at.after.lines.has(plain(line.text)))
+    ? (["displaced", missing] as const)
+    : missing.length === 0 && twice.length > 0
+      ? (["twice", twice] as const)
+      : (["changed", missing.length > 0 ? missing : own] as const);
+  return {
+    reason,
+    lost: lost.length > 0 ? lost.map((line) => line.text) : edit.removed,
   };
 }
 
@@ -499,31 +618,59 @@ export function lostEdits(
   };
   const versions = lastOnly((path: string): Versions => {
     const text = textOf(path);
+    const before = version(path, text.before);
+    const after = version(nowAt(path), text.after);
+    let renamed: ReadonlySet<string> | undefined;
     return {
       oldUpstream: version(path, text.oldUpstream),
-      before: version(path, text.before),
+      before,
       newUpstream: version(nowAt(path), text.newUpstream),
-      after: version(nowAt(path), text.after),
+      after,
+      get renamed() {
+        const [was, now] = [before, after].map(({ script }) => new Set(script?.locals));
+        renamed ??= options.inPlace ? was!.symmetricDifference(now!) : was!.union(now!);
+        return renamed;
+      },
     };
   });
 
-  const byPath = Map.groupBy(edits, (edit) => edit.path);
-  const layoutsOf = lastOnly((path: string): Parameters<typeof outOfPlace>[2] | undefined => {
-    const text = textOf(path);
+  const byPath = (some: ReadonlyArray<Edit>) => Map.groupBy(some, (edit) => edit.path);
+  const forkChanges = byPath(edits);
+  const newPaths = [...paths].map(nowAt);
+  const changesFrom = (from: string, to: string, ...how: ReadonlyArray<string>) =>
+    options.inPlace && paths.size > 0
+      ? byPath(forkEdits(cwd, from, to, how, [...new Set([...paths, ...newPaths])]))
+      : new Map<string, ReadonlyArray<Edit>>();
+  const upstreamChanges = changesFrom(
+    merge.oldUpstream,
+    merge.newUpstream,
+    "-M",
+    "--diff-filter=MR",
+  );
+  const resultChanges = changesFrom(
+    merge.newUpstream,
+    merge.after,
+    "--no-renames",
+    "--diff-filter=M",
+  );
+  const misplaced = (edit: Edit, at: Versions) => {
+    if (!options.inPlace || isTest(edit.path)) return undefined;
+    const text = textOf(edit.path);
     // An untouched file has every edit where it was.
     if (!text.before || !text.newUpstream || !text.after || text.before === text.after)
       return undefined;
-    return {
-      before: layoutOf(text.before),
-      newUpstream: layoutOf(text.newUpstream),
-      after: layoutOf(text.after),
-    };
-  });
+    return outOfPlace(edit, at, {
+      fork: forkChanges.get(edit.path)!,
+      upstream: upstreamChanges.get(nowAt(edit.path)) ?? [],
+      result: resultChanges.get(nowAt(edit.path)) ?? [],
+    });
+  };
 
   const suspects: Array<LostEdit> = [];
   for (const edit of edits) {
     const at = versions(edit.path);
-    const gone = forkLines(edit).filter((line) => !lineSurvives(line, at));
+    const place = misplaced(edit, at);
+    const gone = place === "same" ? [] : forkLines(edit).filter((line) => !lineSurvives(line, at));
     if (gone.length > 0) {
       suspects.push({
         edit,
@@ -537,16 +684,7 @@ export function lostEdits(
       suspects.push({ edit, lost: back, reason: "old-lines-back" });
       continue;
     }
-    const checked = options.inPlace && isScript(edit.path) && !isTest(edit.path);
-    const files = checked ? layoutsOf(edit.path) : undefined;
-    const misplaced =
-      files &&
-      outOfPlace(edit, at, files, (line) =>
-        byPath
-          .get(edit.path)!
-          .some((other) => line >= other.line && line < other.line + other.added.length),
-      );
-    if (misplaced) suspects.push({ edit, ...misplaced });
+    if (place !== undefined && place !== "same") suspects.push({ edit, ...place });
   }
   if (suspects.length === 0) return [];
   // A move changes its destination and leaves a difference from the new upstream file.
@@ -570,8 +708,10 @@ export function lostEdits(
   const shapesOf = (path: string): Sides<string> => {
     const known = elsewhere.get(path);
     if (known !== undefined) return known;
-    const read = (ref: string) =>
-      version(path, readFiles(cwd, ref, [path]).get(path)).script?.shape ?? "";
+    const read = (ref: string) => {
+      const there = version(path, readFiles(cwd, ref, [path]).get(path)).script;
+      return there?.shape(there.locals) ?? "";
+    };
     const made: Sides<string> = {
       oldUpstream: read(merge.oldUpstream),
       before: read(merge.before),

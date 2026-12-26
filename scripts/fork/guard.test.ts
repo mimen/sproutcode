@@ -159,6 +159,30 @@ describe("an update that dropped a fork edit", () => {
     expect(repo.lost()?.[0]).toBe(guarded.trim());
   });
 
+  it.each([
+    [
+      "two names changed places",
+      "if (bot && (!title || !threadId)) return bot ? threadId : title;",
+    ],
+    ["parentheses moved", "if ((bot && !title) || !threadId) return bot ? title : threadId;"],
+  ])("is refused when %s in a line upstream left alone", (_, wrong) => {
+    using repo = new Repo();
+    // Only a closing brace of upstream's stands between the two edits, which says little about the place.
+    const fork = (line: string) => ({
+      "apps/a.ts": UPSTREAM["apps/a.ts"]!.replace(
+        "title;\n}",
+        `title;\n  announceBot(threadId);\n}\nfunction own(bot, title, threadId) {\n  ${line}\n  return bot;\n}`,
+      ),
+    });
+    const next = { "apps/b.ts": "export const other = 2;\n" };
+    const right = "if (bot && (!title || !threadId)) return bot ? title : threadId;";
+    repo.setUp(fork(right), next);
+    repo.update({ ...fork(wrong), ...next });
+    expect(repo.lost()).toEqual([right]);
+    repo.commit(fork(right), "put it back");
+    expect(repo.lost()).toEqual([]);
+  });
+
   it("is refused when the edit was added after the last release", () => {
     using repo = new Repo();
     const next = { "apps/b.ts": "export const other = 2;\n" };
@@ -176,6 +200,11 @@ describe("an update that tidied a fork edit up", () => {
       "renames a local",
       ["  const shown = botName(title);", "  report(shown);"],
       ["  const label = botName(title);", "  report(label);"],
+    ],
+    [
+      "renames a local whose old name another function still uses",
+      ["  const shown = botName(title);", "  report({ shown }, (shown) => shown);"],
+      ["  const label = botName(title);", "  report({ shown: label }, (shown) => shown);"],
     ],
     [
       "wraps a line",

@@ -120,8 +120,24 @@ export function thrownAway(
       .map((line) => line.trim())
       .filter(Boolean)
       .join("\n")}\n`;
+  /** All its lines are there in order, other than ones a marked fork edit took the place of. */
+  const isKept = ({ edit }: LostEdit) => {
+    const here = (ours.get(edit.path) ?? "").split("\n").map((line) => line.trim());
+    const replaced = new Set(
+      (now.get(edit.path) ?? [])
+        .filter((own) => own.added.some((line) => /\bfork: /.test(line)))
+        .flatMap((own) => own.removed.map((line) => line.trim())),
+    );
+    let next = 0;
+    return edit.added
+      .filter(isSignificant)
+      .map((line) => line.trim())
+      .every((line) => replaced.has(line) || (next = here.indexOf(line, next) + 1) > 0);
+  };
   /** The change stands there word for word, between the same two lines. */
-  const isThere = ({ edit }: LostEdit) => {
+  const isThere = (item: LostEdit) => {
+    const { edit, reason } = item;
+    if (reason === "changed" && edit.added.some(isSignificant) && isKept(item)) return true;
     const source = theirs.get(edit.path)?.split("\n") ?? [];
     let [first, last] = [edit.line - 2, edit.line - 1 + edit.added.length];
     while (first > 0 && source[first]!.trim() === "") first -= 1;
