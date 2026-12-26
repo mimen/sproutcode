@@ -36,14 +36,11 @@ const groupName = (title: string) => {
  * time, so a thread the user took out of a group never rejoins the threads it left there.
  */
 export const newGroupFor = (
-  thread: Pick<
-    OrchestrationV2ThreadShell,
-    "title" | "lineage" | "delegatedFrom" | "workflowRun" | "botId"
-  >,
+  thread: Pick<OrchestrationV2ThreadShell, "title" | "lineage" | "delegatedFrom" | "workflowRun">,
 ): ThreadGroup | undefined =>
   isListedThreadLineage(thread.lineage) &&
   thread.delegatedFrom == null &&
   thread.workflowRun == null &&
-  thread.botId == null // fork: bots
+  (thread as { readonly botId?: string | null }).botId == null // fork: bots
     ? { id: NodeCrypto.randomUUID(), name: groupName(thread.title) }
     : undefined;

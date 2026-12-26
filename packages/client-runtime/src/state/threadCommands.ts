@@ -1,4 +1,3 @@
-import { editForkOwners } from "@t3tools/contracts/forkCollab"; // fork: collab
 import { CommandId, type ModelSelection, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -52,8 +51,6 @@ import {
   linkThreadIssue,
   respondToThreadApproval,
   respondToThreadUserInput,
-  actOnThreadInbox, // fork: inbox
-  snoozeThreadUserInput, // fork: inbox
   dismissThreadUserInput,
   revertThreadCheckpoint,
   setThreadInteractionMode,
@@ -64,9 +61,6 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
-  editThreadOwner, // fork: collab
-  setThreadBot, // fork: bots
-  snoozeThreadBotItem, // fork: bots
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -82,6 +76,8 @@ import {
   visitThread,
   watchThreadPullRequest,
 } from "../operations/commands.ts";
+import * as Fork from "../operations/forkCommands.ts"; // fork: collab
+import { forkThreadCommands } from "./forkThreadCommands.ts"; // fork: bots, collab, inbox
 import { connectionProjectionPhase } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -289,37 +285,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    // fork: bots, collab, inbox
-    setBot: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:set-bot",
-      execute: withShellReceipt(setThreadBot),
-      scheduler,
-      concurrency,
-    }),
-    editOwner: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:edit-owner",
-      execute: withShellReceipt(editThreadOwner),
-      scheduler,
-      concurrency,
-    }),
-    snoozeBotItem: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:snooze-bot-item",
-      execute: snoozeThreadBotItem,
-      scheduler,
-      concurrency,
-    }),
-    snoozeUserInput: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:snooze-user-input",
-      execute: snoozeThreadUserInput,
-      scheduler,
-      concurrency,
-    }),
-    actOnInbox: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:act-on-inbox",
-      execute: actOnThreadInbox,
-      scheduler,
-      concurrency,
-    }),
+    ...forkThreadCommands(runtime, { scheduler, concurrency }, withShellReceipt), // fork: bots, collab, inbox
     delete: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:delete",
       execute: deleteThread,
@@ -757,7 +723,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     // fork: collab
     editOwner: optimistic.wrap(commands.editOwner, (thread, input) => ({
       ...thread,
-      ...editForkOwners(thread, input),
+      ...Fork.editForkOwners(thread, input),
     })),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,

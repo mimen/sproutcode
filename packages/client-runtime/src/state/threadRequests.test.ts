@@ -25,14 +25,6 @@ import {
   createChildThreadApprovalsAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
-  forkInboxSelection, // fork: inbox
-  resolveQuestionCursor, // fork: inbox
-  NO_QUESTION_REPLY, // fork: inbox
-  createForkQuestionReplies, // fork: inbox
-  questionReply, // fork: inbox
-  type QuestionReply, // fork: inbox
-  questionReplyConflict, // fork: inbox
-  questionReplyPosition, // fork: inbox
   approvalTextParts,
   declinePendingApprovals,
   sendApprovalFeedback,
@@ -46,6 +38,16 @@ import {
   type ThreadPendingApproval,
   type ThreadPendingUserInput, // fork: inbox
 } from "./threadRequests.ts";
+import {
+  forkInboxSelection,
+  resolveQuestionCursor,
+  NO_QUESTION_REPLY,
+  createForkQuestionReplies,
+  questionReply,
+  type QuestionReply,
+  questionReplyConflict,
+  questionReplyPosition,
+} from "./threadRequests.ts"; // fork: inbox
 
 const requestId = RuntimeRequestId.make("async-question");
 const nodeId = NodeId.make("async-question-node");
@@ -781,5 +783,3 @@ it("shows the beginning and the end of approval text that passes its limit", () 
     expect(`${read(parts)}|${read(tail)}`).not.toMatch(/\p{Cs}/u);
   }
 });
-
-// fork: inbox

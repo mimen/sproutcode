@@ -9,6 +9,10 @@
       "types": "./src/forkOneShot.ts",
       "import": "./src/forkOneShot.ts"
     },
+    "./forkUserDevice": {
+      "types": "./src/forkUserDevice.ts",
+      "import": "./src/forkUserDevice.ts"
+    },
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
       "import": "./src/formatBytes.ts"

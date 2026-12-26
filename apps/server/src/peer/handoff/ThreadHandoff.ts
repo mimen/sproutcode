@@ -32,7 +32,6 @@ import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as SqlClient from "effect/sql/SqlClient"; // fork: bots
 
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -203,7 +202,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
-  const sqlOpt = yield* Effect.serviceOption(SqlClient.SqlClient); // fork: bots
+  const forkScheduleNotice = yield* ForkHandoffGuard.forkScheduleNotices; // fork: bots
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -499,22 +498,21 @@ const make = Effect.gen(function* () {
                 (sum, message) => sum + Buffer.byteLength(JSON.stringify(message)) + 1,
                 0,
               );
-              for (const message of records.messages.toReversed()) {
+              for (const message of ForkHandoffGuard.forkWithAttachmentNotes(
+                records.messages,
+              ).toReversed()) {
+                // fork: bots
                 if (messages.length + chunks.length === 2_000) break;
                 if (
                   message.streaming ||
                   message.notification !== undefined ||
-                  message.delegatedCompletion !== undefined // fork: bots
+                  message.delegatedCompletion !== undefined ||
+                  message.text.trim() === ""
                 )
                   continue;
-                const formatted = ForkHandoffGuard.forkFormatImportedMessageText(
-                  message.text,
-                  message.attachments,
-                ); // fork: bots
-                if (formatted === null) continue;
                 const imported = {
                   role: message.role === "user" ? ("user" as const) : ("assistant" as const),
-                  text: formatted, // fork: bots
+                  text: message.text.slice(0, 200_000),
                   createdAt: DateTime.formatIso(message.createdAt),
                 };
                 bytes += Buffer.byteLength(JSON.stringify(imported)) + 1;
@@ -739,7 +737,6 @@ const make = Effect.gen(function* () {
         : extras.some((extra) => extra.commit !== null && extra.lfs)
           ? ` Some moved subagent branches contain Git LFS pointers. ${LFS_DOWNLOAD_GUIDANCE}`
           : "";
-      const scheduleNotice = yield* ForkHandoffGuard.forkScheduleHandoffNotice(sqlOpt, threadId); // fork: bots
       const importArgs = {
         source: {
           environmentId: hereId,
@@ -755,7 +752,7 @@ const make = Effect.gen(function* () {
         continuationPrompt: ForkHandoffGuard.forkBuildContinuationPrompt(
           continuation,
           lfsNotice,
-          scheduleNotice,
+          yield* forkScheduleNotice(threadId),
         ), // fork: bots
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
@@ -848,17 +845,13 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** Background subagents, commands and monitors outlive their turn and still change the checkout. */
-  const backgroundWorkStillRuns = (threadId: ThreadId) =>
-    // fork: bots
+  /** Background subagents outlive their turn and still change the checkout a move would pack. */
+  const subagentsStillWork = (threadId: ThreadId) =>
     threads.getThreadShell(threadId).pipe(
-      Effect.map((shell) =>
-        ForkHandoffGuard.forkBackgroundBlockerMessage(
-          shell?.pendingBackgroundTasks,
-          SUBAGENTS_STILL_WORK,
-        ),
-      ), // fork: bots
-      Effect.orElseSucceed(() => null),
+      Effect.map(
+        (shell) => shell?.pendingBackgroundTasks?.some((task) => task.kind === "subagent") ?? false,
+      ),
+      Effect.orElseSucceed(() => false),
     );
 
   const options: ThreadHandoff["Service"]["options"] = Effect.fn("ThreadHandoff.options")(
@@ -1174,11 +1167,13 @@ const make = Effect.gen(function* () {
           }
           return settled.thread.handoff;
         }
-        const backgroundBlocker = yield* backgroundWorkStillRuns(input.threadId); // fork: bots
-        if (backgroundBlocker !== null) {
+        const background = yield* ForkHandoffGuard.forkBackgroundWork(threads, input.threadId); // fork: bots
+        if (background)
+          return yield* new ThreadHandoffError({ reason: "refused", message: background });
+        if (yield* subagentsStillWork(input.threadId)) {
           return yield* new ThreadHandoffError({
             reason: "refused",
-            message: backgroundBlocker, // fork: bots
+            message: SUBAGENTS_STILL_WORK,
           });
         }
         const moving: OrchestrationV2ThreadHandoff = { state: "departing", ...base };
@@ -1289,14 +1284,19 @@ const make = Effect.gen(function* () {
           yield* setHandoff(threadId, "pending", null, "cancel-by-user", handoff.handoffId);
           return;
         }
-        const botRefusal = ForkHandoffGuard.forkRefuseThreadHandoff(records.thread); // fork: bots
-        const backgroundBlocker = botRefusal ?? (yield* backgroundWorkStillRuns(threadId));
-        if (backgroundBlocker !== null) {
+        const refusal = // fork: bots
+          ForkHandoffGuard.forkRefuseThreadHandoff(records.thread) ??
+          (yield* ForkHandoffGuard.forkBackgroundWork(threads, threadId));
+        if (refusal) {
+          yield* failMove(threadId, "pending", ForkHandoffGuard.forkFailedMove(handoff, refusal));
+          return;
+        }
+        if (yield* subagentsStillWork(threadId)) {
           const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
           yield* failMove(threadId, "pending", {
             ...failed,
             state: "failed",
-            lastError: backgroundBlocker, // fork: bots
+            lastError: SUBAGENTS_STILL_WORK,
           });
           return;
         }

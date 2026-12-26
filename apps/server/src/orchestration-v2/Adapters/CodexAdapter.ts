@@ -10117,8 +10117,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 .pipe(
                   withAppServerDeadline("turn/steer"), // fork: live-turn-guard
                   // fork: live-turn-guard -- keep rejected steers pending so failed or stopped turns rescue them.
-                  Effect.onError(() =>
-                    Effect.sync(() => pendingSteers.delete(clientUserMessageId)),
+                  Effect.onError(
+                    () => Effect.sync(() => pendingSteers.delete(clientUserMessageId)), // fork: live-turn-guard
                   ),
                 );
               if (unsentNotes.length > 0) {

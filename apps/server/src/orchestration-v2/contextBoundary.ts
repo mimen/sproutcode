@@ -1,5 +1,4 @@
 import type {
-  OrchestrationV2AppThread,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
   ScheduledTaskId,
@@ -14,6 +13,13 @@ export function isScheduledFreshRun(
 ): boolean {
   return run.freshContext === true && scheduledRunTaskId(run, turnItems) !== undefined;
 }
+
+/** fork: bots. As above, but on a bot thread a scheduled fresh run is the bot's own conversation. */
+const isSideRun = (
+  projection: Pick<OrchestrationV2ThreadProjection, "turnItems"> & ForkBotProjection,
+  run: OrchestrationV2Run,
+) => projection.thread?.botId == null && isScheduledFreshRun(run, projection.turnItems);
+type ForkBotProjection = { readonly thread?: { readonly botId?: string | null | undefined } };
 
 /** The schedule that sent the run's prompt, when one did. */
 export function scheduledRunTaskId(
@@ -36,12 +42,8 @@ export function scheduledRunTaskId(
 
 /** Ordinal of the latest started fresh-context run. Runs before it never reach a provider again. */
 export function contextBoundaryOrdinal(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
-    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
-  },
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & ForkBotProjection, // fork: bots
 ): number {
-  // fork: bots. On a bot thread, a fresh-session scheduled run advances the bot's own context boundary.
-  const ignoreScheduledFresh = projection.thread?.botId == null;
   let boundary = 0;
   for (const run of projection.runs) {
     if (
@@ -49,7 +51,7 @@ export function contextBoundaryOrdinal(
       run.status !== "queued" &&
       !cancelledBeforeStart(run) &&
       run.ordinal > boundary &&
-      (!ignoreScheduledFresh || !isScheduledFreshRun(run, projection.turnItems))
+      !isSideRun(projection, run) // fork: bots
     ) {
       boundary = run.ordinal;
     }
@@ -59,9 +61,7 @@ export function contextBoundaryOrdinal(
 
 /** Rows of runs from the latest context boundary on; all rows when nothing was cleared. */
 export function turnItemsSinceContextBoundary(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems"> & {
-    readonly thread?: Pick<OrchestrationV2AppThread, "botId">;
-  },
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
 ): { readonly boundary: number; readonly turnItems: OrchestrationV2ThreadProjection["turnItems"] } {
   const boundary = contextBoundaryOrdinal(projection);
   if (boundary === 0) return { boundary, turnItems: projection.turnItems };

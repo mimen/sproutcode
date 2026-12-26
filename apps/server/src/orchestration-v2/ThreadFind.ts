@@ -1,4 +1,5 @@
-import { forkInboxHistory, forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { forkInboxDocument } from "./ForkThreadFind.ts"; // fork: inbox
 import {
   OrchestrationV2TurnItemJson,
   type OrchestrationV2ProjectedTurnItem,
@@ -497,6 +498,12 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         const { cwd, sequence, cacheKey, documentKey, sourceThreadIds } = data;
         const payloads = data.payloads ?? [];
         const toolPayloads = data.toolPayloads ?? [];
+        // fork: inbox. A card's context is Markdown, read the way a message is.
+        const parseInbox = (item: OrchestrationV2TurnItem, text: string) =>
+          Effect.map(windowsDrivePaths, (drives) => {
+            const key = textKey(item, data.cwd, input.skills ?? [], input.theme);
+            return parseText(new TextKey({ ...key, text }), drives, homeDirectory);
+          });
         const decode = (row: FindPayload) =>
           decodeItem(row.payload).pipe(
             Effect.map((item) => ({ ...row, item })),
@@ -511,7 +518,6 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
           const { item } = yield* decode(payload);
           if (item.type === "user_input_request" && item.questionAnswer)
             foldedAnswerRunIds.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
-          if (payload.entryId.startsWith("item:fork:inbox:")) continue; // fork: inbox renders its own card
         }
         // The timeline hides an empty reply's fallback when its run shows an HTML render or MCP app.
         const embeddedResultRunIds = new Set<OrchestrationV2TurnItem["runId"]>();
@@ -538,41 +544,27 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
         const count = Effect.fnUntraced(function* (row: FindPayload | RenderedDocument) {
           const cached = documents.get(row.position);
           if (cached) return cached;
+          // fork: inbox. A decision card is found by everything it shows.
+          if (!("segments" in row) && row.type === "user_input_request") {
+            const decoded = yield* decode(row);
+            row = (yield* forkInboxDocument(decoded, documentFor(decoded, 0), parseInbox)) ?? row;
+          }
           let rendered: RenderedDocument;
           if ("segments" in row) {
             rendered = row;
           } else {
             const decoded = yield* decode(row);
             const key = textKey(decoded.item, cwd, input.skills ?? [], input.theme);
-            const inbox = forkInboxHistory(decoded.item); // fork: inbox
-            const segments = inbox
-              ? [
-                  inbox.question,
-                  inbox.answer,
-                  inbox.reason ?? "",
-                  inbox.work?.summary ?? "",
-                  ...inbox.revisions.flatMap((r) => r.lines),
-                  inbox.topic ?? inbox.detailTitle ?? "",
-                  ...parseText(
-                    new TextKey({ ...key, text: inbox.context }),
-                    yield* windowsDrivePaths,
-                    homeDirectory,
-                  ),
-                  ...inbox.options,
-                ]
-              : decoded.item.type === "assistant_message" &&
-                  row.emptyText &&
-                  embeddedResultRunIds.has(decoded.item.runId)
+            const segments =
+              decoded.item.type === "assistant_message" &&
+              row.emptyText &&
+              embeddedResultRunIds.has(decoded.item.runId)
                 ? []
                 : yield* Cache.get(
                     key.text.length <= 32_768 ? textCache.text : textCache.largeText,
                     key,
                   );
-            rendered = {
-              ...documentFor(decoded, 0),
-              segments,
-              sourceLength: inbox ? row.payload.length : key.text.length,
-            };
+            rendered = { ...documentFor(decoded, 0), segments, sourceLength: key.text.length };
           }
           const document = {
             ...rendered,

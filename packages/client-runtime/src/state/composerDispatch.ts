@@ -1,7 +1,7 @@
-import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 
+import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
 import { parseCodexFeedbackCommand } from "./threadFeedback.ts";
 
 export type ComposerDispatchMode = "auto" | "queue" | "steer" | "restart";
@@ -65,16 +65,16 @@ export function composerRunsDraftLocally(input: {
   readonly sideChat: boolean;
   readonly usageLimits: boolean;
   readonly codexFeedback: boolean;
-  readonly freshSession: boolean;
   readonly settle: boolean;
+  readonly freshSession: boolean;
 }): boolean {
   if (input.sideChat && parseSideChatCommand(input.text) !== null) return true;
   if (!input.holdsOnlyText) return false;
   const commandText = input.commandText ?? input.text;
   return (
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
-    (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.settle && isSettleComposerCommand(commandText)) ||
+    (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.freshSession && isClearComposerCommand(commandText))
   );
 }

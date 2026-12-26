@@ -1,5 +1,4 @@
 import type { ForkPaletteBot } from "@t3tools/client-runtime/state/fork-bot-search"; // fork: bots
-import { forkBotResults, forkOpenBots } from "./CommandPalette.forkSearch"; // fork: bots
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   foldSearchQuery,
@@ -487,10 +486,6 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     activeThread?: Pick<Thread, "environmentId" | "id">;
     projectByKey: ReadonlyMap<string, Pick<Project, "title"> & { readonly isScratch?: boolean }>;
     icon: ReactNode;
-    forkBotItem?: (
-      thread: TThread,
-      environmentLabel?: string | null,
-    ) => CommandPaletteActionItem | null; // fork: bots
     renderLeadingContent?: (thread: TThread) => ReactNode;
     renderTrailingContent?: (thread: TThread) => ReactNode;
     renderDescription?: (thread: TThread, meta: { projectTitle: string | undefined }) => ReactNode;
@@ -504,8 +499,6 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
   const visibleThreads = filterSearchableThreads(input.threads);
 
   return visibleThreads.map((thread) => {
-    const bot = input.forkBotItem?.(thread, input.environmentLabelOf?.(thread)); // fork: bots
-    if (bot) return bot;
     const project = input.projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     const projectTitle = project?.title;
     const searchableProjectTitle = project?.isScratch ? null : projectTitle;
@@ -646,10 +639,6 @@ export function filterCommandPaletteGroups(
     );
   }
 
-  // fork: bots
-  if (!input.isInSubmenu && input.query.startsWith("@")) {
-    return forkBotResults(input.threadSearchItems, input.query, resolve);
-  }
   const isActionsFilter = input.query.startsWith(">");
   const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
@@ -658,9 +647,7 @@ export function filterCommandPaletteGroups(
     if (isActionsFilter) {
       return input.activeGroups.filter((group) => group.value === "actions");
     }
-    return input.isInSubmenu
-      ? [...input.activeGroups]
-      : [...input.activeGroups, ...forkOpenBots(input.threadSearchItems, resolve)]; // fork: bots
+    return [...input.activeGroups];
   }
 
   let baseGroups = [...input.activeGroups];
@@ -682,17 +669,11 @@ export function filterCommandPaletteGroups(
         items: input.allOptions.nestedItems,
       });
     }
-    // fork: bots participate in the same ranking and message deduplication.
-    const bots = input.threadSearchItems.filter((item) => item.forkBot);
-    if (bots.length)
-      searchableGroups.push({ value: "bots-search", label: resolve(msg("Bots")), items: bots });
-    if (input.threadSearchItems.length > bots.length) {
+    if (input.threadSearchItems.length > 0) {
       searchableGroups.push({
         value: "threads-search",
         label: resolve(msg("Threads")),
-        items: bots.length
-          ? input.threadSearchItems.filter((item) => !item.forkBot)
-          : input.threadSearchItems,
+        items: input.threadSearchItems,
       });
     }
     if (input.projectSearchItems.length > 0) {

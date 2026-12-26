@@ -1,8 +1,8 @@
 import { isForkInboxEntry, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import { selectOpenQuestionReplyIds } from "@t3tools/client-runtime/turn-fold-replies"; // fork: inbox
 import * as DateTime from "effect/DateTime";
 import { type M, mSource, msg, plural, part } from "gt-react";
 import {
-  selectOpenQuestionReplyIds, // fork: inbox
   selectRetainedTurnFoldAssistantIds,
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,
@@ -1167,13 +1167,6 @@ function timelineEntryToTurnFoldReplyEntry(entry: TimelineEntry): TurnFoldReplyE
   return turnItemFoldReplyEntry(entry.kind === "event" ? entry.projectedItem.item : undefined);
 }
 
-// fork: inbox
-function openQuestionReplyEntryIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
-  return selectOpenQuestionReplyIds(
-    entries.flatMap((entry) => timelineEntryToTurnFoldReplyEntry(entry) ?? []),
-  );
-}
-
 interface TurnGroup {
   entries: Array<TimelineEntry>;
   /** An imported V1 turn, keyed by its prompt instead of a run. */
@@ -1442,6 +1435,8 @@ function deriveTurnFolds(input: {
       if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity) {
         continue;
       }
+      if (entry.kind === "work" && entry.entry.forkLinkedWork) continue; // fork: inbox
+      if (entry.kind === "work" && isForkQuestionEntry(entry.entry)) continue; // fork: inbox
       if (
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
@@ -1458,8 +1453,6 @@ function deriveTurnFolds(input: {
       ) {
         continue;
       }
-      if (entry.kind === "work" && entry.entry.forkLinkedWork) continue; // fork: inbox
-      if (entry.kind === "work" && isForkQuestionEntry(entry.entry)) continue; // fork: inbox
       if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
       hiddenEntryIds.add(entry.id);
     }
@@ -1818,7 +1811,9 @@ function timelineRowEntries(
     const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);
-    const questionReplyIds = openQuestionReplyEntryIds(entries); // fork: inbox
+    const questionReplyIds = selectOpenQuestionReplyIds(
+      entries.flatMap((entry) => timelineEntryToTurnFoldReplyEntry(entry) ?? []),
+    ); // fork: inbox
     shown = entries.filter((entry, index) => {
       if (entry.kind !== "message") {
         return workShownAsFinalAnswerOnly(entry, input.pendingApprovalRequestIds);
@@ -2120,7 +2115,6 @@ export function deriveMessagesTimelineRows(
         entry.entry.itemType === "system_notice" ||
         entry.entry.itemType === "notification" ||
         entry.entry.itemType === "todo_list" ||
-        isForkInboxEntry(entry.entry) || // fork: inbox
         entry.entry.questionAnswer !== undefined ||
         isPendingApproval(entry.entry) ||
         !runIdIsActiveResponse(entry.entry.runId) ||
@@ -2460,7 +2454,6 @@ export function deriveMessagesTimelineRows(
         timelineEntry.entry.itemType === "system_notice" ||
         timelineEntry.entry.itemType === "notification" ||
         timelineEntry.entry.itemType === "todo_list" ||
-        isForkInboxEntry(timelineEntry.entry) || // fork: inbox
         timelineEntry.entry.questionAnswer !== undefined
       ) {
         nextRows.push({
@@ -2490,7 +2483,6 @@ export function deriveMessagesTimelineRows(
             nextEntry.entry.itemType === "system_notice" ||
             nextEntry.entry.itemType === "notification" ||
             nextEntry.entry.itemType === "todo_list" ||
-            isForkInboxEntry(nextEntry.entry) || // fork: inbox
             nextEntry.entry.questionAnswer !== undefined ||
             isPendingApproval(nextEntry.entry) ||
             activeWorkEntryIds.has(nextEntry.id) ||

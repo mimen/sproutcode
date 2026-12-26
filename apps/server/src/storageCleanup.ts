@@ -2407,8 +2407,6 @@ const make = Effect.gen(function* () {
     const scopeIdByPrefix = new Map<string, string>();
     const checkouts = new Map<string, Array<{ scopeId: string; removedWorktree: string | null }>>();
     const cleanedScopeIds = new Set<string>();
-    // fork: live-turn-guard
-    const subEnv = { fs, path, git, scopeIdByPrefix };
     for (const row of rows) {
       // Derive ownership from tombstones, never from absence in this database:
       // another T3 home can own refs in the same Git repository.
@@ -2526,15 +2524,16 @@ const make = Effect.gen(function* () {
             refCount: refs.length,
           });
         }
+        // A cut-off listing can hide refs of any scope; the next sweep lists what is left.
         // fork: live-turn-guard
         const subOk = yield* forkCleanSubmoduleCheckpointRefs(
-          subEnv,
+          { fs, path, git, scopeIdByPrefix },
           commonDir,
           prefixes,
           scopeIds,
         );
         // A cut-off listing can hide refs of any scope; the next sweep lists what is left.
-        if (result.stdoutTruncated || !subOk) return; // fork: live-turn-guard
+        if (result.stdoutTruncated || !subOk) return;
         for (const scopeId of scopeIds) cleanedScopeIds.add(scopeId);
         // Refs found here prove this repository held the scope, wherever its cwd sat in it.
         for (const ref of refs) {

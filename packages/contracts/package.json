@@ -63,6 +63,10 @@
       "types": "./src/forkInboxTalk.ts",
       "import": "./src/forkInboxTalk.ts"
     },
+    "./forkMessageSender": {
+      "types": "./src/forkMessageSender.ts",
+      "import": "./src/forkMessageSender.ts"
+    },
     "./forkPreparedAction": {
       "types": "./src/forkPreparedAction.ts",
       "import": "./src/forkPreparedAction.ts"

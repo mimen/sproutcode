@@ -186,7 +186,6 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
-  const shownProject = forkShownProject(props.project); // fork: no-project-label
   const handleActivate = () => onNavigate(draftId);
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     // Keys targeting the nested discard button belong to the button:
@@ -236,9 +235,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         >
           <div className="flex h-5 min-w-0 items-center gap-1.5">
             <SquarePenIcon aria-hidden className={draftPenClassName} />
-            {shownProject ? (
+            {props.project && forkShownProject(props.project) ? ( // fork: no-project-label
               <ProjectFavicon
-                project={shownProject}
+                project={props.project}
                 fallbackProjects={props.projectIconFallbacks}
                 className="size-4 shrink-0"
               />
