@@ -1,7 +1,4 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
-import { Platform } from "nitro-ui-core";
-
-import { randomUUID, t3Platform } from "../platform/native.ts";
 
 interface UploadProbePlatform {
   readonly cacheFilesSize?: (filePath: string) => Promise<number>;
@@ -9,22 +6,23 @@ interface UploadProbePlatform {
   readonly removeCacheFiles?: (filePath: string) => Promise<void>;
 }
 
+interface UploadFailureProbe {
+  readonly os: string;
+  readonly platform: UploadProbePlatform;
+  readonly uuid?: () => string;
+}
+
 /**
  * Classifies a failed upload as transient when the cached file is still readable on disk.
  * Uses `copyCacheFile` + cleanup on iOS because `cacheFilesSize` returns 0 for a single file.
  */
 export async function forkClassifyUploadFailure(
-  path: string,
-  sizeBytes: number,
+  attachment: { readonly path: string; readonly sizeBytes: number },
   detail: string,
   cause: unknown,
-  probe?: {
-    readonly os?: string;
-    readonly platform?: UploadProbePlatform;
-    readonly uuid?: () => string;
-  },
+  probe: UploadFailureProbe,
 ): Promise<Error> {
-  if (await isCachedFilePresent(path, sizeBytes, probe)) {
+  if (await isCachedFilePresent(attachment.path, attachment.sizeBytes, probe)) {
     return new ConnectionTransientError({
       reason: "remote-unavailable",
       detail,
@@ -36,20 +34,15 @@ export async function forkClassifyUploadFailure(
 async function isCachedFilePresent(
   path: string,
   sizeBytes: number,
-  probe?: {
-    readonly os?: string;
-    readonly platform?: UploadProbePlatform;
-    readonly uuid?: () => string;
-  },
+  probe: UploadFailureProbe,
 ): Promise<boolean> {
   try {
-    const os = probe?.os ?? Platform.OS;
-    const platform = (probe?.platform ?? t3Platform()) as UploadProbePlatform;
+    const { os, platform } = probe;
     if (os === "android" && sizeBytes > 0 && typeof platform.cacheFilesSize === "function") {
       return (await platform.cacheFilesSize(path)) > 0;
     }
     if (typeof platform.copyCacheFile !== "function") return false;
-    const target = `${path}.probe-${(probe?.uuid ?? randomUUID)()}`;
+    const target = `${path}.probe-${probe.uuid?.() ?? "check"}`;
     try {
       await platform.copyCacheFile(path, target);
       return true;

@@ -11,8 +11,7 @@ it("returns ConnectionTransientError with short detail when cached file is still
   const removeCacheFiles = vi.fn(async () => undefined);
 
   const error = await forkClassifyUploadFailure(
-    "composer-attachments/photo.png",
-    1024,
+    { path: "composer-attachments/photo.png", sizeBytes: 1024 },
     "Could not upload 'photo.png'. Check the connection and retry.",
     new Error("NSError NSURLErrorDomain -1005"),
     {
@@ -33,8 +32,7 @@ it("returns ConnectionTransientError with short detail when cached file is still
 
 it("returns a permanent Error when cached file is missing on iOS or Android (V1)", async () => {
   const iosMissing = await forkClassifyUploadFailure(
-    "composer-attachments/gone.png",
-    1024,
+    { path: "composer-attachments/gone.png", sizeBytes: 1024 },
     "Could not upload 'gone.png'. Check the connection and retry.",
     new Error("file missing"),
     {
@@ -51,8 +49,7 @@ it("returns a permanent Error when cached file is missing on iOS or Android (V1)
   expect(isConnectionTransientError(iosMissing)).toBe(false);
 
   const androidMissing = await forkClassifyUploadFailure(
-    "composer-attachments/gone.png",
-    1024,
+    { path: "composer-attachments/gone.png", sizeBytes: 1024 },
     "Could not upload 'gone.png'. Check the connection and retry.",
     new Error("file missing"),
     {
@@ -63,8 +60,7 @@ it("returns a permanent Error when cached file is missing on iOS or Android (V1)
   expect(isConnectionTransientError(androidMissing)).toBe(false);
 
   const androidPresent = await forkClassifyUploadFailure(
-    "composer-attachments/present.png",
-    1024,
+    { path: "composer-attachments/present.png", sizeBytes: 1024 },
     "Could not upload 'present.png'. Check the connection and retry.",
     new Error("socket closed"),
     {

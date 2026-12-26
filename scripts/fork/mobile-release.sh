@@ -71,8 +71,10 @@ ASC_KEY_PATH="$tmp_dir/AuthKey.p8" ASC_ISSUER="$(secret 'op://AUF/AUF App Store 
   });
   fs.writeFileSync("eas.json", JSON.stringify(j, null, 2));
 '
-eas submit --platform ios --profile fork --path "$ipa_path" --non-interactive --wait
+submit_rc=0
+eas submit --platform ios --profile fork --path "$ipa_path" --non-interactive --wait || submit_rc=$?
 git checkout -- eas.json
+(( submit_rc == 0 )) || exit "$submit_rc"
 
 if [[ -n "$local_fp" ]]; then
   mkdir -p "$(dirname "$fp_cache")"

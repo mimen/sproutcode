@@ -309,10 +309,10 @@ async function transfer(
     // Native rejections carry the platform's full error dump (NSError userInfo, stack traces).
     // fork: live-turn-guard
     throw await forkClassifyUploadFailure(
-      attachment.path,
-      attachment.sizeBytes,
+      attachment,
       mNow(msg`Could not upload '${{ name: attachment.name }}'. Check the connection and retry.`),
-      cause, // fork: live-turn-guard
+      cause,
+      { os: Platform.OS, platform: t3Platform(), uuid: randomUUID }, // fork: live-turn-guard
     );
   } finally {
     clearTimeout(stallTimer);
