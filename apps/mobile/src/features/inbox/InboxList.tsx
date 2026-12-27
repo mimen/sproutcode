@@ -324,7 +324,7 @@ export function InboxList(props: {
           <InboxAside
             label={
               line.id === "bots"
-                ? gt`Waiting on bots`
+                ? gt`Waiting on agents`
                 : line.id === "snoozed"
                   ? gt({ context: "sidebar section" })`Snoozed`
                   : gt`Waiting on others`

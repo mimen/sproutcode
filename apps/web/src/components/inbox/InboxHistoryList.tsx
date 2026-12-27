@@ -1,4 +1,3 @@
-import { LegendList } from "@legendapp/list/react";
 import {
   forkInboxBotKey,
   forkInboxEntryId,
@@ -21,7 +20,9 @@ import type { MouseEvent } from "react";
 
 import type { useInboxBots } from "../../state/forkInbox";
 import { InboxKindIcon } from "./InboxFacts";
+import { InboxLines } from "./InboxLines";
 import { InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
+import { InboxSource } from "./InboxSource";
 
 const ICONS = {
   check: CircleCheckIcon,
@@ -69,14 +70,13 @@ export function InboxHistoryList(props: {
       </p>
     );
   return (
-    <div className="min-h-0 flex-1 px-2 pt-2" onKeyDown={walkInboxLines}>
-      <LegendList
-        data={lines}
-        keyExtractor={(line) => line.id}
-        extraData={props.selected}
-        estimatedItemSize={48}
-        className="h-full"
-        renderItem={({ item: line }) => {
+    <div className="min-h-0 flex-1" onKeyDown={walkInboxLines}>
+      <InboxLines
+        lines={lines}
+        selected={props.selected}
+        typeOf={(line) => ("entry" in line ? "entry" : "day")}
+      >
+        {(line) => {
           if (!("entry" in line)) return <InboxHeading label={line.day} count={line.count} />;
           const { entry } = line;
           const { label, icon, tone } = outcomeOf(entry.outcome);
@@ -91,7 +91,7 @@ export function InboxHistoryList(props: {
                 )
               }
               title={entry.title}
-              bot={bots.name(forkInboxBotKey(entry))}
+              source={<InboxSource source={forkInboxBotKey(entry)} bots={bots} />}
               selected={line.id === props.selected}
               end={
                 <span className={`inline-flex items-center gap-1 ${TONES[tone]}`}>
@@ -106,7 +106,7 @@ export function InboxHistoryList(props: {
             />
           );
         }}
-      />
+      </InboxLines>
     </div>
   );
 }
