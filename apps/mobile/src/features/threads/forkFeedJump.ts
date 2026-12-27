@@ -8,9 +8,10 @@ import {
   threadFeedEntryMatchesSource,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { useSyncExternalStore } from "react";
+import { type Dispatch, type SetStateAction, useSyncExternalStore } from "react";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import type { ThreadFeedRow } from "./pending-thread-feed";
 
 /**
  * fork: inbox. A jump to a question or another item of a bot. The screen decides whether a jump's
@@ -58,4 +59,29 @@ export function useForkFeedJump<
   if (id === null || !props.feed.some((entry) => threadFeedEntryMatchesSource(entry, id)))
     return props;
   return { ...props, jumpToMessageId: id, onJumpedToMessage: () => endKeptJump(threadKey) };
+}
+
+/** Opens a matching work row before the native list measures the jump destination. */
+export function expandForkFeedJump<
+  State extends { readonly expandedWorkRows: Record<string, boolean> },
+>(
+  entry: ThreadFeedRow | undefined,
+  target: MessageId | null,
+  expandedWorkRows: State["expandedWorkRows"],
+  setState: Dispatch<SetStateAction<State>>,
+): void {
+  const activity = entry?.type === "activity-group" ? entry.activities[0] : undefined;
+  const item = activity?.projectedItem.item;
+  if (
+    activity &&
+    !expandedWorkRows[activity.id] &&
+    (target?.startsWith("item:fork:inbox:") ||
+      item?.type === "command_execution" ||
+      item?.type === "file_change")
+  ) {
+    setState((current) => ({
+      ...current,
+      expandedWorkRows: { ...current.expandedWorkRows, [activity.id]: true },
+    }));
+  }
 }
