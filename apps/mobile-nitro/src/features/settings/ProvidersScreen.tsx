@@ -1,7 +1,3 @@
-import {
-  forkSignInInput,
-  type ForkSignInTarget,
-} from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
   CHATGPT_ACCOUNT_HINT,
@@ -85,6 +81,10 @@ import { useProviderAccounts } from "./providers.ts";
 import { TextGeneratorsSection } from "./TextGeneratorScreens.tsx";
 import { UpdateAllProviders } from "./UpdateAllProviders.tsx";
 import { UsageSourcesSection } from "./UsageSourceScreens.tsx";
+import {
+  forkSignInInput,
+  type ForkSignInTarget,
+} from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 
 /** apps/mobile's Settings → Providers: every account once, with its state on each environment. */
 export function ProvidersScreen() {
@@ -287,7 +287,6 @@ export function ProviderAccount(props: {
     provider.installed;
   const signOutOfAgent = canSignOutOfAcpAgent(provider);
   const canSignOut =
-    !props.inbox && // fork: inbox
     !active &&
     (signOutOfAgent ||
       (signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate) === true));
@@ -472,6 +471,7 @@ export function ProviderAccount(props: {
     destructive: true,
     disabled,
   }));
+  const offersSignOut = !props.inbox && canSignOut; // fork: inbox
   const accountItems: EllipsisMenuItem[] = [
     ...removeItems,
     ...(documentationUrl
@@ -489,7 +489,7 @@ export function ProviderAccount(props: {
               disabled,
             },
           ]),
-    ...(canSignOut || signOutBlocked !== null
+    ...(offersSignOut /* fork: inbox */ || signOutBlocked !== null
       ? [
           {
             id: "signOut",
@@ -612,7 +612,7 @@ export function ProviderAccount(props: {
     failure === null &&
     install === null &&
     !agentAction &&
-    !canSignOut &&
+    !offersSignOut && // fork: inbox
     !providerAccountHasContent(provider, state)
   ) {
     return signInKey === null ? null : (

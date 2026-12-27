@@ -1,9 +1,3 @@
-import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
-import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
-import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
-import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
-import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
-import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
@@ -276,6 +270,13 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import { threadOpens } from "../../state/threadOpens";
 import { reviewPrompt } from "../app-store/reviewPrompt";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
+
+import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
+import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
+import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
+import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
+import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {

@@ -1,4 +1,3 @@
-import { ForkComposerBotMark } from "../home/ForkBotIcon.tsx"; // fork: bots
 import {
   composerSearchQuery,
   settleComposerSearch,
@@ -114,6 +113,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { useComposerLocalCommands } from "./composerLocalCommands.ts";
+import { ForkComposerBotMark } from "../home/ForkBotIcon.tsx"; // fork: bots
 
 // apps/mobile's useComposerPathSearch.
 const PATH_SEARCH_DEBOUNCE_MS = 200;

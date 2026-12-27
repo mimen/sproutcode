@@ -222,13 +222,12 @@ export function HtmlRenderWebView(props: {
         onMessage={(event: WebViewMessageEvent) => {
           const message = parseMessage(event.nativeEvent.data);
           const image = imagePreviewSource(message);
+          const pageHeight = image === null ? readForkPageHeight(message) : null; // fork: inbox
+          if (pageHeight !== null) return props.onForkPageHeight?.(pageHeight);
           if (image !== null) {
             setPreview(image);
             return;
           }
-          // fork: inbox
-          const pageHeight = readForkPageHeight(message);
-          if (pageHeight !== null) return props.onForkPageHeight?.(pageHeight);
           const selection = readHtmlRenderSelection(message);
           if (selection !== undefined) setSelected(selection?.text ?? "");
           if (selection && props.nested) {
@@ -342,13 +341,12 @@ export function ThreadHtmlRender(props: {
     if (uri === null) void refresh().then((next) => next !== null && setUri(next));
   };
 
+  const actionRowHeight = props.forkPage ? 0 : ACTION_ROW_HEIGHT; // fork: inbox
+
   return (
     <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
-      <View
-        style={{ height: props.forkPage ? 0 : ACTION_ROW_HEIGHT }}
-        className="flex-row items-start justify-end"
-      >
-        {!props.forkPage && uri !== null && !failed ? (
+      <View style={{ height: actionRowHeight }} className="flex-row items-start justify-end">
+        {!props.forkPage /* fork: inbox */ && uri !== null && !failed ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Open ${{ title }}`}
