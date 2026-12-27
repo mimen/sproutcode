@@ -286,11 +286,10 @@ export function ProviderAccount(props: {
     provider.enabled &&
     provider.installed;
   const signOutOfAgent = canSignOutOfAcpAgent(provider);
-  const canSignOutOfAccount = // fork: inbox
+  const canSignOut =
     !active &&
     (signOutOfAgent ||
       (signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate) === true));
-  const canSignOut = !props.inbox && canSignOutOfAccount; // fork: inbox
   const signOutBlocked =
     active || props.inbox /* fork: inbox */ ? null : providerSignOutBlocked(provider);
   const agentAction = active ? undefined : provider.auth.action;
@@ -472,6 +471,7 @@ export function ProviderAccount(props: {
     destructive: true,
     disabled,
   }));
+  const offersSignOut = !props.inbox && canSignOut; // fork: inbox
   const accountItems: EllipsisMenuItem[] = [
     ...removeItems,
     ...(documentationUrl
@@ -489,7 +489,7 @@ export function ProviderAccount(props: {
               disabled,
             },
           ]),
-    ...(canSignOut || signOutBlocked !== null
+    ...(offersSignOut /* fork: inbox */ || signOutBlocked !== null
       ? [
           {
             id: "signOut",
@@ -612,7 +612,7 @@ export function ProviderAccount(props: {
     failure === null &&
     install === null &&
     !agentAction &&
-    !canSignOut &&
+    !offersSignOut && // fork: inbox
     !providerAccountHasContent(provider, state)
   ) {
     return signInKey === null ? null : (
