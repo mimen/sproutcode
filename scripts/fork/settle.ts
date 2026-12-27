@@ -2,7 +2,8 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Runs in the middle of a merge, before anything is built.
 // During an upstream merge: node scripts/fork/settle.ts [--dry-run]
 // Settles the conflicts where both sides only added lines next to each other, or only changed
-// different imports. It never decides between two versions of the same line.
+// different imports. Where the fork added a line and upstream changed the one beside it, it puts
+// both in place and leaves the file open to be read. It never picks one of two versions of a line.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -53,6 +54,47 @@ function bothAdded(ours: string, base: string, theirs: string): string | undefin
     ...(index < from.length ? [from[index]!] : []),
   ]);
   return out.map((line) => line + "\n").join("");
+}
+
+/** The fork only added lines, and upstream changed the ones beside them: upstream's version, with the fork's lines at their old place. */
+function addedBeside(ours: string, base: string, theirs: string): string | undefined {
+  const from = linesOf(base);
+  const now = linesOf(theirs);
+  const mine = additions(from, linesOf(ours));
+  // Nothing left of upstream's lines means that what the fork's line belonged to may be gone.
+  if (!mine || from.length === 0 || now.every(isTrivial)) return;
+  const added = mine.flat();
+  if (!added.some((line) => line.includes("fork: "))) return;
+  const known = new Set(now.map((line) => line.trim()));
+  if (added.some((line) => !isTrivial(line) && known.has(line.trim()))) return;
+  if (mine.some((gap) => gap.length > 0 && gap.every(isTrivial))) return;
+  if ([...added, ...now].some((line) => /^\s*import\s*["']/.test(line))) return;
+  const only = (line: string | undefined) => {
+    if (line === undefined || isTrivial(line)) return -1;
+    const at = now.indexOf(line);
+    return at === now.lastIndexOf(line) ? at : -1;
+  };
+  const places = new Map<number, Array<string>>();
+  for (const [index, gap] of mine.entries()) {
+    if (gap.length === 0) continue;
+    const [above, below] = [only(from[index - 1]), only(from[index])];
+    const at =
+      above >= 0
+        ? above + 1
+        : below >= 0
+          ? below
+          : index === 0
+            ? 0
+            : index === from.length
+              ? now.length
+              : -1;
+    if (at < 0) return;
+    places.set(at, [...(places.get(at) ?? []), ...gap]);
+  }
+  return [...now, undefined]
+    .flatMap((line, index) => [...(places.get(index) ?? []), ...(line === undefined ? [] : [line])])
+    .map((line) => line + "\n")
+    .join("");
 }
 
 /** Whole import statements by module, each with the comments that belong to it. */
@@ -121,28 +163,32 @@ function problems(text: string, fileName: string): string | undefined {
 export interface Settled {
   readonly text: string;
   readonly settled: ReadonlyArray<string>;
+  /** Put in place beside a line that upstream changed, so someone has to read it. */
+  readonly placed: ReadonlyArray<string>;
   readonly left: number;
 }
 
 /** Settles what it safely can in a diff3 file and leaves the other conflicts as they are. */
 export function settle(text: string, fileName: string): Settled {
   const all = [...text.matchAll(BLOCK)].length;
-  const none = { text, settled: [], left: all };
+  const none = { text, settled: [], placed: [], left: all };
   if (!/\.[cm]?tsx?$/.test(fileName) || all === 0) return none;
   const settled: Array<string> = [];
+  const placed: Array<string> = [];
   const result = text.replace(BLOCK, (raw: string, ours: string, base: string, theirs: string) => {
     if (MARKER.test(ours + base + theirs)) return raw;
-    const candidate = changedImports(ours, base, theirs) ?? bothAdded(ours, base, theirs);
+    const sure = changedImports(ours, base, theirs) ?? bothAdded(ours, base, theirs);
+    const candidate = sure ?? addedBeside(ours, base, theirs);
     if (candidate === undefined) return raw;
-    settled.push(candidate);
+    (sure === undefined ? placed : settled).push(candidate);
     return candidate;
   });
-  const left = all - settled.length;
-  if (settled.length === 0) return none;
+  const left = all - settled.length - placed.length;
+  if (left === all) return none;
   // Upstream's side stands in for what is still open, so the rest can be read as code.
   const readable = result.replace(BLOCK, (_raw, _ours, _base, theirs: string) => theirs);
   if (MARKER.test(readable) || problems(readable, fileName) !== undefined) return none;
-  return { text: result, settled, left };
+  return { text: result, settled, placed, left };
 }
 
 /** How many conflicts are still open in a file. */
@@ -187,25 +233,30 @@ function main(dryRun: boolean) {
       NodeFS.existsSync(here) &&
       openConflicts(NodeFS.readFileSync(here, "utf8")) === openConflicts(text);
     const result = untouched ? settle(text, path) : undefined;
-    if (!result || result.settled.length === 0) {
+    if (!result || result.text === text) {
       open += 1;
       console.log(`OPEN     ${path}`);
       continue;
     }
+    const { settled, placed, left } = result;
+    const done = left === 0 && placed.length === 0;
+    if (!done) open += 1;
     if (!dryRun) {
       NodeFS.writeFileSync(here, result.text);
-      if (result.left === 0) git(root, "add", "--", path);
+      if (done) git(root, "add", "--", path);
     }
-    if (result.left > 0) open += 1;
+    const state = done ? "SETTLED" : left === 0 ? "READ   " : "PARTLY ";
     console.log(
-      result.left === 0
-        ? `SETTLED  ${path}`
-        : `PARTLY   ${path}: ${result.settled.length} settled, ${result.left} left`,
+      `${state}  ${path}: ${settled.length} settled, ${placed.length} to read, ${left} left`,
     );
-    for (const part of result.settled) console.log(part.replace(/^/gm, "    ").trimEnd());
+    const show = (parts: ReadonlyArray<string>, mark: string) => {
+      for (const part of parts) console.log(part.replace(/^/gm, `  ${mark} `).trimEnd());
+    };
+    show(settled, " ");
+    show(placed, "?");
   }
   console.log(
-    `${paths.length - open} of ${paths.length} files settled. Only the conflicts are: in each of these files, read what else upstream changed and see whether the fork's rule belongs there too.`,
+    `${paths.length - open} of ${paths.length} files settled and staged. READ: upstream changed the line beside ours, so check that ours still fits, then stage the file. In every file, also read what else upstream changed and see whether the fork's rule belongs there too.`,
   );
 }
 

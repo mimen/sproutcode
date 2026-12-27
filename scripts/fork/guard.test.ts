@@ -402,6 +402,7 @@ describe("conflicts that settle by themselves", () => {
     expect(settle(conflict(old + own, renamed + other, old) + body, "file.ts")).toEqual({
       text: own + renamed + other + body,
       settled: [own + renamed + other],
+      placed: [],
       left: 0,
     });
   });
@@ -428,7 +429,22 @@ describe("conflicts that settle by themselves", () => {
       conflict(own, 'import "./side-effect.ts";\n'),
       "const example = `\n" + conflict(own, "`;\n"),
     ])
-      expect(settle(text, "file.ts")).toEqual({ text, settled: [], left: 1 });
+      expect(settle(text, "file.ts")).toEqual({ text, settled: [], placed: [], left: 1 });
+  });
+
+  it("puts the fork's line beside the one upstream changed, to be read", () => {
+    const line = "  open(id);\n";
+    const mine = "  announce(id); // fork: bots\n";
+    const theirs = "  open(id, true);\n";
+    expect(settle(conflict(line + mine, theirs, line), "file.ts")).toEqual({
+      text: theirs + mine,
+      settled: [],
+      placed: [theirs + mine],
+      left: 0,
+    });
+    // Upstream took the lines out that the fork's line stood between.
+    const gone = conflict(line + mine, "", line);
+    expect(settle(gone, "file.ts").text).toBe(gone);
   });
 
   it("settles what it can and leaves the rest of the file open", () => {
@@ -436,6 +452,7 @@ describe("conflicts that settle by themselves", () => {
     expect(settle(conflict(own, other) + hard, "file.ts")).toEqual({
       text: own + other + hard,
       settled: [own + other],
+      placed: [],
       left: 1,
     });
   });
