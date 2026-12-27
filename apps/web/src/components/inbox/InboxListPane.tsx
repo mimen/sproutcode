@@ -5,8 +5,8 @@ import { RESIZABLE_WIDTH_PROPERTY, useResizableWidth } from "../../hooks/useResi
 import { observeResize } from "../../lib/observeResize";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
 
-const DEFAULT_WIDTH = 388;
-const MIN_WIDTH = 280;
+const DEFAULT_WIDTH = 420;
+const MIN_WIDTH = 340;
 const MAX_WIDTH = 640;
 const REQUEST_MIN_WIDTH = 360;
 const KEY_STEP = 16;
@@ -54,7 +54,7 @@ export function InboxListPane(props: { resizable: boolean; children: ReactNode }
         <RightPanelResizeHandle
           handlers={handlers}
           // Outside the list, so it never covers the scrollbar at the list's edge.
-          className="left-full outline-none"
+          className="left-full outline-none [-webkit-app-region:no-drag]"
           label={gt`Resize the Inbox list`}
           tabIndex={0}
           aria-valuenow={width}

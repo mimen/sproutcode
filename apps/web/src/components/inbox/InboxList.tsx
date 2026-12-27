@@ -33,9 +33,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "r
 import { cn } from "../../lib/utils";
 import { ProjectFavicon } from "../ProjectFavicon";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
-import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { inboxSession } from "./inboxSession";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
@@ -229,15 +227,10 @@ export function walkInboxLines(event: KeyboardEvent<HTMLElement>) {
 }
 
 /** The open entries the list shows with these filters, before they are grouped. */
-export const filterInbox = (
-  open: readonly ForkInboxEntry[],
-  bots: Bots,
-  { quickOnly, search }: { quickOnly: boolean; search: string },
-) =>
+export const filterInbox = (open: readonly ForkInboxEntry[], bots: Bots, search: string) =>
   open.filter(
     (entry) =>
-      (!quickOnly || entry.quick) &&
-      (search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search)),
+      search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search),
   );
 
 export function InboxList(props: {
@@ -247,8 +240,6 @@ export function InboxList(props: {
   places: ForkInboxPlaces;
   filters: readonly ForkInboxFilter[];
   search: string;
-  quickOnly: boolean;
-  onQuickOnly: (quick: boolean) => void;
   grouping: ForkInboxGroupBy;
   sort: ForkInboxSort;
   selected: string | null;
@@ -259,18 +250,12 @@ export function InboxList(props: {
   updatesOpen: boolean;
   /** Without an update, opens all of them. */
   onUpdates: (update: ForkInboxUpdateEntry | null) => void;
-  onWake: (entry: ForkInboxEntry) => void;
-  onTakeBack: (entry: ForkInboxEntry) => void;
   onEntryContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
   onUpdateContextMenu?:
     | ((update: ForkInboxUpdateEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
-  /** What could not be read, under the list. */
-  notice: ReactNode;
-  /** The Reports section, at the bottom, or on top once nothing is open. */
-  reports?: ReactNode;
 }) {
   const { inbox, bots, places, search, grouping, sort } = props;
   const { nowMs } = inbox;
@@ -283,12 +268,11 @@ export function InboxList(props: {
     lines: [],
   });
 
-  const quick = inbox.open.filter((entry) => entry.quick);
   const { settled } = props;
   const visible = filterInbox(
     settled ? withClosedForkInboxEntry(inbox.open, settled, nowMs) : inbox.open,
     bots,
-    { quickOnly: props.quickOnly, search },
+    search,
   );
   const fresh = forkInboxLines(
     arrangeForkInbox(visible, { group: grouping, sort, places, nowMs }),
@@ -302,14 +286,7 @@ export function InboxList(props: {
     },
   );
   // A view the user just changed is drawn at once; anything else waits for the pointer to leave.
-  const view = JSON.stringify([
-    grouping,
-    sort,
-    props.filters,
-    props.quickOnly,
-    search,
-    [...unfolded],
-  ]);
+  const view = JSON.stringify([grouping, sort, props.filters, search, [...unfolded]]);
   const holds = resting && held.view === view;
   const lines = holds ? holdForkInboxLines(held.lines, inbox.open) : fresh;
   if (!holds && (held.view !== view || !sameLines(held.lines, fresh)))
@@ -328,34 +305,11 @@ export function InboxList(props: {
     return project && <ProjectFavicon project={project} className="size-3.5" />;
   };
   const [first, ...more] = props.updates;
-  const nothingOpen = inbox.open.length === 0 && props.updates.length === 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {nothingOpen && props.reports}
-      <div className="flex shrink-0 items-center px-3 pt-3 pb-2">
-        <ToggleGroup
-          aria-label={gt`Filter inbox`}
-          value={[props.quickOnly ? "quick" : "all"]}
-          onValueChange={([next]) => {
-            if (next === "all" || next === "quick") props.onQuickOnly(next === "quick");
-          }}
-        >
-          <ToggleGroupItem value="all">
-            {gt({ context: "every inbox item" })`All`}
-            <span className="tabular-nums text-muted-foreground">{inbox.open.length}</span>
-          </ToggleGroupItem>
-          {(quick.length > 0 || props.quickOnly) && (
-            <ToggleGroupItem value="quick">
-              <InboxQuick />
-              {gt`Quick`}
-              <span className="tabular-nums text-muted-foreground">{quick.length}</span>
-            </ToggleGroupItem>
-          )}
-        </ToggleGroup>
-      </div>
-      {first && search === "" && !props.quickOnly && (
-        <div className="shrink-0 border-b px-2 pb-1.5" onKeyDown={walkInboxLines}>
+      {first && search === "" && (
+        <div className="shrink-0 border-b border-border/60 px-2 pb-1.5" onKeyDown={walkInboxLines}>
           <InboxLine
             icon={<MessageSquareIcon className="size-4" />}
             title={first.text}
@@ -441,35 +395,6 @@ export function InboxList(props: {
           }
         </InboxLines>
       </div>
-      {props.notice}
-      {(inbox.bots.length > 0 || inbox.snoozed.length > 0 || inbox.waiting.length > 0) && (
-        <div className="shrink-0 border-t px-2 py-1.5">
-          <PutAside
-            label={gt`Waiting on agents`}
-            entries={inbox.bots}
-            working
-            onContextMenu={props.onEntryContextMenu}
-            {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
-          />
-          <PutAside
-            label={gt({ context: "sidebar section" })`Snoozed`}
-            entries={inbox.snoozed}
-            action={gt({ context: "verb, end a snooze now" })`Wake`}
-            onAction={props.onWake}
-            onContextMenu={props.onEntryContextMenu}
-            {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
-          />
-          <PutAside
-            label={gt`Waiting on others`}
-            entries={inbox.waiting}
-            action={gt`Take back`}
-            onAction={props.onTakeBack}
-            onContextMenu={props.onEntryContextMenu}
-            {...{ bots, nowMs, selected: props.selected, onSelect: props.onSelect }}
-          />
-        </div>
-      )}
-      {!nothingOpen && props.reports}
     </div>
   );
 }
@@ -487,63 +412,3 @@ const sameLines = (left: readonly Line[], right: readonly Line[]) =>
       (line.type === "entry" || line.count === (other as typeof line).count)
     );
   });
-
-/** What is out of the list for now: a count that opens. */
-function PutAside(props: {
-  label: string;
-  entries: readonly ForkInboxEntry[];
-  working?: boolean;
-  action?: string;
-  onAction?: (entry: ForkInboxEntry) => void;
-  onContextMenu?:
-    | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
-    | undefined;
-  bots: Bots;
-  nowMs: number;
-  selected: string | null;
-  onSelect: (entry: ForkInboxEntry) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  if (props.entries.length === 0) return null;
-  return (
-    <>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={cn(
-          FOCUS,
-          "flex h-7 w-full items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent/50",
-        )}
-      >
-        <ChevronRightIcon className={cn("size-3", open && "rotate-90")} />
-        <span className="flex-1 text-start">{props.label}</span>
-        <span className="tabular-nums">{props.entries.length}</span>
-      </button>
-      {open && (
-        <div className="-mx-2 max-h-52 overflow-y-auto px-2" onKeyDown={walkInboxLines}>
-          {props.entries.map((entry) => (
-            <div key={forkInboxEntryId(entry)} className="flex items-center gap-1">
-              <div className="min-w-0 flex-1">
-                <InboxEntryLine
-                  entry={entry}
-                  bots={props.bots}
-                  working={props.working === true}
-                  nowMs={props.nowMs}
-                  selected={forkInboxEntryId(entry) === props.selected}
-                  onSelect={props.onSelect}
-                  onContextMenu={props.onContextMenu}
-                />
-              </div>
-              {props.onAction && (
-                <Button size="xs" variant="ghost-muted" onClick={() => props.onAction!(entry)}>
-                  {props.action}
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}

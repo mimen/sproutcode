@@ -448,6 +448,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files, and name the wordmark the bundler swaps in; fork-rules: register the proof command as a Knip entry point |
 | `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
 | `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
+| `packages/contracts/src/keybindings.ts` | inbox: the `inbox.filter` command |
+| `packages/shared/src/keybindings.ts` | inbox: `F` opens the Inbox filter while its page is open |
+| `apps/web/src/components/settings/KeybindingsSettings.logic.ts` | inbox: the filter command's name |
 | `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |
 | `scripts/lib/brand-assets.ts` | branding: resolve every channel to the Pixel artwork |
 | `t3.json` | branding: show the Pixel icon in the project list |

@@ -46,7 +46,6 @@ import * as DateTime from "effect/DateTime";
 import { useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
-  ArrowLeftIcon,
   ArrowUpRightIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -83,6 +82,7 @@ import { SnoozeMenu } from "../chat/ForkInboxSnooze";
 import { ForkPreparedAction } from "../chat/ForkPreparedAction";
 import { ForkPriorDrafts } from "../chat/ForkPriorDrafts";
 import { QuestionBody } from "../chat/ForkQuestionCard";
+import { WorkspaceBreadcrumbItem, WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -92,7 +92,14 @@ import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxReply } from "./InboxReply";
-import { InboxSource } from "./InboxSource";
+import {
+  CRUMB_LINK,
+  InboxCrumbSlash,
+  InboxReaderTop,
+  InboxReaderUndo,
+  InboxSourceCrumbs,
+  useTitleScrolledAway,
+} from "./InboxReader";
 import { InboxNews, InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { InboxTint } from "./InboxTint";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
@@ -112,6 +119,9 @@ function Frame(props: {
   bots: Bots;
   onBack: (() => void) | undefined;
   actions?: ReactNode;
+  /** When it is due. It stays in the header whatever is scrolled. */
+  due?: ReactNode;
+  /** What else there is to say of it, under the title. */
   facts?: ReactNode;
   /** The way to the report it belongs to. */
   report?: ReactNode;
@@ -123,93 +133,115 @@ function Frame(props: {
   reply?: ReactNode;
 }) {
   const { entry } = props;
-  const gt = useGT();
   const kind = useInboxKinds()(entry.category).one;
+  const { away, onScrollCapture } = useTitleScrolledAway();
   const about = (
     <>
-      <header className="flex flex-col gap-2">
-        <div className="flex items-start gap-1">
-          {props.onBack && (
-            <Button size="icon-sm" variant="ghost" aria-label={gt`Back`} onClick={props.onBack}>
-              <ArrowLeftIcon />
-            </Button>
-          )}
-          <h2
-            dir="auto"
-            className="min-w-0 flex-1 text-xl leading-7 font-medium tracking-tight wrap-anywhere"
-          >
-            {entry.title}
-          </h2>
-          {props.actions}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
-          <Link
-            to="/$environmentId/$threadId"
-            params={buildThreadRouteParams(inboxThreadRef(entry))}
-            title={gt`Open thread`}
-            className="flex min-w-0 items-center gap-1.5 rounded text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
-            <ArrowUpRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-          </Link>
-          {props.report}
-          <span className="flex items-center gap-1.5">
-            <InboxKindIcon category={entry.category} via={entry.via} className="size-3.5" />
-            {kind}
-          </span>
-          {props.facts}
-        </div>
+      <header className="flex flex-col gap-1.5">
+        <h2
+          data-inbox-title
+          dir="auto"
+          className="text-xl leading-7 font-medium tracking-tight text-balance wrap-anywhere"
+        >
+          {entry.title}
+        </h2>
+        {props.facts && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground empty:hidden">
+            {props.facts}
+          </div>
+        )}
       </header>
       {props.children}
     </>
   );
   return (
     <section aria-label={entry.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {props.card ? (
-        <>
-          {/* On a short window the page scrolls, and the card keeps the height to be used. */}
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="flex h-full min-h-110 flex-col gap-3 px-4 pt-4 pb-3 sm:px-5">
-              <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto">{about}</div>
-              {props.card}
+      <InboxReaderTop
+        onBack={props.onBack}
+        wide={Boolean(props.card)}
+        crumbs={
+          <>
+            <InboxSourceCrumbs
+              entry={entry}
+              bots={props.bots}
+              last={!away && !props.report}
+              titled={away}
+            />
+            {!away && props.report}
+          </>
+        }
+        title={away ? entry.title : null}
+        facts={
+          <>
+            {/* Beside the title there is only room for the time. */}
+            {!away && (
+              <span className="hidden items-center gap-1.5 @lg/reader:flex">
+                <InboxKindIcon category={entry.category} via={entry.via} className="size-3.5" />
+                {kind}
+              </span>
+            )}
+            {props.due}
+          </>
+        }
+        actions={props.actions}
+      />
+      <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={onScrollCapture}>
+        {props.card ? (
+          <>
+            {/* On a short window the page scrolls, and the card keeps the height to be used. */}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="flex h-full min-h-110 flex-col gap-3 px-4 pt-1 pb-3 sm:px-5">
+                <div className="flex max-h-2/5 shrink-0 flex-col gap-1 overflow-y-auto">
+                  {about}
+                </div>
+                {props.card}
+              </div>
             </div>
-          </div>
-          <div className="shrink-0 px-4 pb-4 sm:px-5 *:data-[slot=composer-shell]:max-w-none">
-            {props.talk}
-            {props.reply}
-          </div>
-        </>
-      ) : (
-        <>
-          <ScrollArea className="min-h-0 flex-1" observeContent>
-            <div className={`${INBOX_LANE} pt-7 pb-5`}>{about}</div>
-          </ScrollArea>
-          {props.reply && (
-            <div className={`${INBOX_LANE} shrink-0 pt-2 pb-4 sm:pb-5`}>
+            <div className="shrink-0 px-4 pb-4 sm:px-5 *:data-[slot=composer-shell]:max-w-none">
+              <InboxReaderUndo />
               {props.talk}
               {props.reply}
             </div>
-          )}
-        </>
-      )}
+          </>
+        ) : (
+          <>
+            <ScrollArea
+              className="min-h-0 flex-1"
+              observeContent
+              scrollFade
+              scrollFadePadding={false}
+            >
+              <div className={`${INBOX_LANE} pt-1 pb-5`}>{about}</div>
+            </ScrollArea>
+            {props.reply && (
+              <div className={`${INBOX_LANE} shrink-0 pt-2 pb-4 sm:pb-5`}>
+                <InboxReaderUndo />
+                {props.talk}
+                {props.reply}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }
 
 export function InboxItemFacts(props: {
-  due: string | undefined;
+  /** Left out where the header says it. */
+  due?: string | undefined;
   facts: Pick<ForkInboxFacts, "afterDue" | "waiting" | "quick"> | undefined;
   nowMs: number;
   expired?: boolean;
 }) {
   const gt = useGT();
   const { due, facts, nowMs } = props;
-  if (!due && !facts?.waiting && !facts?.quick) return null;
+  if (!due && !facts?.afterDue && !facts?.waiting && !facts?.quick) return null;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-5 gap-y-1">
-      {due && (
+      {(due || facts?.afterDue) && (
         <span className="inline-flex flex-wrap items-center gap-x-2">
-          <InboxDue full due={due} nowMs={nowMs} expired={props.expired === true} />
+          {due && <InboxDue full due={due} nowMs={nowMs} expired={props.expired === true} />}
           {facts?.afterDue && <span className="text-muted-foreground">{facts.afterDue}</span>}
         </span>
       )}
@@ -322,19 +354,18 @@ export interface InboxItemProps {
   report?: ReactNode;
 }
 
-/** Leads from a question to the report that names it, between its bot and what it is. */
+/** Leads from a question to the report that names it, after its bot. */
 export function InboxReportLink(props: { report: string; onOpen: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={props.onOpen}
-      className="flex min-w-0 items-center gap-1.5 rounded text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-    >
-      <FileTextIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span dir="auto" className="min-w-0 truncate">
-        {props.report}
-      </span>
-    </button>
+    <>
+      <InboxCrumbSlash />
+      <WorkspaceBreadcrumbItem className="shrink">
+        <button type="button" onClick={props.onOpen} className={`${CRUMB_LINK} cursor-pointer`}>
+          <FileTextIcon aria-hidden className="size-3.5 shrink-0" />
+          <WorkspaceBreadcrumbText dir="auto">{props.report}</WorkspaceBreadcrumbText>
+        </button>
+      </WorkspaceBreadcrumbItem>
+    </>
   );
 }
 
@@ -530,9 +561,10 @@ function QuestionItem(
               {gt`${{ count: calendar.minutes }} min`}
             </span>
           )}
-          <InboxItemFacts due={single?.forkReportDue} facts={facts} nowMs={nowMs} />
+          <InboxItemFacts facts={facts} nowMs={nowMs} />
         </>
       }
+      due={single?.forkReportDue && <InboxDue full due={single.forkReportDue} nowMs={nowMs} />}
       card={
         calendar && (
           <InboxCalendar
@@ -879,9 +911,10 @@ function OtherItem(
       facts={
         <>
           <Changed before={before} />
-          <InboxItemFacts due={entry.due} facts={entry} nowMs={props.nowMs} />
+          <InboxItemFacts facts={entry} nowMs={props.nowMs} />
         </>
       }
+      due={entry.due && <InboxDue full due={entry.due} nowMs={props.nowMs} />}
       talk={
         draft && (
           <InboxTalk
@@ -1285,15 +1318,14 @@ export function ClosedItem(props: {
         />
       }
       reply={<MessageReply entry={entry} actions={props.actions} bot={bot} about={talked} />}
+      due={
+        item.forkExpired &&
+        question?.forkReportDue && (
+          <InboxDue full expired due={question.forkReportDue} nowMs={props.nowMs} />
+        )
+      }
       facts={
-        item.forkExpired ? (
-          <InboxItemFacts
-            due={question?.forkReportDue}
-            facts={question?.forkFacts}
-            nowMs={props.nowMs}
-            expired
-          />
-        ) : null
+        item.forkExpired ? <InboxItemFacts facts={question?.forkFacts} nowMs={props.nowMs} /> : null
       }
     >
       {question?.forkContext && <Prose text={question.forkContext} threadRef={threadRef} />}

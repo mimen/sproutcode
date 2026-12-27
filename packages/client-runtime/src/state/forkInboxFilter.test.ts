@@ -66,7 +66,7 @@ const entry = (key: string, thread: string, facts: Partial<ForkInboxEntry> = {})
   }) as ForkInboxEntry;
 const open = [
   entry("t1", "tickets", { due: "2027-01-11", createdAt: "2027-01-03T12:00:00.000Z" }),
-  entry("d1", "door", { due: "2027-01-12", createdAt: "2027-01-05T12:00:00.000Z" }),
+  entry("d1", "door", { quick: true, due: "2027-01-12", createdAt: "2027-01-05T12:00:00.000Z" }),
   entry("a1", "ads", { due: "2027-01-13", createdAt: "2027-01-04T12:00:00.000Z" }),
   entry("m1", "mine", { createdAt: "2027-01-02T12:00:00.000Z" }),
   entry("t2", "tickets", { createdAt: "2027-01-06T12:00:00.000Z" }),
@@ -86,6 +86,8 @@ it("widens within a type and narrows across types", () => {
   expect(kept(bot("mini\ntickets"))).toEqual(["t1", "d1", "t2"]);
   expect(kept(bot("mini\ntickets"), bot("m5\nads"))).toEqual(["t1", "d1", "a1", "t2"]);
   expect(kept(bot("mini\ntickets"), { level: "kind", key: "thread" })).toEqual(["d1"]);
+  // Being quick is a type of its own.
+  expect(kept(bot("mini\ntickets"), { level: "quick", key: "quick" })).toEqual(["d1"]);
   // A thread two bots own answers to both.
   expect(kept(bot("mini\nloose"))).toEqual(["d1"]);
   expect(
@@ -95,7 +97,7 @@ it("widens within a type and narrows across types", () => {
 
 it("lists only what has open requests, nested, with counts that follow the other types", () => {
   expect(picks()).toEqual([
-    "kind: Bots only 3, Threads only 2",
+    "kind: Bots only 3, Threads only 2, Quick 1",
     "bots: Marketing 1, Operations 3, Loose 1",
     "projects: office 4, promo 1",
     "machines: Laptop 1, Mini 4",
@@ -107,7 +109,7 @@ it("lists only what has open requests, nested, with counts that follow the other
   );
   // Its own type still offers the others; the rest count what is left.
   expect(picks({ filters: [{ level: "department", key: "Operations" }] }).slice(0, 2)).toEqual([
-    "kind: Bots only 2, Threads only 1",
+    "kind: Bots only 2, Threads only 1, Quick 1",
     "bots: Marketing 1, Operations 3, Loose 1",
   ]);
   expect(picks({ search: "door" })).toEqual(["bots: door 1, door 1"]);

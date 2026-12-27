@@ -12,7 +12,6 @@ import { forkInboxLessReasons } from "@t3tools/client-runtime/state/fork-inbox-t
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT, useMessages } from "gt-react";
 import {
-  ArrowLeftIcon,
   ArrowUpRightIcon,
   BanknoteIcon,
   CheckIcon,
@@ -30,6 +29,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ScrollArea } from "../ui/scroll-area";
 import { inboxSession } from "./inboxSession";
+import { InboxReaderTop, InboxReaderUndo } from "./InboxReader";
 import { InboxSource } from "./InboxSource";
 import type { InboxActions } from "./useInboxActions";
 
@@ -57,14 +57,7 @@ export function InboxUpdates(props: {
   };
   return (
     <section aria-label={gt`Updates`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-sm font-medium sm:px-5">
-        {props.onBack && (
-          <Button size="icon-sm" variant="ghost" aria-label={gt`Back`} onClick={props.onBack}>
-            <ArrowLeftIcon />
-          </Button>
-        )}
-        <h2>{gt`Updates`}</h2>
-      </div>
+      <InboxReaderTop onBack={props.onBack} title={gt`Updates`} />
       <ScrollArea className="min-h-0 flex-1" observeContent>
         <div className="mx-auto w-full max-w-[46rem] px-4 py-5 sm:px-6">
           <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">
@@ -206,6 +199,9 @@ export function InboxUpdates(props: {
           </div>
         </div>
       </ScrollArea>
+      <div className="mx-auto w-full max-w-[46rem] shrink-0 px-6 pb-2">
+        <InboxReaderUndo />
+      </div>
     </section>
   );
 }

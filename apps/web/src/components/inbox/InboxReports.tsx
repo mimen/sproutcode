@@ -16,21 +16,12 @@ import {
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
 import { useGT, useLocale } from "gt-react";
-import {
-  ArrowLeftIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  FileTextIcon,
-  HistoryIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, FileTextIcon, HistoryIcon } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 
-import { cn } from "../../lib/utils";
 import { inboxThreadRef, useForkReportRequests, type useInboxBots } from "../../state/forkInbox";
 import { useEnvironmentScope } from "../../state/session";
-import { buildThreadRouteParams } from "../../threadRoutes";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -38,13 +29,14 @@ import { ScrollArea } from "../ui/scroll-area";
 import { INBOX_LANE, MessageReply } from "./InboxItem";
 import { InboxOpenRequests, InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
 import { InboxFoldLine, InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
+import { InboxReaderTop, InboxReaderUndo, InboxSourceCrumbs } from "./InboxReader";
 import { InboxSource } from "./InboxSource";
 import { inboxSession } from "./inboxSession";
 import type { InboxActions } from "./useInboxActions";
 
 type Bots = ReturnType<typeof useInboxBots>;
 
-/** Unread reports, under everything that needs a decision. */
+/** Unread reports, for the row that opens them. */
 export function InboxReports(props: {
   briefings: readonly ForkInboxBriefingEntry[];
   bots: Bots;
@@ -54,8 +46,6 @@ export function InboxReports(props: {
   selected: string | null;
   onSelect: (briefing: ForkInboxBriefingEntry) => void;
   onContextMenu: (briefing: ForkInboxBriefingEntry, event: MouseEvent<HTMLButtonElement>) => void;
-  /** Nothing else is in the list, so there is nothing to be set apart from. */
-  alone: boolean;
 }) {
   const { bots, search } = props;
   const gt = useGT();
@@ -67,15 +57,7 @@ export function InboxReports(props: {
   );
   if (shown.length === 0) return null;
   return (
-    <section
-      aria-label={gt`Reports`}
-      className={cn(
-        "max-h-1/2 shrink-0 overflow-y-auto px-2 pb-1.5",
-        props.alone ? "max-h-full pt-2" : "border-t pt-1.5",
-      )}
-      onKeyDown={walkInboxLines}
-    >
-      <InboxHeading label={gt`Reports`} count={shown.length} />
+    <section aria-label={gt`Reports`}>
       {forkInboxBriefingLines(shown, open || search !== "").map((line) => {
         const requests =
           line.type === "briefing" ? forkInboxBriefingOpen(line.briefing, props.requests) : 0;
@@ -104,6 +86,21 @@ export function InboxReports(props: {
   );
 }
 
+/** Names what the list shows instead of the open requests, and leads back to them. */
+export function InboxListBack(props: { label: string; onBack: () => void }) {
+  const gt = useGT();
+  return (
+    <div className="flex h-9 shrink-0 items-center gap-1.5 px-3 text-sm">
+      <Button size="icon-sm" variant="ghost-muted" aria-label={gt`Back`} onClick={props.onBack}>
+        <ArrowLeftIcon />
+      </Button>
+      <h2 dir="auto" className="min-w-0 truncate font-medium">
+        {props.label}
+      </h2>
+    </div>
+  );
+}
+
 /** One bot's past reports, newest first, under the name of each. */
 export function InboxPastReports(props: {
   bot: string;
@@ -119,16 +116,9 @@ export function InboxPastReports(props: {
   const locale = useLocale();
   return (
     <>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-sm">
-        <Button size="icon-sm" variant="ghost" aria-label={gt`Back`} onClick={props.onBack}>
-          <ArrowLeftIcon />
-        </Button>
-        <h2 dir="auto" className="min-w-0 truncate font-medium">
-          {props.bot}
-        </h2>
-      </div>
+      <InboxListBack label={props.bot} onBack={props.onBack} />
       {props.briefings.length === 0 ? (
-        <p role="status" className="p-5 text-sm text-muted-foreground">
+        <p role="status" className="min-h-0 flex-1 p-5 text-sm text-muted-foreground">
           {props.pending
             ? gt`Loading past reports…`
             : props.failed
@@ -190,7 +180,6 @@ export function InboxReport(props: {
   const error = useAtomValue(inboxSession.stateAtom, (state) =>
     state.errors.get(forkInboxBriefingId(briefing)),
   );
-  const narrow = onBack !== undefined;
   const past = gt`Past reports`;
   const [replyId, setReplyId] = useState<string | null>(null);
   const requests = useForkReportRequests(briefing);
@@ -202,76 +191,50 @@ export function InboxReport(props: {
   };
   return (
     <section aria-label={briefing.report} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-11 shrink-0 items-center gap-x-2 border-b px-3 text-sm sm:px-5">
-        {narrow ? (
-          <Button size="icon-sm" variant="ghost" aria-label={gt`Back`} onClick={onBack}>
-            <ArrowLeftIcon />
-          </Button>
-        ) : (
+      <InboxReaderTop
+        onBack={onBack}
+        crumbs={<InboxSourceCrumbs entry={briefing} bots={props.bots} last={false} titled />}
+        title={briefing.report}
+        facts={
+          <span className="tabular-nums">
+            {forkInboxBriefingDate(briefing.at, { nowMs: props.nowMs, locale })}
+          </span>
+        }
+        actions={
           <>
-            <Link
-              to="/$environmentId/$threadId"
-              params={buildThreadRouteParams(threadRef)}
-              title={gt`Open the bot's thread`}
-              className="min-w-0 truncate rounded font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              {bot}
-            </Link>
-            <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            {props.openRequests > 0 && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label={gt`Open requests: ${{ count: props.openRequests }}`}
+                onClick={showRequests}
+              >
+                <span className="hidden @xl/reader:inline">{gt`Requests`}</span>
+                <Badge size="sm" variant="input">
+                  {props.openRequests}
+                </Badge>
+              </Button>
+            )}
+            {onPast && (
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                aria-label={past}
+                title={past}
+                onClick={onPast}
+              >
+                <HistoryIcon />
+              </Button>
+            )}
+            {onDone && (
+              <Button size="xs" disabled={!canOperate} onClick={onDone}>
+                <CheckIcon />
+                {gt({ context: "a task the user finished" })`Done`}
+              </Button>
+            )}
           </>
-        )}
-        <h2
-          dir="auto"
-          className={cn("min-w-0 truncate", narrow ? "font-medium" : "text-muted-foreground")}
-        >
-          {briefing.report}
-        </h2>
-        {!narrow && (
-          <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-        )}
-        <span className="shrink-0 text-muted-foreground tabular-nums">
-          {forkInboxBriefingDate(briefing.at, { nowMs: props.nowMs, locale })}
-        </span>
-        <span className="flex-1" />
-        <div className={cn("flex shrink-0 items-center", narrow ? "gap-1" : "gap-2")}>
-          {props.openRequests > 0 && (
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label={gt`Open requests: ${{ count: props.openRequests }}`}
-              onClick={showRequests}
-            >
-              {narrow ? (
-                <InboxOpenRequests count={props.openRequests} />
-              ) : (
-                <>
-                  {gt`Requests`}
-                  <Badge size="sm" variant="input">
-                    {props.openRequests}
-                  </Badge>
-                </>
-              )}
-            </Button>
-          )}
-          {onPast && (
-            <Button
-              size={narrow ? "icon-sm" : "xs"}
-              variant="ghost-muted"
-              aria-label={past}
-              onClick={onPast}
-            >
-              <HistoryIcon />
-              {!narrow && past}
-            </Button>
-          )}
-          {onDone && (
-            <Button size="xs" disabled={!canOperate} onClick={onDone}>
-              <CheckIcon />
-              {gt({ context: "a task the user finished" })`Done`}
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+      />
       <ScrollArea className="min-h-0 flex-1" observeContent>
         <div className={`${INBOX_LANE} py-5`}>
           {error && (
@@ -301,6 +264,7 @@ export function InboxReport(props: {
         </div>
       </ScrollArea>
       <div className={`${INBOX_LANE} shrink-0 pb-4 sm:pb-5`}>
+        <InboxReaderUndo reading={briefing} />
         {replyTo?.state === "open" ? (
           <InboxRequestReply
             key={replyTo.item.requestId}

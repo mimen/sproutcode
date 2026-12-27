@@ -21,7 +21,7 @@ import {
 
 /** Fork: narrowing, grouping and sorting the Inbox, the same on every client. */
 
-const LEVELS = ["kind", "department", "bot", "thread", "project", "machine"] as const;
+const LEVELS = ["kind", "quick", "department", "bot", "thread", "project", "machine"] as const;
 export type ForkInboxFilterLevel = (typeof LEVELS)[number];
 export interface ForkInboxFilter {
   readonly level: ForkInboxFilterLevel;
@@ -33,6 +33,8 @@ type Asked = {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly botId: string;
+  /** Only a request can be. */
+  readonly quick?: boolean | undefined;
 };
 /** Every key an entry answers to. An owned thread also answers to its bots and their departments. */
 type Place = Readonly<Record<ForkInboxFilterLevel, readonly string[]>>;
@@ -67,7 +69,7 @@ export function createForkInboxPlaces(input: {
     else members.set(key, [project]);
   }
 
-  const place = (entry: Asked): Place => {
+  const place = (entry: Asked): Omit<Place, "quick"> => {
     const { environmentId } = entry;
     const shell = shells.get(`${environmentId}\n${entry.threadId}`);
     const source = forkInboxBotKey(entry);
@@ -95,13 +97,17 @@ export function createForkInboxPlaces(input: {
       machine: [environmentId],
     };
   };
-  const known = new Map<string, Place>();
+  const known = new Map<string, Place & { readonly quickly: Place }>();
   return {
     of(entry: Asked): Place {
       const id = `${entry.environmentId}\n${entry.threadId}\n${entry.botId}`;
       let found = known.get(id);
-      if (!found) known.set(id, (found = place(entry)));
-      return found;
+      if (!found) {
+        const from = place(entry);
+        found = { ...from, quick: [], quickly: { ...from, quick: ["quick"] } };
+        known.set(id, found);
+      }
+      return entry.quick ? found.quickly : found;
     },
     department: (bot: string) => bots.get(bot)?.group?.trim() || null,
     /** A project to draw the icon of, for one that may be on several machines. */
@@ -110,6 +116,8 @@ export function createForkInboxPlaces(input: {
       switch (level) {
         case "kind":
           return key === "bot" ? m(msg("Bots only")) : m(msg("Threads only"));
+        case "quick":
+          return m(msg("Quick"));
         case "department":
           return key;
         case "bot":
@@ -225,7 +233,7 @@ export function forkInboxPicks(
   options: {
     readonly filters: readonly ForkInboxFilter[];
     readonly search: string;
-    readonly expanded: ReadonlySet<string>;
+    readonly expanded: Pick<ReadonlySet<string>, "has">;
   },
 ): readonly ForkInboxPickSection[] {
   const chosen = byLevel(options.filters);
@@ -247,6 +255,7 @@ export function forkInboxPicks(
       }
     }
     for (const key of place.kind) nodeIn(kinds, "kind", key);
+    for (const key of place.quick) nodeIn(kinds, "quick", key);
     for (const key of place.machine) nodeIn(machines, "machine", key);
     for (const key of place.bot) {
       const department = places.department(key);

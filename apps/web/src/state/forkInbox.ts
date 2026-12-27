@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
@@ -11,13 +11,18 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
+  forkInboxKeyThread,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
-import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  deriveProjectGroupLabel,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
@@ -27,7 +32,7 @@ import { inboxSession } from "../components/inbox/inboxSession";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { useProjects } from "./entities";
+import { useProject, useProjects, useThreadWorkspace } from "./entities";
 import { forkBotsEnvironment, useForkBotsByKey } from "./forkBots";
 import { environmentSummaries } from "./presentation";
 import { useEnvironmentQuery } from "./query";
@@ -128,6 +133,30 @@ export function useInboxPlaces() {
   const machines = useAtomValue(environmentSummaries.environmentsAtom);
   const m = useMessages();
   return createForkInboxPlaces({ shells, bots, projects, projectGrouping, machines, m });
+}
+
+/** The project an ordinary thread belongs to, by its `forkInboxBotKey`, as the sidebar groups it. */
+export function useInboxProject(source: string) {
+  const threadRef = forkInboxKeyThread(source);
+  const projectId = useThreadWorkspace(threadRef)?.projectId;
+  const project = useProject(
+    threadRef && projectId ? scopeProjectRef(threadRef.environmentId, projectId) : null,
+  );
+  const settings = useClientSettings(selectProjectGroupingSettings);
+  const projects = useProjects();
+  if (!project) return null;
+  const key = deriveLogicalProjectKeyFromSettings(project, settings);
+  return {
+    key,
+    project,
+    label: deriveProjectGroupLabel({
+      groupKey: key,
+      representative: project,
+      members: projects.filter(
+        (other) => deriveLogicalProjectKeyFromSettings(other, settings) === key,
+      ),
+    }),
+  };
 }
 
 export const inboxThreadRef = (entry: Pick<ForkInboxEntry, "environmentId" | "threadId">) =>

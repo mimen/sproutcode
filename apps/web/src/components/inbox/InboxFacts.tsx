@@ -9,7 +9,6 @@ import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CalendarDaysIcon,
-  ClockIcon,
   EyeIcon,
   HourglassIcon,
   SendIcon,
@@ -79,16 +78,17 @@ export function InboxDue(props: {
     m,
   };
   const passed = forkBotItemDueMs(due) < nowMs;
-  const Icon = props.full ? ClockIcon : HourglassIcon;
+  const tone = forkInboxTone(due, nowMs);
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center tabular-nums",
-        props.full ? "gap-1.5" : "gap-1",
-        props.full && !passed ? "text-muted-foreground" : TONES[forkInboxTone(due, nowMs)],
+        "gap-1",
+        // What is due today is only late once it has passed.
+        props.full && !passed ? TONES[tone === "late" ? "soon" : "far"] : TONES[tone],
       )}
     >
-      <Icon aria-hidden className={cn("shrink-0", props.full ? "size-3.5" : "size-3")} />
+      {!props.full && <HourglassIcon aria-hidden className="size-3 shrink-0" />}
       {props.full
         ? forkInboxDueSentence(due, { ...options, expired: props.expired === true })
         : forkInboxDueLabel(due, options)}

@@ -9,57 +9,36 @@ import {
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT } from "gt-react";
 import {
-  ArrowDownIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
   BotIcon,
   CheckIcon,
   ChevronRightIcon,
   FolderTreeIcon,
-  ListFilterIcon,
   MessageSquareIcon,
   MonitorIcon,
-  XIcon,
+  SearchIcon,
+  ZapIcon,
 } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
 import { useForkInputColor } from "../chat/forkInputColor";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
-import {
-  Command,
-  CommandDialog,
-  CommandDialogPopup,
-  CommandDialogTrigger,
-  CommandFooter,
-  CommandInput,
-  CommandItem,
-  CommandListHeading,
-  CommandListVirtualized,
-} from "../ui/command";
-import { Kbd, KbdGroup } from "../ui/kbd";
+import { Input } from "../ui/input";
 import { InboxSourceIcon } from "./InboxSource";
 
 type Bots = ReturnType<typeof useInboxBots>;
-interface Shown {
-  readonly filters: readonly ForkInboxFilter[];
-  readonly places: ForkInboxPlaces;
-  readonly bots: Bots;
-  readonly onToggle: (filter: ForkInboxFilter) => void;
-}
 type Row =
   | { readonly id: string; readonly heading: string; readonly first: boolean }
-  | { readonly id: string; readonly pick: ForkInboxPick; readonly index: number };
+  | { readonly id: string; readonly pick: ForkInboxPick };
 
-const ITEM_HEIGHT = 32;
-const HEADING_HEIGHT = 34;
-const LIST_PADDING = 8;
+const ITEM_HEIGHT = 28;
+const HEADING_HEIGHT = 32;
+const LIST_PADDING = 4;
+const MAX_HEIGHT = 320;
+const EVERYTHING: Pick<ReadonlySet<string>, "has"> = { has: () => true };
 
-function FilterIcon(props: {
+export function InboxFilterIcon(props: {
   filter: ForkInboxFilter;
   places: ForkInboxPlaces;
   bots: Bots;
@@ -74,6 +53,8 @@ function FilterIcon(props: {
       ) : (
         <MessageSquareIcon aria-hidden className={className} />
       );
+    case "quick":
+      return <ZapIcon aria-hidden className={cn(className, "fill-current")} />;
     case "department":
       return <FolderTreeIcon aria-hidden className={className} />;
     case "machine":
@@ -86,34 +67,6 @@ function FilterIcon(props: {
       return project && <ProjectFavicon project={project} className={className} />;
     }
   }
-}
-
-/** What the Inbox is narrowed to. Each one is a way out of itself. */
-export function InboxFilterChips({ filters, places, bots, onToggle }: Shown) {
-  const gt = useGT();
-  return filters.map((filter) => {
-    const label = places.label(filter);
-    return (
-      <Badge
-        key={forkInboxFilterId(filter)}
-        size="control"
-        variant="outline"
-        render={
-          <button
-            type="button"
-            aria-label={gt`Remove filter ${{ name: label }}`}
-            onClick={() => onToggle(filter)}
-          />
-        }
-      >
-        <FilterIcon filter={filter} places={places} bots={bots} className="size-3.5" />
-        <span dir="auto" className="max-w-40 truncate">
-          {label}
-        </span>
-        <XIcon aria-hidden />
-      </Badge>
-    );
-  });
 }
 
 function PickLabel({ label, search }: { label: string; search: string }) {
@@ -134,53 +87,52 @@ function PickLabel({ label, search }: { label: string; search: string }) {
   );
 }
 
-/** Finds a bot, thread, project or machine among those with open requests. */
-export function InboxFilter(
-  props: Shown & {
-    /** Every open request, before the filter. */
-    open: readonly ForkInboxEntry[];
-    /** How many the filter leaves. */
-    count: number;
-  },
+/** The tree down to one entry, for the picker to open on it. */
+function pathTo(
+  filter: ForkInboxFilter | null,
+  open: readonly ForkInboxEntry[],
+  places: ForkInboxPlaces,
+  filters: readonly ForkInboxFilter[],
 ) {
-  const gt = useGT();
-  const [shown, setShown] = useState(false);
-  return (
-    <CommandDialog open={shown} onOpenChange={setShown}>
-      <CommandDialogTrigger
-        render={
-          <Button
-            size="sm"
-            variant="ghost-muted"
-            aria-label={gt({ context: "verb, narrow the inbox" })`Filter`}
-            disabled={props.open.length === 0 && props.filters.length === 0}
-          />
-        }
-      >
-        <ListFilterIcon />
-        <span className="hidden @2xl/bar:inline">
-          {gt({ context: "verb, narrow the inbox" })`Filter`}
-        </span>
-        {/* The chips have no room there. */}
-        {props.filters.length > 0 && (
-          <span className="tabular-nums sm:hidden">{props.filters.length}</span>
-        )}
-      </CommandDialogTrigger>
-      <CommandDialogPopup aria-label={gt`Filter inbox`} className="max-h-[70vh] overflow-hidden">
-        <Picker {...props} onDone={() => setShown(false)} />
-      </CommandDialogPopup>
-    </CommandDialog>
-  );
+  if (!filter) return { row: null, expanded: new Set<string>() };
+  const id = forkInboxFilterId(filter);
+  for (const { id: section, picks } of forkInboxPicks(open, places, {
+    filters,
+    search: "",
+    expanded: EVERYTHING,
+  })) {
+    const pick = picks.find((other) => forkInboxFilterId(other.filter) === id);
+    if (pick)
+      return {
+        row: `${section}\n${pick.id}`,
+        expanded: new Set(
+          picks.flatMap((other) => (pick.id.startsWith(`${other.id}\n`) ? [other.id] : [])),
+        ),
+      };
+  }
+  return { row: null, expanded: new Set<string>() };
 }
 
-function Picker(props: Parameters<typeof InboxFilter>[0] & { onDone: () => void }) {
+/** Finds a bot, thread, project or machine among those with open requests. Several can be chosen. */
+export function InboxFilterPicker(props: {
+  filters: readonly ForkInboxFilter[];
+  places: ForkInboxPlaces;
+  bots: Bots;
+  onToggle: (filter: ForkInboxFilter) => void;
+  /** Every open request, before the filter. */
+  open: readonly ForkInboxEntry[];
+  /** The entry to open on. */
+  at: ForkInboxFilter | null;
+}) {
   const { filters, places, bots, onToggle } = props;
   const gt = useGT();
   const tone = useForkInputColor();
+  const listId = useId();
   const list = useRef<LegendListRef | null>(null);
+  const [start] = useState(() => pathTo(props.at, props.open, places, filters));
   const [typed, setTyped] = useState("");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(start.expanded);
+  const [current, setCurrent] = useState<string | null>(start.row);
   const search = typed.trim().toLowerCase();
 
   const headings = {
@@ -189,214 +141,205 @@ function Picker(props: Parameters<typeof InboxFilter>[0] & { onDone: () => void 
     projects: gt`Projects`,
     machines: gt({ context: "computers running the server" })`Machines`,
   };
-  const rows: Row[] = [];
-  const picks: ForkInboxPick[] = [];
-  let height = LIST_PADDING * 2;
-  for (const section of forkInboxPicks(props.open, places, { filters, search, expanded })) {
-    if (headings[section.id]) {
-      rows.push({ id: section.id, heading: headings[section.id], first: rows.length === 0 });
-      height += HEADING_HEIGHT;
+  const listRows = (words: string) => {
+    const rows: Row[] = [];
+    for (const section of forkInboxPicks(props.open, places, {
+      filters,
+      search: words,
+      expanded,
+    })) {
+      if (headings[section.id])
+        rows.push({ id: section.id, heading: headings[section.id], first: rows.length === 0 });
+      for (const pick of section.picks) rows.push({ id: `${section.id}\n${pick.id}`, pick });
     }
-    for (const pick of section.picks) {
-      rows.push({ id: `${section.id}\n${pick.id}`, pick, index: picks.length });
-      picks.push(pick);
-      height += ITEM_HEIGHT;
-    }
-  }
-  const valueOf = new Map(
-    rows.flatMap((row) => ("pick" in row ? [[row.pick, row.id] as const] : [])),
+    return rows;
+  };
+  const whole = listRows("");
+  const rows = search ? listRows(search) : whole;
+  // As tall as the whole tree however few match, so nothing moves while someone types.
+  const height = Math.min(
+    MAX_HEIGHT,
+    whole.reduce(
+      (sum, row) => sum + ("pick" in row ? ITEM_HEIGHT : HEADING_HEIGHT),
+      LIST_PADDING * 2,
+    ),
   );
-  const values = picks.map((pick) => valueOf.get(pick)!);
-  const active = picks[Math.max(0, highlighted === null ? 0 : values.indexOf(highlighted))];
+  const picks = rows.flatMap((row) => ("pick" in row ? [row] : []));
+  const at = Math.max(
+    0,
+    picks.findIndex(({ id }) => id === current),
+  );
+  const active = picks[at];
+  const optionId = (id: string) => `${listId}-${rows.findIndex((row) => row.id === id)}`;
 
   const setOpen = (pick: ForkInboxPick, open: boolean) =>
-    setExpanded((current) => {
-      const next = new Set(current);
+    setExpanded((before) => {
+      const next = new Set(before);
       if (open) next.add(pick.id);
       else next.delete(pick.id);
       return next;
     });
+  const step = (by: 1 | -1) => {
+    const next = picks[(at + by + picks.length) % picks.length];
+    if (!next) return;
+    setCurrent(next.id);
+    if (next === picks[0]) void list.current?.scrollToOffset({ offset: 0, animated: false });
+    else
+      void list.current?.scrollIndexIntoView({
+        index: rows.indexOf(next),
+        animated: false,
+        viewportMargin: { start: 8, end: 8 },
+      });
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!active || event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") {
-      // The highlighted row may be scrolled out of the rows that are drawn.
-      event.preventDefault();
-      (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
-      onToggle(active.filter);
-      return;
-    }
-    // With words in the box the arrows move the caret.
-    if (typed !== "" || active.open === null) return;
-    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const { pick } = active;
+    if (event.key === "ArrowDown") step(1);
+    else if (event.key === "ArrowUp") step(-1);
+    else if (event.key === "Enter") onToggle(pick.filter);
+    // With words in the box these two move the caret.
+    else if (typed === "" && pick.open === false && event.key === "ArrowRight") setOpen(pick, true);
+    else if (typed === "" && pick.open === true && event.key === "ArrowLeft") setOpen(pick, false);
+    else return;
     event.preventDefault();
-    setOpen(active, event.key === "ArrowRight");
   };
+  const [initial] = useState(() => rows.findIndex(({ id }) => id === start.row));
 
   return (
-    <Command
-      mode="none"
-      virtualized
-      items={values}
-      value={typed}
-      onValueChange={(next, details) => {
-        if (details.reason !== "item-press") setTyped(next);
-      }}
-      onItemHighlighted={(value, details) => {
-        setHighlighted(typeof value === "string" ? value : null);
-        if (details.reason !== "keyboard") return;
-        const index = rows.findIndex((row) => row.id === value);
-        if (details.index === 0) void list.current?.scrollToOffset({ offset: 0, animated: false });
-        else if (index >= 0)
-          void list.current?.scrollIndexIntoView({
-            index,
-            animated: false,
-            viewportMargin: { start: 24, end: 24 },
-          });
-      }}
-    >
-      <CommandInput
-        aria-label={gt`Filter by`}
-        placeholder={gt`Filter by...`}
-        onKeyDown={onKeyDown}
-      />
-      {filters.length > 0 && (
-        <div className="flex max-h-20 shrink-0 flex-wrap items-center gap-1.5 overflow-y-auto px-4 pb-3">
-          <InboxFilterChips {...{ filters, places, bots, onToggle }} />
-        </div>
-      )}
-      <div className="min-h-0 shrink border-t tabular-nums" style={{ height }}>
-        {rows.length === 0 ? null : (
-          <CommandListVirtualized aria-multiselectable>
-            <LegendList<Row>
-              ref={list}
-              data={rows}
-              keyExtractor={(row) => row.id}
-              getItemType={(row) => ("pick" in row ? "pick" : "heading")}
-              estimatedItemSize={ITEM_HEIGHT}
-              drawDistance={160}
-              recycleItems={false}
-              extraData={props}
-              style={{ paddingTop: LIST_PADDING, paddingBottom: LIST_PADDING }}
-              contentContainerClassName="px-2"
-              className="h-full min-h-0 overflow-x-hidden overscroll-y-contain"
-              renderItem={({ item: row }) => {
-                if (!("pick" in row))
-                  return (
-                    <div className={cn("h-8.5 pt-1", !row.first && "border-t")}>
-                      <CommandListHeading>{row.heading}</CommandListHeading>
-                    </div>
-                  );
-                const { pick } = row;
+    <div className="flex w-full flex-col tabular-nums">
+      <label className="flex h-9 shrink-0 cursor-text items-center border-b ps-3 pe-1 text-sm">
+        <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <Input
+          autoFocus
+          unstyled
+          size="sm"
+          className="min-w-0 flex-1"
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-activedescendant={active && optionId(active.id)}
+          aria-label={gt`Filter by`}
+          placeholder={gt`Filter by...`}
+          value={typed}
+          onChange={(event) => {
+            setTyped(event.currentTarget.value);
+            setCurrent(null);
+            void list.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </label>
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={gt`Filter inbox`}
+        aria-multiselectable
+        style={{ height }}
+      >
+        {rows.length === 0 ? (
+          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+            {gt`No matches`}
+          </p>
+        ) : (
+          <LegendList<Row>
+            ref={list}
+            data={rows}
+            keyExtractor={(row) => row.id}
+            getItemType={(row) => ("pick" in row ? "pick" : "heading")}
+            estimatedItemSize={ITEM_HEIGHT}
+            drawDistance={160}
+            recycleItems={false}
+            {...(initial > 0 ? { initialScrollIndex: { index: initial, viewPosition: 0.5 } } : {})}
+            extraData={[active?.id, filters, bots, places]}
+            style={{ paddingTop: LIST_PADDING, paddingBottom: LIST_PADDING }}
+            contentContainerClassName="px-1"
+            className="h-full min-h-0 overflow-x-hidden overscroll-y-contain"
+            renderItem={({ item: row }) => {
+              if (!("pick" in row))
                 return (
-                  <CommandItem
-                    index={row.index}
-                    value={row.id}
-                    aria-checked={pick.chosen}
-                    aria-label={pick.label}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => onToggle(pick.filter)}
+                  <div
+                    role="presentation"
+                    className={cn(
+                      "flex h-8 items-end px-2 pb-1 text-xs font-medium text-muted-foreground",
+                      !row.first && "border-t",
+                    )}
                   >
-                    {!search && !row.id.startsWith("kind") && !row.id.startsWith("machines") && (
-                      <span className="flex shrink-0 items-center">
-                        {Array.from({ length: pick.depth }, (_, level) => (
-                          <span
-                            key={level}
-                            className="relative h-5 w-6 before:absolute before:-inset-y-1.5 before:start-2.5 before:w-px before:bg-border"
-                          />
-                        ))}
-                        {pick.open === null ? (
-                          <span className="w-5" />
-                        ) : (
-                          <button
-                            type="button"
-                            tabIndex={-1}
-                            aria-label={
-                              pick.open
-                                ? gt`Collapse ${{ name: pick.label }}`
-                                : gt`Expand ${{ name: pick.label }}`
-                            }
-                            className="flex size-5 cursor-pointer items-center justify-center rounded hover:bg-foreground/10"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setOpen(pick, !pick.open);
-                            }}
-                          >
-                            <ChevronRightIcon
-                              className={cn("size-3.5", pick.open && "rotate-90")}
-                            />
-                          </button>
-                        )}
-                      </span>
-                    )}
-                    <FilterIcon filter={pick.filter} places={places} bots={bots} />
-                    <PickLabel label={pick.label} search={search} />
-                    {search && pick.parent && (
-                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        {pick.parent.level !== "department" && (
-                          <FilterIcon
-                            filter={pick.parent}
-                            places={places}
-                            bots={bots}
-                            className="size-3"
-                          />
-                        )}
-                        <span dir="auto" className="truncate">
-                          {places.label(pick.parent)}
-                        </span>
-                      </span>
-                    )}
-                    <span className="ms-auto flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
-                      {pick.chosen && <CheckIcon aria-hidden className={cn("size-4", tone)} />}
-                      {pick.count}
-                    </span>
-                  </CommandItem>
+                    {row.heading}
+                  </div>
                 );
-              }}
-            />
-          </CommandListVirtualized>
+              const { pick } = row;
+              const nests = !search && (row.id.startsWith("bots") || row.id.startsWith("projects"));
+              return (
+                <div
+                  id={optionId(row.id)}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={pick.chosen}
+                  aria-label={pick.label}
+                  // The text field keeps the focus.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseMove={() => row.id !== active?.id && setCurrent(row.id)}
+                  onClick={() => {
+                    setCurrent(row.id);
+                    onToggle(pick.filter);
+                  }}
+                  className={cn(
+                    "flex h-7 cursor-pointer items-center gap-2 rounded-sm px-2 text-sm",
+                    row.id === active?.id && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  {nests && (
+                    <span className="-ms-1 flex shrink-0 items-center">
+                      {Array.from({ length: pick.depth }, (_, level) => (
+                        <span
+                          key={level}
+                          className="relative h-7 w-4 before:absolute before:inset-y-0 before:start-2 before:w-px before:bg-border"
+                        />
+                      ))}
+                      {pick.open === null ? (
+                        <span className="w-4" />
+                      ) : (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={
+                            pick.open
+                              ? gt`Collapse ${{ name: pick.label }}`
+                              : gt`Expand ${{ name: pick.label }}`
+                          }
+                          className="flex size-4 cursor-pointer items-center justify-center rounded hover:bg-foreground/10"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpen(pick, !pick.open);
+                          }}
+                        >
+                          <ChevronRightIcon className={cn("size-3", pick.open && "rotate-90")} />
+                        </button>
+                      )}
+                    </span>
+                  )}
+                  <InboxFilterIcon
+                    filter={pick.filter}
+                    places={places}
+                    bots={bots}
+                    className="size-3.5"
+                  />
+                  <PickLabel label={pick.label} search={search} />
+                  {search && pick.parent && (
+                    <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
+                      {places.label(pick.parent)}
+                    </span>
+                  )}
+                  <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    {pick.chosen && <CheckIcon aria-hidden className={cn("size-3.5", tone)} />}
+                    {pick.count}
+                  </span>
+                </div>
+              );
+            }}
+          />
         )}
       </div>
-      {rows.length === 0 && (
-        <p role="status" className="px-4 pb-4 text-center text-sm text-muted-foreground">
-          {gt`No matches`}
-        </p>
-      )}
-      <CommandFooter>
-        <div className="flex items-center gap-3 text-xs max-sm:invisible">
-          <KbdGroup>
-            <Kbd>
-              <ArrowUpIcon />
-            </Kbd>
-            <Kbd>
-              <ArrowDownIcon />
-            </Kbd>
-            {gt`Navigate`}
-          </KbdGroup>
-          {!search && (
-            <KbdGroup>
-              <Kbd>
-                <ArrowLeftIcon />
-              </Kbd>
-              <Kbd>
-                <ArrowRightIcon />
-              </Kbd>
-              {gt({ context: "verb, open and close a branch of a tree" })`Browse`}
-            </KbdGroup>
-          )}
-          <KbdGroup>
-            <Kbd>Enter</Kbd>
-            {gt({ context: "verb" })`Select`}
-          </KbdGroup>
-        </div>
-        <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums">
-          <span role="status">
-            {props.count === 1 ? gt`1 request` : gt`${{ count: props.count }} requests`}
-          </span>
-          <Button size="xs" variant="outline" onClick={props.onDone}>
-            {gt({ context: "close, finished choosing" })`Done`}
-          </Button>
-        </div>
-      </CommandFooter>
-    </Command>
+    </div>
   );
 }
