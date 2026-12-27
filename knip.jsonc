@@ -5,7 +5,13 @@
   // These executables are supplied by the OS or installed separately from npm.
   "ignoreBinaries": ["eas", "file", "mkfifo", "pkill", "pkg-config", "plutil", "sips"],
   // fork: branding. Knip follows .cjs imports but misses their TypeScript declarations.
-  "ignore": ["packages/client-runtime/fork/brandCatalog.d.cts", "scripts/fork/brand.d.cts"],
+  "ignore": [
+    "packages/client-runtime/fork/brandCatalog.d.cts",
+    "scripts/fork/brand.d.cts",
+    // fork: branding. The standalone header supplies SproutCode's own mark.
+    "apps/web/src/components/T3Wordmark.tsx",
+    "apps/web/src/components/t3WordmarkPath.ts",
+  ],
   "workspaces": {
     ".": {
       // Keep vendored reference repositories outside the root project.
