@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
-  appendUnsentAnswers,
   forkInboxLabel,
   NO_QUESTION_REPLY,
   openQuestionsKey,
@@ -9,7 +8,6 @@ import {
   type PendingThreadRequests,
   takesReply,
   type ThreadPendingUserInput,
-  unsentCustomAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -34,7 +32,6 @@ import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useStableCallback } from "../lib/useStableCallback";
 import { appAtomRegistry } from "./atom-registry";
-import { userInputDraftsByRequestKeyAtom } from "./fork-answer-drafts";
 import {
   adoptSavedReply,
   carryReply,
@@ -47,9 +44,9 @@ import {
 import { useQueuedRunEdit } from "./queued-run-edit";
 import { useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
-import { getComposerDraftSnapshot, setComposerDraftText } from "./use-composer-drafts";
+import { setComposerDraftText } from "./use-composer-drafts";
 import {
-  returnUnsentAttachmentsToThreadDraft,
+  returnUnsentAnswersToThreadDraft,
   useThreadRequestsForInbox,
 } from "./use-selected-thread-requests";
 import { useQuietThreadStructure } from "./use-thread-detail";
@@ -80,19 +77,7 @@ function moveReplyToMessage(
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ) {
-  const threadKey = scopedThreadKey(environmentId, threadId);
-  const answers = unsentCustomAnswers(
-    appAtomRegistry.get(userInputDraftsByRequestKeyAtom),
-    environmentId,
-    threadId,
-    [requestId],
-  );
-  if (answers.length > 0)
-    setComposerDraftText(
-      threadKey,
-      appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, answers),
-    );
-  returnUnsentAttachmentsToThreadDraft(environmentId, threadId, [requestId]);
+  returnUnsentAnswersToThreadDraft(environmentId, threadId, [requestId]);
 }
 
 /** Open secrets and drafts, which have their own cards in the conversation. */

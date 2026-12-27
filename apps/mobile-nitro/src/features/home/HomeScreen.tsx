@@ -865,8 +865,6 @@ function ChatsContent() {
             section,
             pendingOrder,
             now: layoutTime,
-            settlementEnvironmentIds,
-            snoozeEnvironmentIds,
           }),
         }),
       ]),
@@ -878,8 +876,6 @@ function ChatsContent() {
     activeReorderEnvironmentIds,
     pendingOrder,
     layoutTime,
-    settlementEnvironmentIds,
-    snoozeEnvironmentIds,
   ]);
   const {
     threadListWorkingShelfExpanded: workingShelfExpanded,
@@ -937,8 +933,6 @@ function ChatsContent() {
         ...(searchEnvironmentLabelById === undefined
           ? {}
           : { environmentLabelById: searchEnvironmentLabelById }),
-        settlementEnvironmentIds,
-        snoozeEnvironmentIds,
         settledLimit: settledVisibleCount,
         now: layoutTime,
         workingShelfEnabled,
@@ -964,8 +958,6 @@ function ChatsContent() {
       searchProjectTitleByKey,
       searchEnvironmentLabelById,
       selectedThreadKey,
-      settlementEnvironmentIds,
-      snoozeEnvironmentIds,
       settledVisibleCount,
       layoutTime,
       workingShelfEnabled,
