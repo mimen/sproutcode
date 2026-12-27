@@ -27,6 +27,8 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { describe, expect, it } from "@effect/vitest";
 import { GitCommandError } from "@t3tools/contracts/git"; // fork: pr-repository
+import { SourceControlProviderError } from "@t3tools/contracts/sourceControl"; // fork: pr-repository
+import { VcsUnsupportedOperationError } from "@t3tools/contracts/vcs"; // fork: pr-repository
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -1727,6 +1729,33 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
             },
           });
           const error = yield* Effect.flip(harness.call("pull_request_create", args));
+          expect(error.message).toContain("Pass repositoryPath");
+        }),
+      );
+
+      it.effect("says the same without head, where finding the host fails first", () =>
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            project: makeProject(null),
+            git: {
+              createPullRequest: (input) =>
+                Effect.fail(
+                  new SourceControlProviderError({
+                    provider: SourceControlProviderKind.make("unknown"),
+                    operation: "detectProvider",
+                    cwd: input.cwd,
+                    detail: "Failed to detect source control provider.",
+                    cause: new VcsUnsupportedOperationError({
+                      operation: "VcsDriverRegistry.resolve",
+                      kind: "unknown",
+                      detail: `No supported VCS repository was detected at ${input.cwd}.`,
+                    }),
+                  }),
+                ),
+            },
+          });
+          const { head: _, ...withoutHead } = args;
+          const error = yield* Effect.flip(harness.call("pull_request_create", withoutHead));
           expect(error.message).toContain("Pass repositoryPath");
         }),
       );
