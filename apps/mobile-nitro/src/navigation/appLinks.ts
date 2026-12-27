@@ -3,7 +3,7 @@ import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl
 
 import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
 
-import { parseForkBotAppLink, type ForkBotAppLink } from "@t3tools/client-runtime/state/fork-today"; // fork: inbox, today
+import { forkBotAppLink, type ForkBotAppLink } from "@t3tools/client-runtime/state/fork-today"; // fork: inbox, today
 
 /**
  * Where a link opens. apps/mobile's paths (Stack.tsx), mapped onto Nitro's tabs: threads and
@@ -246,8 +246,8 @@ export function parseAppLink(href: string): AppLink | null {
   const path = (queryStart === -1 ? rest : rest.slice(0, queryStart)).replace(/\/+$/, "");
   const query = new URLSearchParams(queryStart === -1 ? "" : rest.slice(queryStart + 1));
   const segments = path === "" ? [] : path.split("/");
-  if (segments[0] === "bots") return parseForkBotAppLink(segments, query); // fork: inbox, today
   const host = query.get("host");
+  if (path === "bots/today") return forkBotAppLink("today", query); // fork: today
 
   switch (segments[0]) {
     case undefined:
@@ -405,6 +405,7 @@ export function parseAppLink(href: string): AppLink | null {
       };
     }
     default:
+      if (path === "bots/questions") return forkBotAppLink("inbox", query); // fork: inbox
       return null;
   }
 }

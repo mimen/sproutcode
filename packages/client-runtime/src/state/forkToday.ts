@@ -22,16 +22,14 @@ export type ForkBotAppLink =
   | { readonly kind: "today"; readonly view: TodayTab }
   | { readonly kind: "inbox"; readonly item?: string };
 
-export function parseForkBotAppLink(
-  segments: readonly string[],
+export function forkBotAppLink(
+  kind: ForkBotAppLink["kind"],
   query: URLSearchParams,
-): ForkBotAppLink | null {
-  if (segments[0] !== "bots" || segments.length !== 2) return null;
-  if (segments[1] === "today") {
+): ForkBotAppLink {
+  if (kind === "today") {
     const view = query.get("view");
     return { kind: "today", view: isTodayTab(view) ? view : "overview" };
   }
-  if (segments[1] !== "questions") return null;
   const item = query.get("item");
   return item ? { kind: "inbox", item } : { kind: "inbox" };
 }
