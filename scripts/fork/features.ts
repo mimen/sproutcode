@@ -320,6 +320,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "pr-repository",
+    does: "An agent in a scratch thread can open a pull request from the checkout it names.",
+    labels: ["pr-repository"],
+    tests: [`${server}/mcp/toolkits/pullRequests/handlers.test.ts`],
+  },
+  {
     id: "device-sender",
     does: "An agent knows which device a message came from.",
     labels: ["device-sender"],

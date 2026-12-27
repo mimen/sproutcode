@@ -337,6 +337,7 @@ An underline marks the active view in groups of tabs, including **Queue** and **
 - **Delegation** can target another project on the same machine. <!-- features: cross-project-delegate -->
 - **Scheduled tasks** can each name their model and an optional gate script that skips runs unless it exits 0. <!-- features: scheduled-task-model scheduled-task-gate-script -->
 - **New thread notices** can go to one thread you pick. <!-- features: new-thread-notify -->
+- **Pull requests** can open from a checkout outside the thread's own folder. <!-- features: pr-repository -->
 - **Sender device.** Agents can tell which of your devices a message came from. <!-- features: device-sender -->
 - **`t3 thread send --mode`** chooses how a message is delivered to a busy thread. <!-- features: cli-send-mode -->
 - **Safer tools.** Thread tools reject unknown fields so a typo can't direct work to the wrong thread. <!-- features: strict-thread-target -->

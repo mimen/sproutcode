@@ -26,6 +26,7 @@ import type { PullRequestReviewGuideResult } from "@t3tools/contracts/pullReques
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { describe, expect, it } from "@effect/vitest";
+import { GitCommandError } from "@t3tools/contracts/git"; // fork: pr-repository
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -1662,6 +1663,74 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
         expect(error.message).toContain("(site, api)");
       }),
     );
+
+    // fork: pr-repository
+    describe("pull_request_create with repositoryPath", () => {
+      const args = { title: "Add tools", body: "Adds tools.", head: "tools" };
+      const elsewhere = "/scratch/thread/site";
+
+      it.effect("opens the PR from the named checkout and links it to the thread", () =>
+        Effect.gen(function* () {
+          const opened: Array<string> = [];
+          const harness = yield* makeHarness({
+            project: makeProject(null),
+            git: {
+              createPullRequest: (input) =>
+                Effect.sync(() => opened.push(input.cwd)).pipe(
+                  Effect.as({
+                    status: "created" as const,
+                    url: "https://github.com/acme/site/pull/43",
+                    number: 43,
+                    baseBranch: "main",
+                    headBranch: "tools",
+                    title: input.title,
+                  }),
+                ),
+            },
+          });
+          yield* harness.call("pull_request_create", { ...args, repositoryPath: elsewhere });
+          expect(opened).toEqual([elsewhere]);
+          expect(yield* Ref.get(harness.commands)).toMatchObject([
+            { type: "thread.pull-request.link", repository: "acme/site", number: 43 },
+          ]);
+        }),
+      );
+
+      it.effect("refuses another folder below Full access", () =>
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            thread: { ...makeThread([]), runtimeMode: "approval-required" },
+            git: { createPullRequest: () => Effect.die("must not push") },
+          });
+          const error = yield* Effect.flip(
+            harness.call("pull_request_create", { ...args, repositoryPath: elsewhere }),
+          );
+          expect(error.message).toContain("needs Full access");
+        }),
+      );
+
+      it.effect("says to pass repositoryPath when the thread's folder is not a repository", () =>
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            project: makeProject(null),
+            git: {
+              createPullRequest: (input) =>
+                Effect.fail(
+                  new GitCommandError({
+                    operation: "GitManager.worktreeOfBranch",
+                    command: "git for-each-ref",
+                    cwd: input.cwd,
+                    detail: "Git command exited with a non-zero status.",
+                    reason: "not_a_repository",
+                  }),
+                ),
+            },
+          });
+          const error = yield* Effect.flip(harness.call("pull_request_create", args));
+          expect(error.message).toContain("Pass repositoryPath");
+        }),
+      );
+    });
 
     describe("pull_request_create and the repository's push hooks", () => {
       const opened = (title: string) => ({

@@ -52,6 +52,7 @@ import {
   resolveTarget,
   type ResolvedTarget,
 } from "../../../pullRequest/pullRequestTarget.ts";
+import { forkCreateDetail, forkPullRequestCwd } from "./forkRepositoryPath.ts"; // fork: pr-repository
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../../../pullRequest/PullRequestService.ts";
 import { reviewPositionsInPatch } from "../../../pullRequest/pullRequestReviewPosition.ts";
@@ -1524,7 +1525,17 @@ const make = Effect.gen(function* () {
         if (project === undefined) {
           return yield* new PullRequestProjectNotFoundError({ repository: "" });
         }
-        const cwd = yield* pullRequestCwd(thread, project);
+        // fork: pr-repository
+        const cwd = yield* forkPullRequestCwd(
+          input.repositoryPath,
+          pullRequestCwd(thread, project),
+          {
+            path,
+            fullAccess:
+              TaskFolders.projectCommandsForAgent(thread.linkOrigin, thread, maxRuntimeMode) ===
+              "permitted",
+          },
+        );
         const create = (
           pushHooks?: Parameters<
             GitManager.GitManager["Service"]["createPullRequest"]
@@ -1549,7 +1560,8 @@ const make = Effect.gen(function* () {
                   ? error
                   : isPullRequestNotOpened(error)
                     ? createFailure(error, `${error.message} ${error.cause.message}`)
-                    : createFailure(error),
+                    : // fork: pr-repository
+                      createFailure(error, forkCreateDetail(error, input.repositoryPath)),
               ),
             );
         // The repository's push hooks are its owner's code. Below Full access the agent's own

@@ -862,6 +862,10 @@ const CreatePullRequestTool = Tool.make("pull_request_create", {
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     head: Schema.optional(TrimmedNonEmptyString),
+    repositoryPath: Schema.optional(TrimmedNonEmptyString).annotate({
+      description:
+        "Absolute path of the checkout, when this thread's folder is not that repository.",
+    }), // fork: pr-repository
     title: TrimmedNonEmptyString,
     body: Schema.String,
     base: Schema.optional(TrimmedNonEmptyString),
