@@ -1,4 +1,3 @@
-import { LegendList } from "@legendapp/list/react";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -25,19 +24,19 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "r
 
 import { cn } from "../../lib/utils";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
-import { ForkBotIcon } from "../Sidebar.forkBots";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
+import { InboxLines } from "./InboxLines";
+import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
 type Bots = ReturnType<typeof useInboxBots>;
 type Line = ForkInboxLine<ForkInboxEntry>;
 
 const LINE = "flex w-full items-start gap-2.5 rounded-lg px-2.5 text-start";
-const LIST_PADDING = { paddingTop: 6, paddingBottom: 12 } as const;
 const FOCUS =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40";
 
@@ -45,9 +44,10 @@ const FOCUS =
 export function InboxLine(props: {
   icon: ReactNode;
   title: string;
-  /** What a report says, between its title and its bot. */
+  /** What a report says, between its title and its source. */
   takeaway?: string;
-  bot?: string;
+  /** Whose it is: an `InboxSource`. */
+  source?: ReactNode;
   selected?: boolean;
   closed?: boolean;
   end?: ReactNode;
@@ -87,11 +87,9 @@ export function InboxLine(props: {
             {props.takeaway}
           </span>
         )}
-        {(props.bot || props.below) && (
+        {(props.source || props.below) && (
           <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
-            <span dir="auto" className="min-w-0 flex-1 truncate">
-              {props.bot}
-            </span>
+            <span className="min-w-0 flex-1">{props.source}</span>
             {props.below}
           </span>
         )}
@@ -118,7 +116,7 @@ export function InboxEntryLine(props: {
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}
       title={entry.title}
-      bot={props.bots.name(forkInboxBotKey(entry))}
+      source={<InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />}
       selected={props.selected}
       closed={props.closed === true}
       end={
@@ -268,7 +266,7 @@ export function InboxList(props: {
   const groupings = [
     ["priority", gt`Priority`],
     ["kind", gt`Kind`],
-    ["bot", gt`Bot`],
+    ["bot", gt`Bot or thread`],
   ] as const;
   const [first, ...more] = props.updates;
   const nothingOpen = inbox.open.length === 0 && props.updates.length === 0;
@@ -320,7 +318,7 @@ export function InboxList(props: {
           <InboxLine
             icon={<MessageSquareIcon className="size-4" />}
             title={first.text}
-            bot={bots.name(forkInboxBotKey(first))}
+            source={<InboxSource source={forkInboxBotKey(first)} bots={bots} />}
             selected={props.updatesOpen && more.length === 0}
             onClick={() => props.onUpdates(first)}
             onContextMenu={
@@ -352,21 +350,13 @@ export function InboxList(props: {
       )}
       <div
         data-testid="inbox-list"
-        className="min-h-0 flex-1 px-2"
+        className="min-h-0 flex-1"
         onPointerEnter={(event) => event.pointerType === "mouse" && setResting(true)}
         onPointerLeave={() => setResting(false)}
         onKeyDown={walkInboxLines}
       >
-        <LegendList<Line>
-          data={lines}
-          keyExtractor={(line) => line.id}
-          extraData={props.selected}
-          estimatedItemSize={48}
-          getItemType={(line) => line.type}
-          drawDistance={320}
-          className="h-full"
-          contentContainerStyle={LIST_PADDING}
-          renderItem={({ item: line }) =>
+        <InboxLines lines={lines} selected={props.selected} typeOf={(line) => line.type}>
+          {(line) =>
             line.type === "group" ? (
               <InboxHeading
                 label={groupLabel(line.key)}
@@ -375,7 +365,7 @@ export function InboxList(props: {
                   line.key === "other" || grouping === "priority" ? null : grouping === "kind" ? (
                     <InboxKindIcon category={line.key} className="size-3.5" />
                   ) : (
-                    <ForkBotIcon bot={bots.of(line.key)} className="size-3.5" />
+                    <InboxSourceIcon source={line.key} bots={bots} />
                   )
                 }
               />
@@ -407,13 +397,13 @@ export function InboxList(props: {
               />
             )
           }
-        />
+        </InboxLines>
       </div>
       {props.notice}
       {(inbox.bots.length > 0 || inbox.snoozed.length > 0 || inbox.waiting.length > 0) && (
         <div className="shrink-0 border-t px-2 py-1.5">
           <PutAside
-            label={gt`Waiting on bots`}
+            label={gt`Waiting on agents`}
             entries={inbox.bots}
             working
             onContextMenu={props.onEntryContextMenu}
@@ -489,7 +479,7 @@ function PutAside(props: {
         <span className="tabular-nums">{props.entries.length}</span>
       </button>
       {open && (
-        <div className="max-h-52 overflow-y-auto" onKeyDown={walkInboxLines}>
+        <div className="-mx-2 max-h-52 overflow-y-auto px-2" onKeyDown={walkInboxLines}>
           {props.entries.map((entry) => (
             <div key={forkInboxEntryId(entry)} className="flex items-center gap-1">
               <div className="min-w-0 flex-1">

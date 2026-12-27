@@ -359,7 +359,7 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
             leading
             label={
               line.id === "bots"
-                ? m(msg("Waiting on bots"))
+                ? m(msg("Waiting on agents"))
                 : line.id === "snoozed"
                   ? m(msg({ context: "sidebar section" })`Snoozed`)
                   : m(msg("Waiting on others"))

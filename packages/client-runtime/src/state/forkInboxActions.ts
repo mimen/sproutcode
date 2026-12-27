@@ -964,7 +964,7 @@ export function createForkInboxActions(
             ? { type: "error", title: m(msg("Could not snooze it")), description: error }
             : {
                 type: "success",
-                title: m(msg("The bot will ask again then")),
+                title: m(msg("The agent will ask again then")),
                 description: entry.title,
               },
         );
