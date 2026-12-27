@@ -280,7 +280,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "restore-defaults",
     does: "Restore device defaults resets only keys changed on the target without writing project overrides.",
     labels: ["restore-defaults"],
-    tests: [`${web}/settings/forkRestoreDefaults.test.ts`],
+    tests: [`${web}/settings/forkRestoreDefaults.browser.test.tsx`],
+    also: [`${web}/settings/forkRestoreDefaults.test.ts`],
   },
 
   {
