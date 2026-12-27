@@ -285,7 +285,7 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 #### Inbox
 
-With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. <!-- features: inbox -->
+With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
 - Switch to **Quick** for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
 - Rate a bot's reports to help it decide what to send next.

@@ -162,6 +162,12 @@ const opened = [
   Story.when(ask),
   Story.emit(Provider.turnCompleted(bot)),
 ];
+/** The same question from a thread that is no bot. */
+const openedInThread = [
+  ...Story.runningTurn(bot, "Clear my replies"),
+  Story.when(ask),
+  Story.emit(Provider.turnCompleted(bot)),
+];
 const revised = {
   ...asked,
   title: "Offer Vitess October 30",
@@ -313,9 +319,12 @@ it.effect("lets one of two devices win, and tells the bot which version words we
   ),
 );
 
-it.effect("brings the item back with the bot's words when it did none of the three", () =>
+it.effect.each([
+  { who: "a bot", steps: opened },
+  { who: "an ordinary thread", steps: openedInThread },
+])("brings the item back with the words of $who when it did none of the three", ({ steps }) =>
   story(
-    ...opened,
+    ...steps,
     Story.when(types("why", "why March?")),
     Story.turnStarts(bot),
     Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),

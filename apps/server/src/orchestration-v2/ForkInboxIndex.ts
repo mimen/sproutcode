@@ -11,6 +11,7 @@ import {
   unreadForkBriefings,
 } from "@t3tools/contracts/forkBriefings";
 import {
+  FORK_INBOX_THREAD_SOURCE,
   type ForkInboxBriefingRow,
   type ForkInboxBriefingsInput,
   type ForkInboxBriefingsResult,
@@ -130,16 +131,19 @@ interface DraftRow {
 }
 
 /**
- * Fork: the Inbox. Only bots reach it: an ordinary thread keeps its questions to itself, and a
- * thread that once was a bot still carries a copy of an old report that must never show.
+ * Fork: the Inbox. Any thread reaches it with what it asked for the user to answer in their own
+ * time. A picker that holds up an ordinary thread stays in that thread. Reports come from bots
+ * alone: a thread that once was a bot still carries a copy of an old one that must never show.
  */
 export const makeForkInboxIndex = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const botThread = sql`t.archived_at IS NULL AND t.deleted_at IS NULL
-    AND json_extract(t.payload_json, '$.botId') IS NOT NULL
+  const isBot = sql`json_extract(t.payload_json, '$.botId') IS NOT NULL`;
+  const keptThread = sql`t.archived_at IS NULL AND t.deleted_at IS NULL
     AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'`;
-  const liveBotThread = sql`${botThread}
+  const liveThread = sql`${keptThread}
     AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`;
+  const sourceId = sql`coalesce(json_extract(t.payload_json, '$.botId'),
+    ${FORK_INBOX_THREAD_SOURCE} || t.thread_id)`;
   const notRolledBack = sql`NOT EXISTS (
     SELECT 1 FROM orchestration_v2_projection_runs run
     WHERE run.run_id = i.run_id AND run.status = 'rolled_back')`;
@@ -154,7 +158,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       'news', json_extract(i.payload_json, '$.forkTalk.news')) END`;
   const draftColumns = sql`
     i.turn_item_id AS key, i.thread_id AS "threadId",
-    json_extract(t.payload_json, '$.botId') AS "botId",
+    ${sourceId} AS "botId",
     json_extract(i.payload_json, '$.platform') AS platform,
     json_extract(i.payload_json, '$.recipientName') AS "recipientName",
     json_extract(i.payload_json, '$.recipientAddress') AS "recipientAddress",
@@ -197,7 +201,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
       coalesce(json_extract(t.payload_json, '$.botReport'), 'null') AS report
     FROM orchestration_v2_projection_threads t
-    WHERE ${botThread} AND ${which}
+    WHERE ${keptThread} AND ${isBot} AND ${which}
     ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
       json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
 
@@ -209,7 +213,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       botReports(sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`),
       sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
-          json_extract(t.payload_json, '$.botId') AS "botId", r.created_at AS at,
+          ${sourceId} AS "botId", r.created_at AS at,
           ${questionLine} AS question, ${talkColumn} AS talk,
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
@@ -217,7 +221,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         JOIN orchestration_v2_projection_turn_items i
           ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
           AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
-        WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${liveBotThread}
+        WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${liveThread}
+          AND (${isBot} OR r.runtime_request_id GLOB 'fork:inbox:*')
         ORDER BY r.created_at, r.runtime_request_id LIMIT ${LIMIT + 1}`,
       sql<
         DraftRow & {
@@ -233,13 +238,13 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkThreadId') AS "startedThreadId"
         FROM orchestration_v2_projection_turn_items i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
-        WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${liveBotThread}
+        WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${liveThread}
           AND json_extract(i.payload_json, '$.draftStatus') = 'open' AND ${notRolledBack}
           AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
         ORDER BY at, i.turn_item_id LIMIT ${LIMIT + 1}`,
       sql<Omit<QuestionRow, "question"> & { readonly label: string }>`
         SELECT i.turn_item_id AS key, i.thread_id AS "threadId",
-          json_extract(t.payload_json, '$.botId') AS "botId",
+          ${sourceId} AS "botId",
           json_extract(i.payload_json, '$.startedAt') AS at,
           json_extract(i.payload_json, '$.label') AS label
         FROM orchestration_v2_projection_threads t
@@ -247,7 +252,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         CROSS JOIN orchestration_v2_projection_turn_items i
           ON i.thread_id = t.thread_id AND i.type = 'secret_request' AND i.status = 'waiting'
         CROSS JOIN orchestration_v2_projection_runs run ON run.run_id = i.run_id
-        WHERE ${liveBotThread} AND json_extract(i.payload_json, '$.secretStatus') = 'pending'
+        WHERE ${liveThread} AND json_extract(i.payload_json, '$.secretStatus') = 'pending'
           AND run.status IN ('preparing', 'starting', 'running', 'waiting')
         ORDER BY at LIMIT ${LIMIT + 1}`,
     ]);
@@ -466,8 +471,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
     const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
-    if (!bot) return { item: null } satisfies ForkInboxItemResult;
-    const report = Option.getOrUndefined(decodeReport(bot.report));
+    const report = bot && Option.getOrUndefined(decodeReport(bot.report));
     const about = (
       question: OrchestrationV2UserInputQuestion | undefined,
       key: string,
@@ -477,7 +481,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const briefing = report?.briefings?.findLast((entry) => forkBriefingNames(entry, names));
       return {
         title: inboxQuestionTitle(question),
-        ...(briefing ? { briefing: { ...briefing, threadId, botId: bot.botId } } : {}),
+        ...(bot && briefing ? { briefing: { ...briefing, threadId, botId: bot.botId } } : {}),
       };
     };
     const named = report?.briefings?.some(({ requests }) => requests?.includes(input.key))
@@ -498,7 +502,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       LEFT JOIN orchestration_v2_projection_runtime_requests r
         ON r.thread_id = i.thread_id AND r.node_id = i.node_id
         AND r.runtime_request_id = ${key}
-      WHERE i.thread_id = ${threadId} AND ${botThread}
+      WHERE i.thread_id = ${threadId} AND ${keptThread}
         AND i.type IN ('user_input_request', 'comma_draft', 'secret_request')
         AND (i.turn_item_id = ${key} OR r.runtime_request_id = ${key})
       LIMIT 1`;
@@ -555,7 +559,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         }
       >`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
-          json_extract(t.payload_json, '$.botId') AS "botId",
+          ${sourceId} AS "botId",
           json_extract(i.payload_json, '$.completedAt') AS at, i.status AS status,
           ${questionLine} AS question,
           json_extract(i.payload_json, '$.forkResolvedBy') AS by,
@@ -570,7 +574,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
         JOIN orchestration_v2_projection_turn_items i
           ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
-        WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${botThread}
+        WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${keptThread}
           AND json_extract(i.payload_json, '$.completedAt') IS NOT NULL
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,
       sql<
@@ -591,7 +595,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.repliedAt') AS "repliedAt"
         FROM orchestration_v2_projection_turn_items i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
-        WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${botThread}
+        WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${keptThread}
           -- A replaced draft lives on in the newer one.
           AND (json_extract(i.payload_json, '$.draftStatus') IN ('sent', 'discarded')
             OR (json_extract(i.payload_json, '$.draftStatus') = 'open'

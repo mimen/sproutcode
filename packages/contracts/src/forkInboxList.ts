@@ -8,10 +8,17 @@ import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxF
 import { ForkInboxTalkRun } from "./forkInboxTalk.ts";
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 
+/** Starts the `botId` of a thread that is no bot. Installed apps drop a list with a row without one. */
+export const FORK_INBOX_THREAD_SOURCE = "thread:";
+export const forkInboxThreadSource = (threadId: string) => `${FORK_INBOX_THREAD_SOURCE}${threadId}`;
+export const isForkInboxThreadSource = (botId: string) =>
+  botId.startsWith(FORK_INBOX_THREAD_SOURCE);
+
 const RowFields = {
   /** The request, or the turn item of a draft or secret. Each version of a reported item has its own. */
   key: TrimmedNonEmptyString,
   threadId: ThreadId,
+  /** The bot that asks, or `forkInboxThreadSource` of an ordinary thread. */
   botId: TrimmedNonEmptyString,
   /** `question`, `draft` or `secret`. Open, so an older client can skip a type it cannot show. */
   type: TrimmedNonEmptyString,
