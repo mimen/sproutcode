@@ -22,6 +22,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { ONCE_RETRY_WINDOW_MS } from "../scheduledTasks/forkOnceRetry.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 
 /** Bot fields copied onto the newly imported thread record. */
@@ -124,15 +125,31 @@ export const forkImportedBotEvents = (input: {
   return events;
 };
 
+const MOVED_ONCE_LEAD_MS = 10_000;
+
 const toUpsertSchedule = (
   schedule: NonNullable<ForkBotHandoff["schedules"]>[number]["schedule"],
-): ScheduledTaskUpsertSchedule =>
-  schedule.type === "interval"
-    ? {
-        type: "interval",
-        everyMs: Math.max(MIN_SCHEDULED_TASK_INTERVAL_MS, schedule.everyMs),
-      }
-    : schedule;
+  now: DateTime.Utc,
+): ScheduledTaskUpsertSchedule => {
+  if (schedule.type === "interval") {
+    return {
+      type: "interval",
+      everyMs: Math.max(MIN_SCHEDULED_TASK_INTERVAL_MS, schedule.everyMs),
+    };
+  }
+  if (schedule.type === "once") {
+    const lateMs = DateTime.toEpochMillis(now) - Date.parse(schedule.runAt);
+    // Saving refuses a past time, and the source is switched off after the move. An older source
+    // also sends finished tasks, so only one as late as the scheduler itself allows runs now.
+    if (lateMs > -MOVED_ONCE_LEAD_MS && lateMs < ONCE_RETRY_WINDOW_MS) {
+      return {
+        type: "once",
+        runAt: DateTime.formatIso(DateTime.add(now, { milliseconds: MOVED_ONCE_LEAD_MS })),
+      };
+    }
+  }
+  return schedule;
+};
 
 /** Idempotently recreates migrated non-webhook bot schedules bound to the imported thread. */
 export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")(function* (
@@ -155,6 +172,7 @@ export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")
       (task) => task.id,
     ),
   );
+  const now = yield* DateTime.now;
   yield* Effect.forEach(
     schedules,
     (schedule) => {
@@ -171,7 +189,7 @@ export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")
           title: schedule.title,
           prompt: schedule.prompt,
           enabled: true,
-          schedule: toUpsertSchedule(schedule.schedule),
+          schedule: toUpsertSchedule(schedule.schedule, now),
           projectId,
           threadId: imported.threadId,
           threadMode: schedule.threadMode,
