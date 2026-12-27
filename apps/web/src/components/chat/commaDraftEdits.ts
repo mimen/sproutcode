@@ -7,8 +7,8 @@ export interface CommaDraftSource {
   readonly turnItemId: string;
   readonly version?: ForkCommaDraftVersion | undefined;
   readonly text: string;
-  readonly recipientAddress?: string | undefined;
-  readonly platform?: string | undefined;
+  readonly recipientAddress: string;
+  readonly platform: string;
   readonly subject?: string | undefined;
 }
 

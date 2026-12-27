@@ -55,6 +55,7 @@ export function ThreadDetailsCard({
   handle,
   contentKey,
   onContextMenu,
+  forkBelow, // fork: inbox
   children,
 }: {
   threadRef: ScopedThreadRef;
@@ -63,6 +64,8 @@ export function ThreadDetailsCard({
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
   onContextMenu?: MouseEventHandler<HTMLDivElement>;
+  /** fork: inbox. Follows the inline card in what is left of its column. */
+  forkBelow?: ReactNode;
   children: (density: "full" | "compact" | "essential") => ReactNode;
 }) {
   const gt = useGT();
@@ -215,6 +218,7 @@ export function ThreadDetailsCard({
           data-thread-details-panel="inline"
         >
           {card}
+          {forkBelow /* fork: inbox */}
         </aside>
       ) : null}
       {/* Rendered in both modes: base-ui keeps a popup that unmounts mid-open
