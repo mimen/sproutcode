@@ -330,7 +330,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/navigation/appLinks.ts` | inbox: `bots/questions` opens the Inbox; today: parse bots/today and the requested view |
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
-| `apps/mobile-nitro/src/state/threadList.ts` | inbox: exports every machine's connection, which the Inbox list reads |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
 | `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
