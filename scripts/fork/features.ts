@@ -96,9 +96,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
-      `${runtime}/work-log/threadFeed.test.ts`,
+      `${runtime}/work-log/threadFeed.fork.test.ts`,
       `${runtime}/turnFoldReplies.test.ts`,
-      `${web}/chat/MessagesTimeline.logic.test.ts`,
+      `${web}/chat/MessagesTimeline.fork.logic.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
@@ -114,7 +114,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [
       `${web}/inbox/InboxCalendar.browser.test.tsx`,
       `${web}/inbox/inboxEntryMenu.test.ts`,
-      `${runtime}/state/threadRequests.test.ts`,
+      `${runtime}/state/forkInboxRequests.test.ts`,
     ],
   },
   {
@@ -268,7 +268,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotQueue.test.ts`,
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
-      `${v2}/forkRuntimeThreadProjectMove.test.ts`,
+      `${v2}/runtimeLayer.test.ts`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
@@ -531,7 +531,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A thread can move to another project.",
     labels: ["thread-project-move"],
     tests: [
-      `${v2}/runtimeLayer.test.ts`,
+      `${v2}/forkRuntimeThreadProjectMove.test.ts`,
       `${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`,
     ],
   },
