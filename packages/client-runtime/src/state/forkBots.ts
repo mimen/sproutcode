@@ -56,7 +56,8 @@ export function createForkInboxAtoms<R, E>(
   const inboxEnvironmentIdsAtom = Atom.make((get) =>
     [...new Set(get(shells).map((thread) => thread.environmentId))].sort().join(","),
   );
-  // Only what bots do changes the Inbox, and a thread the user took a request into finishing.
+  // What bots do changes the Inbox, what an ordinary thread asks, and a thread the user took a
+  // request into finishing.
   const inboxKeyAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       // By time, not by count: a thread reads as settled or reopened here before its server has done
@@ -64,13 +65,22 @@ export function createForkInboxAtoms<R, E>(
       let moved = 0;
       let latest = "";
       let count = 0;
+      const asking: string[] = [];
       for (const thread of get(shells)) {
         if (thread.environmentId !== environmentId) continue;
         const movedAt =
           thread.archivedAt ??
           (thread.settledOverride === "settled" ? thread.settledAt : thread.unsettledAt);
         if (movedAt) moved += Date.parse(movedAt);
-        if (!thread.botId || thread.archivedAt !== null) continue;
+        if (thread.archivedAt !== null) continue;
+        if (!thread.botId) {
+          if (thread.settledOverride === "settled") continue;
+          const { pendingRuntimeRequest: request, activeRunId } = thread.source;
+          const asks = request?.id.startsWith("fork:inbox:") === true;
+          if (asks) asking.push(request.id);
+          // A run moves its thread with every step, and none of those steps are the Inbox's.
+          if (activeRunId !== null && !asks) continue;
+        }
         count++;
         if (thread.updatedAt > latest) latest = thread.updatedAt;
       }
@@ -83,7 +93,7 @@ export function createForkInboxAtoms<R, E>(
           : [],
       );
       return JSON.stringify([
-        [moved, count, latest],
+        [moved, count, latest, asking.sort()],
         updates,
         get(botReportsKeyAtom(environmentId)),
       ]);

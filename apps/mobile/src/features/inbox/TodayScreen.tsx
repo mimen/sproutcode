@@ -327,7 +327,7 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
         return (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={[entry.title, bot, entry.talk?.waitingSince && gt`Waiting on bot`]
+            accessibilityLabel={[entry.title, bot, entry.talk?.waitingSince && gt`Waiting on agent`]
               .filter(Boolean)
               .join(", ")}
             key={id}
@@ -343,7 +343,7 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
                   <AppActivityIndicator
                     size="small"
                     colorClassName="accent-icon-muted"
-                    accessibilityLabel={gt`Waiting on bot`}
+                    accessibilityLabel={gt`Waiting on agent`}
                   />
                 ) : null
               }

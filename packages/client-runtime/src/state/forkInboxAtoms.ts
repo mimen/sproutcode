@@ -1,8 +1,10 @@
 // oxlint-disable effecttsgo/global-timers -- The watch belongs to a screen, outside an Effect runtime.
 
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { forkInboxThreadSource, isForkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 import type { ForkTodayRow } from "@t3tools/contracts/forkToday";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
@@ -23,6 +25,7 @@ import {
 import type { ForkInboxSessionState } from "./forkInboxSession.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 
 /** The id settles updates one report sent together, so a cleared one can keep its place. */
 const newestUpdateFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
@@ -91,9 +94,13 @@ export function createForkInboxListAtoms(input: {
         },
       ];
     });
+    const putOff: EnvironmentThreadShell[] = [];
     // Work a bot's provider can only finish with the user lives in the thread, not in the index.
     for (const thread of get(input.shellsAtom)) {
-      if (!thread.botId) continue;
+      if (!thread.botId) {
+        if (thread.snoozedUntil != null) putOff.push(thread);
+        continue;
+      }
       for (const action of forkBackgroundActions(thread))
         entries.push({
           environmentId: action.environmentId,
@@ -108,6 +115,8 @@ export function createForkInboxListAtoms(input: {
     }
     return {
       entries,
+      /** Ordinary threads with a snooze. Whether it still holds is a question of the time. */
+      ...(putOff.length ? { putOff } : {}),
       ...(issues.length ? { issues: issues.sort(byNewest) } : {}),
       updates: updates.sort(newestUpdateFirst),
       briefings: briefings.sort(byNewest),
@@ -281,14 +290,28 @@ export function forkInboxUpdatesPage(
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, updates, briefings, more, reach, issues }: ForkInboxData,
+  { entries, putOff, updates, briefings, more, reach, issues }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
   held?: ForkInboxHeld,
 ) {
-  const kept = closed.size
-    ? entries.filter((entry) => !closed.has(forkInboxVersionId(entry)))
-    : entries;
+  const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+  const asleep = new Set(
+    putOff
+      ?.filter((thread) => effectiveSnoozed(thread, { now }))
+      .map((thread) => `${thread.environmentId}\n${thread.id}`),
+  );
+  const kept =
+    closed.size || asleep.size
+      ? entries.filter(
+          (entry) =>
+            !closed.has(forkInboxVersionId(entry)) &&
+            !(
+              isForkInboxThreadSource(entry.botId) &&
+              asleep.has(`${entry.environmentId}\n${entry.threadId}`)
+            ),
+        )
+      : entries;
   return {
     ...splitForkInbox(kept, nowMs, held),
     ...(issues ? { issues } : {}),
@@ -327,15 +350,16 @@ export function forkInboxStanding({
   return reach.pending ? "loading" : "clear";
 }
 
-/** Names a bot by its brief, or by its thread while the briefs load. */
+/** Names a bot by its brief, or by its thread while the briefs load, and a thread by its title. */
 export function forkInboxBotNames(
   bots: ReadonlyMap<string, ForkBot>,
-  shells: readonly Pick<EnvironmentThreadShell, "environmentId" | "botId" | "title">[],
+  shells: readonly Pick<EnvironmentThreadShell, "environmentId" | "id" | "botId" | "title">[],
 ) {
   const titles = new Map<string, string>(
-    shells.flatMap((thread) =>
-      thread.botId ? [[`${thread.environmentId}\n${thread.botId}`, thread.title] as const] : [],
-    ),
+    shells.map((thread) => [
+      `${thread.environmentId}\n${thread.botId ?? forkInboxThreadSource(thread.id)}`,
+      thread.title,
+    ]),
   );
   return {
     of: (key: string) => bots.get(key) ?? null,

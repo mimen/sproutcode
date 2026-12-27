@@ -16,11 +16,13 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import { forkRedirectDepartedBotSend } from "../../mcp/forkBotRedirect.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -39,7 +41,9 @@ import * as ThreadManagement from "../../orchestration-v2/ThreadManagementServic
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import { makeThread } from "../../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../../testkit/ProviderReplayHarness.ts";
+import { makeScheduledTaskServiceLayer } from "../../../testkit/ScheduledTaskHarness.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import {
   FORK_BOT_OLDER_PEER_REFUSAL,
@@ -505,6 +509,106 @@ it.effect(
       expect(loopFailure.code).toBe("thread_not_sendable");
       expect(loopFailure.message).toContain(destinationThreadId);
     }).pipe(Effect.provide(makeTestLayer())),
+);
+
+it.effect("a one-time schedule that comes due while its bot moves is still due there", () =>
+  Effect.gen(function* () {
+    const sink = yield* EventSink.EventSinkV2;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const scheduler = yield* ScheduledTaskService.ScheduledTaskService;
+    const sql = yield* SqlClient.SqlClient;
+    const projectId = ProjectId.make("project:once");
+    const source = makeThread(ThreadId.make("thread:once-source"), yield* DateTime.now, {
+      projectId,
+      botId: ForkBotId.make("infra"),
+    });
+    const moved = makeThread(ThreadId.make("thread:once-moved"), yield* DateTime.now, {
+      projectId,
+    });
+    yield* sink.write({
+      events: [source, moved].map((thread) => ({
+        id: EventId.make(`seed:${thread.id}`),
+        type: "thread.created" as const,
+        threadId: thread.id,
+        occurredAt: thread.createdAt,
+        payload: thread,
+      })),
+    });
+    const add = (id: string, runAt: string) =>
+      scheduler.upsert({
+        id: ScheduledTaskId.make(id),
+        title: id,
+        prompt: "Remind me",
+        enabled: true,
+        schedule: { type: "once", runAt },
+        projectId,
+        threadId: source.id,
+        threadMode: "continue",
+        workspaceStrategy: { type: "root" },
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+    yield* add("task:due", "2026-12-25T19:01:00.000Z");
+    yield* add("task:later", "2026-12-26T09:00:00.000Z");
+    yield* add("task:done", "2026-12-25T19:02:00.000Z");
+    // A finished one-time task stays enabled with no next run.
+    yield* sql`
+      UPDATE scheduled_tasks SET next_run_at = NULL, last_run_status = 'succeeded'
+      WHERE task_id = 'task:done'
+    `;
+
+    const viaScheduler = yield* forkBotHandoffServices;
+    const viaSql = yield* forkBotHandoffServices.pipe(
+      Effect.updateContext((context: Context.Context<never>) =>
+        Context.omit(ScheduledTaskService.ScheduledTaskService)(context),
+      ),
+    );
+    const packed = yield* viaScheduler.pack(source, threads);
+    for (const pack of [packed, yield* viaSql.pack(source, threads)]) {
+      expect(pack?.schedules?.map((schedule) => schedule.taskId)).toEqual([
+        "task:due",
+        "task:later",
+      ]);
+    }
+
+    // The move takes longer than the time left. The scheduler's own loop is not what is tested.
+    yield* sql`UPDATE scheduled_tasks SET enabled = 0`;
+    yield* TestClock.setTime(Date.parse("2026-12-25T19:04:00.000Z"));
+    // An older source also sends one-time tasks that finished long ago.
+    const stale = packed?.schedules?.slice(0, 1).map((schedule) => ({
+      ...schedule,
+      taskId: ScheduledTaskId.make("task:stale"),
+      schedule: { type: "once" as const, runAt: "2026-12-25T18:00:00.000Z" },
+    }));
+    yield* forkImportBotSchedules(
+      { created: true, threadId: moved.id },
+      projectId,
+      {
+        source: { handoffId: "handoff-once" },
+        forkBot: packed && {
+          ...packed,
+          schedules: [...(packed.schedules ?? []), ...(stale ?? [])],
+        },
+      },
+      "full-access",
+      "default",
+    );
+    const { tasks } = yield* scheduler.list();
+    expect(
+      tasks
+        .filter((task) => task.threadId === moved.id)
+        .map((task) => [task.id, task.nextRunAt])
+        .toSorted(),
+    ).toEqual([
+      ["handoff:handoff-once:task:due", "2026-12-25T19:04:10.000Z"],
+      ["handoff:handoff-once:task:later", "2026-12-26T09:00:00.000Z"],
+    ]);
+  }).pipe(
+    Effect.provide(makeScheduledTaskServiceLayer()),
+    // Set before the scheduler starts, or it ticks through every second since 1970.
+    (test) => TestClock.setTime(Date.parse("2026-12-25T19:00:00.000Z")).pipe(Effect.andThen(test)),
+  ),
 );
 
 it("maps older-peer forkBot rejections and keeps webhook-only schedule notices", () => {

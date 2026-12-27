@@ -37,7 +37,7 @@ const briefing = (id: string, report: string, at: string, doneAt?: string): Fork
 });
 
 it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
-  it.effect("lists only what bots ask now, and opens the exact version listed", () =>
+  it.effect("lists what bots and threads ask now, and opens the exact version listed", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const thread = (id: string, state: object, report?: Partial<ForkBotReport>) =>
@@ -138,7 +138,17 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         forkReportDue: "2026-12-05",
         forkThreadId: ThreadId.make("started"),
       });
-      yield* request("mine", "fork:inbox:mine:0", {});
+      yield* request("mine", "fork:inbox:mine:0", { forkFacts: { title: "Merge the fix" } });
+      // A picker holds up its thread, and stays there.
+      yield* request("mine", "picker", { forkRevision: undefined });
+      yield* request(
+        "mine",
+        "fork:inbox:mine:1",
+        { forkFacts: { title: "Rerun it" } },
+        { status: "completed", completedAt: AT },
+      );
+      yield* thread("done", { settledOverride: "settled" });
+      yield* request("done", "fork:inbox:done:0", {});
       const link = (key: string) => ({ threadId: ThreadId.make("talent"), key });
       yield* thread(
         "chief",
@@ -168,8 +178,21 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
       const index = yield* makeForkInboxIndex;
       const list = yield* index.list();
       assert.deepStrictEqual(list.today?.closed, [link("paid")]);
+      const own = list.rows.filter(({ threadId }) => threadId === "mine");
       assert.deepStrictEqual(
-        list.rows.map(({ title, itemId, reported, due, waiting, startedThreadId }) => ({
+        own.map(({ title, botId }) => [title, botId]),
+        [["Merge the fix", "thread:mine"]],
+      );
+      const mine = { threadId: ThreadId.make("mine"), key: "fork:inbox:mine:0" };
+      assert.strictEqual((yield* index.item(mine)).title, "Merge the fix");
+      const history = yield* index.history();
+      assert.deepStrictEqual(
+        history.rows.filter(({ botId }) => botId === "thread:mine").map(({ title }) => title),
+        ["Rerun it"],
+      );
+      const asked = list.rows.filter((row) => !own.includes(row));
+      assert.deepStrictEqual(
+        asked.map(({ title, itemId, reported, due, waiting, startedThreadId }) => ({
           title,
           itemId,
           reported,
@@ -216,7 +239,7 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
 
       const threadId = ThreadId.make("talent");
       const key = forkInboxItemRequestId(threadId, item("held"));
-      assert.strictEqual(list.rows[1]?.key, key);
+      assert.strictEqual(asked[1]?.key, key);
       const opened = yield* index.item({ threadId, key });
       assert.strictEqual(
         opened.item?.type === "user_input_request" && opened.item.questions[0]?.forkContext,

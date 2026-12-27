@@ -1,9 +1,11 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
-import type {
-  ForkInboxHistoryRow,
-  ForkInboxRow,
-  ForkInboxUpdateRow,
+import {
+  FORK_INBOX_THREAD_SOURCE,
+  type ForkInboxHistoryRow,
+  type ForkInboxRow,
+  type ForkInboxUpdateRow,
+  isForkInboxThreadSource,
 } from "@t3tools/contracts/forkInboxList";
 import * as DateTime from "effect/DateTime";
 
@@ -165,6 +167,18 @@ export const forkInboxBotKey = (entry: {
   readonly environmentId: string;
   readonly botId: string;
 }) => `${entry.environmentId}\n${entry.botId}`;
+
+/** The ordinary thread a `forkInboxBotKey` stands for, or null for a bot's. */
+export function forkInboxKeyThread(key: string) {
+  const at = key.indexOf("\n");
+  const botId = key.slice(at + 1);
+  return isForkInboxThreadSource(botId)
+    ? {
+        environmentId: EnvironmentId.make(key.slice(0, at)),
+        threadId: ThreadId.make(botId.slice(FORK_INBOX_THREAD_SOURCE.length)),
+      }
+    : null;
+}
 
 /** `entries` come ordered, and stay so inside each group. */
 export function groupForkInbox<T extends ForkInboxEntry>(
@@ -352,7 +366,8 @@ export function canDismissForkInboxEntry(entry: ForkInboxEntry): boolean {
 
 /** Whether a queue entry can spawn a handed-off user thread from the Inbox. */
 export function canStartForkInboxThread(entry: ForkInboxEntry): boolean {
-  if (entry.startedThreadId) return false;
+  // An ordinary thread is the user's own already.
+  if (entry.startedThreadId || isForkInboxThreadSource(entry.botId)) return false;
   if (entry.type === "draft" || entry.type === "secret") return true;
   if (entry.type === "question") return entry.reported === true || Boolean(entry.version);
   return false;

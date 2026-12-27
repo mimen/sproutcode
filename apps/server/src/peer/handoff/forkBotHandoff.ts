@@ -31,6 +31,10 @@ const decodeRuntimeMode = Schema.decodeUnknownOption(RuntimeMode);
 const decodeInteractionMode = Schema.decodeUnknownOption(ProviderInteractionMode);
 const decodeBotId = Schema.decodeUnknownOption(ForkBotId);
 
+/** A one-time task that ran, or gave up, stays enabled with no next run. It must not run again. */
+const isFinishedOnce = (type: string, nextRunAt: string | null) =>
+  type === "once" && nextRunAt === null;
+
 const readEnabledNonWebhookSchedules = (
   sqlOpt: Option.Option<SqlClient.SqlClient>,
   schedulerOpt: Option.Option<ScheduledTasks.ScheduledTaskService["Service"]>,
@@ -43,6 +47,7 @@ const readEnabledNonWebhookSchedules = (
           if (!task.enabled || task.threadId !== threadId || task.schedule.type === "webhook") {
             return [];
           }
+          if (isFinishedOnce(task.schedule.type, task.nextRunAt)) return [];
           return [
             {
               taskId: task.id,
@@ -74,9 +79,10 @@ const readEnabledNonWebhookSchedules = (
     readonly runtime_mode: string;
     readonly interaction_mode: string;
     readonly gate_script: string | null;
+    readonly next_run_at: string | null;
   }>`
     SELECT task_id, title, prompt, schedule_json, thread_mode, send_mode,
-      model_selection_json, runtime_mode, interaction_mode, gate_script
+      model_selection_json, runtime_mode, interaction_mode, gate_script, next_run_at
     FROM scheduled_tasks
     WHERE thread_id = ${threadId} AND enabled = 1
     ORDER BY task_id
@@ -98,7 +104,8 @@ const readEnabledNonWebhookSchedules = (
           !runtimeMode ||
           !interactionMode ||
           !row.title.trim() ||
-          !row.prompt.trim()
+          !row.prompt.trim() ||
+          isFinishedOnce(schedule.type, row.next_run_at)
         ) {
           return [];
         }
