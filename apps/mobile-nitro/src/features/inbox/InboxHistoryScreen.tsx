@@ -30,6 +30,7 @@ const ICONS: Record<ForkInboxOutcomeLabel["icon"], string> = {
   check: "checkmark.circle",
   minus: "minus.circle",
   hourglass: "hourglass",
+  warning: "exclamationmark.triangle",
   send: "paperplane",
 };
 
@@ -47,7 +48,12 @@ function HistoryRow({ entry, bot }: Rows["entry"]) {
   const theme = useTheme();
   const { openPast } = useInboxNavigation();
   const { label, icon, tone } = forkInboxOutcomeLabels(m)(entry.outcome);
-  const color = { done: theme.done, quiet: theme.muted, late: theme.danger }[tone];
+  const color = {
+    done: theme.done,
+    quiet: theme.muted,
+    warn: theme.warningForeground,
+    late: theme.danger,
+  }[tone];
   return (
     <Pressable onPress={() => openPast(forkInboxEntryId(entry))}>
       <InboxLine

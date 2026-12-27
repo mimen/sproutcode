@@ -245,30 +245,6 @@ export function InboxEarlierVersions(props: {
   );
 }
 
-/** What a bot offered to pick from, where the page has its own way to do it. */
-export function InboxUnseenOptions(props: {
-  readonly bot: string;
-  readonly options: ForkInboxQuestionItem["questions"][number]["options"];
-}) {
-  const m = useMessages();
-  const theme = useTheme();
-  if (props.options.length === 0) return null;
-  return (
-    <Fold label={m(msg`Options from ${{ bot: props.bot }}`)}>
-      {props.options.map((option) => (
-        <View key={option.label} layout={{ paddingBottom: 8 }}>
-          <Text fontSize={14} lineHeight={20} color={theme.foreground} numberOfLines={0}>
-            {option.label}
-          </Text>
-          <Text fontSize={14} lineHeight={20} color={theme.muted} numberOfLines={0}>
-            {option.description}
-          </Text>
-        </View>
-      ))}
-    </Fold>
-  );
-}
-
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function InboxClosedCard(props: {
   readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;

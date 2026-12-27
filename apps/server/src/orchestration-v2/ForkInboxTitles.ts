@@ -175,7 +175,6 @@ export function inboxDraftTitle(draft: {
  * the title to say, and a question about a message is not the message itself.
  */
 const CATEGORY_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
-  ["code", /^land\b|#\d{2,}|\bPR\b|\bpull request\b/i],
   [
     "date",
     /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|book|schedule|reschedule)\b/i,
@@ -199,7 +198,8 @@ export function inboxCategory(input: {
   if (input.access) return "access";
   if (input.task) return "task";
   if (input.pullRequest) return "code";
-  if (input.category) return input.category;
+  // Older requests were filed as code without naming a pull request.
+  if (input.category && input.category !== "code") return input.category;
   return CATEGORY_WORDS.find(([, words]) => words.test(input.title))?.[0] ?? "decision";
 }
 

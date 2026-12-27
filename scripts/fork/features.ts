@@ -66,12 +66,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-pull-requests",
-    does: "A pull request can be read and approved from the Inbox.",
+    does: "A request to ship a pull request shows it as GitHub does, and its agent ships what was picked.",
     labels: ["inbox"],
     paths: /pull-?request/i,
     jobs: ["ForkInboxPullRequestReactor"],
     tests: [
       `${v2}/ForkInboxPullRequestReactor.test.ts`,
+      `${runtime}/state/forkInboxActions.test.ts`,
       `${web}/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx`,
     ],
   },

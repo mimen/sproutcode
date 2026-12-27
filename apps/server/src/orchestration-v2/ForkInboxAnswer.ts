@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
+import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
 import { readLanding } from "./ForkInboxLanding.ts";
@@ -41,24 +42,27 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
     return yield* Effect.fail("Complete the provider sign-in or dismiss the request.");
   }
   return {
-    answers: offer?.answers ?? landing?.answers ?? undefined,
+    answers: offer?.answers,
     /** Recorded on the closed item. */
     recorded: {
       // Only use the responder stamped at intake.
       ...(question?.forkRevision && command.createdBy ? { forkResolvedBy: command.createdBy } : {}),
-      ...(landing ? { forkLanding: landing.landing } : {}),
+      ...(landing ? { forkLanding: landing } : {}),
       ...(offer ? { forkOffered: offer.offered } : {}),
     },
     /** The questions as the agent reads them back above their answers. */
     labelled: (questions: ReadonlyArray<OrchestrationV2UserInputQuestion>) =>
       questions.map((asked) => ({
         ...asked,
-        question: inboxReplyLabel(
-          asked,
-          command.requestId,
-          landing !== undefined && asked.id in landing.answers,
-          command.createdBy === "system",
-        ),
+        question: [
+          inboxReplyLabel(
+            asked,
+            command.requestId,
+            landing !== undefined,
+            command.createdBy === "system",
+          ),
+          ...(landing ? [forkLandingApproval(landing)] : []),
+        ].join("\n"),
       })),
   };
 });

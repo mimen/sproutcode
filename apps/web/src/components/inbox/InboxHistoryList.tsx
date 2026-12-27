@@ -14,6 +14,7 @@ import {
   CircleMinusIcon,
   FileTextIcon,
   HourglassIcon,
+  TriangleAlertIcon,
   SendIcon,
 } from "lucide-react";
 import type { MouseEvent } from "react";
@@ -28,11 +29,13 @@ const ICONS = {
   check: CircleCheckIcon,
   minus: CircleMinusIcon,
   hourglass: HourglassIcon,
+  warning: TriangleAlertIcon,
   send: SendIcon,
 };
 const TONES = {
   done: "text-success-foreground",
   quiet: "text-muted-foreground",
+  warn: "text-warning-foreground",
   late: "text-destructive-foreground",
 };
 

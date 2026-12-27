@@ -1,4 +1,4 @@
-import { ThreadPullRequest } from "../inbox/InboxPullRequest";
+import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
@@ -10,6 +10,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
+import { TimelineRowCtx } from "./timelineRowContext";
 import { ForkInboxHistory } from "./ForkInboxHistory";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkInboxJumps } from "./ForkInboxJump";
@@ -31,9 +32,16 @@ export function ForkQuestionRow({ item, children }: { item: QuestionItem; childr
     questions && request
       ? snoozedQuestionUntil(request.questions[0], Date.parse(questions.now))
       : null;
-  if (questions && request && !wakes)
-    return <ForkQuestionCard key={request.requestId} questions={questions} request={request} />;
   const history = <ForkInboxHistory item={item}>{children}</ForkInboxHistory>;
+  if (questions && request && !wakes)
+    return (
+      <ForkQuestionCard
+        key={request.requestId}
+        questions={questions}
+        request={request}
+        item={item}
+      />
+    );
   if (questions?.threadRef && request && wakes)
     return (
       <div className="flex min-w-0 items-start gap-3">
@@ -51,6 +59,11 @@ export function ForkQuestionRow({ item, children }: { item: QuestionItem; childr
   return (
     <>
       {history}
+      {item.forkLanding && questions?.threadRef && (
+        <div className="ms-6 pb-3">
+          <ForkPullRequestCard threadRef={questions.threadRef} item={item} />
+        </div>
+      )}
       {/* The composer already shows a reply it still holds. */}
       {questions?.threadRef &&
         !request &&
@@ -69,13 +82,16 @@ export function ForkQuestionRow({ item, children }: { item: QuestionItem; childr
 function ForkQuestionCard({
   questions,
   request,
+  item,
 }: {
   questions: ForkQuestions;
   request: PendingUserInput;
+  item: QuestionItem;
 }) {
   const threadRef = questions.threadRef!;
   const question = request.questions[0]!;
   const background = use(BackgroundThreadContext);
+  const timeline = use(TimelineRowCtx);
   const explained = use(ForkInboxJumps)?.passages.explained.has(request.requestId) ?? false;
   const attached = questions.attached?.requestId === request.requestId;
   const responding = questions.sending.has(request.requestId);
@@ -106,6 +122,11 @@ function ForkQuestionCard({
           <ChatMarkdown text={context} cwd={questions.cwd} threadRef={threadRef} lineBreaks />
         </div>
       )}
+      <ForkPullRequestCard
+        threadRef={threadRef}
+        item={item}
+        onToggle={() => timeline.onToggleWorkEntry(item.id)}
+      />
       <div
         data-fork-question={request.requestId}
         data-attached={attached || undefined}
@@ -119,7 +140,6 @@ function ForkQuestionCard({
             disabled={disabled}
             context={explained ? context : undefined}
             attached={attached}
-            inThread
           />
         </BackgroundThreadContext>
       </div>
@@ -135,7 +155,6 @@ export function QuestionBody({
   context,
   attached,
   footer,
-  inThread,
 }: {
   questions: Pick<
     ForkQuestions,
@@ -155,7 +174,6 @@ export function QuestionBody({
   attached: boolean;
   /** What a page around the card adds beside its answer button. */
   footer?: ReactNode;
-  inThread?: boolean;
 }) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
@@ -171,7 +189,6 @@ export function QuestionBody({
   const text = draft?.customAnswer?.trim() ?? "";
   const files = draft?.attachmentCount ?? 0;
   const ready = activePendingResolvedAnswers !== null && !draft?.attachmentsBlocked;
-  const pullRequest = inThread && question.forkFacts?.pullRequest;
   const replyable = takesReply(request) && !question.forkSignInInstanceId;
   return (
     <>
@@ -231,14 +248,6 @@ export function QuestionBody({
             </span>
           )}
           <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            {pullRequest && (
-              <ThreadPullRequest
-                key={question.id}
-                thread={threadRef}
-                request={request}
-                disabled={disabled || request.responseCapability === "not_resumable"}
-              />
-            )}
             {question.forkTask ? (
               <ForkTaskActions
                 reply={Boolean(text) || files > 0}
@@ -252,7 +261,7 @@ export function QuestionBody({
                   })
                 }
               />
-            ) : pullRequest && !ready ? null : (
+            ) : (
               <Button
                 size="sm"
                 variant={attached ? "default" : "outline"}
@@ -261,9 +270,7 @@ export function QuestionBody({
               >
                 {questions.sending.has(request.requestId)
                   ? gt`Submitting...`
-                  : pullRequest
-                    ? gt`Reply only`
-                    : gt({ context: "verb, sends the answer to a question" })`Answer`}
+                  : gt({ context: "verb, sends the answer to a question" })`Answer`}
               </Button>
             )}
           </div>

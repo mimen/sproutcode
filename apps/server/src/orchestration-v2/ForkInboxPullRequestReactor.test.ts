@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { CommandId, ProjectId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ForkBotItem } from "@t3tools/contracts/forkBots";
-import { type ForkInboxAct, forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
+import { forkLandingOutcome } from "@t3tools/contracts/forkInboxPullRequest";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
   OrchestrationV2ServerCommand,
@@ -19,6 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import { changedPrints, patchPrints } from "./ForkInboxPrint.ts";
 import { pullRequestServiceTestLayer } from "../../testkit/PullRequestFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -30,7 +31,6 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 const ASKED = "2026-12-03T10:00:00.000Z";
-const BEFORE = "2026-12-03T09:00:00.000Z";
 const AFTER = "2026-12-03T11:00:00.000Z";
 const bot = ThreadId.make("engineer");
 const app: OrchestrationProjectShell = {
@@ -71,22 +71,23 @@ const merged = (number: number, mergedAt: string): PullRequestSummary => ({
 const summaries = new Map<number, PullRequestSummary>([
   [1, merged(1, AFTER)],
   [2, { ...merged(2, AFTER), state: "open", mergedAt: null }],
-  [3, merged(3, BEFORE)],
   [4, merged(4, AFTER)],
-  [5, merged(5, BEFORE)],
 ]);
-const reported: ForkBotItem = {
-  id: "ENG-5",
-  kind: "decide",
-  summary: "Merge the reminder",
-  question: "Merge the reminder?",
-  context: "I'd merge it.",
-  options: [
-    { label: "Merge", description: "Now" },
-    { label: "Hold", description: "Later" },
-  ],
-  pullRequest: { repository: "acme/app", number: 5 },
-};
+const HEAD = "0d4b0f79e2ce58761c0da328051489be04fa6254";
+const PATCH = `diff --git a/pay.ts b/pay.ts
+index 1a2b..3c4d 100644
+--- a/pay.ts
++++ b/pay.ts
+@@ -1,3 +1,3 @@
+ const a = 1;
+---- sql comment
++  charge(1);
+diff --git a/new.ts b/new.ts
+new file mode 100644
+--- /dev/null
++++ b/new.ts
+@@ -0,0 +1 @@
++export {};`;
 
 const answers: Array<Extract<OrchestrationV2ServerCommand, { type: "runtime-request.respond" }>> =
   [];
@@ -104,9 +105,6 @@ const layerOrchestrator = Layer.effect(
           answers.push(command);
           yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status = 'resolved'
             WHERE runtime_request_id = ${command.requestId}`;
-          yield* sql`UPDATE orchestration_v2_projection_threads
-            SET payload_json = json_remove(payload_json, '$.botReport')
-            WHERE ${command.requestId.startsWith("fork:inbox:item:") ? 1 : 0}`;
           return { sequence: 1 };
         }).pipe(Effect.orDie),
     } as unknown as Orchestrator.OrchestratorV2["Service"];
@@ -134,6 +132,7 @@ const layerHost = Layer.mergeAll(
             new PullRequestOperationError({ operation: "summary", detail: "Stale cache read." }),
           ),
     detail: ({ number }) => readFake(number).pipe(Effect.map((pr) => pr as PullRequestDetail)),
+    diff: () => Effect.succeed({ patch: PATCH, truncated: false, nextCursor: null }),
     invalidate: () => Effect.void,
   }),
 );
@@ -154,7 +153,7 @@ it.effect("a pull request that ended closes the request about it once, and no ot
       ) VALUES (${bot}, 'app', 'Engineer', 'codex', 'full-access', 'default', ${ASKED}, ${ASKED},
         NULL, NULL, ${JSON.stringify({
           botId: "engineer",
-          botReport: { asks: 1, status: "", due: false, reportedAt: ASKED, items: [reported] },
+          botReport: { asks: 0, status: "", due: false, reportedAt: ASKED },
         })})`;
     const ask = (id: string, question: Partial<OrchestrationV2UserInputQuestion>) =>
       Effect.all([
@@ -182,29 +181,33 @@ it.effect("a pull request that ended closes the request about it once, and no ot
     const named = (number: number) => ({
       forkFacts: { pullRequest: { repository: "acme/app", number } },
     });
-    const linked = (...numbers: number[]) => ({
-      forkContext: numbers.map((n) => `See https://github.com/acme/app/pull/${n}.`).join(" "),
-    });
     yield* ask("fork:inbox:named:0", named(1));
     yield* ask("fork:inbox:open:0", named(2));
     yield* ask("fork:inbox:unreadable:0", named(99));
-    yield* ask("fork:inbox:linked:0", linked(4));
-    // It was merged before the bot asked, so the question is about something else.
-    yield* ask("fork:inbox:already-merged:0", linked(3));
-    yield* ask("fork:inbox:two:0", linked(1, 4));
-    // Approved to land, so its item is closed. One landed since and the other still waits.
-    for (const [id, number] of [
-      ["fork:inbox:approved:0", 1],
-      ["fork:inbox:waits:0", 2],
-    ] as const) {
-      yield* ask(id, named(number));
-      yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status = 'resolved'
-        WHERE runtime_request_id = ${id}`;
-      yield* sql`UPDATE orchestration_v2_projection_turn_items
-        SET status = 'completed', payload_json = json_set(payload_json,
-          '$.completedAt', ${ASKED}, '$.forkLanding', json(${JSON.stringify({ number, headSha: "0d4b0f79" })}))
-        WHERE turn_item_id = ${`item:${id}`}`;
-    }
+    // A link is only a link. The question about it is still the user's to answer.
+    yield* ask("fork:inbox:linked:0", {
+      forkContext: "Revert https://github.com/acme/app/pull/4?",
+    });
+    // Approved, so closed. One merged as it was, one rebased, one with other code, one waits.
+    const approve = (id: string, number: number, landing: object) =>
+      Effect.gen(function* () {
+        yield* ask(id, named(number));
+        yield* sql`UPDATE orchestration_v2_projection_runtime_requests SET status = 'resolved'
+          WHERE runtime_request_id = ${id}`;
+        yield* sql`UPDATE orchestration_v2_projection_turn_items
+          SET status = 'completed', payload_json = json_set(payload_json,
+            '$.completedAt', ${ASKED}, '$.forkLanding', json(${JSON.stringify({ number, ...landing })}))
+          WHERE turn_item_id = ${`item:${id}`}`;
+      });
+    const prints = patchPrints(PATCH);
+    yield* approve("fork:inbox:same:0", 1, { headSha: HEAD });
+    yield* approve("fork:inbox:rebased:0", 1, { headSha: "a".repeat(40), prints });
+    yield* approve("fork:inbox:changed:0", 1, {
+      headSha: "b".repeat(40),
+      prints: { ...prints, "pay.ts": "other", "gone.ts": "x" },
+    });
+    yield* approve("fork:inbox:unprinted:0", 1, { headSha: "c".repeat(40) });
+    yield* approve("fork:inbox:waits:0", 2, { headSha: HEAD });
     yield* TestClock.setTime(Date.parse(AFTER));
 
     yield* settleEnded;
@@ -223,61 +226,104 @@ it.effect("a pull request that ended closes the request about it once, and no ot
         said,
         by,
       })),
-      [
-        ended("fork:inbox:named:0", "decision-2", 1),
-        ended("fork:inbox:linked:0", "decision-2", 4),
-        ended(forkInboxItemRequestId(bot, reported), "decision-1", 5),
-      ],
+      [ended("fork:inbox:named:0", "decision-2", 1)],
     );
-    assert.deepEqual(landed, [
-      {
-        type: "landed",
-        requestId: RuntimeRequestId.make("fork:inbox:approved:0"),
-        endedAs: "merged",
-      },
+    const landing = (id: string, changedFiles?: string[]) => ({
+      type: "landed" as const,
+      requestId: RuntimeRequestId.make(`fork:inbox:${id}:0`),
+      endedAs: "merged" as const,
+      landedSha: HEAD,
+      ...(changedFiles ? { changedFiles } : {}),
+    });
+    assert.sameDeepMembers(landed, [
+      landing("same", []),
+      landing("rebased", []),
+      landing("changed", ["gone.ts", "pay.ts"]),
+      landing("unprinted"),
     ]);
   }).pipe(Effect.provide(layer)),
 );
 
-it.effect("an approval to land goes on only for the head the host has now", () => {
-  const head = "0d4b0f79e2ce58761c0da328051489be04fa6254";
+it.effect("an approval carries the version the host has at that moment", () => {
   let receipt = false;
-  const press = (number: number, headSha = head, host?: string) =>
+  const answer = (number: number, picked = "Ship it", host?: string) =>
     LandingHeadChecked.pipe(
       checksLanding({
         type: "runtime-request.respond",
-        commandId: CommandId.make("press"),
+        commandId: CommandId.make("answer"),
         threadId: bot,
         requestId: RuntimeRequestId.make("fork:inbox:named:0"),
-        forkLand: {
-          repository: "acme/app",
-          number,
-          headSha,
-          revision: 1,
-          ...(host ? { host } : {}),
-        },
+        answers: { "decision-1": picked },
       }),
+      Effect.provideService(ThreadManagementService.ThreadManagementService, {
+        hasReceipt: () => Effect.succeed(receipt),
+        getTurnItem: () =>
+          Effect.succeed({
+            item: {
+              type: "user_input_request",
+              questions: [
+                {
+                  id: "decision-1",
+                  options: [],
+                  forkFacts: {
+                    pullRequest: {
+                      repository: "acme/app",
+                      number,
+                      ships: ["Ship it"],
+                      ...(host ? { host } : {}),
+                    },
+                  },
+                },
+              ],
+            },
+          }),
+      } as unknown as ThreadManagementService.ThreadManagementService["Service"]),
       Effect.catchTags({ OrchestratorDispatchError: ({ cause }) => Effect.succeed(cause) }),
     );
   return Effect.gen(function* () {
-    assert.isTrue(yield* press(2));
-    assert.match(String(yield* press(2, "f".repeat(40))), /has new commits/);
-    assert.match(String(yield* press(1)), /already merged/);
-    assert.match(String(yield* press(99)), /Could not check/);
-    // No project here reads it, so the landing command checks the pin alone.
-    assert.isTrue(yield* press(7, head, "gitlab.com"));
+    assert.deepEqual(yield* answer(2), { headSha: HEAD, prints: patchPrints(PATCH) });
+    assert.isNull(yield* answer(2, "Not yet"));
+    assert.isNull(yield* answer(2, "ship it, but on Monday"));
+    assert.match(String(yield* answer(1)), /already merged/);
+    assert.match(String(yield* answer(99)), /Could not check/);
+    // No project here reads it, so its agent is told no version.
+    assert.deepEqual(yield* answer(7, "Ship it", "gitlab.com"), {});
     // The reply was lost on the way, and it landed before the client asked again.
     receipt = true;
-    assert.isTrue(yield* press(1));
-  }).pipe(
-    Effect.provide(layerHost),
-    Effect.provideService(ThreadManagementService.ThreadManagementService, {
-      hasReceipt: () => Effect.succeed(receipt),
-    } as unknown as ThreadManagementService.ThreadManagementService["Service"]),
+    assert.deepEqual(yield* answer(1), {});
+  }).pipe(Effect.provide(layerHost));
+});
+
+it("never files a change after the approval under the same word as none", () => {
+  const landing = { number: 1, headSha: HEAD };
+  const merged = { ...landing, endedAs: "merged" };
+  assert.deepEqual(
+    [
+      landing,
+      { ...landing, broughtBack: true },
+      { ...merged, changedFiles: [] },
+      { ...merged, changedFiles: ["pay.ts"] },
+      merged,
+      { ...landing, endedAs: "closed" },
+    ].map(forkLandingOutcome),
+    ["approved", "brought_back", "merged", "landed_changed", "merged", "closed"],
   );
 });
 
-it("labels server-closed pull requests as Pull request status instead of not an approval to land", () => {
+it("prints what a patch adds and removes, whatever a rebase moved", () => {
+  const rebased = PATCH.replace("index 1a2b..3c4d", "index 9f9f..8e8e")
+    .replace("@@ -1,3 +1,3 @@", "@@ -41,3 +57,3 @@ function pay()")
+    .replace(" const a = 1;", " const a = 2;");
+  assert.deepEqual(patchPrints(rebased), patchPrints(PATCH));
+  assert.deepEqual(
+    changedPrints(patchPrints(PATCH), patchPrints(PATCH.replace("+  charge(1);", "+  charge(2);"))),
+    ["pay.ts"],
+  );
+  // A line that reads like a header is still a line of the file.
+  assert.notDeepEqual(patchPrints(PATCH), patchPrints(PATCH.replace("--- sql", "--- other")));
+});
+
+it("labels server-closed pull requests as Pull request status apart from the user's own answers", () => {
   const question: OrchestrationV2UserInputQuestion = {
     id: "decision-1",
     header: "Early interest page",
@@ -288,7 +334,6 @@ it("labels server-closed pull requests as Pull request status instead of not an 
       pullRequest: {
         repository: "acme/app",
         number: 2364,
-        botLands: true,
       },
     },
   };
@@ -298,10 +343,10 @@ it("labels server-closed pull requests as Pull request status instead of not an 
   );
   assert.match(
     inboxReplyLabel(question, "fork:inbox:pr:0", false, false),
-    /^\[Inbox answer, not an approval to land · Early interest page · v2 · fork:inbox:pr:0\]/,
+    /^\[Inbox answer, not an approval · Early interest page · v2 · fork:inbox:pr:0\]/,
   );
   assert.match(
     inboxReplyLabel(question, "fork:inbox:pr:0", true, false),
-    /^\[Approved to land · Early interest page · v2 · fork:inbox:pr:0\]/,
+    /^\[Approved · Early interest page · v2 · fork:inbox:pr:0\]/,
   );
 });

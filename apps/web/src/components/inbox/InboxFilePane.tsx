@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";
@@ -23,6 +23,7 @@ import {
 } from "../../rightPanelStore";
 import { useProject, useThreadShell } from "../../state/entities";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
+import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Button } from "../ui/button";
 
@@ -97,15 +98,17 @@ export function InboxFilePane(props: { readonly thread: ScopedThreadRef }) {
   const availableEditors =
     useAtomValue(serverEnvironment.configValueAtom(thread.environmentId))?.availableEditors ?? [];
   const fullScreen = useRightPanelSheetLayout();
-  // Only files open here; a linked thread a card opened in its panel has no view on this page.
+  // Files and pull requests open here. A linked thread a card opened has no view on this page.
   const surfaces = panel.surfaces.filter(
-    (surface) => surface.kind === "file" || surface.kind === "files",
+    (surface) =>
+      surface.kind === "file" || surface.kind === "files" || surface.kind === "pull-request",
   );
   const surface = surfaces.find((entry) => entry.id === panel.activeSurfaceId) ?? null;
   const workspaceRoot = shell?.worktreePath ?? project?.workspaceRoot;
   if (!panel.isOpen || surface === null) return null;
   const attachment = surface.kind === "file" ? surface.attachment : undefined;
-  if (!attachment && (project === null || !workspaceRoot)) return null;
+  if (surface.kind !== "pull-request" && !attachment && (project === null || !workspaceRoot))
+    return null;
   return (
     <div
       data-testid="inbox-file-pane"
@@ -168,34 +171,61 @@ export function InboxFilePane(props: { readonly thread: ScopedThreadRef }) {
         pullRequestsAvailable={false}
         deviceAvailable={false}
       >
-        <Suspense fallback={null}>
-          <FilePreviewPanel
-            key={`${thread.environmentId}:${attachment ? `attachment:${attachment.id}` : workspaceRoot}`}
-            environmentId={thread.environmentId}
-            cwd={workspaceRoot ?? ""}
-            projectName={project?.title ?? ""}
-            projectId={project?.id}
-            threadRef={thread}
-            composerDraftTarget={thread}
-            keybindings={keybindings}
-            availableEditors={availableEditors}
-            openInShortcutEnabled
-            relativePath={surface.kind === "file" ? surface.relativePath : null}
-            {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
-            onOpenFile={(path, tabMode) =>
-              panelStore().openFile(panelRef, path, undefined, tabMode)
+        {surface.kind === "pull-request" ? (
+          <PullRequestDetailPanel
+            key={surface.id}
+            environmentId={
+              surface.environmentId
+                ? EnvironmentId.make(surface.environmentId)
+                : thread.environmentId
             }
-            onNavigateFolder={(path, folderTrail, keepSource) =>
-              panelStore().navigateFolder(panelRef, surface.id, path, folderTrail, keepSource)
+            reference={{
+              projectId: ProjectId.make(surface.projectId),
+              repository: surface.repository,
+              number: surface.number,
+              ...(surface.host ? { host: surface.host } : {}),
+            }}
+            context="thread"
+            forkAgentShips
+            shortcutsEnabled={false}
+            getShortcutContext={getShortcutContext}
+            initialTab={surface.detailTab ?? "summary"}
+            revealUrl={surface.revealUrl}
+            onRevealSettled={(url) =>
+              panelStore().settlePullRequestReveal(panelRef, surface.id, url)
             }
-            folderTrail={surface.folderTrail}
-            onPendingChange={noop}
-            selectedFilePending={false}
-            workspaceMutationId={null}
+            onTabChange={(tab) => panelStore().setPullRequestDetailTab(panelRef, surface.id, tab)}
           />
-        </Suspense>
+        ) : (
+          <Suspense fallback={null}>
+            <FilePreviewPanel
+              key={`${thread.environmentId}:${attachment ? `attachment:${attachment.id}` : workspaceRoot}`}
+              environmentId={thread.environmentId}
+              cwd={workspaceRoot ?? ""}
+              projectName={project?.title ?? ""}
+              projectId={project?.id}
+              threadRef={thread}
+              composerDraftTarget={thread}
+              keybindings={keybindings}
+              availableEditors={availableEditors}
+              openInShortcutEnabled
+              relativePath={surface.kind === "file" ? surface.relativePath : null}
+              {...(attachment ? { attachment } : {})}
+              revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
+              revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+              onOpenFile={(path, tabMode) =>
+                panelStore().openFile(panelRef, path, undefined, tabMode)
+              }
+              onNavigateFolder={(path, folderTrail, keepSource) =>
+                panelStore().navigateFolder(panelRef, surface.id, path, folderTrail, keepSource)
+              }
+              folderTrail={surface.folderTrail}
+              onPendingChange={noop}
+              selectedFilePending={false}
+              workspaceMutationId={null}
+            />
+          </Suspense>
+        )}
       </RightPanelTabs>
     </div>
   );
