@@ -183,6 +183,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/server/stories/ForkInboxTalk.story.ts",
     ],
     also: [
+      "packages/contracts/src/forkInboxFacts.test.ts",
       "packages/provider-pi/src/server/mcpExtensionSource.test.ts",
       `${v2}/ForkInboxCalendar.test.ts`,
       `${v2}/ForkInboxIndex.test.ts`,

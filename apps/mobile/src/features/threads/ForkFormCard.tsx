@@ -3,6 +3,7 @@ import type {
   ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 
@@ -21,7 +22,10 @@ export function forkFormQuestions(
   return questions.map((question) => ({
     ...question,
     ...(question.forkContext
-      ? { header: "", question: `${question.question}\n\n${question.forkContext}` }
+      ? {
+          header: "",
+          question: `${question.question}\n\n${normalizeForkEscapedNewlines(question.forkContext)}`,
+        }
       : {}),
     ...(signIn ? { options: [], allowCustomAnswer: false } : {}),
   }));

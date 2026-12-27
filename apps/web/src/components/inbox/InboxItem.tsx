@@ -35,7 +35,11 @@ import {
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { type ForkInboxFacts, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import {
+  type ForkInboxFacts,
+  normalizeForkEscapedNewlines,
+  withoutForkFacts,
+} from "@t3tools/contracts/forkInboxFacts";
 import {
   type ForkInboxItemResult,
   isForkInboxThreadSource,
@@ -282,14 +286,15 @@ export function Changed({ before }: { before: ReturnType<typeof forkInboxBefore>
 
 export function InboxProse(props: { text: string; threadRef: ScopedThreadRef }) {
   const cwd = useThreadCwd(props.threadRef);
+  const text = normalizeForkEscapedNewlines(props.text);
   return (
     <ChatMarkdown
-      text={props.text}
+      text={text}
       cwd={cwd}
       threadRef={props.threadRef}
       renderInsights
       previewMarkdownFences
-      lineBreaks={shouldPreserveAssistantLineBreaks(props.text)}
+      lineBreaks={shouldPreserveAssistantLineBreaks(text)}
     />
   );
 }
@@ -551,7 +556,7 @@ function QuestionItem(
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
-      : single.forkContext
+      : normalizeForkEscapedNewlines(single.forkContext)
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);

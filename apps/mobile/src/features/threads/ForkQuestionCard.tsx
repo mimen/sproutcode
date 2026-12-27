@@ -17,6 +17,7 @@ import {
   type ThreadFeedActivity,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
@@ -359,13 +360,14 @@ export function QuestionMarkdown(props: {
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
 }) {
+  const value = normalizeForkEscapedNewlines(props.value);
   return (
     <QuestionText
-      markdown={props.value}
+      markdown={value}
       environmentId={props.environmentId}
       threadId={props.threadId}
       workspaceRoot={props.workspaceRoot}
-      setDirection={markdownProseDirection(props.value)}
+      setDirection={markdownProseDirection(value)}
       preserveSoftBreaks
     />
   );

@@ -221,18 +221,39 @@ const factLines = (facts: ForkInboxFacts["facts"]) =>
         .join("\n")
     : "";
 
+const INLINE_CODE_SPLIT = /(`+[^`]*?`+)/g;
+const ESCAPED_BREAK_CUE =
+  /\\r\\n|\\n\\n|\\n(?:\s*[-*+>#]|\s*\d+\.\s|\*\*|!\[)|(?<=[.!?:)\]])\\n(?=[A-Z0-9*\-#>[\s])/;
+const ESCAPED_NEWLINE = /(?<!\\)\\r\\n|(?<!\\)\\n/g;
+
+/**
+ * Some providers emit double-escaped `\\n` sequences inside single-line JSON string tool arguments.
+ * Unescape them in prose outside inline code spans when no real newlines are present.
+ */
+export function normalizeForkEscapedNewlines(text: string): string {
+  if (text.includes("\n") || !text.includes("\\n")) return text;
+  const parts = text.split(INLINE_CODE_SPLIT);
+  const prose = parts.filter((_, index) => index % 2 === 0).join("");
+  if (!ESCAPED_BREAK_CUE.test(prose)) return text;
+  return parts
+    .map((part, index) => (index % 2 === 1 ? part : part.replace(ESCAPED_NEWLINE, "\n")))
+    .join("");
+}
+
 /** A task's facts also end its context, for the readers that show only that: phones, chat, search. */
 export function withForkFacts(
   context: string,
   facts: ForkInboxFacts["facts"],
   maxLength = Infinity,
 ): string {
-  const full = withoutForkFacts(context, facts) + factLines(facts);
-  return full.length <= maxLength ? full : context;
+  const normalized = normalizeForkEscapedNewlines(context);
+  const full = withoutForkFacts(normalized, facts) + factLines(facts);
+  return full.length <= maxLength ? full : normalized;
 }
 
 /** The context alone, for a client that draws the facts itself. */
 export function withoutForkFacts(context: string, facts: ForkInboxFacts["facts"]): string {
+  const normalized = normalizeForkEscapedNewlines(context);
   const lines = factLines(facts);
-  return lines && context.endsWith(lines) ? context.slice(0, -lines.length) : context;
+  return lines && normalized.endsWith(lines) ? normalized.slice(0, -lines.length) : normalized;
 }

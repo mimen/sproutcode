@@ -3,6 +3,7 @@ import type {
   ThreadUserInputQuestion,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import { View } from "nitro-ui-renderer";
 import type { ReactNode } from "react";
 
@@ -39,7 +40,10 @@ export function ForkFormExtras(props: {
   return (
     <>
       {question.forkContext && (
-        <MessageMarkdown threadRef={threadRef} text={question.forkContext} />
+        <MessageMarkdown
+          threadRef={threadRef}
+          text={normalizeForkEscapedNewlines(question.forkContext)}
+        />
       )}
       <ForkPreparedAction threadRef={threadRef} requestId={requestId} question={question} />
       {question.forkSignInInstanceId && (

@@ -1,6 +1,7 @@
 import { splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
@@ -162,9 +163,13 @@ function Passage({
         )}
       </div>
       {!isShort && question.forkContext && (
-        <ForkFoldedContext id={item.id} text={question.forkContext} isFoldable={!request}>
+        <ForkFoldedContext
+          id={item.id}
+          text={normalizeForkEscapedNewlines(question.forkContext)}
+          isFoldable={!request}
+        >
           <ChatMarkdown
-            text={question.forkContext}
+            text={normalizeForkEscapedNewlines(question.forkContext)}
             cwd={questions?.cwd ?? workspaceRoot}
             threadRef={threadRef ?? undefined}
             lineBreaks

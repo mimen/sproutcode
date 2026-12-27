@@ -1,4 +1,5 @@
 import { isShortContext } from "@t3tools/client-runtime/state/fork-answering";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
@@ -19,7 +20,9 @@ export const isAnsweredOnCard = (question: Question) =>
 export const skipsChat = (question: Question) =>
   !isAnsweredOnCard(question) &&
   question.forkFacts?.pullRequest === undefined &&
-  isShortContext(question.forkContext);
+  isShortContext(
+    question.forkContext ? normalizeForkEscapedNewlines(question.forkContext) : undefined,
+  );
 
 /** An open request whose short context sits beside its question on the composer. */
 export const isOnComposerOnly = (item: OrchestrationV2TurnItem) =>

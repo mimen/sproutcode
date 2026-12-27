@@ -1,5 +1,9 @@
 import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
-import { keptConfirm, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import {
+  keptConfirm,
+  normalizeForkEscapedNewlines,
+  withForkFacts,
+} from "@t3tools/contracts/forkInboxFacts";
 import { ForkBotUpdateInputs } from "@t3tools/contracts/forkUpdates";
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
@@ -130,7 +134,12 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
                   if (item.kind === "do")
                     return { ...item, context: withForkFacts(item.context, item.facts, 2_000) };
                   const before = botReport?.items?.find(({ id }) => id === item.id);
-                  return { ...keptConfirm(before, item), ...item, quiet: true as const };
+                  return {
+                    ...keptConfirm(before, item),
+                    ...item,
+                    context: normalizeForkEscapedNewlines(item.context),
+                    quiet: true as const,
+                  };
                 }),
                 ...(input.clearItems ? { clearItems: true } : {}),
               }),

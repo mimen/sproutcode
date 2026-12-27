@@ -20,7 +20,7 @@ import {
   forkInboxRequestId,
   isForkInboxItemRequest,
 } from "@t3tools/contracts/forkInbox";
-import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxFacts, normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import {
   lowerForkUpdate,
   rateForkUpdate,
@@ -64,7 +64,7 @@ function reportItemQuestion(item: ForkBotItem): OrchestrationV2UserInputQuestion
     question: item.question ?? item.summary,
     options: item.options ?? [],
     ...(item.multiSelect ? { multiSelect: true } : {}),
-    ...(item.context ? { forkContext: item.context } : {}),
+    ...(item.context ? { forkContext: normalizeForkEscapedNewlines(item.context) } : {}),
     ...(Object.keys(facts).length ? { forkFacts: facts } : {}),
     ...(item.kind === "do" ? { forkTask: true, allowCustomAnswer: true } : {}),
     ...(item.manualAuth ? { forkManualAuth: true } : {}),

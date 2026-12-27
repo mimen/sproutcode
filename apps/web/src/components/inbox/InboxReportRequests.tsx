@@ -1,4 +1,5 @@
 import type { ForkInboxBriefingRequest } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxClosing,
@@ -245,7 +246,9 @@ function OpenCard(props: {
                 attached={attached}
                 request={question.request}
                 disabled={disabled}
-                context={single.forkContext}
+                context={
+                  single.forkContext ? normalizeForkEscapedNewlines(single.forkContext) : undefined
+                }
                 footer={<ShowInChat entry={entry} itemId={item.id} />}
                 questions={{
                   threadRef: question.threadRef,
