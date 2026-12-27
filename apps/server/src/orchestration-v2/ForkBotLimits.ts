@@ -336,23 +336,30 @@ export const makeOrchestratorBotRouting = Effect.fnUntraced(function* <MappedErr
       : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
   });
 
-  const routeQueuedBotRun = Effect.fnUntraced(function* <WriteErr>(
-    projection: OrchestrationV2ThreadProjection,
-    pick: ModelSelection | undefined,
+  const queuedBotRouter = <WriteErr>(
     write: (
       events: ReadonlyArray<Omit<OrchestrationV2DomainEvent, "id">>,
     ) => Effect.Effect<void, WriteErr>,
-  ) {
-    const bot = yield* placeForkBot(projection, pick);
-    if (bot === null) return null;
-    yield* write(bot.events);
-    return {
-      projection: { ...projection, thread: bot.thread },
-      held: bot.held,
-      limited: bot.limited,
-      modelSelection: bot.limited ? bot.thread.modelSelection : undefined,
-    };
-  });
+    followsCurrent: (message: OrchestrationV2ConversationMessage | undefined) => boolean,
+  ) =>
+    Effect.fnUntraced(function* (
+      projection: OrchestrationV2ThreadProjection,
+      run: OrchestrationV2Run,
+      message: OrchestrationV2ConversationMessage | undefined,
+    ) {
+      const bot = yield* placeForkBot(
+        projection,
+        followsCurrent(message) ? undefined : run.modelSelection,
+      );
+      if (bot === null) return null;
+      yield* write(bot.events);
+      return {
+        projection: { ...projection, thread: bot.thread },
+        held: bot.held,
+        limited: bot.limited,
+        modelSelection: bot.limited ? bot.thread.modelSelection : undefined,
+      };
+    });
 
   const routeBotTurn = Effect.fnUntraced(function* <EmitErr>(
     projection: OrchestrationV2ThreadProjection,
@@ -398,7 +405,7 @@ export const makeOrchestratorBotRouting = Effect.fnUntraced(function* <MappedErr
     return { aborted: false as const, projection: nextProjection, command: nextCommand, held };
   });
 
-  return { placeForkBot, routeQueuedBotRun, routeBotTurn };
+  return { placeForkBot, queuedBotRouter, routeBotTurn };
 });
 type PlaceForkBot = Effect.Success<ReturnType<typeof makeOrchestratorBotRouting>>["placeForkBot"];
 
