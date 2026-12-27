@@ -1,43 +1,20 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
-import type {
-  ForkCommaDraftHistoryResult,
-  ForkCommaDraftMessage,
-  ForkCommaDraftVersion,
-} from "@t3tools/contracts/forkCommaDrafts";
+import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useStableCallback } from "../../hooks/useStableCallback";
 import { useTheme } from "../../hooks/useTheme";
-import { observeIntersection } from "../../lib/observeIntersection";
-import { observeResize } from "../../lib/observeResize";
-import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDayAwareTimestamp, formatShortTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import {
-  commaConversationKey,
-  keepCommaConversation,
-  useCommaConversations,
-} from "./commaDraftEdits";
 import { PierreEntryIcon } from "./PierreEntryIcon";
-
-export type ForkConversationDraft = Pick<
-  ForkBotDraft,
-  "threadId" | "turnItemId" | "platform" | "version" | "moved"
-> & {
-  readonly environmentId: EnvironmentId;
-  readonly conversationId: string;
-};
+import { useCommaConversation } from "./useCommaConversation";
+import type { CommaDraftItem } from "./useCommaDraft";
 
 /** The files a message carries, by name. */
 export function DraftFiles({ names }: { readonly names: readonly string[] }) {
@@ -205,140 +182,34 @@ export function ConversationMessages(props: {
   });
 }
 
-export function ForkDraftConversation({ draft }: { readonly draft: ForkConversationDraft }) {
-  const allowed = useAtomValue(
-    serverEnvironment.getCommaDraftHistory.permissionAtom(draft.environmentId),
-  );
-  if (!allowed || !draft.version) return null;
-  return <Conversation draft={draft} expected={draft.version} />;
-}
-
-function mergePage(
-  current: ForkCommaDraftHistoryResult | undefined,
-  page: ForkCommaDraftHistoryResult,
-  earlier: boolean,
-) {
-  if (!current) return page;
-  const oldest = earlier ? page : current;
-  const newest = earlier ? current : page;
-  const overlap = oldest.messages.findIndex((message) => message.id === newest.messages[0]?.id);
-  if (!earlier && (overlap <= 0 || !page.nextCursor)) return page;
-  return {
-    ...oldest,
-    messages: [...oldest.messages.slice(0, overlap < 0 ? undefined : overlap), ...newest.messages],
-  };
-}
-
-const viewportOf = (list: HTMLElement | null) =>
-  list?.closest<HTMLElement>("[data-slot=scroll-area-viewport]") ?? null;
-const atEnd = (el: HTMLElement) => el.scrollHeight - el.clientHeight - el.scrollTop < 4;
-
-function Conversation({
-  draft,
-  expected,
+/** The row that says where a conversation stands, and opens it above the draft. */
+export function ForkDraftConversation({
+  environmentId,
+  item,
 }: {
-  readonly draft: ForkConversationDraft;
-  readonly expected: ForkCommaDraftVersion;
+  readonly environmentId: EnvironmentId;
+  readonly item: CommaDraftItem;
 }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const timestamp = useClientSettings((settings) => settings.timestampFormat);
-  const view = useOwnerWindow();
-  const chat = draft.platform !== "gmail";
-  const conversation = commaConversationKey(draft.environmentId, draft.conversationId);
-  const history = useCommaConversations((state) => state.conversations.get(conversation));
+  const chat = item.platform !== "gmail";
   const [open, setOpen] = useState(chat);
   const [large, setLarge] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const anchor = useRef<number | null>(null);
-  const pinned = useRef(true);
-  const list = useRef<HTMLOListElement>(null);
-  const request = useRef<AbortController | null>(null);
-  const read = useAtomCommand(serverEnvironment.getCommaDraftHistory, { reportFailure: false });
-  const load = useStableCallback(async (version: ForkCommaDraftVersion, cursor?: string) => {
-    if (request.current || view.document.hidden) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true);
-    const result = await read(
-      {
-        environmentId: draft.environmentId,
-        input: {
-          threadId: draft.threadId,
-          turnItemId: draft.turnItemId,
-          expected: version,
-          ...(cursor ? { cursor } : {}),
-        },
-      },
-      { signal: controller.signal },
-    );
-    if (controller.signal.aborted) return;
-    request.current = null;
-    setBusy(false);
-    setFailed(result._tag !== "Success");
-    if (result._tag !== "Success") return;
-    const el = viewportOf(list.current);
-    anchor.current = !el || atEnd(el) ? null : el.scrollTop - (cursor ? el.scrollHeight : 0);
-    keepCommaConversation(conversation, (current) => mergePage(current, result.value, !!cursor));
-  });
-
-  const { draftId, draftUpdatedAt } = expected;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only visible conversations subscribe to the Comma feed.
-  useEffect(() => {
-    if (!visible) return;
-    const refresh = () => void load({ draftId, draftUpdatedAt });
-    // A folded email thread loads once too. The read also has the server check the draft with Comma.
-    refresh();
-    const stop = () => {
-      request.current?.abort();
-      request.current = null;
-    };
-    if (!open) return stop;
-    const timer = view.setInterval(refresh, 30_000);
-    view.document.addEventListener("visibilitychange", refresh);
-    return () => {
-      view.clearInterval(timer);
-      view.document.removeEventListener("visibilitychange", refresh);
-      stop();
-    };
-  }, [load, open, visible, view, draftId, draftUpdatedAt]);
-
-  const movedAt = draft.moved?.at;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card just said somebody wrote, so their message has to be here
-  useEffect(() => {
-    if (movedAt !== undefined && visible) void load({ draftId, draftUpdatedAt });
-  }, [load, movedAt, visible, draftId, draftUpdatedAt]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain the reading position when earlier messages are inserted.
-  useLayoutEffect(() => {
-    const rows = list.current;
-    const el = viewportOf(rows);
-    if (!el || !rows || !open || !history) return;
-    const y = anchor.current;
-    el.scrollTop = y === null ? el.scrollHeight : y < 0 ? el.scrollHeight + y : y;
-    return observeResize([rows, el], () => {
-      if (pinned.current) el.scrollTop = el.scrollHeight;
-    });
-  }, [history, open]);
+  const { allowed, history, busy, failed, watch, list, onScroll, reload, loadEarlier, showNewest } =
+    useCommaConversation(environmentId, item, open);
+  if (!allowed) return null;
 
   const latest = history?.messages.at(-1);
   const resize = large ? gt`Shrink conversation` : gt`Expand conversation`;
   return (
-    <div
-      className="group/conversation relative min-w-0 border-t border-border/70"
-      ref={(node) =>
-        node ? observeIntersection(node, (entry) => setVisible(entry.isIntersecting)) : undefined
-      }
-    >
+    <div className="group/conversation relative min-w-0 border-t border-border/70" ref={watch}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => {
-          anchor.current = null;
-          pinned.current = true;
+          showNewest();
           setOpen(!open);
         }}
         className="flex h-9 w-full cursor-pointer items-center gap-2 px-4 text-left text-xs outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -402,12 +273,7 @@ function Conversation({
           className="flex items-center gap-1 px-4 pb-2 text-xs text-muted-foreground"
         >
           <T>Could not refresh conversation.</T>
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={busy}
-            onClick={() => void load(expected)}
-          >
+          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={reload}>
             <T>Try again</T>
           </Button>
         </div>
@@ -426,22 +292,11 @@ function Conversation({
           aria-label={gt`Conversation`}
           aria-busy={busy}
           className={cn("h-auto", large ? "max-h-[60dvh]" : chat ? "max-h-72" : "max-h-44")}
-          onScrollCapture={(event) => {
-            const el = viewportOf(list.current);
-            if (!el || event.target !== el) return;
-            pinned.current = atEnd(el);
-            if (el.scrollTop < 20 && !atEnd(el) && history.nextCursor && !failed)
-              void load(expected, history.nextCursor);
-          }}
+          onScrollCapture={onScroll}
         >
           {history.nextCursor ? (
             <div className="flex justify-center">
-              <Button
-                size="xs"
-                variant="ghost-muted"
-                disabled={busy}
-                onClick={() => void load(expected, history.nextCursor)}
-              >
+              <Button size="xs" variant="ghost-muted" disabled={busy} onClick={loadEarlier}>
                 <T>Earlier messages</T>
               </Button>
             </div>

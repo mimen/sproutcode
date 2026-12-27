@@ -1,20 +1,13 @@
 // fork: comma-drafts. A draft the agent placed in Comma, edited and sent from the thread.
-import { useAtomValue } from "@effect/atom-react";
+// State and actions live in useCommaDraft and useCommaConversation; everything here only draws them.
 import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxBefore, forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import type {
-  ForkCommaDraftAction,
-  ForkCommaDraftPlatform,
-} from "@t3tools/contracts/forkCommaDrafts";
+import { forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
+import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
@@ -24,36 +17,22 @@ import {
   SendIcon,
   Undo2Icon,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
-import { useNowMinute } from "../../hooks/useNowMinute";
-import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
-import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { refreshForkInbox } from "../../state/forkInbox";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { CommaClosedDraft, type CommaDraftItem, DraftRecipient } from "./CommaClosedDraft";
-import {
-  type CommaDraftSource,
-  commaDraftEdit,
-  commaDraftKey,
-  editCommaDraft,
-  keepCommaDraftOriginal,
-  undoCommaDraftEdit,
-  useCommaDraftEdits,
-} from "./commaDraftEdits";
-import {
-  DraftFiles,
-  firstName,
-  ForkDraftConversation,
-  type ForkConversationDraft,
-} from "./ForkDraftConversation";
+import { CommaClosedDraft, DraftRecipient } from "./CommaClosedDraft";
+import { DraftFiles, firstName, ForkDraftConversation } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
-import { snoozedDraftUntil } from "./ForkInboxSnooze.logic";
+import {
+  type CommaDraftControls,
+  type CommaDraftItem,
+  type CommaDraftPage,
+  useCommaDraft,
+} from "./useCommaDraft";
 
 export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   imessage: IMessageIcon,
@@ -61,144 +40,58 @@ export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   slack: SlackIcon,
 };
 
-/** What an open draft's last send or its conversation did since it was written. */
-function CommaDraftNotes({
-  draft,
-}: {
-  readonly draft: Pick<ForkBotDraft, "draftDelivery" | "moved" | "platform">;
-}) {
-  const m = useMessages();
-  const failure = commaDraftFailureLine(draft, m);
-  const moved = commaDraftMovedLine(draft.moved, m);
-  return (
-    <>
-      {failure !== null ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={<p role="status" className="self-start text-xs text-destructive" />}
-          >
-            {failure}
-          </TooltipTrigger>
-          {draft.draftDelivery?.reason ? (
-            <TooltipPopup>{draft.draftDelivery.reason}</TooltipPopup>
-          ) : null}
-        </Tooltip>
-      ) : null}
-      {moved !== null ? (
-        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
-          {moved}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-export interface CommaDraftPage {
-  readonly send: (action: ForkCommaDraftAction) => void;
-  readonly snooze: (until: string | null) => void;
-  readonly discard: () => void;
-}
-
 export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
-  /** Takes the card's buttons, for a page that lets the user undo them and moves on by itself. */
   readonly page?: CommaDraftPage | undefined;
   /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
 }) {
-  const { item } = props;
+  const { environmentId, item } = props;
   const m = useMessages();
-  const act = useAtomCommand(serverEnvironment.actOnCommaDraft, {
-    label: "act on comma draft",
-    reportFailure: false,
-  });
-  const canAct = useAtomValue(
-    serverEnvironment.actOnCommaDraft.permissionAtom(props.environmentId),
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [editedInComma, setEditedInComma] = useState(false);
-  // Two clicks can land before a render.
-  const inFlight = useRef(false);
+  const draft = useCommaDraft(props);
   const Icon = COMMA_DRAFT_ICON[item.platform];
-  const draft = {
-    environmentId: props.environmentId,
-    threadId: item.threadId,
-    turnItemId: item.id,
-    conversationId: item.conversationId,
-    version: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
-    text: item.text,
-    recipientAddress: item.recipientAddress,
-    platform: item.platform,
-    subject: item.subject,
-    moved: item.moved,
-  };
-
-  const run = async (action: ForkCommaDraftAction) => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError(null);
-    const result = await act({
-      environmentId: props.environmentId,
-      input: {
-        threadId: item.threadId,
-        turnItemId: item.id,
-        expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
-        action,
-      },
-    }).finally(() => {
-      inFlight.current = false;
-      setBusy(false);
-    });
-    if (result._tag === "Success") {
-      if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
-        const { edits, originals } = useCommaDraftEdits.getState();
-        const previous = commaDraftEdit(edits, draft);
-        const next = { ...draft, text: action.text, version: result.value.savedVersion };
-        if (previous.subject !== undefined && !edits.has(commaDraftKey(next)))
-          editCommaDraft(next, { subject: previous.subject });
-        keepCommaDraftOriginal(next, originals.get(commaDraftKey(draft)) ?? item.text);
-      }
-      if (action.type === "snooze" && result.value.outcome === "snoozed") {
-        void refreshForkInbox(props.environmentId);
-      }
-      setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) return;
-    setError(
-      commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
-        m(msg("Could not reach Comma. Try again.")),
-    );
-  };
-
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
-    return (
-      <CommaClosedDraft
-        environmentId={props.environmentId}
-        item={item}
-        Icon={Icon}
-        disabled={busy || !canAct}
-        error={error}
-        onAction={run}
-      />
-    );
+    return <CommaClosedDraft environmentId={environmentId} item={item} Icon={Icon} draft={draft} />;
   }
-
   return (
-    <OpenDraft
-      item={item}
-      draft={draft}
-      Icon={Icon}
-      busy={busy || props.held === true}
-      canAct={canAct}
-      error={error}
-      editedInComma={editedInComma}
-      onAction={run}
-      page={props.page}
-    />
+    <section
+      data-v2-item-type={item.type}
+      aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
+      className="@container/draft min-w-0 rounded-2xl border border-primary/25 bg-card shadow-sm shadow-primary/8 dark:border-primary/50"
+    >
+      <DraftHeader item={item} Icon={Icon} />
+      {/* Comma shows a conversation beside a draft, and sending took this one. */}
+      {draft.failed ? null : <ForkDraftConversation environmentId={environmentId} item={item} />}
+      <div className="flex min-w-0 flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-primary/4 p-3">
+        <DraftFields item={item} draft={draft} />
+        <DraftNotes draft={item} />
+        {draft.error !== null ? (
+          <p role="alert" className="text-xs text-destructive">
+            {draft.error}
+          </p>
+        ) : null}
+        <DraftActions environmentId={environmentId} item={item} draft={draft} />
+      </div>
+    </section>
+  );
+}
+
+function DraftHeader({ item, Icon }: { item: CommaDraftItem; Icon: Icon }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+      <DraftRecipient item={item} Icon={Icon} />
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+      >
+        <span className="max-sm:sr-only">
+          <T>Open in Comma</T>
+        </span>
+        <ArrowUpRightIcon aria-hidden />
+      </Button>
+    </div>
   );
 }
 
@@ -246,6 +139,83 @@ function DraftTint({ before, text }: { before: string; text: string }) {
   );
 }
 
+function DraftFields({ item, draft }: { item: CommaDraftItem; draft: CommaDraftControls }) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <>
+      {draft.subject !== null ? (
+        <DraftField label={gt`Subject`}>
+          <input
+            aria-label={gt`Subject`}
+            dir="auto"
+            value={draft.subject}
+            disabled={draft.disabled}
+            onChange={(event) => draft.setSubject(event.currentTarget.value)}
+            onKeyDown={draft.onKeyDown}
+            className="block w-full bg-transparent px-3 pt-0.5 pb-1.5 text-base leading-6 font-medium outline-none sm:text-sm sm:leading-5.5"
+          />
+        </DraftField>
+      ) : null}
+      <DraftField label={gt`Message`}>
+        <span className="relative block">
+          {draft.before !== null ? <DraftTint before={draft.before} text={draft.text} /> : null}
+          <textarea
+            aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
+            dir="auto"
+            value={draft.text}
+            disabled={draft.disabled}
+            onChange={(event) => draft.setText(event.currentTarget.value)}
+            onBlur={draft.onBlur}
+            onKeyDown={draft.onKeyDown}
+            className={cn(
+              "relative block field-sizing-content min-h-14 w-full resize-none bg-transparent outline-none",
+              MESSAGE_TEXT,
+            )}
+          />
+        </span>
+        {item.attachments.length > 0 ? (
+          <span className="block px-3 pb-3">
+            <DraftFiles names={item.attachments} />
+          </span>
+        ) : null}
+      </DraftField>
+    </>
+  );
+}
+
+/** What an open draft's last send or its conversation did since it was written. */
+function DraftNotes({
+  draft,
+}: {
+  readonly draft: Pick<ForkBotDraft, "draftDelivery" | "moved" | "platform">;
+}) {
+  const m = useMessages();
+  const failure = commaDraftFailureLine(draft, m);
+  const moved = commaDraftMovedLine(draft.moved, m);
+  return (
+    <>
+      {failure !== null ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={<p role="status" className="self-start text-xs text-destructive" />}
+          >
+            {failure}
+          </TooltipTrigger>
+          {draft.draftDelivery?.reason ? (
+            <TooltipPopup>{draft.draftDelivery.reason}</TooltipPopup>
+          ) : null}
+        </Tooltip>
+      ) : null}
+      {moved !== null ? (
+        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
+          {moved}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 /** A person by first name, or a channel. A group, number or address stays out of the button. */
 function shortRecipient(name: string) {
   if (/^#[\w-]{1,24}$/.test(name)) return name;
@@ -254,189 +224,66 @@ function shortRecipient(name: string) {
   return /^\p{L}[\p{L}'’.-]{0,19}$/u.test(first) ? first : null;
 }
 
-function OpenDraft(props: {
-  readonly item: CommaDraftItem;
-  readonly draft: CommaDraftSource & ForkConversationDraft;
-  readonly Icon: Icon;
-  readonly busy: boolean;
-  readonly canAct: boolean;
-  readonly error: string | null;
-  readonly editedInComma: boolean;
-  readonly onAction: (action: ForkCommaDraftAction) => Promise<void>;
-  readonly page: CommaDraftPage | undefined;
+function DraftActions({
+  environmentId,
+  item,
+  draft,
+}: {
+  environmentId: EnvironmentId;
+  item: CommaDraftItem;
+  draft: CommaDraftControls;
 }) {
-  const { item, page } = props;
-  const gt = useGT();
   const m = useMessages();
-  const now = `${useNowMinute()}Z`;
-  const snoozedUntil = snoozedDraftUntil(item, Date.parse(now));
-  const draft = props.draft;
-  const { edits, originals } = useCommaDraftEdits();
-  const edit = commaDraftEdit(edits, draft);
-  const original = originals.get(commaDraftKey(draft)) ?? item.text;
-  const { text } = edit;
-  const subject = edit.subject ?? item.subject ?? "";
-  const disabled = props.busy || !props.canAct;
-  const failed = item.draftDelivery?.state === "failed";
-  const canSend = !disabled && text.trim().length > 0;
+  const { disabled, snoozedUntil } = draft;
   const recipient = shortRecipient(item.recipientName);
-  const before = forkInboxBefore(item)?.text ?? null;
-  const edited = text !== original || subject !== (item.subject ?? "");
-
-  const send = () => {
-    if (!canSend) return;
-    const action = {
-      type: "send" as const,
-      text,
-      seenMovedAt: item.moved?.at ?? null,
-      ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
-    };
-    if (page) page.send(action);
-    else void props.onAction(action);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
-      send();
-    }
-  };
-
-  const undo = () => {
-    // A page saves nothing on its own, so there the agent's words wait for the send like any edit.
-    if (undoCommaDraftEdit(draft, original) && !page)
-      void props.onAction({ type: "save", text: original });
-  };
-  const snooze = (until: string | null) => {
-    if (page) page.snooze(until);
-    else void props.onAction({ type: "snooze", snoozedUntil: until });
-  };
-  const discard = () => {
-    if (page) page.discard();
-    else void props.onAction({ type: "discard" });
-  };
-
   return (
-    <section
-      data-v2-item-type={item.type}
-      aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
-      className="@container/draft min-w-0 rounded-2xl border border-primary/25 bg-card shadow-sm shadow-primary/8 dark:border-primary/50"
-    >
-      <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-        <DraftRecipient item={item} Icon={props.Icon} />
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
-        >
-          <span className="max-sm:sr-only">
-            <T>Open in Comma</T>
-          </span>
-          <ArrowUpRightIcon aria-hidden />
-        </Button>
-      </div>
-      {/* Comma shows a conversation beside a draft, and sending took this one. */}
-      {failed ? null : <ForkDraftConversation draft={draft} />}
-      <div className="flex min-w-0 flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-primary/4 p-3">
-        {item.subject !== undefined ? (
-          <DraftField label={gt`Subject`}>
-            <input
-              aria-label={gt`Subject`}
-              dir="auto"
-              value={subject}
-              disabled={disabled}
-              onChange={(event) => editCommaDraft(draft, { subject: event.currentTarget.value })}
-              onKeyDown={onKeyDown}
-              className="block w-full bg-transparent px-3 pt-0.5 pb-1.5 text-base leading-6 font-medium outline-none sm:text-sm sm:leading-5.5"
-            />
-          </DraftField>
-        ) : null}
-        <DraftField label={gt`Message`}>
-          <span className="relative block">
-            {before !== null && text === item.text ? (
-              <DraftTint before={before} text={text} />
-            ) : null}
-            <textarea
-              aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
-              dir="auto"
-              value={text}
-              disabled={disabled}
-              onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
-              onBlur={(event) => {
-                // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
-                if (page) return;
-                if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
-                if (text !== item.text && text.trim().length > 0) {
-                  void props.onAction({ type: "save", text });
-                }
-              }}
-              onKeyDown={onKeyDown}
-              className={cn(
-                "relative block field-sizing-content min-h-14 w-full resize-none bg-transparent outline-none",
-                MESSAGE_TEXT,
-              )}
-            />
-          </span>
-          {item.attachments.length > 0 ? (
-            <span className="block px-3 pb-3">
-              <DraftFiles names={item.attachments} />
-            </span>
-          ) : null}
-        </DraftField>
-        <CommaDraftNotes draft={item} />
-        {props.error !== null ? (
-          <p role="alert" className="text-xs text-destructive">
-            {props.error}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
-          <div className="me-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-            {edited ? (
-              <Button size="sm" variant="ghost-muted" disabled={disabled} onClick={undo}>
-                <Undo2Icon aria-hidden />
-                <T>Undo edits</T>
-              </Button>
-            ) : null}
-            {props.editedInComma ? (
-              <T>Edited in Comma</T>
-            ) : snoozedUntil ? (
-              <>
-                <ClockIcon aria-hidden className="ms-1 size-3" />
-                {snoozeWakeLabel(snoozedUntil, { now }, m)}
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() => snooze(null)}
-                >
-                  <AlarmClockOffIcon />
-                  <T>Wake</T>
-                </Button>
-              </>
-            ) : null}
-          </div>
-          {snoozedUntil ? null : (
-            <SnoozeMenu
-              size="sm"
-              environmentId={draft.environmentId}
-              disabled={disabled}
-              snooze={snooze}
-            />
-          )}
-          <Button size="sm" variant="outline" disabled={disabled} onClick={discard}>
-            <T>Discard</T>
+    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+      <div className="me-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+        {draft.edited ? (
+          <Button size="sm" variant="ghost-muted" disabled={disabled} onClick={draft.undo}>
+            <Undo2Icon aria-hidden />
+            <T>Undo edits</T>
           </Button>
-          <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
-            {failed ? (
-              <T>Try again</T>
-            ) : recipient ? (
-              m(msg`Send to ${{ name: recipient }}`)
-            ) : (
-              <T>Send</T>
-            )}
-            <SendIcon aria-hidden />
-          </Button>
-        </div>
+        ) : null}
+        {draft.editedInComma ? (
+          <T>Edited in Comma</T>
+        ) : snoozedUntil ? (
+          <>
+            <ClockIcon aria-hidden className="ms-1 size-3" />
+            {snoozeWakeLabel(snoozedUntil, { now: draft.now }, m)}
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => draft.snooze(null)}
+            >
+              <AlarmClockOffIcon />
+              <T>Wake</T>
+            </Button>
+          </>
+        ) : null}
       </div>
-    </section>
+      {snoozedUntil ? null : (
+        <SnoozeMenu
+          size="sm"
+          environmentId={environmentId}
+          disabled={disabled}
+          snooze={draft.snooze}
+        />
+      )}
+      <Button size="sm" variant="outline" disabled={disabled} onClick={draft.discard}>
+        <T>Discard</T>
+      </Button>
+      <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!draft.canSend} onClick={draft.send}>
+        {draft.failed ? (
+          <T>Try again</T>
+        ) : recipient ? (
+          m(msg`Send to ${{ name: recipient }}`)
+        ) : (
+          <T>Send</T>
+        )}
+        <SendIcon aria-hidden />
+      </Button>
+    </div>
   );
 }

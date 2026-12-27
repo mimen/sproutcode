@@ -303,7 +303,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 
 #### Message drafts
 
-With the Comma messaging integration, agents can prepare drafts for review. Edit, send or discard a draft directly in the thread. Only you can send it. <!-- features: comma-drafts -->
+With the Comma messaging integration, agents can prepare drafts for review. Edit, snooze, send or discard a draft on its card, in the thread or the Inbox. Undo edits brings back the agent's words. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it. <!-- features: comma-drafts -->
 
 </details>
 

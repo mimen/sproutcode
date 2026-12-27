@@ -1,13 +1,7 @@
 // fork: comma-drafts. A draft that is no longer open: one row, and for a sent one its conversation.
 import { commaDraftClosedLabel } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import {
-  forkCommaDraftState,
-  type ForkCommaDraftAction,
-  type ForkCommaDraftMessage,
-} from "@t3tools/contracts/forkCommaDrafts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import * as DateTime from "effect/DateTime";
+import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
 import {
   ArrowUpRightIcon,
@@ -24,10 +18,9 @@ import { cn } from "../../lib/utils";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import type { Icon } from "../Icons";
 import { Button } from "../ui/button";
-import { commaConversationKey, useCommaConversations } from "./commaDraftEdits";
 import { ConversationMessages } from "./ForkDraftConversation";
-
-export type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
+import { commaDraftSentAt, useSentConversation } from "./useCommaConversation";
+import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 
 /** Who a draft goes to: the app's logo, the person and their address. */
 export function DraftRecipient({ item, Icon }: { item: CommaDraftItem; Icon: Icon }) {
@@ -48,13 +41,13 @@ export function DraftRecipient({ item, Icon }: { item: CommaDraftItem; Icon: Ico
   );
 }
 
-function useClosedLabel(item: CommaDraftItem, sentAt: number) {
+function useClosedLabel(item: CommaDraftItem) {
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   if (item.draftStatus === "open") return item.forkSettledAs;
   const time = formatDayAwareTimestamp(
-    new Date(sentAt).toISOString(),
+    new Date(commaDraftSentAt(item)).toISOString(),
     timestampFormat,
     now,
     undefined,
@@ -79,33 +72,16 @@ function useClosedLabel(item: CommaDraftItem, sentAt: number) {
 function SentConversation({
   environmentId,
   item,
-  sentAt,
   arrived,
 }: {
   environmentId: EnvironmentId;
   item: CommaDraftItem;
-  sentAt: number;
   arrived: boolean;
 }) {
   const gt = useGT();
   const [all, setAll] = useState(false);
-  const history = useCommaConversations((state) =>
-    state.conversations.get(commaConversationKey(environmentId, item.conversationId)),
-  );
+  const { before, sent } = useSentConversation(environmentId, item);
   const chat = item.platform !== "gmail";
-  const sent: ForkCommaDraftMessage = {
-    id: item.id,
-    text: item.text,
-    sender: "",
-    isFromMe: true,
-    sentAt,
-    attachments: item.attachments,
-  };
-  // Another draft in this conversation may have read it again since, with this message in it.
-  const before = (history?.messages ?? []).filter(
-    (message) =>
-      message.sentAt < sentAt && !(message.isFromMe && message.text.trim() === item.text.trim()),
-  );
   const earlier = all ? 0 : Math.max(0, before.length - 2);
   const list = cn("flex flex-col px-4", chat && "gap-1.5");
   return (
@@ -151,19 +127,14 @@ export function CommaClosedDraft(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
   readonly Icon: Icon;
-  /** Nothing can be pressed now. */
-  readonly disabled: boolean;
-  readonly error: string | null;
-  readonly onAction: (action: ForkCommaDraftAction) => Promise<void>;
+  readonly draft: Pick<CommaDraftControls, "disabled" | "error" | "restore">;
 }) {
-  const { item, Icon } = props;
+  const { item, Icon, draft } = props;
   const [viewing, setViewing] = useState(false);
   const sent = item.draftStatus === "sent";
   const state = forkCommaDraftState(item);
   const arrived = state === "sent" || state === "delivered";
-  const sentAt =
-    item.draftDelivery?.at ?? DateTime.toEpochMillis(item.completedAt ?? item.updatedAt);
-  const label = useClosedLabel(item, sentAt);
+  const label = useClosedLabel(item);
   const open = sent && viewing;
 
   const actions = (
@@ -199,12 +170,7 @@ export function CommaClosedDraft(props: {
           {viewing ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
         </Button>
       ) : item.draftStatus === "open" ? null : (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          disabled={props.disabled}
-          onClick={() => void props.onAction({ type: "restore" })}
-        >
+        <Button size="xs" variant="ghost-muted" disabled={draft.disabled} onClick={draft.restore}>
           {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
         </Button>
       )}
@@ -231,18 +197,13 @@ export function CommaClosedDraft(props: {
           {actions}
         </div>
       )}
-      {props.error !== null ? (
+      {draft.error !== null ? (
         <p role="alert" className="px-4 pb-2 text-xs text-destructive">
-          {props.error}
+          {draft.error}
         </p>
       ) : null}
       {open ? (
-        <SentConversation
-          environmentId={props.environmentId}
-          item={item}
-          sentAt={sentAt}
-          arrived={arrived}
-        />
+        <SentConversation environmentId={props.environmentId} item={item} arrived={arrived} />
       ) : null}
     </section>
   );
