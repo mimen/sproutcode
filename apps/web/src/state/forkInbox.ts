@@ -6,6 +6,7 @@ import {
   forkInboxHeld,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -16,13 +17,17 @@ import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
+import { useMessages } from "gt-react";
 import { useEffect } from "react";
 
 import { inboxSession } from "../components/inbox/inboxSession";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { useClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { useProjects } from "./entities";
 import { forkBotsEnvironment, useForkBotsByKey } from "./forkBots";
 import { environmentSummaries } from "./presentation";
 import { useEnvironmentQuery } from "./query";
@@ -104,6 +109,17 @@ export function useInboxBots() {
     useForkBotsByKey(),
     useAtomValue(environmentThreadShells.threadShellsAtom),
   );
+}
+
+/** Where each entry comes from, for the filter and the groups. */
+export function useInboxPlaces() {
+  const bots = useForkBotsByKey();
+  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const projects = useProjects();
+  const projectGrouping = useClientSettings(selectProjectGroupingSettings);
+  const machines = useAtomValue(environmentSummaries.environmentsAtom);
+  const m = useMessages();
+  return createForkInboxPlaces({ shells, bots, projects, projectGrouping, machines, m });
 }
 
 export const inboxThreadRef = (entry: Pick<ForkInboxEntry, "environmentId" | "threadId">) =>

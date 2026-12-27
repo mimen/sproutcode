@@ -75,6 +75,23 @@ export function forkInboxDueLabel(
   return time && (soon || full) ? `${day} ${time}` : day;
 }
 
+/** The same as a sentence, for the open request. */
+export function forkInboxDueSentence(
+  due: string,
+  options: Omit<Parameters<typeof forkInboxDueLabel>[1], "full"> & { readonly expired?: boolean },
+) {
+  const { nowMs, m, expired } = options;
+  const at = new Date(forkBotItemDueMs(due));
+  const passed = at.getTime() < nowMs;
+  const date = forkInboxDueLabel(due, { ...options, full: true });
+  if (expired) return m(msg`Expired ${{ date }}`);
+  if (at.toDateString() !== new Date(nowMs).toDateString())
+    return passed ? m(msg`Was due ${{ date }}`) : m(msg`Due ${{ date }}`);
+  if (due.length <= 10) return m(msg("Due today"));
+  const time = forkInboxDueLabel(due, options);
+  return passed ? m(msg`Was due today at ${{ time }}`) : m(msg`Due today at ${{ time }}`);
+}
+
 export type ForkInboxOutcomeTone = "done" | "quiet" | "warn" | "late";
 export interface ForkInboxOutcomeLabel {
   readonly label: string;

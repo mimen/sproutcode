@@ -1,8 +1,10 @@
 import "~/index.css";
 
+import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { mSource } from "gt-react";
 import type { MouseEvent } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -34,6 +36,18 @@ const bots = {
   of: () => undefined,
   name: () => "Scheduler",
 } as never;
+
+const places = createForkInboxPlaces({
+  shells: [],
+  bots: new Map(),
+  projects: [],
+  projectGrouping: {
+    sidebarProjectGroupingMode: "repository",
+    sidebarProjectGroupingOverrides: {},
+  },
+  machines: [],
+  m: mSource,
+});
 
 const PRESETS = [
   {
@@ -149,6 +163,10 @@ describe("InboxList right-click menu", () => {
           onQuickOnly={() => {}}
           grouping="priority"
           onGrouping={() => {}}
+          sort="due"
+          onSort={() => {}}
+          places={places}
+          filters={[]}
           selected={null}
           settled={null}
           onSelect={() => {}}
@@ -217,6 +235,10 @@ describe("InboxList right-click menu", () => {
           onQuickOnly={() => {}}
           grouping="priority"
           onGrouping={() => {}}
+          sort="due"
+          onSort={() => {}}
+          places={places}
+          filters={[]}
           selected={null}
           settled={null}
           onSelect={() => {}}

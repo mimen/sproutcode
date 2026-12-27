@@ -289,6 +289,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 
 - On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to go to it in the conversation.
 - Switch to **Quick** for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
+- On desktop and web, **Filter** narrows the Inbox to a department, bot, thread, project or machine. **Group** and **Sort** arrange what is left, with a bot's own threads under it.
 - On desktop and web, drag the edge of the list to make it wider or narrower. The app remembers the width.
 - Rate a bot's reports to help it decide what to send next.
 - When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open.

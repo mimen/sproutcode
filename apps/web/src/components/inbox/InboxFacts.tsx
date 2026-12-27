@@ -1,6 +1,7 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxDueLabel,
+  forkInboxDueSentence,
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
@@ -8,6 +9,7 @@ import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CalendarDaysIcon,
+  ClockIcon,
   EyeIcon,
   HourglassIcon,
   SendIcon,
@@ -61,38 +63,35 @@ const TONES = {
 export function InboxDue(props: {
   due: string;
   nowMs: number;
-  /** Beside the title, with room for the day and the time. */
+  /** On the open request, as a sentence. */
   full?: boolean;
   /** Closed because the date passed. */
   expired?: boolean;
-  className?: string;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const date = forkInboxDueLabel(props.due, {
-    nowMs: props.nowMs,
-    full: props.full,
+  const { due, nowMs } = props;
+  const options = {
+    nowMs,
     locale,
-    formatTime: (iso) => formatShortTimestamp(iso, timestampFormat),
+    formatTime: (iso: string) => formatShortTimestamp(iso, timestampFormat),
     m,
-  });
-  const passed = forkBotItemDueMs(props.due) < props.nowMs;
+  };
+  const passed = forkBotItemDueMs(due) < nowMs;
+  const Icon = props.full ? ClockIcon : HourglassIcon;
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 tabular-nums",
-        TONES[forkInboxTone(props.due, props.nowMs)],
-        props.className,
+        "inline-flex shrink-0 items-center tabular-nums",
+        props.full ? "gap-1.5" : "gap-1",
+        props.full && !passed ? "text-muted-foreground" : TONES[forkInboxTone(due, nowMs)],
       )}
     >
-      <HourglassIcon aria-hidden className="size-3 shrink-0" />
-      {props.expired
-        ? gt`Expired ${{ date }}`
-        : props.full && passed
-          ? gt`Was due ${{ date }}`
-          : date}
+      <Icon aria-hidden className={cn("shrink-0", props.full ? "size-3.5" : "size-3")} />
+      {props.full
+        ? forkInboxDueSentence(due, { ...options, expired: props.expired === true })
+        : forkInboxDueLabel(due, options)}
     </span>
   );
 }

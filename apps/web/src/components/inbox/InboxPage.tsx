@@ -5,6 +5,13 @@ import {
   forkInboxUpdatesPage,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
+  arrangeForkInbox,
+  filterForkInbox,
+  filterForkInboxRows,
+  type ForkInboxFilter,
+  toggleForkInboxFilter,
+} from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
   type ForkInboxBriefingEntry,
   forkInboxBriefingHistory,
   forkInboxBriefingId,
@@ -20,7 +27,6 @@ import {
   type ForkInboxHistoryEntry,
   followForkInboxEntry,
   forkInboxTalkId,
-  groupForkInbox,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -50,6 +56,7 @@ import {
   useForkInboxItem,
   useForkPastReports,
   useInboxBots,
+  useInboxPlaces,
 } from "../../state/forkInbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -62,6 +69,7 @@ import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink, SettledDraft } from "./InboxItem";
+import { InboxFilter, InboxFilterChips } from "./InboxFilter";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList } from "./InboxList";
 import { InboxListPane } from "./InboxListPane";
@@ -71,7 +79,8 @@ import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
-const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
+const groupingSchema = Schema.Literals(["priority", "kind", "bot", "project", "none"]);
+const sortSchema = Schema.Literals(["due", "newest", "oldest"]);
 type Selection =
   | {
       readonly type: "entry";
@@ -166,6 +175,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const gt = useGT();
   const inbox = useForkInbox();
   const bots = useInboxBots();
+  const places = useInboxPlaces();
   const actions = useInboxActions();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const narrow = useMediaQuery("(max-width: 899px)");
@@ -175,6 +185,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     "priority",
     groupingSchema,
   );
+  const [sort, setSort] = useLocalStorage("t3code:inbox:sort", "due", sortSchema);
+  const [filters, setFilters] = useState<readonly ForkInboxFilter[]>([]);
   const [quickOnly, setQuickOnly] = useState(false);
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState("");
@@ -188,6 +200,20 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
   const count = inbox.open.length;
+  const words = search.trim();
+  /** The list as these filters leave it, and its requests in the order it shows them. */
+  const listBy = (by: readonly ForkInboxFilter[]) => {
+    const kept = filterForkInbox(inbox, places, by);
+    const visible = filterInbox(kept.open, bots, { quickOnly, search: words });
+    const order = arrangeForkInbox(visible, {
+      group: grouping,
+      sort,
+      places,
+      nowMs: inbox.nowMs,
+    }).flatMap(({ entries }) => entries);
+    return { kept, order };
+  };
+  const { kept: shown, order } = listBy(filters);
   const show = (entry: ForkInboxEntry | undefined, from?: ForkInboxBriefingEntry) => {
     setSelection(entry ? { type: "entry", entry, from } : null);
   };
@@ -203,7 +229,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     show(linked);
   }
   // The most urgent one is open to begin with, where there is room beside the list.
-  if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
+  if (!selection && !narrow && opened === undefined && order[0]) show(order[0]);
 
   const chosen = selection?.type === "entry" ? selection.entry : null;
   const followed = chosen && followForkInboxEntry(all, forkInboxEntryId(chosen), chosen);
@@ -225,10 +251,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     const from = selection?.type === "entry" ? selection.from : undefined;
     if (from) return showReport(from);
     if (narrow) return show(undefined);
-    const words = search.trim();
-    const shown = filterInbox(inbox.open, bots, { quickOnly, search: words });
-    const order = groupForkInbox(shown, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
-    const listed = inbox.briefings.filter((briefing) =>
+    const listed = shown.briefings.filter((briefing) =>
       matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), words),
     );
     const { previous, next } = forkInboxStopsAround(order, listed, closed);
@@ -248,9 +271,16 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const entryMenu = useInboxEntryMenu({ bots, actions, onClosed: closeIfSelected });
   const updates =
     selection?.type === "updates"
-      ? forkInboxUpdatesPage(inbox.updates, selection.only, selection.less)
+      ? forkInboxUpdatesPage(shown.updates, selection.only, selection.less)
       : null;
-  if (updates?.rows.length === 0) show(narrow ? undefined : inbox.open[0]);
+  if (updates?.rows.length === 0) show(narrow ? undefined : order[0]);
+  const toggleFilter = (filter: ForkInboxFilter) => {
+    const next = toggleForkInboxFilter(filters, filter);
+    setFilters(next);
+    // What the filter hides gives way to the first request it leaves.
+    if (!narrow && entry && filterForkInboxRows([entry], places, next).length === 0)
+      show(listBy(next).order[0]);
+  };
 
   const latestOf = (known: readonly ForkInboxBriefingEntry[], briefing: ForkInboxBriefingEntry) =>
     known.find((other) => forkInboxBriefingId(other) === forkInboxBriefingId(briefing));
@@ -482,10 +512,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   const reports = (
     <InboxReports
-      briefings={inbox.briefings}
+      briefings={shown.briefings}
       requests={inbox.open}
       bots={bots}
-      search={search.trim()}
+      search={words}
       selected={report && forkInboxBriefingId(report)}
       onSelect={showReport}
       onContextMenu={entryMenu.openThreadMenu}
@@ -519,6 +549,18 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             </ToggleGroupItem>
             <ToggleGroupItem value="history">{gt`History`}</ToggleGroupItem>
           </ToggleGroup>
+          <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+          <InboxFilter
+            {...{ filters, places, bots }}
+            onToggle={toggleFilter}
+            open={inbox.open}
+            count={shown.open.length}
+          />
+          {filters.length > 0 && (
+            <div className="flex min-w-0 shrink items-center gap-1.5 overflow-x-auto [-webkit-app-region:no-drag] max-sm:hidden">
+              <InboxFilterChips {...{ filters, places, bots }} onToggle={toggleFilter} />
+            </div>
+          )}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
             <UndoStatus reading={reading} />
             {searching ? (
@@ -585,6 +627,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     onSelect={setPast}
                     onReport={(briefing) => showPastReports(briefing, "history")}
                     onContextMenu={entryMenu.openThreadMenu}
+                    keep={(rows) => filterForkInboxRows(rows, places, filters)}
                     {...{ bots, search, nowMs: inbox.nowMs }}
                   />
                 ) : onlyReports && inbox.snoozed.length + inbox.waiting.length === 0 ? (
@@ -595,9 +638,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   </>
                 ) : (
                   <InboxList
-                    inbox={inbox}
-                    bots={bots}
-                    search={search.trim()}
+                    inbox={shown}
+                    {...{ bots, places, filters, sort }}
+                    onSort={setSort}
+                    search={words}
                     quickOnly={quickOnly}
                     onQuickOnly={setQuickOnly}
                     grouping={grouping}
@@ -605,7 +649,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     settled={settled}
                     selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
                     onSelect={(chosenEntry) => show(chosenEntry)}
-                    updates={inbox.updates}
+                    updates={shown.updates}
                     updatesOpen={selection?.type === "updates"}
                     onUpdates={(update: ForkInboxUpdateEntry | null) => {
                       setSelection({
@@ -636,10 +680,13 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 /** Mounted only while shown, so the history is read when someone looks at it. */
 function InboxPast({
   onReport,
+  keep,
   ...props
 }: Omit<Parameters<typeof InboxHistoryList>[0], "rows" | "pending"> & {
   /** Opens a finished report, among the past ones of its bot. */
   onReport: (briefing: ForkInboxBriefingEntry) => void;
+  /** Leaves what the filter lets through. */
+  keep: (rows: readonly ForkInboxHistoryEntry[]) => readonly ForkInboxHistoryEntry[];
 }) {
   const { rows, briefings, pending } = useForkInboxHistory();
   const reports = briefings.map(forkInboxBriefingHistory);
@@ -647,7 +694,7 @@ function InboxPast({
     <InboxHistoryList
       {...props}
       search={props.search.trim()}
-      rows={[...rows, ...reports].toSorted((a, b) => b.closedAt.localeCompare(a.closedAt))}
+      rows={keep([...rows, ...reports]).toSorted((a, b) => b.closedAt.localeCompare(a.closedAt))}
       pending={pending}
       onSelect={(row) => {
         const briefing = briefings[reports.indexOf(row)];

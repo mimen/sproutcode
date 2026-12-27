@@ -1,19 +1,25 @@
+import { forkInboxAgo } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import {
+  arrangeForkInbox,
+  type ForkInboxFilter,
+  type ForkInboxGroupBy,
+  type ForkInboxPlaces,
+  type ForkInboxSort,
+} from "@t3tools/client-runtime/state/fork-inbox-filter";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxGrouping,
   type ForkInboxLine,
   forkInboxLines,
   type ForkInboxUpdateEntry,
-  groupForkInbox,
   holdForkInboxLines,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import {
-  CheckIcon,
+  ArrowDownWideNarrowIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CircleCheckIcon,
@@ -23,9 +29,17 @@ import {
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { ProjectFavicon } from "../ProjectFavicon";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import {
+  Menu,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuTrigger,
+} from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { InboxNews } from "./InboxTalk";
@@ -66,7 +80,9 @@ export function InboxLine(props: {
         LINE,
         FOCUS,
         "py-1.5 text-sm",
-        props.selected ? "bg-accent" : "hover:bg-accent/50",
+        props.selected
+          ? "bg-primary/8 ring-1 ring-primary/15 ring-inset dark:bg-primary/20 dark:ring-primary/40"
+          : "hover:bg-accent/50",
         props.closed && "opacity-60",
       )}
     >
@@ -106,17 +122,27 @@ export function InboxEntryLine(props: {
   closed?: boolean | undefined;
   /** Its bot has it, or is about to. */
   working?: boolean;
+  /** Its heading names the source already, so the line says how old it is. */
+  aged?: boolean;
   onSelect: (entry: ForkInboxEntry) => void;
   onContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
 }) {
   const { entry, nowMs } = props;
+  const locale = useLocale();
+  const m = useMessages();
   return (
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}
       title={entry.title}
-      source={<InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />}
+      source={
+        props.aged ? (
+          forkInboxAgo(entry.createdAt, { nowMs, locale, m })
+        ) : (
+          <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
+        )
+      }
       selected={props.selected}
       closed={props.closed === true}
       end={
@@ -143,11 +169,24 @@ export function InboxEntryLine(props: {
   );
 }
 
-export function InboxHeading(props: { label: string; count: number; icon?: ReactNode }) {
+export function InboxHeading(props: {
+  label: string;
+  count: number;
+  icon?: ReactNode;
+  /** Under the heading before it. */
+  nested?: boolean;
+}) {
   return (
-    <div className="flex h-7 items-center gap-1.5 px-2.5 text-xs font-medium text-muted-foreground">
+    <div
+      className={cn(
+        "flex h-7 items-center gap-1.5 px-2.5 text-xs font-medium text-muted-foreground",
+        props.nested && "ps-9",
+      )}
+    >
       {props.icon}
-      <span className="min-w-0 flex-1 truncate">{props.label}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate">
+        {props.label}
+      </span>
       <span className="tabular-nums">{props.count}</span>
     </div>
   );
@@ -197,14 +236,62 @@ export const filterInbox = (
       (search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search)),
   );
 
+/** Group or Sort. Its choice shows only when it is not the usual one. */
+function OrderMenu<T extends string>(props: {
+  name: string;
+  icon: ReactNode;
+  choices: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { choices, value } = props;
+  const label = choices.find(([id]) => id === value)![1];
+  const usual = value === choices[0]![0];
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button
+            size="xs"
+            variant={usual ? "ghost-muted" : "ghost"}
+            aria-label={`${props.name}: ${label}`}
+          />
+        }
+      >
+        {usual && props.icon}
+        {props.name}
+        {!usual && <span className="text-muted-foreground">{label}</span>}
+        <ChevronDownIcon className="size-3 opacity-70" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup value={value} onValueChange={(next) => props.onChange(next as T)}>
+          {choices.map(([id, text]) => (
+            <MenuRadioItem key={id} value={id} closeOnClick>
+              <span className="flex items-center justify-between gap-3">
+                {text}
+                <MenuRadioItemIndicator />
+              </span>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export function InboxList(props: {
+  /** Already narrowed by the filter. */
   inbox: ReturnType<typeof useForkInbox>;
   bots: Bots;
+  places: ForkInboxPlaces;
+  filters: readonly ForkInboxFilter[];
   search: string;
   quickOnly: boolean;
   onQuickOnly: (quick: boolean) => void;
-  grouping: ForkInboxGrouping;
-  onGrouping: (grouping: ForkInboxGrouping) => void;
+  grouping: ForkInboxGroupBy;
+  onGrouping: (grouping: ForkInboxGroupBy) => void;
+  sort: ForkInboxSort;
+  onSort: (sort: ForkInboxSort) => void;
   selected: string | null;
   /** The item on screen, when its bot settled it there. */
   settled: ForkInboxEntry | null;
@@ -226,7 +313,7 @@ export function InboxList(props: {
   /** The Reports section, at the bottom, or on top once nothing is open. */
   reports?: ReactNode;
 }) {
-  const { inbox, bots, search, grouping } = props;
+  const { inbox, bots, places, search, grouping, sort } = props;
   const { nowMs } = inbox;
   const gt = useGT();
   const kinds = useInboxKinds();
@@ -244,37 +331,62 @@ export function InboxList(props: {
     bots,
     { quickOnly: props.quickOnly, search },
   );
-  const fresh = forkInboxLines(groupForkInbox(visible, grouping, nowMs), {
-    nowMs,
-    closed: settled ? forkInboxEntryId(settled) : undefined,
-    unfolded,
-    fold: search === "",
-  });
+  const fresh = forkInboxLines(
+    arrangeForkInbox(visible, { group: grouping, sort, places, nowMs }),
+    {
+      nowMs,
+      closed: settled ? forkInboxEntryId(settled) : undefined,
+      unfolded,
+      // A fold keeps one bot from filling a mixed list. It must not hide what the user asked to
+      // see, break an order by age, or fold a bot under its own heading.
+      fold: search === "" && props.filters.length === 0 && grouping !== "bot" && sort === "due",
+    },
+  );
   // A view the user just changed is drawn at once; anything else waits for the pointer to leave.
-  const view = JSON.stringify([grouping, props.quickOnly, search, [...unfolded]]);
+  const view = JSON.stringify([
+    grouping,
+    sort,
+    props.filters,
+    props.quickOnly,
+    search,
+    [...unfolded],
+  ]);
   const holds = resting && held.view === view;
   const lines = holds ? holdForkInboxLines(held.lines, inbox.open) : fresh;
   if (!holds && (held.view !== view || !sameLines(held.lines, fresh)))
     setHeld({ view, lines: fresh });
 
   const groupLabel = (key: string) => {
-    if (key === "other") return gt({ context: "group of single items" })`Other`;
     if (grouping === "kind") return kinds(key).many;
     if (grouping === "bot") return bots.name(key);
+    if (grouping === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
   const groupings = [
-    ["priority", gt`Priority`],
+    ["priority", gt`Due date`],
     ["kind", gt`Kind`],
     ["bot", gt`Bot or thread`],
+    ["project", gt`Project`],
+    ["none", gt({ context: "no grouping" })`None`],
   ] as const;
+  const sorts = [
+    ["due", gt`Due date`],
+    ["newest", gt`Newest`],
+    ["oldest", gt`Oldest`],
+  ] as const;
+  const groupIcon = (key: string) => {
+    if (grouping === "kind") return <InboxKindIcon category={key} className="size-3.5" />;
+    if (grouping === "bot") return <InboxSourceIcon source={key} bots={bots} />;
+    const project = grouping === "project" ? places.project(key) : null;
+    return project && <ProjectFavicon project={project} className="size-3.5" />;
+  };
   const [first, ...more] = props.updates;
   const nothingOpen = inbox.open.length === 0 && props.updates.length === 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {nothingOpen && props.reports}
-      <div className="flex shrink-0 items-center gap-1 px-3 pt-3 pb-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-3 pb-2">
         <ToggleGroup
           aria-label={gt`Filter inbox`}
           value={[props.quickOnly ? "quick" : "all"]}
@@ -294,24 +406,22 @@ export function InboxList(props: {
             </ToggleGroupItem>
           )}
         </ToggleGroup>
-        <span className="flex-1" />
-        <Menu>
-          <MenuTrigger
-            render={<Button size="xs" variant="ghost-muted" aria-label={gt`Group by`} />}
-          >
-            <LayersIcon />
-            {groupings.find(([id]) => id === grouping)![1]}
-            <ChevronDownIcon className="size-3 opacity-70" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            {groupings.map(([id, label]) => (
-              <MenuItem key={id} onClick={() => props.onGrouping(id)}>
-                {label}
-                {id === grouping && <CheckIcon className="ms-auto" />}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
+        <span className="ms-auto flex items-center">
+          <OrderMenu
+            name={gt({ context: "verb, arrange the list under headings" })`Group`}
+            icon={<LayersIcon />}
+            choices={groupings}
+            value={grouping}
+            onChange={props.onGrouping}
+          />
+          <OrderMenu
+            name={gt({ context: "verb, order the list" })`Sort`}
+            icon={<ArrowDownWideNarrowIcon />}
+            choices={sorts}
+            value={sort}
+            onChange={props.onSort}
+          />
+        </span>
       </div>
       {first && search === "" && !props.quickOnly && (
         <div className="shrink-0 border-b px-2 pb-1.5" onKeyDown={walkInboxLines}>
@@ -355,19 +465,19 @@ export function InboxList(props: {
         onPointerLeave={() => setResting(false)}
         onKeyDown={walkInboxLines}
       >
+        {lines.length === 0 && (inbox.open.length > 0 || props.filters.length > 0) && (
+          <p role="status" className="px-4.5 pt-3 text-sm text-muted-foreground">
+            {gt`No requests match`}
+          </p>
+        )}
         <InboxLines lines={lines} selected={props.selected} typeOf={(line) => line.type}>
           {(line) =>
             line.type === "group" ? (
               <InboxHeading
                 label={groupLabel(line.key)}
                 count={line.count}
-                icon={
-                  line.key === "other" || grouping === "priority" ? null : grouping === "kind" ? (
-                    <InboxKindIcon category={line.key} className="size-3.5" />
-                  ) : (
-                    <InboxSourceIcon source={line.key} bots={bots} />
-                  )
-                }
+                nested={line.depth === 1}
+                icon={groupIcon(line.key)}
               />
             ) : line.type === "fold" ? (
               <InboxFoldLine
@@ -392,6 +502,7 @@ export function InboxList(props: {
                 nowMs={nowMs}
                 selected={line.id === props.selected}
                 closed={line.closed}
+                aged={grouping === "bot"}
                 onSelect={props.onSelect}
                 onContextMenu={props.onEntryContextMenu}
               />
