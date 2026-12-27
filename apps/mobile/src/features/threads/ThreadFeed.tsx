@@ -91,6 +91,7 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
+import { useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
@@ -3717,7 +3718,8 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
   return null;
 }
 
-export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
+  const props = useForkFeedJump(given); // fork: inbox
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
