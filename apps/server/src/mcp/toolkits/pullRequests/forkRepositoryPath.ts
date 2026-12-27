@@ -1,8 +1,10 @@
 // fork: pr-repository -- opens a PR from a checkout outside the thread's own project folder.
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { VcsUnsupportedOperationError } from "@t3tools/contracts/vcs";
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 
 import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import { PullRequestForgeError } from "./tools.ts";
@@ -49,11 +51,17 @@ export const forkPullRequestCwd = Effect.fn("PullRequestsToolkit.forkPullRequest
   return repositoryPath;
 });
 
+const isNoRepository = Schema.is(VcsUnsupportedOperationError);
+
+/** With `head`, git itself says so. Without it, looking for the folder's host fails first. */
+const notARepository = (error: { readonly reason?: unknown; readonly cause?: unknown }) =>
+  error.reason === "not_a_repository" || isNoRepository(error.cause);
+
 export const forkCreateDetail = (
-  error: { readonly message: string; readonly reason?: unknown },
+  error: { readonly message: string; readonly reason?: unknown; readonly cause?: unknown },
   repositoryPath: string | undefined,
 ) =>
-  error.reason !== "not_a_repository"
+  !notARepository(error)
     ? error.message
     : repositoryPath === undefined
       ? `This thread's folder is not a repository. Nothing was pushed. ${PASS_PATH}`
