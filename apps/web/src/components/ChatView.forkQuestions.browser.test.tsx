@@ -374,6 +374,8 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   const message = page.getByLabelText("Message to Elena Ruiz");
   const undo = page.getByRole("button", { name: "Undo edits" });
   await expect.element(undo).not.toBeInTheDocument();
+  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
+  expect(logos()).toBe(1);
   await message.fill("Here is the new plan.");
   await userEvent.click(page.getByTestId("composer-editor"));
   await vi.waitFor(() => expect(acts).toHaveLength(1));
@@ -400,4 +402,22 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   await userEvent.click(page.getByRole("button", { name: "View message" }));
   await expect.element(page.getByText("I need it by 2.")).toBeVisible();
   await expect.element(page.getByText("Here is the plan.")).toBeVisible();
+  expect(logos()).toBe(1);
+
+  const closed = [
+    ["Sending…", { draftStatus: "sent", draftDelivery: { state: "sending", at: 3_000 } }],
+    [/^Sent /, { draftStatus: "sent", draftDelivery: { state: "sent", at: 3_000 } }],
+    [/^Delivered /, { draftStatus: "sent", draftDelivery: { state: "delivered", at: 3_000 } }],
+    [/^Couldn't confirm/, { draftStatus: "sent", draftDelivery: { state: "unknown", at: 3_000 } }],
+    ["Discarded", { draftStatus: "discarded" }],
+    ["You replied in Gmail", { draftStatus: "discarded", repliedAt: 3_000 }],
+    ["Replaced by a newer draft", { draftStatus: "superseded" }],
+    ["No longer needed", { forkSettledAs: "No longer needed" }],
+  ] as const;
+  await userEvent.click(page.getByRole("button", { name: "Hide" }));
+  for (const [label, change] of closed) {
+    updateFakeThread(withDraft(change));
+    await expect.element(page.getByText(label)).toBeVisible();
+    expect(logos(), String(label)).toBe(1);
+  }
 });

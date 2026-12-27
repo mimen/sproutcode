@@ -10,25 +10,15 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
-import type { Icon } from "../Icons";
 import { Button } from "../ui/button";
-import { ConversationMessages, DRAFT_COLUMNS, Face, isPerson } from "./ForkDraftConversation";
+import { CommaDraftRecipient } from "./CommaDraftRecipient";
+import { ConversationMessages, DRAFT_COLUMNS } from "./ForkDraftConversation";
 import { commaDraftSentAt, useSentConversation } from "./useCommaConversation";
 import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 
 /** The window a draft is written in, and the row it leaves behind. */
 export const DRAFT_SHEET =
   "relative rounded-2xl bg-card shadow-xl ring-1 shadow-black/6 ring-foreground/7 dark:bg-linear-to-b dark:from-foreground/4 dark:to-foreground/4 dark:shadow-black/40 dark:ring-white/10";
-
-/** Who it goes to, as one object. A channel or group shows its app where a person has a face. */
-export function DraftRecipient({ name, Icon }: { readonly name: string; readonly Icon: Icon }) {
-  return (
-    <span className="inline-flex min-h-7 max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-foreground/5 py-0.5 pr-2.5 pl-1.5 text-sm font-medium dark:bg-white/8">
-      {isPerson(name) ? <Face name={name} /> : <Icon className="size-4 shrink-0" />}
-      <bdi className="min-w-0 wrap-anywhere">{name}</bdi>
-    </span>
-  );
-}
 
 function useClosedLabel(item: CommaDraftItem) {
   const m = useMessages();
@@ -106,7 +96,6 @@ function SentConversation({
 export function CommaClosedDraft(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
-  readonly Icon: Icon;
   readonly draft: Pick<CommaDraftControls, "disabled" | "error" | "restore">;
 }) {
   const { item, draft } = props;
@@ -124,12 +113,13 @@ export function CommaClosedDraft(props: {
     >
       <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-2 pl-2.5">
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
-          <DraftRecipient name={item.recipientName} Icon={props.Icon} />
-          <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-            {open
-              ? item.recipientAddress !== item.recipientName && item.recipientAddress
-              : item.subject || item.text}
-          </span>
+          <CommaDraftRecipient item={item}>
+            <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+              {open
+                ? item.recipientAddress !== item.recipientName && item.recipientAddress
+                : item.subject || item.text}
+            </span>
+          </CommaDraftRecipient>
         </span>
         <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
           <span

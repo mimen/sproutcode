@@ -4,7 +4,6 @@ import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
-import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
@@ -18,12 +17,12 @@ import {
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
-import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { CommaClosedDraft, DRAFT_SHEET, DraftRecipient } from "./CommaClosedDraft";
-import { DraftFiles, firstName, ForkDraftConversation, isPerson } from "./ForkDraftConversation";
+import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
+import { CommaDraftRecipient } from "./CommaDraftRecipient";
+import { DraftFiles, firstName, ForkDraftConversation } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
   type CommaDraftControls,
@@ -32,20 +31,13 @@ import {
   useCommaDraft,
 } from "./useCommaDraft";
 
-export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
-  imessage: IMessageIcon,
-  gmail: GmailIcon,
-  slack: SlackIcon,
-};
-
 /** A small compose window, always live, on the sheet that holds the conversation it answers. */
 export function CommaDraftCard(props: CommaDraftProps) {
   const { environmentId, item } = props;
   const m = useMessages();
   const draft = useCommaDraft(props);
-  const Icon = COMMA_DRAFT_ICON[item.platform];
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
-    return <CommaClosedDraft environmentId={environmentId} item={item} Icon={Icon} draft={draft} />;
+    return <CommaClosedDraft environmentId={environmentId} item={item} draft={draft} />;
   }
   return (
     <section
@@ -61,7 +53,7 @@ export function CommaDraftCard(props: CommaDraftProps) {
           "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
         )}
       >
-        <DraftHeader item={item} Icon={Icon} />
+        <DraftHeader item={item} />
         <DraftFields item={item} draft={draft} />
         <DraftNotices item={item} draft={draft} />
         <DraftActions {...props} draft={draft} />
@@ -77,7 +69,7 @@ const HEAD_LABEL = "w-12 shrink-0 text-sm leading-7 text-muted-foreground";
 const FIELD =
   "block field-sizing-content w-full resize-none bg-transparent text-sm outline-none supports-[-webkit-touch-callout:none]:text-base";
 
-function DraftHeader({ item, Icon }: { readonly item: CommaDraftItem; readonly Icon: Icon }) {
+function DraftHeader({ item }: { readonly item: CommaDraftItem }) {
   const gt = useGT();
   const address = item.recipientAddress === item.recipientName ? "" : item.recipientAddress;
   return (
@@ -85,15 +77,13 @@ function DraftHeader({ item, Icon }: { readonly item: CommaDraftItem; readonly I
       <span className={HEAD_LABEL}>
         <T context="who a message goes to">To</T>
       </span>
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-        <DraftRecipient name={item.recipientName} Icon={Icon} />
+      <CommaDraftRecipient item={item} wrap>
         {address !== "" ? (
           <bdi className="min-w-0 text-sm leading-7 wrap-anywhere text-muted-foreground tabular-nums @max-md/draft:pl-1.5">
             {address}
           </bdi>
         ) : null}
-      </span>
-      {isPerson(item.recipientName) ? <Icon className="mt-1.5 size-4 shrink-0" /> : null}
+      </CommaDraftRecipient>
       <span className="mt-0.5 -mr-1.5 -ml-2 shrink-0">
         <Tooltip>
           <TooltipTrigger
