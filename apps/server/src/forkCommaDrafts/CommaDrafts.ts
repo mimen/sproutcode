@@ -252,6 +252,8 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 };
 
 const failed = (detail: string) => new ForkCommaDraftError({ reason: "comma_failed", detail });
+const NO_CONVERSATION =
+  "Comma has no conversation for this `to`, so retrying it will not help. A phone number or email only finds an iMessage chat. For Gmail or Slack, look up the conversation id and pass that. If there is no conversation yet, Comma cannot draft one: show the user the text with t3_ask_user.";
 const notConfigured = () => new ForkCommaDraftError({ reason: "not_configured" });
 
 export const make = Effect.fn("CommaDrafts.make")(function* (
@@ -336,6 +338,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     }
     if (response.status !== 200) {
       const error = decodeError(response.body);
+      if (error._tag === "Some" && error.value.error === "no_conversation") {
+        return yield* new ForkCommaDraftError({ reason: "comma_failed", detail: NO_CONVERSATION });
+      }
       return yield* failed(error._tag === "Some" ? error.value.error : `HTTP ${response.status}`);
     }
     return yield* decode(response.body).pipe(

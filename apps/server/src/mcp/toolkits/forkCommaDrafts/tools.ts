@@ -14,7 +14,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 export const CommaDraftInput = Schema.Struct({
   to: TrimmedNonEmptyString.annotate({
     description:
-      "A phone number or email in any format, a Comma chat GUID, or a Comma conversation id.",
+      "A Comma conversation id, the only way to reach Gmail or Slack. For an existing iMessage chat, also its GUID, phone number or iMessage email.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
   context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
@@ -69,7 +69,7 @@ export const CommaDraftToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. to takes the conversation id if you have one, never a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
+      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. The conversation must already exist. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),

@@ -1176,6 +1176,21 @@ it.effect(
   },
 );
 
+it.effect("tells the agent what to do when `to` has no conversation", () => {
+  const { layer } = harness([], RunId.make("run:1"));
+  return Effect.gen(function* () {
+    const error = yield* CommaDrafts.CommaDrafts.use((drafts) =>
+      drafts.prepare({ to: "maya@example.com", text: "Hi there" }, { threadId }),
+    ).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, (async () =>
+        reply({ error: "no_conversation" }, 404)) as unknown as typeof globalThis.fetch),
+      Effect.flip,
+    );
+    expect(error.message).toContain("look up the conversation id");
+    expect(error.message).toContain("t3_ask_user");
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect("distinguishes 409 agent_draft conflicts (with existingNote) from user_draft", () => {
   const { layer } = harness([], RunId.make("run:1"));
   const fetchConflict = (body: unknown) =>
