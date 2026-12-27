@@ -1,7 +1,3 @@
-import {
-  forkSignInInput,
-  type ForkSignInTarget,
-} from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 import { useAtomValue } from "@effect/atom-react";
 import {
   CHATGPT_ACCOUNT_HINT,
@@ -85,6 +81,10 @@ import { useProviderAccounts } from "./providers.ts";
 import { TextGeneratorsSection } from "./TextGeneratorScreens.tsx";
 import { UpdateAllProviders } from "./UpdateAllProviders.tsx";
 import { UsageSourcesSection } from "./UsageSourceScreens.tsx";
+import {
+  forkSignInInput,
+  type ForkSignInTarget,
+} from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
 
 /** apps/mobile's Settings → Providers: every account once, with its state on each environment. */
 export function ProvidersScreen() {
@@ -286,11 +286,11 @@ export function ProviderAccount(props: {
     provider.enabled &&
     provider.installed;
   const signOutOfAgent = canSignOutOfAcpAgent(provider);
-  const canSignOut =
-    !props.inbox && // fork: inbox
+  const canSignOutOfAccount = // fork: inbox
     !active &&
     (signOutOfAgent ||
       (signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate) === true));
+  const canSignOut = !props.inbox && canSignOutOfAccount; // fork: inbox
   const signOutBlocked =
     active || props.inbox /* fork: inbox */ ? null : providerSignOutBlocked(provider);
   const agentAction = active ? undefined : provider.auth.action;
