@@ -575,6 +575,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       "apps/desktop/src/app/DesktopAppIdentity.test.ts",
       "scripts/build-desktop-artifact.test.ts",
+      "scripts/mobile-native-client.test.ts",
       "apps/desktop/src/app/DesktopEnvironment.test.ts",
       "apps/desktop/src/app/DesktopUserData.test.ts",
     ],
