@@ -336,6 +336,24 @@ export const makeOrchestratorBotRouting = Effect.fnUntraced(function* <MappedErr
       : { ...placed, owedRun, held: placed.waiting || owedRun !== null };
   });
 
+  const routeQueuedBotRun = Effect.fnUntraced(function* <WriteErr>(
+    projection: OrchestrationV2ThreadProjection,
+    pick: ModelSelection | undefined,
+    write: (
+      events: ReadonlyArray<Omit<OrchestrationV2DomainEvent, "id">>,
+    ) => Effect.Effect<void, WriteErr>,
+  ) {
+    const bot = yield* placeForkBot(projection, pick);
+    if (bot === null) return null;
+    yield* write(bot.events);
+    return {
+      projection: { ...projection, thread: bot.thread },
+      held: bot.held,
+      limited: bot.limited,
+      modelSelection: bot.limited ? bot.thread.modelSelection : undefined,
+    };
+  });
+
   const routeBotTurn = Effect.fnUntraced(function* <EmitErr>(
     projection: OrchestrationV2ThreadProjection,
     command: Message,
@@ -380,7 +398,7 @@ export const makeOrchestratorBotRouting = Effect.fnUntraced(function* <MappedErr
     return { aborted: false as const, projection: nextProjection, command: nextCommand, held };
   });
 
-  return { placeForkBot, routeBotTurn };
+  return { placeForkBot, routeQueuedBotRun, routeBotTurn };
 });
 type PlaceForkBot = Effect.Success<ReturnType<typeof makeOrchestratorBotRouting>>["placeForkBot"];
 

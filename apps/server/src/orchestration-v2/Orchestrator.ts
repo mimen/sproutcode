@@ -2344,10 +2344,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
 
   // fork: bots
-  const { placeForkBot, routeBotTurn: routeBot } = yield* ForkBotLimits.makeOrchestratorBotRouting(
-    projectionStore,
-    mapDispatchError,
-  );
+  const {
+    placeForkBot,
+    routeQueuedBotRun,
+    routeBotTurn: routeBot,
+  } = yield* ForkBotLimits.makeOrchestratorBotRouting(projectionStore, mapDispatchError);
   const dispatchForkRecord = Fork.recorder(projectionStore, providerSessions, providerTurnForRun); // fork: inbox, comma-drafts
 
   // Detaching kills background work running inside the provider process.
@@ -3351,18 +3352,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
       // fork: bots. A limited run's own work goes first; the rest starts wherever the bot runs now.
-      const bot = yield* placeForkBot(
+      const bot = yield* routeQueuedBotRun(
         projection,
         followsCurrentConversation(queuedMessage) ? undefined : storedQueuedRun.modelSelection,
+        writeSystemEvents,
       );
-      if (bot !== null) {
-        yield* writeSystemEvents(bot.events);
-        projection = { ...projection, thread: bot.thread };
-        if (bot.held) return;
-      }
-      const modelSelection = bot?.limited
-        ? bot.thread.modelSelection
-        : queuedRunModelSelection(projection, storedQueuedRun);
+      if (bot?.held) return; // fork: bots
+      projection = bot?.projection ?? projection; // fork: bots
+
+      const modelSelection =
+        bot?.modelSelection ?? queuedRunModelSelection(projection, storedQueuedRun); // fork: bots
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
