@@ -13,6 +13,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import { makeMcpTestBaseLayer } from "../../testkit/McpToolkitSupport.ts";
 import * as ForkThreadProjectMove from "../project/ForkThreadProjectMove.ts";
@@ -27,17 +28,11 @@ const modelSelection = {
 } satisfies ModelSelection;
 
 const MOVE_HOME = "/tmp/runtime-layer-move-home";
-const MOVE_SCRATCH_ROOT = "/tmp/runtime-layer-move-scratch";
 const MOVE_SCRATCH_PROJECT_ID = ProjectId.make("runtime-layer-move-scratch");
 const projectCreatedAt = "2026-01-01T00:00:00.000Z";
 
 const layerThreadProjectMoveTest = Layer.mergeAll(
   makeMcpTestBaseLayer({ name: "fork-runtime-thread-project-move" }),
-  Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-    scratchRoot: Effect.succeedSome(MOVE_SCRATCH_ROOT),
-    isScratchProject: (projectId) => Effect.succeed(projectId === MOVE_SCRATCH_PROJECT_ID),
-    namedProjectsRoot: "/projects",
-  }),
   NodeServices.layer,
   NodeCrypto.layer,
 );
@@ -101,9 +96,11 @@ it.layer(layerThreadProjectMoveTest)("moving a No project thread into a project"
   it.effect("keeps the folder of every thread in it and moves their tasks", () =>
     Effect.gen(function* () {
       const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+      const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const scratchRoot = Option.getOrThrow(yield* folders.scratchRoot);
       const targetId = ProjectId.make("runtime-layer-move-target");
-      const folder = `${MOVE_SCRATCH_ROOT}/2026-01-01-keep-a1b2c3d4`;
-      yield* createProject(MOVE_SCRATCH_PROJECT_ID, MOVE_SCRATCH_ROOT);
+      const folder = `${scratchRoot}/2026-01-01-keep-a1b2c3d4`;
+      yield* createProject(MOVE_SCRATCH_PROJECT_ID, scratchRoot);
       yield* createProject(targetId, "/tmp/runtime-layer-move-target");
       const threadId = yield* createThread(
         ThreadId.make("move-keep-main"),
@@ -118,7 +115,7 @@ it.layer(layerThreadProjectMoveTest)("moving a No project thread into a project"
       const otherId = yield* createThread(
         ThreadId.make("move-keep-other"),
         MOVE_SCRATCH_PROJECT_ID,
-        `${MOVE_SCRATCH_ROOT}/2026-01-01-elsewhere`,
+        `${scratchRoot}/2026-01-01-elsewhere`,
       );
       const { task } = yield* tasks.upsert({
         id: ScheduledTaskId.make("move-keep-bound"),
