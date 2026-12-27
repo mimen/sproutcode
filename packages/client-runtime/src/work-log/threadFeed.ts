@@ -2219,7 +2219,13 @@ function activityGroupForVisibility(
 function shownFeedEntry<Entry extends ThreadFeedEntry>(
   entry: Entry,
   display: ThreadFeedFoldDisplay,
+  revealedMessageId: string | null = null, // fork: inbox
 ): Entry | ThreadFeedActivityGroup | null {
+  if (
+    entry.type === "activity-group" &&
+    entry.activities[0]?.forkWorkSourceId === revealedMessageId
+  )
+    return entry; // fork: inbox
   return entry.type !== "activity-group" ||
     display.toolCallVisibility === "showAll" ||
     (display.hasSubagents && isAgentGroup(entry))
@@ -2607,10 +2613,7 @@ export function deriveThreadFeedPresentation(
       if (!firstEntryByRun.has(runId)) firstEntryByRun.set(runId, index);
       lastEntryByRun.set(runId, index);
     }
-    const revealed =
-      entry.type === "activity-group" &&
-      entry.activities[0]?.forkWorkSourceId === revealedMessageId; // fork: inbox
-    const shown = revealed ? entry : shownFeedEntry(entry, display);
+    const shown = shownFeedEntry(entry, display, revealedMessageId); // fork: inbox
     if (shown === null) continue;
     entry = shown;
     if (

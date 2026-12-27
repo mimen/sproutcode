@@ -1,5 +1,5 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots"; // fork: bots
-import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { forkRecoveryMessageIds } from "./forkInboxRecoveryMessageIds.ts"; // fork: inbox
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -481,7 +481,6 @@ export const make = Effect.gen(function* () {
                 (launchedForUser &&
                   message.createdBy === "agent" &&
                   preparingMessageIds.has(message.id))) &&
-              !isForkInboxAnswer(message) && // fork: inbox. Nobody reviews its queue.
               message.scheduledTaskId === undefined &&
               message.notification === undefined &&
               message.delegatedCompletion === undefined,
@@ -497,6 +496,12 @@ export const make = Effect.gen(function* () {
               message.scheduledTaskId === undefined,
           )
           .map((message) => message.id),
+      );
+      // fork: inbox. Nobody reviews its queue, and answers need no workflow adoption.
+      const automaticMessageIds = forkRecoveryMessageIds(
+        queuedMessages,
+        retryableMessageIds,
+        systemMessageIds,
       );
       const resendCandidates = continueAfterRestart
         ? unstartedRuns.filter((run) => {
@@ -521,8 +526,7 @@ export const make = Effect.gen(function* () {
                 message.delegatedCompletion === undefined &&
                 (message.scheduledTaskId !== undefined ||
                   message.creationSource === "mcp" ||
-                  systemMessageIds.has(message.id) ||
-                  isForkInboxAnswer(message)), // fork: inbox
+                  automaticMessageIds.has(message.id)), // fork: inbox
             );
           })
         : [];

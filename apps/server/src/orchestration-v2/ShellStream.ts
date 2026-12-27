@@ -673,9 +673,10 @@ export function isNonShellThreadEvent(event: OrchestrationV2StoredEvent["event"]
  */
 export function isSubagentTranscriptEvent(event: OrchestrationV2StoredEvent["event"]): boolean {
   if (isNonShellThreadEvent(event)) return true;
+  if (changesForkInbox(event)) return false; // fork: inbox
   switch (event.type) {
     case "turn-item.updated":
-      return !turnItemCanChangeUserWait(event.payload) && !changesForkInbox(event); // fork: inbox
+      return !turnItemCanChangeUserWait(event.payload);
     case "message.updated":
       return true;
     default:
@@ -716,8 +717,8 @@ export function toShellApplicationEvent(stored: ApplicationStoredEvent): ShellAp
     : {
         sequence: stored.sequence,
         event: { threadId: stored.event.threadId },
-        ...((ACKNOWLEDGED_THREAD_EVENTS.has(stored.event.type) ||
-          changesForkInbox(stored.event)) && { acknowledgesCommand: true }), // fork: inbox
+        ...(ACKNOWLEDGED_THREAD_EVENTS.has(stored.event.type) && { acknowledgesCommand: true }),
+        ...(changesForkInbox(stored.event) && { acknowledgesCommand: true }), // fork: inbox
       };
 }
 

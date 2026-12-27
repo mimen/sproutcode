@@ -1,3 +1,4 @@
+import { forkBotShellWirePolicy } from "./forkBotShellWirePolicy.ts"; // fork: bots, collab
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
@@ -52,6 +53,7 @@ const isObject = (value: unknown): value is JsonObject =>
 
 // Exhaustive against OrchestrationV2ThreadShell.Encoded; matches ProjectionStore.shellFromState defaults.
 export const THREAD_SHELL_WIRE_POLICY = {
+  ...forkBotShellWirePolicy, // fork: bots, collab
   createdBy: { default: "user" },
   creationSource: { default: "web" },
   id: "keep",
@@ -79,7 +81,6 @@ export const THREAD_SHELL_WIRE_POLICY = {
   latestRunRequestedAt: "null",
   latestRunStartedAt: "null",
   latestRunCompletedAt: "null",
-  latestRunAgentSent: "keep", // fork: bots
   latestRunStopRequested: { default: false },
   latestRunBackgroundWake: { default: false },
   latestRunQuiet: { default: false },
@@ -123,13 +124,6 @@ export const THREAD_SHELL_WIRE_POLICY = {
   tags: "keep",
   group: "keep",
   toolOverrides: "keep",
-  botId: "keep", // fork: bots
-  botReport: "keep", // fork: bots
-  botReply: "keep", // fork: bots
-  botChatAt: "keep", // fork: bots
-  botLimit: "keep", // fork: bots
-  ownerBotThreadId: "keep", // fork: bots
-  coOwnerBotThreadIds: "keep", // fork: collab
   lastResultAt: "null",
   lastVisitedAt: "null",
   opens: "null",

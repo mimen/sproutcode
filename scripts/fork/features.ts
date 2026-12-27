@@ -257,6 +257,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/forkAgentSentRun.test.ts`,
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
       `${v2}/threadGroups.forkBots.test.ts`,
@@ -545,7 +546,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "scheduled-task-gate-script",
     does: "An authorized agent can read and change the script that decides whether a scheduled task runs.",
     labels: ["scheduled-task-gate-script"],
-    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
+    tests: [
+      `${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
+    ],
   },
   {
     id: "scheduled-task-model",

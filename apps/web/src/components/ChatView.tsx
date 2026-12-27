@@ -4556,11 +4556,6 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                // fork: inbox, settle-command
-                                forkQuestions={forkQuestions}
-                                isServerThread={isServerThread}
-                                onForkTask={onAdvanceActivePendingUserInputStable}
-                                onSettleThread={settleThreadCommand}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
@@ -4734,6 +4729,11 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.canMoveEditToStash
                                 }
                                 onMoveEditingQueuedMessageToStash={queuedRunEdit.removeEditedRun}
+                                // fork: inbox, settle-command
+                                forkQuestions={forkQuestions}
+                                isServerThread={isServerThread}
+                                onForkTask={onAdvanceActivePendingUserInputStable}
+                                onSettleThread={settleThreadCommand}
                               />
                             )}
                           </div>

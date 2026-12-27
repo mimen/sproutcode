@@ -18,7 +18,6 @@ const PROXY_DIRECT_TOOLS: ReadonlySet<string> = new Set([
   ...DIRECT_TOOLS,
   TOOL_CALL,
   "t3_submit_output",
-  "t3_ask_user", // fork: inbox
 ]);
 
 const MAX_RESULTS = 10;
@@ -181,7 +180,7 @@ export const make = (
     }),
     isListed: (providerSessionId, tool, mode = "deferred") =>
       mode === "deferred-proxy"
-        ? PROXY_DIRECT_TOOLS.has(tool)
+        ? PROXY_DIRECT_TOOLS.has(tool) || tool === "t3_ask_user" // fork: inbox
         : DIRECT_TOOLS.has(tool) || loaded.get(providerSessionId)?.has(tool) === true,
   });
 };
