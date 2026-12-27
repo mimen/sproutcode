@@ -83,13 +83,23 @@ const editOwner = Effect.fn("forkCollabTest.editOwner")(function* (
   ownerBotThreadId: ThreadId,
 ) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  yield* orchestrator.dispatch({
-    type: "thread.owner.edit",
-    commandId: CommandId.make(`${change}:${threadId}:${ownerBotThreadId}`),
-    threadId,
-    change,
-    ownerBotThreadId,
-  });
+  yield* orchestrator
+    .dispatch({
+      type: "thread.owner.edit",
+      commandId: CommandId.make(`${change}:${threadId}:${ownerBotThreadId}`),
+      threadId,
+      change,
+      ownerBotThreadId,
+    })
+    .pipe(
+      Effect.catch((cause) =>
+        Effect.sync(() =>
+          assert.fail(
+            `${threadId} did not ${change} ${ownerBotThreadId} as an owner: ${cause.message}`,
+          ),
+        ),
+      ),
+    );
 });
 
 const runEnds = Effect.fn("forkCollabTest.runEnds")(function* (threadId: ThreadId) {
