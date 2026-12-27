@@ -48,6 +48,7 @@ import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import type * as ProviderAdapterRegistry from "../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
 import type * as ProviderSessionManager from "../src/orchestration-v2/ProviderSessionManager.ts";
+import * as ForkHarnessSettings from "./forkHarnessSettings.ts"; // fork: bots
 import * as ProviderTurnStartServiceTestkit from "./ProviderTurnStartFixtures.ts";
 import * as RuntimeLayer from "../src/orchestration-v2/runtimeLayer.ts";
 import * as RuntimePolicy from "../src/orchestration-v2/RuntimePolicy.ts";
@@ -415,9 +416,9 @@ export function layerWithRegistry<Error>(
     PreviewAgentActivity.layer,
     ThreadCommandExecutor.layer,
     WorktreeSetupTracker.layer,
+    ForkHarnessSettings.layer, // fork: bots
   ).pipe(
     Layer.provideMerge(layerLeaves),
-    Layer.provideMerge(layerServerSettings), // fork: bots
     Layer.provide(
       CheckpointStore.layer.pipe(
         Layer.provide(VcsDriverRegistry.layer),
