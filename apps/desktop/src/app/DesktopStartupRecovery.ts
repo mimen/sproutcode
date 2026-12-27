@@ -1,5 +1,6 @@
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { desktopDownloadPage } from "@t3tools/shared/cliRelease"; // fork: branding
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -22,7 +23,7 @@ import * as DesktopState from "./DesktopState.ts";
 import { escapeHtml, renderHtml } from "../DesktopHtml.ts";
 import recoveryTemplate from "./startupRecovery.html?raw";
 
-const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases";
+const RELEASES_URL = desktopDownloadPage("nightly"); // fork: branding
 // Buttons are plain links to this host; will-navigate cancels them and runs the action.
 const ACTION_ORIGIN = "https://startup-recovery.invalid";
 

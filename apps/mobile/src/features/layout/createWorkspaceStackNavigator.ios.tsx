@@ -26,6 +26,7 @@ import {
   currentWorkspaceSelections,
   workspaceSelectionCheck,
 } from "./workspace/workspace-selection-store";
+import { forkTabSelectionCheck } from "./workspace/forkChatsSelection"; // fork: bots-tab
 import { workspaceTabColumns, workspaceTabPage } from "./workspace/workspace-tab-navigation";
 import { Platform, StyleSheet, View } from "react-native";
 import { Split, Stack, type SplitHostCommands } from "react-native-screens";
@@ -569,7 +570,7 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
           const page = headerOnly
             ? (workspaceTabPage(props.state, tab, currentWorkspaceSelections(), {
                 columns: workspaceTabColumns(Platform.OS, tab, layout.usesSplitView),
-                check: workspaceSelectionCheck,
+                check: forkTabSelectionCheck(tab, workspaceSelectionCheck), // fork: bots-tab
                 seedPullRequest: withKnownPullRequestSummary,
               }) as Route | undefined)
             : undefined;

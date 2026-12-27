@@ -240,6 +240,8 @@ export function CustomSnoozeDialog() {
                         onValueChange={(value) => {
                           if (value === "minutes" || value === "hours" || value === "days")
                             setUnit(value);
+                          naturalFieldRef.current?.clear(); // fork: natural-snooze
+                          setNaturalText(""); // fork: natural-snooze
                           setError(null);
                         }}
                       >

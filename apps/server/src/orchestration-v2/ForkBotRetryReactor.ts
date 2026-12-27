@@ -48,10 +48,16 @@ const BUSY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting"
 
 const TRANSIENT_ERROR_CODES = new Set([
   "api_error_429",
+  "api_error_500",
+  "api_error_502",
   "api_error_503",
+  "api_error_504",
   "api_error_529",
   "429",
+  "500",
+  "502",
   "503",
+  "504",
   "529",
   "rate_limit",
   "serverOverloaded",
@@ -63,7 +69,7 @@ const TRANSIENT_ERROR_CODES = new Set([
 const NO_ACCOUNT_RE = /\bunknown provider for model\b|^Claude could not authenticate\b/i;
 
 const TRANSIENT_MESSAGE_RE =
-  /\b(?:HTTP(?: status)?[: ]*(?:429|503|529)|API Error:\s*(?:429|503|529)|Request rejected \((?:429|503|529)\)|429 Too Many Requests|503\s+auth_unavailable|503 Service Unavailable|auth_unavailable|rate limit(?:ed| exceeded| reached)?)\b/i;
+  /\b(?:HTTP(?: status)?[: ]*(?:429|500|502|503|504|529)|API Error:\s*(?:429|500|502|503|504|529)|Request rejected \((?:429|500|502|503|504|529)\)|429 Too Many Requests|502 Bad Gateway|503\s+auth_unavailable|503 Service Unavailable|504 Gateway Timeout|auth_unavailable|rate limit(?:ed| exceeded| reached)?)\b/i;
 
 const MID_TURN_WORK_TYPES = new Set([
   "command_execution",
@@ -122,9 +128,11 @@ export function classifyTransientBotFailure(
       ? "503 service unavailable"
       : lower.includes("529") || lower.includes("overloaded")
         ? "529 overloaded"
-        : lower.includes("429") || lower.includes("rate limit")
-          ? "429 rate limit"
-          : code || failure.class;
+        : lower.includes("500") || lower.includes("502") || lower.includes("504")
+          ? "5xx server error"
+          : lower.includes("429") || lower.includes("rate limit")
+            ? "429 rate limit"
+            : code || failure.class;
 
   return {
     code: code || failure.class,
@@ -200,6 +208,25 @@ function latestRunOf(runs: ReadonlyArray<OrchestrationV2Run>): OrchestrationV2Ru
 /** A held message waits for the thread to get going again, which is what a retry does. */
 const isBusyRun = (run: OrchestrationV2Run) =>
   BUSY_RUN_STATUSES.has(run.status) && !(run.status === "queued" && run.queueHeld === true);
+
+/**
+ * True when `run` (or the origin run of its retry chain) was triggered by a scheduled task.
+ * Lets ordinary non-bot scheduled runs inherit transient gateway/outage retries without
+ * auto-retrying interactive human messages.
+ */
+function isScheduledTaskOriginRun(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  run: OrchestrationV2Run,
+  messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
+): boolean {
+  const parsed = ForkBotLimits.forkBotRetrySource(run.userMessageId);
+  const originRun =
+    parsed === null ? run : (runs.find((candidate) => candidate.id === parsed.originRunId) ?? run);
+  if (originRun.userMessageId.startsWith("scheduled-task-message:")) return true;
+  return messages.some(
+    (message) => message.id === originRun.userMessageId && message.scheduledTaskId != null,
+  );
+}
 
 /**
  * Counts prior retry attempts across the contiguous failed-run streak so intervening
@@ -308,7 +335,6 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
             { turnItemRunIds: [input.failedRunId] },
           );
           if (
-            !thread.botId ||
             thread.archivedAt !== null ||
             thread.settledOverride === "settled" ||
             thread.lineage.relationshipToParent === "subagent"
@@ -326,15 +352,21 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
             return;
           }
 
+          const originRun = runs.find((run) => run.id === input.originRunId) ?? latest;
           const midTurn = hasMidTurnSideEffects(turnItems, input.failedRunId);
-          let originalText: string | undefined;
-          if (!midTurn) {
-            const originRun = runs.find((run) => run.id === input.originRunId) ?? latest;
+          let originalMessages: ReadonlyArray<OrchestrationV2ConversationMessage> = [];
+          if (!midTurn || !thread.botId) {
             const { messages } = yield* projections.getThreadRecords(input.threadId, ["messages"], {
               messageIds: [originRun.userMessageId],
             });
-            originalText = messages.find((m) => m.id === originRun.userMessageId)?.text;
+            originalMessages = messages;
           }
+          if (!thread.botId && !isScheduledTaskOriginRun(runs, latest, originalMessages)) {
+            return;
+          }
+          const originalText = midTurn
+            ? undefined
+            : originalMessages.find((m) => m.id === originRun.userMessageId)?.text;
 
           yield* threads.sendToThread({
             projectId: thread.projectId,
@@ -384,7 +416,6 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
               { turnItemRunIds: [input.runId] },
             );
           if (
-            !thread.botId ||
             thread.archivedAt !== null ||
             thread.settledOverride === "settled" ||
             thread.lineage.relationshipToParent === "subagent"
@@ -392,12 +423,18 @@ export const makeLayer = (options?: { readonly delaysMs?: ReadonlyArray<number> 
             return;
           }
           // Queued messages wait behind limited work, so they must not stop it from moving.
-          if (ForkBotLimits.limitedForkBotRun({ thread, runs, turnItems, messages }) !== null) {
+          if (
+            thread.botId &&
+            ForkBotLimits.limitedForkBotRun({ thread, runs, turnItems, messages }) !== null
+          ) {
             return yield* requestSweep;
           }
           // What is queued behind the failure is about to start or be held; the retry looks again.
           const latest = latestRunOf(runs);
           if (!latest || latest.id !== input.runId || latest.status !== "failed") return;
+          if (!thread.botId && !isScheduledTaskOriginRun(runs, latest, messages)) {
+            return;
+          }
           const latestMessage = messages.find((message) => message.id === latest.userMessageId);
           if (latestMessage !== undefined && idleCompactionOf(latestMessage) !== undefined) return;
           if (

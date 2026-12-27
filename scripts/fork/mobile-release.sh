@@ -18,13 +18,19 @@ field() { node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>co
 export EXPO_TOKEN="$(secret 'op://Sol/Expo Access Token mimen1994/credential')"
 
 fp_cache="$HOME/Library/Caches/t3code-fork-release/ios-fingerprint"
+fp_max_age_days=60
 local_fp=$(eas fingerprint:generate --platform ios --json --non-interactive | field '(j) => j.hash')
 store_fp=""
+fp_expired=""
 if [[ -s "$fp_cache" ]]; then
-  store_fp="$(tr -d '[:space:]' < "$fp_cache")"
+  if node -e 'const fs=require("fs");const days=(Date.now()-fs.statSync(process.argv[1]).mtimeMs)/86400000;process.exit(days<Number(process.argv[2])?0:1)' "$fp_cache" "$fp_max_age_days"; then
+    store_fp="$(tr -d '[:space:]' < "$fp_cache")"
+  else
+    fp_expired=1
+  fi
 fi
-if [[ -z "$store_fp" ]]; then
-  store_fp=$(eas build:list --platform ios --build-profile fork --status finished --limit 1 --json --non-interactive | field '(j) => j[0]?.fingerprint?.hash')
+if [[ -z "$store_fp" && -z "$fp_expired" ]]; then
+  store_fp=$(eas build:list --platform ios --build-profile fork --status finished --limit 1 --json --non-interactive | field "(j) => { const b = j[0]; const ts = Date.parse(b?.completedAt ?? b?.createdAt ?? ''); return Number.isFinite(ts) && (Date.now() - ts) / 86400000 < ${fp_max_age_days} ? b?.fingerprint?.hash : ''; }")
 fi
 
 if [[ -n "$local_fp" && "$local_fp" == "$store_fp" ]]; then
@@ -33,7 +39,7 @@ if [[ -n "$local_fp" && "$local_fp" == "$store_fp" ]]; then
 fi
 
 tmp_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir"' EXIT
+trap 'git checkout -- eas.json >/dev/null 2>&1 || true; rm -rf "$tmp_dir"' EXIT
 ipa_path="$tmp_dir/t3code-fork.ipa"
 
 if [[ -z "${FORK_MOBILE_BUILD_HOST:-}" ]] && xcodebuild -version >/dev/null 2>&1; then
@@ -65,8 +71,10 @@ ASC_KEY_PATH="$tmp_dir/AuthKey.p8" ASC_ISSUER="$(secret 'op://AUF/AUF App Store 
   });
   fs.writeFileSync("eas.json", JSON.stringify(j, null, 2));
 '
-eas submit --platform ios --profile fork --path "$ipa_path" --non-interactive --no-wait
+submit_rc=0
+eas submit --platform ios --profile fork --path "$ipa_path" --non-interactive --wait || submit_rc=$?
 git checkout -- eas.json
+(( submit_rc == 0 )) || exit "$submit_rc"
 
 if [[ -n "$local_fp" ]]; then
   mkdir -p "$(dirname "$fp_cache")"

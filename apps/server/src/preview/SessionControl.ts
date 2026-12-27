@@ -37,6 +37,7 @@ export class SessionControl {
   private owner: string | null = null;
   private epoch = 0;
   private closed = false;
+  private activeWork = 0; // fork: live-turn-guard
 
   constructor(
     agentId: string | null,
@@ -61,9 +62,21 @@ export class SessionControl {
     return this.epoch;
   }
 
+  get isBusy() {
+    return this.activeWork > 0;
+  } // fork: live-turn-guard
+
   private enqueue<A>(run: () => Promise<A>, agent = false): Promise<A> {
     this.latestHuman = null;
+    // fork: live-turn-guard
+    this.activeWork += 1;
     const result = this.tail.then(() => this.around(run, agent));
+    // fork: live-turn-guard
+    void result
+      .finally(() => {
+        this.activeWork -= 1;
+      })
+      .catch(() => undefined);
     this.tail = result.then(
       () => this.pending,
       () => this.pending,
@@ -151,7 +164,8 @@ export class SessionControl {
     return this.around(run, true);
   }
 
-  system<A>(run: () => Promise<A>) {
+  async system<A>(run: () => Promise<A>) {
+    // fork: live-turn-guard
     this.assertOpen();
     return this.enqueue(async () => {
       this.assertOpen();

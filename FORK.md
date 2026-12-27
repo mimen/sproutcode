@@ -50,7 +50,8 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
 | `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
-| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation; restore-defaults: send only keys changed on the target via `forkApplyRestorePatch` |
+| `apps/web/src/routes/_chat.settings.tsx` | restore-defaults: scope Restore device defaults to device-only and the selected machine via `ForkRestoreDefaultsScope` |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
@@ -96,7 +97,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds |
 | `apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `packages/client-runtime/src/state/threadRequests.test.ts` | inbox: which question the composer answers, and unsent replies that outlive it |
-| `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions |
+| `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions; live-turn-guard: classify network drops during upload as transient when the cached file is still readable via `forkAttachmentUploadError.ts` |
 | `apps/mobile-nitro/src/state/threadRequests.ts` | inbox: select asynchronous questions, scope answer drafts to the active request, and keep unsent replies to a closed question |
 | `apps/mobile-nitro/src/state/composerDrafts.ts` | inbox: a removed environment takes its unsent replies with it |
 | `apps/mobile-nitro/src/state/threadRun.ts` | inbox: the composer edits the attached reply's draft |
@@ -298,6 +299,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx` | bots-tab: the Bots tab draws Home; inbox: the Inbox tab draws `ForkInboxTab` |
 | `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx` | bots-tab: Bots search reads "Search threads"; inbox: the Inbox title, search and History button |
 | `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx` | bots-tab: iOS Chats never returns to a bot thread (`forkChatsSelectionCheck`) |
+| `apps/mobile/src/features/layout/workspace/workspace-selection-store.ts` | bots-tab: preserve Chats' remembered thread when a bot opens on iOS and filter persisted bot threads on cold launch (`forkChatsSelection.ts`) |
+| `apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts` | bots-tab: verify Chats keeps its remembered chat while clearing `reopened` when a bot opens |
+| `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx` | bots-tab: apply `forkTabSelectionCheck` when pre-rendering the hidden Chats tab |
 | `apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift` | bots-tab: the Bots tab bar item and its lucide `bot` icon; inbox: the Inbox tab bar item and its indigo count |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeControls.podspec` | bots-tab: bundles `bot*.png` with the tab icons |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeControlsModule.swift` | inbox: `forkInboxBadge` on the sidebar tab bar, the `forkInboxTab` constant JS checks before it uses it, `offerFileChoice` and its event; inbox: the `ContentBackSwipeOff` view |
@@ -508,5 +512,32 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `scripts/mobile-native-client.ts` | branding: use `SproutCodeDev` workspace, scheme, and `.app` artifact name for the rebranded Expo iOS dev client |
 | `scripts/mobile-native-client.test.ts` | branding: verify `resolveArtifact` resolves cached `SproutCodeDev.app` for Expo iOS dev clients |
 | `scripts/scenarios/t3-mobile.ts` | branding: install the cached `SproutCodeDev.app` bundle in mobile scenarios |
+| `apps/server/src/preview/SessionControl.ts` | live-turn-guard: make `system` async so closing-tab rejections return a rejected promise and expose `isBusy` for non-blocking busy-page rescue |
+| `apps/server/src/preview/ServerBrowser.ts` | live-turn-guard: avoid blocking the preview mirror loop on slow/stuck tabs, catch mirror errors, dismiss blocking JS dialogs before reload, and trigger busy-page rescue before queued navigation/takeover via `forkPreviewReliability.ts` |
+| `apps/server/src/device/SshDeviceHost.ts` | live-turn-guard: clear `wantsAgent` on agent-start failure so hub-only fallback reconnects cleanly |
+| `apps/server/src/device/DeviceHubProxy.ts` | live-turn-guard: strip `sec-websocket-extensions` and apply drain backpressure via `forkDeviceHubProxy.ts` on hub-to-client frames |
+| `apps/server/src/device/LocalDeviceHost.ts` | live-turn-guard: bound device hub shutdown with `forceKillAfter` and retry failed hub respawns with backoff via `forkDeviceHostReliability.ts` |
+| `apps/server/src/device/DeviceService.ts` | live-turn-guard: run host readiness outside `lifecycleLock` with post-check cleanup via `forkDeviceHostReliability.ts` |
+| `apps/desktop/src/preview/Manager.ts` | live-turn-guard: bound `Emulation.setDefaultBackgroundColorOverride` so a hung page cannot stall debugger attach/detach for other tabs |
+| `apps/server/src/mcp/McpClientOAuth.ts` | live-turn-guard: cap negative OAuth discovery cache TTL to 30 seconds |
+| `apps/server/src/guest/GuestShareService.ts` | live-turn-guard: keep guest submit commit uninterruptible after `onError` so disconnects do not orphan accepted files |
+| `apps/server/src/speech/OpenRouterSignIn.ts` | live-turn-guard: track and await in-flight OAuth exchanges via `forkOpenRouterExchanges.ts` with a 15-second timeout |
+| `apps/server/src/secrets/SecretRequests.ts` | live-turn-guard: key `answerLock` per card, use random UUID command IDs on retries, skip sweep deletion on transient read errors, and use fresh reads instead of invalidating shared secrets |
+| `apps/server/src/speech/CloudSpeech.ts` | live-turn-guard: use fresh secret reads without invalidating held values when the vault is locked |
+| `apps/server/src/speech/CloudSpeech.test.ts` | live-turn-guard: verify fresh reads preserve held secrets when the vault locks |
+| `apps/server/src/htmlRender/headlessChrome.ts` | live-turn-guard: auto-dismiss blocking JS dialogs and bound `Target.closeTarget` with a 2s timeout |
+| `packages/source-control-github/src/server/gitHubPullRequestJson.ts` | live-turn-guard: preserve cross-origin CI failures when another event's run passes via `forkPullRequestChecks.ts` |
+| `packages/issue-tracker-linear/src/server/LinearApi.ts` | live-turn-guard: bound Linear API requests with a 30s timeout |
+| `apps/server/src/vcs/GitVcsDriver.ts` | live-turn-guard: bound checkpoint restore/clean/reset commands to 30m instead of the 30s default |
+| `apps/server/src/vcs/GitVcsDriverCore.ts` | live-turn-guard: give PR branch fetches the 5m remote fetch timeout |
+| `apps/desktop/src/ssh/DesktopSshEnvironment.ts` | identity: download the stamped upstream CLI release version on remote SSH hosts via `forkSshCliVersion.ts` |
+| `packages/ssh/src/command.ts` | ssh-tunnel-safety: cap password prompts at 1, quote ControlPath, and set `ClearAllForwardings=yes` after `preHostArgs` |
+| `packages/ssh/src/tunnel.ts` | ssh-tunnel-safety: bind direct tunnels to `127.0.0.1`, keep stdin piped with remote `cat` so crashes close tunnels, and pass `ClearAllForwardings=no` on `-O cancel` |
+| `packages/ssh/src/tunnel.test.ts` | ssh-tunnel-safety: match `127.0.0.1:` direct forwards and `-L` tunnel commands |
+| `apps/server/src/project/ProjectCloneTracker.ts` | live-turn-guard: clean up partial Git clones immediately at failure and never delete hand-made checkouts on Retry or Remove project via `forkFailedCloneCleanup.ts` |
+| `apps/server/src/project/ProjectCloneTracker.test.ts` | live-turn-guard: non-Git clone failure no longer discards the destination folder on retry |
+| `apps/web/src/markdown/wordsHast.ts` | live-turn-guard: cap raw HTML tag nesting depth at 256 to prevent call-stack crashes |
+| `apps/server/src/scheduledTasks/Schedule.ts` | live-turn-guard: scale fixed-time catch-up grace window by schedule cadence via `forkScheduleGrace.ts` so reboots and outages do not skip weekly or daily tasks |
+| `apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts` | live-turn-guard: align missed daily-slot test with the 12-hour cadence-aware daily grace window |
 
 <!-- prettier-ignore-end -->

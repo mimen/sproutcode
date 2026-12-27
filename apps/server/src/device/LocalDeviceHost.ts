@@ -41,6 +41,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { releaseAgentDeviceSession } from "./AgentDeviceTarget.ts";
 import * as DeviceHost from "./DeviceHost.ts";
 import { makeDeviceHubOperations } from "./DeviceHubOperations.ts";
+import { forkMakeHubRespawner } from "./forkDeviceHostReliability.ts"; // fork: live-turn-guard
 import { deviceHubNodeArgs } from "./deviceHubNodeArgs.ts";
 import {
   agentDeviceStateDir,
@@ -490,6 +491,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
             {
               cwd: workingDirectory,
               detached: false,
+              forceKillAfter: "5 seconds", // fork: live-turn-guard
               shell: false,
               stdout: "pipe",
               stderr: "pipe",
@@ -593,19 +595,12 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
           delayMs: delay,
         });
         yield* Effect.sleep(Duration.millis(delay));
-        yield* startLock.withPermits(1)(
-          Effect.gen(function* () {
-            const current = yield* Ref.get(runningRef);
-            if (current?.hub.child.pid !== hub.child.pid) return;
-            const replacement = yield* spawnHub(
-              hubTool,
-              hub.nodePath,
-              yield* currentHubEnvironment,
-            );
-            yield* Ref.set(runningRef, { ...current, hub: replacement });
-            yield* Effect.forkDetach(superviseHub(replacement, hubTool));
-          }),
+        // fork: live-turn-guard
+        const respawn = forkMakeHubRespawner(startLock, runningRef, HUB_RESTART_MAX_DELAY_MS);
+        const next = yield* respawn(hub, () =>
+          currentHubEnvironment.pipe(Effect.flatMap((e) => spawnHub(hubTool, hub.nodePath, e))),
         );
+        if (next) yield* Effect.forkDetach(superviseHub(next, hubTool)); // fork: live-turn-guard
       },
       Effect.catchCause((cause) => Effect.logWarning("Device hub supervisor failed", { cause })),
     );

@@ -33,7 +33,7 @@ interface TodayTurnItemRow {
 function isEndedTodayItem(row: TodayTurnItemRow): boolean {
   if (row.settledAs !== null) return true;
   if (row.type === "user_input_request") {
-    return row.status === "completed" && row.reopenedAs === null;
+    return (row.status === "completed" || row.status === "cancelled") && row.reopenedAs === null;
   }
   if (row.type === "comma_draft") {
     return row.draftStatus === "sent" || row.draftStatus === "discarded";

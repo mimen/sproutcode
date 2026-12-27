@@ -11465,6 +11465,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       ],
       {
         fallbackErrorDetail: "git fetch ref into branch failed",
+        timeoutMs: FETCH_REMOTE_TIMEOUT_MS, // fork: live-turn-guard
       },
     );
   });
@@ -11509,6 +11510,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         ],
         {
           fallbackErrorDetail: "git fetch ref failed",
+          timeoutMs: FETCH_REMOTE_TIMEOUT_MS, // fork: live-turn-guard
         },
       );
       return yield* resolveCommit({ cwd: input.cwd, revision: fetchedRef });
@@ -11870,11 +11872,15 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return resolved.exitCode === 0 ? { commitSha: resolved.stdout.trim(), remoteRefName } : null;
     });
 
+  const runLongFetch = (op: string, cwd: string, args: ReadonlyArray<string>) =>
+    runGit(op, cwd, args, { timeoutMs: FETCH_REMOTE_TIMEOUT_MS }); // fork: live-turn-guard
+
   const fetchRemoteBranch: GitVcsDriver.GitVcsDriver["Service"]["fetchRemoteBranch"] = Effect.fn(
     "fetchRemoteBranch",
   )(function* (input) {
     const targetRef = `refs/remotes/${input.remoteName}/${input.remoteBranch}`;
-    yield* runGit("GitVcsDriver.fetchRemoteBranch.fetch", input.cwd, [
+    yield* runLongFetch("GitVcsDriver.fetchRemoteBranch.fetch", input.cwd, [
+      // fork: live-turn-guard
       "fetch",
       "--quiet",
       "--no-tags",

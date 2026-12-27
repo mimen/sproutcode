@@ -55,6 +55,7 @@ import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { clearWhenEnvironmentRemoved } from "../connection/environmentOwnedData.ts";
 import { type MessageResolver, m as mNow } from "../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
+import { forkClassifyUploadFailure } from "./forkAttachmentUploadError.ts"; // fork: live-turn-guard
 import { showAlert, showCameraError } from "../ui/uikit.ts";
 import { discardAttachmentFiles } from "./attachmentCache.ts";
 import { assetEnvironment } from "./assets.ts";
@@ -306,9 +307,12 @@ async function transfer(
     if (signal.aborted) throw cause;
     onTransportFailure();
     // Native rejections carry the platform's full error dump (NSError userInfo, stack traces).
-    throw new Error(
+    // fork: live-turn-guard
+    throw await forkClassifyUploadFailure(
+      attachment,
       mNow(msg`Could not upload '${{ name: attachment.name }}'. Check the connection and retry.`),
-      { cause },
+      cause,
+      { os: Platform.OS, platform: t3Platform(), uuid: randomUUID }, // fork: live-turn-guard
     );
   } finally {
     clearTimeout(stallTimer);

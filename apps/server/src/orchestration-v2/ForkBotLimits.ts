@@ -793,16 +793,33 @@ const make = Effect.gen(function* () {
 
   const recentFailures = Effect.gen(function* () {
     const now = DateTime.toEpochMillis(yield* DateTime.now);
+    const cutoff = iso(now - UNMARKED_WORK_MS);
     const rows = yield* sql<{ readonly threadId: string; readonly runId: string }>`
-      SELECT run.thread_id AS "threadId", run.run_id AS "runId"
-      FROM orchestration_v2_projection_threads thread
-      -- In this order, so the thread and status index finds each bot's failed runs.
-      CROSS JOIN orchestration_v2_projection_runs run
-        ON run.thread_id = thread.thread_id AND run.status = 'failed'
-      WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
-        AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
-        AND run.completed_at > ${iso(now - UNMARKED_WORK_MS)}
-      ORDER BY run.completed_at, run.run_id
+      SELECT threadId AS "threadId", runId AS "runId"
+      FROM (
+        SELECT run.thread_id AS threadId, run.run_id AS runId, run.completed_at AS completedAt
+        FROM orchestration_v2_projection_threads thread
+        -- In this order, so the thread and status index finds each bot's failed runs.
+        CROSS JOIN orchestration_v2_projection_runs run
+          ON run.thread_id = thread.thread_id AND run.status = 'failed'
+        WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
+          AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
+          AND run.completed_at > ${cutoff}
+        UNION
+        SELECT run.thread_id AS threadId, run.run_id AS runId, run.completed_at AS completedAt
+        FROM (
+          SELECT DISTINCT thread_id
+          FROM orchestration_v2_projection_runs
+          WHERE json_valid(payload_json)
+            AND json_extract(payload_json, '$.userMessageId') GLOB 'scheduled-task-message:*'
+        ) scheduled
+        JOIN orchestration_v2_projection_threads thread ON thread.thread_id = scheduled.thread_id
+        CROSS JOIN orchestration_v2_projection_runs run
+          ON run.thread_id = thread.thread_id AND run.status = 'failed'
+        WHERE thread.archived_at IS NULL AND thread.deleted_at IS NULL
+          AND run.completed_at > ${cutoff}
+      )
+      ORDER BY completedAt, runId
     `.pipe(NodeSqliteClient.readOnly);
     return rows.map((row) => ({
       threadId: ThreadId.make(row.threadId),

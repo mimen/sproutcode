@@ -5,21 +5,20 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { useQuietThreadShell } from "~/state/entities";
 import { botReplied } from "@t3tools/client-runtime/state/fork-bots-section";
+import { FORK_BOT_REPLY_VIEW_OFFSET, forkReplyJumpLeavesEnd } from "./forkBotReplyReveal";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-
-/** Where the reply sits once it scrolls into view: below the top fade, like a minimap jump. */
-const REPLY_VIEW_OFFSET = 48;
 
 /**
  * Fork: opening a bot thread whose reply the user has not seen yet scrolls to that reply, not
- * the bottom, which may hold later runs other bots started. The target is read once, as the
- * thread opens, before the visit that clears it.
+ * the bottom, which may hold later runs other bots started. Releases live follow only when the
+ * jump genuinely leaves the end of the thread (AA5).
  */
 export function useForkBotReplyReveal(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
   readonly listRef: RefObject<LegendListRef | null>;
   readonly ready: boolean;
+  readonly onLeaveEnd?: () => void;
 }) {
   const shell = useQuietThreadShell(input.threadRef);
   const key = input.threadRef === null ? null : scopedThreadKey(input.threadRef);
@@ -39,20 +38,26 @@ export function useForkBotReplyReveal(input: {
   }
   const revealed = useRef<string | null>(null);
   const { messageId } = current;
+  const { listRef, onLeaveEnd, ready, rows } = input;
+  const rowCount = rows.length;
   const index =
     messageId === null
       ? -1
-      : input.rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
+      : rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the external virtual list once its rows include the reply
   useEffect(() => {
-    if (!input.ready || index < 0 || messageId === null) return;
+    if (!ready || index < 0 || messageId === null) return;
     const once = `${key}\n${messageId}`;
     if (revealed.current === once) return;
     revealed.current = once;
-    void input.listRef.current?.scrollToIndex({
+    const list = listRef.current;
+    if (forkReplyJumpLeavesEnd(list?.getState?.(), index, rowCount)) {
+      onLeaveEnd?.();
+    }
+    void list?.scrollToIndex({
       index,
       animated: false,
-      viewOffset: REPLY_VIEW_OFFSET,
+      viewOffset: FORK_BOT_REPLY_VIEW_OFFSET,
     });
-  }, [input.ready, index, messageId, key, input.listRef]);
+  }, [ready, index, messageId, key, listRef, onLeaveEnd, rowCount]);
 }

@@ -33,6 +33,7 @@ import * as Option from "effect/Option";
 import serverPackageJson from "../../../server/package.json" with { type: "json" };
 
 import type * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { forkSshCliVersion } from "./forkSshCliVersion.ts"; // fork: identity
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 
 import * as DesktopSshPasswordPrompts from "./DesktopSshPasswordPrompts.ts";
@@ -96,7 +97,7 @@ export const resolveDesktopSshCliRunner = (
   }
   const releaseBaseUrl = env[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined;
   return {
-    archiveVersion: environment.appVersion,
+    archiveVersion: forkSshCliVersion(environment.appVersion, env), // fork: identity
     ...(releaseBaseUrl === undefined ? {} : { releaseBaseUrl }),
   };
 };

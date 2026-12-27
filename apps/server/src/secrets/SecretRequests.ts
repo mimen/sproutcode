@@ -19,6 +19,7 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Mac from "effect/crypto/Mac";
+import * as SecureRandom from "effect/crypto/SecureRandom"; // fork: live-turn-guard
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
@@ -28,6 +29,7 @@ import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as KeyedLock from "@t3tools/shared/KeyedLock"; // fork: live-turn-guard
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -115,6 +117,7 @@ const make = Effect.gen(function* () {
   const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
 
   const mac = yield* Mac.Mac;
+  const random = yield* SecureRandom.SecureRandom; // fork: live-turn-guard
   // Keyed by the salt's hex text, as refs saved by earlier versions were.
   const refKey = yield* Mac.key(
     Mac.hmacSha256,
@@ -144,9 +147,8 @@ const make = Effect.gen(function* () {
   const readReference = Effect.fn("SecretRequests.readReference")(function* (
     reference: SecretReference,
   ) {
-    // The resolver keeps failed reads for the server's life; a retry after unlocking must re-read.
-    yield* resolver.invalidate([reference]);
-    const [value] = yield* resolver.read([reference]);
+    // Fresh read avoids invalidating a held secret for other features when the vault is locked.
+    const [value] = yield* resolver.read([reference], { fresh: true }); // fork: live-turn-guard
     if (value === undefined || value.trim() === "") {
       return yield* new SecretRequestError({
         reason: "reference_unreadable",
@@ -158,7 +160,12 @@ const make = Effect.gen(function* () {
 
   // One answer at a time: fields are stored one by one, so two racing answers could otherwise
   // each keep some of their values on one card.
-  const answerLock = yield* Semaphore.make(1);
+  // fork: live-turn-guard
+  const answerLock = yield* KeyedLock.make<string>();
+  const withAnswerLock = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    input: SecretRequestAnswerInput,
+  ) => answerLock.withLock(input.turnItemId, effect);
   const answer: SecretRequests["Service"]["answer"] = Effect.fn("SecretRequests.answer")(function* (
     input,
   ) {
@@ -232,7 +239,10 @@ const make = Effect.gen(function* () {
     yield* threadManagement
       .dispatch({
         type: "secret_request.record",
-        commandId: CommandId.make(`secret-request:${item.id}:${secretStatus}`),
+        // fork: live-turn-guard
+        commandId: CommandId.make(
+          `secret-request:${item.id}:${secretStatus}:${Hex.encode(yield* random.randomBytes(8))}`,
+        ),
         threadId: input.threadId,
         runId: item.runId,
         nodeId: item.nodeId,
@@ -265,7 +275,7 @@ const make = Effect.gen(function* () {
       yield* removeAnswered(input.threadId, item);
       return yield* new SecretRequestError({ reason: "agent_stopped" });
     }
-  }, answerLock.withPermits(1));
+  }, withAnswerLock); // fork: live-turn-guard
 
   const savedRef: SecretRequests["Service"]["savedRef"] = Effect.fn("SecretRequests.savedRef")(
     function* (input) {
@@ -435,7 +445,10 @@ const make = Effect.gen(function* () {
     });
     let removed = 0;
     for (const name of names) {
-      const stored = yield* store.get(name).pipe(Effect.orElseSucceed(Option.none));
+      // fork: live-turn-guard
+      const read = yield* store.get(name).pipe(Effect.option);
+      if (Option.isNone(read)) continue;
+      const stored = read.value;
       const decoded = Option.flatMap(stored, (bytes) =>
         decodeStored(new TextDecoder().decode(bytes)),
       );

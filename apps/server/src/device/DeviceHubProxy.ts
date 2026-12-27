@@ -20,6 +20,7 @@ import { authenticateMediaRequest, failEnvironmentInternal } from "../auth/http.
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as DeviceService from "./DeviceService.ts";
 import { repeatStillFrame } from "./mjpegStillFrame.ts";
+import { forkWaitTransportDrain } from "./forkDeviceHubProxy.ts"; // fork: live-turn-guard
 
 const ALLOWED_PATHS: ReadonlyArray<RegExp> = [
   /^\/api\/devices$/,
@@ -102,7 +103,10 @@ const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
   protocols: ReadonlyArray<string> = [],
   headers: Readonly<Record<string, string>> = {},
 ) {
-  const transport = NodeHttpServerRequest.toIncomingMessage(request).socket;
+  // fork: live-turn-guard
+  const incoming = NodeHttpServerRequest.toIncomingMessage(request);
+  delete incoming.headers["sec-websocket-extensions"];
+  const transport = incoming.socket;
   const client = yield* request.upgrade;
   const upstream = yield* Socket.makeWebSocket(upstreamUrl, {
     openTimeout: "10 seconds",
@@ -114,7 +118,7 @@ const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
       const writeToClient = yield* client.writer;
       const writeToUpstream = yield* upstream.writer;
       return yield* Effect.raceFirst(
-        pumpFrames(upstream, writeToClient),
+        pumpFrames(upstream, writeToClient, transport), // fork: live-turn-guard
         pumpFrames(client, writeToUpstream),
       );
     }),
@@ -127,9 +131,14 @@ const proxyWebSocket = Effect.fn("DeviceHubProxy.proxyWebSocket")(function* (
 
 const pumpFrames =
   /* Frame pumping runs continuously; a span per frame stream adds no diagnostic value. */
-  Effect.fnUntraced(function* (source: Socket.Socket, sink: Socket.Writer) {
+  Effect.fnUntraced(function* (
+    source: Socket.Socket,
+    sink: Socket.Writer,
+    transport?: ReturnType<typeof NodeHttpServerRequest.toIncomingMessage>["socket"], // fork: live-turn-guard
+  ) {
     const { pull } = yield* source.reader;
     while (true) {
+      if (transport) yield* forkWaitTransportDrain(transport); // fork: live-turn-guard
       yield* sink.writeAll(yield* pull);
     }
   });

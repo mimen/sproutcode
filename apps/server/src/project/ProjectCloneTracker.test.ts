@@ -172,7 +172,7 @@ describe("ProjectCloneTracker", () => {
       expect(failed).toMatchObject({ phase: "failed", error: "fatal: repository not found" });
 
       expect(yield* tracker.retry(projectId)).toBe(true);
-      expect(harness.discarded).toEqual(["/workspace/t3code"]);
+      expect(harness.discarded).toEqual([]); // fork: live-turn-guard
       expect((yield* awaitPhase(tracker, projectId, "done")).phase).toBe("done");
       expect(protocols).toEqual(["ssh", "ssh"]);
     }).pipe(Effect.provide(harness.layer));

@@ -4,6 +4,7 @@ import {
   threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/shell";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { activeForkBotLimit } from "@t3tools/contracts/forkBots";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type * as Atom from "effect/reactivity/Atom";
@@ -14,6 +15,10 @@ import { liveShellEnvironmentIdsAtom } from "./shell";
 import { environmentThreadShells } from "./threads";
 
 export const FORK_CHECK_IN_LIMIT = 3;
+
+function subscriptionKey(thread: EnvironmentThreadShell) {
+  return `${thread.environmentId}\0${thread.modelSelection?.instanceId ?? ""}\0${thread.modelSelection?.model ?? ""}`;
+}
 
 type Start = (thread: EnvironmentThreadShell) => Promise<boolean>;
 interface CheckIn {
@@ -62,6 +67,7 @@ export function createForkCheckInQueue(
     const total = queue.size;
     let failed = 0;
     let available = FORK_CHECK_IN_LIMIT;
+    const held = new Set<string>();
     const ready: [string, CheckIn, EnvironmentThreadShell][] = [];
     for (const [key, job] of queue) {
       const { environmentId, id, botId } = job.target;
@@ -83,9 +89,14 @@ export function createForkCheckInQueue(
             thread.latestRun.status,
           ));
       if (job.phase === "accepted") {
-        // A command receipt precedes the new run's shell, and a reconnect can replay stale idle rows.
-        if (busy || !thread.latestRun || thread.latestRun.runId === job.previousRun) available--;
-        else finish(key);
+        if (thread.botLimit != null && activeForkBotLimit(thread)?.on === null) {
+          held.add(subscriptionKey(thread));
+        } else if (busy || !thread.latestRun || thread.latestRun.runId === job.previousRun) {
+          // A command receipt precedes the new run's shell, and a reconnect can replay stale idle rows.
+          available--;
+        } else {
+          finish(key);
+        }
         continue;
       }
       if (
@@ -101,7 +112,11 @@ export function createForkCheckInQueue(
       } else if (!busy) ready.push([key, job, thread]);
     }
     if (failed) reportFailure(failed, total);
-    for (const [key, job, thread] of ready.slice(0, available)) void send(key, job, thread);
+    for (const [key, job, thread] of ready
+      .filter(([, , candidate]) => !held.has(subscriptionKey(candidate)))
+      .slice(0, Math.max(0, available))) {
+      void send(key, job, thread);
+    }
   }
 
   return function enqueue(threads: readonly EnvironmentThreadShell[], start: Start) {

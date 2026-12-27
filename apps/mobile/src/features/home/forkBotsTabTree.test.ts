@@ -2,7 +2,7 @@ import { phoneChatRest } from "@t3tools/client-runtime/state/fork-bots-phone";
 import { mSource } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
 import { filterCommandPaletteItems } from "../keyboard/commandPaletteItems";
-import { resolveForkBotsTab } from "./forkBotsTabTree";
+import { forkSelectableBotsTabItems, resolveForkBotsTab } from "./forkBotsTabTree";
 const ran = {
   status: "completed",
   completedAt: "2026-12-01T10:00:00.000Z",
@@ -165,5 +165,18 @@ describe("resolveForkBotsTab", () => {
       "Notes",
     ]);
     expect(outline(resolve({ directory: true, query: "Music" }))).toEqual(["Other bots", "Music"]);
+  });
+
+  it("keeps only drawn owned thread rows selectable on the Bots tab", () => {
+    const items = [
+      { type: "list-fork-bot", key: "bot:email" },
+      { type: "list-thread", key: "thread:reply" },
+      { type: "list-fork-bot", key: "bot:chief" },
+    ] as const;
+    expect(forkSelectableBotsTabItems(items)).toEqual([
+      { type: "list-thread", key: "thread:reply" },
+    ]);
+    expect(forkSelectableBotsTabItems([{ type: "list-fork-bot", key: "bot:chief" }])).toEqual([]);
+    expect(forkSelectableBotsTabItems(null)).toBeNull();
   });
 });

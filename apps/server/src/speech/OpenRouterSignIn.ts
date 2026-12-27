@@ -19,6 +19,11 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as CloudSpeech from "./CloudSpeech.ts";
+// fork: live-turn-guard
+import {
+  FORK_OPENROUTER_EXCHANGE_TIMEOUT,
+  forkMakeOpenRouterExchanges,
+} from "./forkOpenRouterExchanges.ts";
 
 const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const EXCHANGE_URL = "https://openrouter.ai/api/v1/auth/keys";
@@ -53,6 +58,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const pending = new Map<string, { readonly verifier: string; readonly expiresAt: number }>();
+  const exchanges = forkMakeOpenRouterExchanges(); // fork: live-turn-guard
   // How finished sign-ins ended, kept as long as a sign-in could still be waited on.
   const outcomes = new Map<
     string,
@@ -109,6 +115,11 @@ const make = Effect.gen(function* () {
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
         Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         Effect.mapError((cause) => new OpenRouterSignInError({ reason: "unavailable", cause })),
+        // fork: live-turn-guard
+        Effect.timeoutOrElse({
+          duration: FORK_OPENROUTER_EXCHANGE_TIMEOUT,
+          orElse: () => Effect.fail(new OpenRouterSignInError({ reason: "unavailable" })),
+        }),
       );
     if (response.status === 400 || response.status === 403)
       return yield* new OpenRouterSignInError({ reason: "rejected" });
@@ -137,6 +148,7 @@ const make = Effect.gen(function* () {
   });
 
   const status = Effect.fn("OpenRouterSignIn.status")(function* (state: string) {
+    if (yield* exchanges.waitIfInFlight(state)) return "pending" as const; // fork: live-turn-guard
     const now = yield* Clock.currentTimeMillis;
     const entry = pending.get(state);
     if (entry && entry.expiresAt > now) return "pending" as const;
@@ -144,7 +156,12 @@ const make = Effect.gen(function* () {
     return outcome && outcome.expiresAt > now ? outcome.status : ("expired" as const);
   });
 
-  return OpenRouterSignIn.of({ start, finish, status });
+  return OpenRouterSignIn.of({
+    start,
+    // fork: live-turn-guard
+    finish: exchanges.wrapFinish(finish, (state) => pending.has(state)),
+    status,
+  });
 });
 
 export const layer = Layer.effect(OpenRouterSignIn, make);

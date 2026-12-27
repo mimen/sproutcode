@@ -5,6 +5,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
+import { ForkRestoreDefaultsScope } from "../components/settings/ForkRestoreDefaultsScope"; // fork: restore-defaults
 
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
@@ -175,9 +176,12 @@ function SettingsContentLayout() {
             <SettingsBreadcrumb pathname={pathname} />
             <div className="ms-auto flex shrink-0 items-center gap-1">
               {pathname === "/settings/general" ? (
-                <RestoreDeviceDefaultsButton
-                  onRestored={() => setRestoreSignal((value) => value + 1)}
-                />
+                // fork: restore-defaults
+                <ForkRestoreDefaultsScope>
+                  <RestoreDeviceDefaultsButton
+                    onRestored={() => setRestoreSignal((value) => value + 1)}
+                  />
+                </ForkRestoreDefaultsScope>
               ) : null}
               <AppRouteModalClose />
             </div>

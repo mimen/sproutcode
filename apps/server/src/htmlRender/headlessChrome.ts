@@ -333,6 +333,10 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     if (message.method === "Page.loadEventFired") {
       return yield* page.loaded ? Deferred.succeed(page.loaded, undefined) : Effect.void;
     }
+    // fork: live-turn-guard
+    if (message.method === "Page.javascriptDialogOpening") {
+      return yield* post("Page.handleJavaScriptDialog", { accept: false }, sessionId);
+    }
     if (message.method === "Fetch.requestPaused") {
       const paused = Option.getOrUndefined(decodeRequestPaused(message.params));
       if (!paused) return yield* Effect.void;
@@ -595,6 +599,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
           ];
 
     const close = send("Target.closeTarget", { targetId }, Ignored).pipe(
+      Effect.timeout("2 seconds"), // fork: live-turn-guard
       Effect.ensuring(Effect.sync(() => pages.delete(sessionId))),
       Effect.ignore,
     );

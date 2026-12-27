@@ -31,6 +31,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
+import { forkCleanupFailedGitClone } from "./forkFailedCloneCleanup.ts"; // fork: live-turn-guard
 import type { ProjectConflictError } from "./ProjectService.ts";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
@@ -246,6 +247,14 @@ export const make = Effect.gen(function* () {
   const runClone = (projectId: ProjectId, tracked: TrackedClone) =>
     Effect.uninterruptibleMask((restore) =>
       restore(cloneWatchingForStall(projectId, tracked)).pipe(
+        // fork: live-turn-guard
+        Effect.catch((error) =>
+          forkCleanupFailedGitClone(
+            error,
+            tracked.input.destinationPath,
+            repositories.discardClone,
+          ),
+        ),
         Effect.onExit((exit) =>
           Exit.isSuccess(exit)
             ? Effect.void
@@ -415,7 +424,6 @@ export const make = Effect.gen(function* () {
       ) {
         return false;
       }
-      yield* repositories.discardClone(tracked.input.destinationPath);
       const startedAt = yield* nowIso;
       yield* modify(projectId, (entry) => ({
         ...entry,
@@ -446,7 +454,8 @@ export const make = Effect.gen(function* () {
     // Git may have finished while the interrupt was landing; the project
     // is going away either way, but a complete checkout is the user's.
     const after = yield* get(projectId);
-    if (after?.phase !== "done") {
+    if (tracked.snapshot.phase === "running" && after?.phase !== "done") {
+      // fork: live-turn-guard
       yield* repositories.discardClone(tracked.input.destinationPath).pipe(Effect.ignore);
     }
     yield* clearRetention(projectId);

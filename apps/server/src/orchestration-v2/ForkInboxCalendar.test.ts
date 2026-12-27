@@ -99,9 +99,33 @@ describe("readCalendar", () => {
       { offers: [{ start: "2040-01-03T14:00", end: "2040-01-03T16:00", gone: true }] },
       /still works/,
     ],
+    [
+      {
+        offers: [
+          { start: "2040-01-03T16:00", end: "2040-01-03T14:00", gone: true },
+          { start: "2040-01-04T14:00", end: "2040-01-04T16:00" },
+        ],
+      },
+      /inside one of the days covered/,
+    ],
   ] as const)("says what is wrong with %j", ([change, message]) =>
     Effect.gen(function* () {
       expect(yield* refusal(change as Partial<ForkCalendarInput>)).toMatch(message);
+    }),
+  );
+
+  it.effect("reports original input event index when earlier events fall out of range (V13)", () =>
+    Effect.gen(function* () {
+      const outOfRange = {
+        title: "Old meeting",
+        start: "2039-12-01T10:00:00-08:00",
+        end: "2039-12-01T11:00:00-08:00",
+      };
+      const error = yield* refusal({
+        events: [outOfRange, lunch],
+        offers: [{ start: "2040-01-03T14:45", end: "2040-01-03T15:45" }],
+      });
+      expect(error).toContain("calendar.events[1]");
     }),
   );
 

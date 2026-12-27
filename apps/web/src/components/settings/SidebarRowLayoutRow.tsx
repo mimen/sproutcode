@@ -211,7 +211,7 @@ export function SidebarRowLayoutEditor({
 }) {
   const gt = useGT();
   const label = useItemLabel();
-  const { layout, Preview } = useEditedLayout(PreviewSidebar); // fork: bots
+  const { layout, defaults, Preview } = useEditedLayout(PreviewSidebar); // fork: bots
   // Nothing moves while dragging: an insertion mark shows the drop spot, and the layout changes once
   // on drop. Positions are measured when the drag starts so the mark cannot shift its own target.
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -340,14 +340,18 @@ export function SidebarRowLayoutEditor({
     const item = label(found.token.id);
     if (findSidebarRowToken(next, key) === null) {
       // A spacer moved to Hidden is removed, so focus goes to what now sits in its place.
-      const saved = resolveSidebarRowLayout(storedSidebarRowLayout(next))[found.line];
+      const saved = resolveSidebarRowLayout(storedSidebarRowLayout(next, defaults), defaults)[
+        found.line
+      ]; // fork: bots
       focusKeyRef.current = (saved[found.index] ?? saved[found.index - 1])?.key ?? null;
       setAnnouncement(gt`Removed ${{ item }}.`);
     } else {
       // Saving renumbers spacers by position, so focus the token now at the moved one's place.
       const moved = findSidebarRowToken(next, key)!;
       focusKeyRef.current =
-        resolveSidebarRowLayout(storedSidebarRowLayout(next))[moved.line][moved.index]?.key ?? key;
+        resolveSidebarRowLayout(storedSidebarRowLayout(next, defaults), defaults)[moved.line][
+          moved.index
+        ]?.key ?? key; // fork: bots
       setAnnouncement(
         gt`${{ item }} moved to ${{ line: lineLabels[target.line] }}, position ${{ position: (findSidebarRowToken(next, key)?.index ?? 0) + 1 }} of ${{ count: next[target.line].length }}.`,
       );

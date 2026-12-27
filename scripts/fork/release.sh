@@ -34,12 +34,19 @@ if [[ "$prev_sha" == "$sha" ]]; then
   exit 0
 fi
 
-upstream_tag="$(git -C "$root" for-each-ref --count=1 --merged "$sha" --sort=-creatordate --format='%(refname:short)' 'refs/tags/v*-nightly.*')"
-core="$(sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$upstream_tag")"
+upstream_tags="$(git -C "$root" ls-remote --tags --refs upstream 'v*-nightly.*' | sed 's|.*refs/tags/||')"
+upstream_cli_tag="$(git -C "$root" tag --merged "$sha" -l 'v*-nightly.*' --sort=-creatordate | grep -Fxf <(echo "$upstream_tags") | sed -n 1p)"
+[[ -n "$upstream_cli_tag" ]] || { echo "release: no upstream nightly tag merged into $sha" >&2; exit 1; }
+curl -fsI "https://github.com/pingdotgg/t3code/releases/download/$upstream_cli_tag/SHA256SUMS" >/dev/null || {
+  echo "release: upstream CLI release $upstream_cli_tag has no SHA256SUMS" >&2
+  exit 1
+}
+core="$(sed -E 's/^v([0-9]+\.[0-9]+\.[0-9]+).*/\1/' <<<"$upstream_cli_tag")"
 [[ "$core" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "release: no upstream nightly tag merged into $sha" >&2; exit 1; }
 # The trailing number orders same-day builds: 1HHMM in UTC. Upstream uses its run number. A fixed
 # width keeps GitHub's releases page, which sorts tag names as text, in build order.
 version="$core-nightly.$(date -u +%Y%m%d).$((10000 + 10#$(date -u +%H%M)))"
+export T3CODE_FORK_UPSTREAM_CLI_VERSION="${upstream_cli_tag#v}"
 
 cache="$HOME/Library/Caches/t3code-fork-release"
 work="$cache/src-$sha"

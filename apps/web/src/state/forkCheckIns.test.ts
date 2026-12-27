@@ -1,5 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -61,4 +62,70 @@ it("fills three slots across batches, skips busy threads and waits for actual ru
   enqueueForkCheckIns([setRow("e"), setRow("f"), setRow("g")], start);
   await vi.waitFor(() => expect(started.slice(-3)).toEqual(["e", "f", "g"]));
   for (const name of ["e", "f", "g"]) setRow(name, "completed", "here");
+});
+
+it("lets free subscriptions run while limited bots wait without exceeding three held bots", async () => {
+  const env = EnvironmentId.make("host");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const codex = ProviderInstanceId.make("codex");
+  const live = Atom.make(new Set([env]));
+  const row = Atom.family((_id: string) => Atom.make<EnvironmentThreadShell | null>(null));
+
+  function setBot(
+    name: string,
+    instanceId: ProviderInstanceId,
+    extra: Partial<EnvironmentThreadShell> = {},
+  ) {
+    const thread = {
+      environmentId: env,
+      id: ThreadId.make(name),
+      botId: name,
+      archivedAt: null,
+      deletedAt: null,
+      modelSelection: { instanceId, model: "default" },
+      latestRun: { status: "completed", runId: "initial" },
+      runtime: { status: "completed" },
+      ...extra,
+    } as EnvironmentThreadShell;
+    appAtomRegistry.set(row(name), thread);
+    return thread;
+  }
+
+  const enqueue = createForkCheckInQueue(
+    live,
+    (ref) => row(ref.threadId),
+    () => {},
+  );
+  const started: string[] = [];
+  const start = (thread: EnvironmentThreadShell) => {
+    started.push(thread.id);
+    return Promise.resolve(true);
+  };
+
+  const limited = ["lim-1", "lim-2", "lim-3", "lim-4", "lim-5"].map((id) => setBot(id, claude));
+  const free = ["free-1", "free-2"].map((id) => setBot(id, codex));
+  enqueue([...limited, ...free], start);
+
+  await vi.waitFor(() => expect(started).toEqual(["lim-1", "lim-2", "lim-3"]));
+
+  // All three accepted Claude bots hit a subscription hold (on: null).
+  const hold = {
+    home: { instanceId: claude, model: "default" },
+    homeName: "Claude",
+    on: null,
+    resetAt: "2026-12-25T10:00:00.000Z",
+    since: "2026-12-25T09:00:00.000Z",
+  };
+  for (const id of ["lim-1", "lim-2", "lim-3"]) {
+    setBot(id, claude, {
+      latestRun: { status: "queued", runId: "here" } as EnvironmentThreadShell["latestRun"],
+      runtime: null,
+      botLimit: hold,
+    });
+  }
+
+  // Free Codex bots now start, while lim-4 and lim-5 stay paused on the held Claude subscription.
+  await vi.waitFor(() => expect(started).toEqual(["lim-1", "lim-2", "lim-3", "free-1", "free-2"]));
+  expect(started).not.toContain("lim-4");
+  expect(started).not.toContain("lim-5");
 });

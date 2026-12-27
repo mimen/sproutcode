@@ -226,6 +226,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/Sidebar.forkBots.logic.test.ts`,
       `${web}/threadActionMenu.forkBots.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/forkBotReplyReveal.test.ts`,
+      `${web}/sidebar/forkVisibleBotThreads.test.ts`,
+      "apps/web/src/state/forkCheckIns.test.ts",
     ],
     also: [
       `${web}/settings/ForkBotsMap.logic.test.ts`,
@@ -274,7 +277,15 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       "apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts",
       "apps/mobile/src/features/layout/workspace/forkBotsTabState.test.ts",
+      "apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts",
     ],
+  },
+  {
+    id: "restore-defaults",
+    does: "Restore device defaults resets only keys changed on the target without writing project overrides.",
+    labels: ["restore-defaults"],
+    tests: [`${web}/settings/forkRestoreDefaults.browser.test.tsx`],
+    also: [`${web}/settings/forkRestoreDefaults.test.ts`],
   },
 
   {
@@ -308,6 +319,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkFleetSearch.test.ts`,
       `${v2}/ThreadSearch.test.ts`,
       `${server}/mcp/toolkits/core.test.ts`,
+      `${v2}/forkArea5SearchToday.test.ts`,
     ],
     also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
   },
@@ -492,7 +504,25 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "live-turn-guard",
     does: "A test server can never start a real agent or resume a real thread.",
     labels: ["live-turn-guard"],
-    tests: [`${server}/forkLiveTurnGuard.test.ts`],
+    tests: [
+      `${server}/forkLiveTurnGuard.test.ts`,
+      `${server}/preview/forkPreviewReliability.test.ts`,
+      `${server}/device/forkDeviceHubProxy.test.ts`,
+      `${server}/device/forkDeviceHostReliability.test.ts`,
+      `${server}/speech/forkOpenRouterExchanges.test.ts`,
+      `${server}/scheduledTasks/forkScheduleGrace.test.ts`,
+      "apps/mobile-nitro/src/state/forkAttachmentUploadError.test.ts",
+      "packages/source-control-github/src/server/forkPullRequestChecks.test.ts",
+      `${server}/htmlRender/forkHeadlessChrome.test.ts`,
+      `${server}/project/forkFailedCloneCleanup.test.ts`,
+      "apps/web/src/markdown/forkWordsHastDepth.test.ts",
+    ],
+  },
+  {
+    id: "ssh-tunnel-safety",
+    does: "SSH tunnels bind localhost only, exit on crash, quote control paths, and avoid password lockouts and config-forward collisions.",
+    labels: ["ssh-tunnel-safety"],
+    tests: ["packages/ssh/src/forkSshTunnel.test.ts"],
   },
   {
     id: "compact-status",
@@ -531,7 +561,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "mobile-channel",
     does: "The fork's iPhone app installs beside the original and gets its own updates.",
     labels: ["mobile-channel"],
-    tests: ["apps/mobile/app.config.fork.test.ts"],
+    tests: ["apps/mobile/app.config.fork.test.ts", "scripts/fork/mobile-release.test.ts"],
   },
   {
     id: "scheduled-task-gate-script",
@@ -588,6 +618,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "scripts/mobile-native-client.test.ts",
       "apps/desktop/src/app/DesktopEnvironment.test.ts",
       "apps/desktop/src/app/DesktopUserData.test.ts",
+      "apps/desktop/src/ssh/forkSshCliVersion.test.ts",
     ],
   },
   {

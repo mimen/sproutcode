@@ -125,6 +125,8 @@ export function baseSshArgs(
     "RemoteCommand=none",
     "-o",
     "RequestTTY=no",
+    "-o", // fork: ssh-tunnel-safety
+    "NumberOfPasswordPrompts=1",
     ...(target.port !== null ? ["-p", String(target.port)] : []),
   ];
 }
@@ -132,7 +134,7 @@ export function baseSshArgs(
 // `-F none` keeps the user's configured forwards out of T3's requests, and ProxyCommand=false
 // fails closed instead of dialing the host directly once the master is gone.
 export function controlMasterArgs(controlPath: string): string[] {
-  return ["-F", "none", "-o", `ControlPath=${controlPath}`, "-o", "ProxyCommand=false"];
+  return ["-F", "none", "-o", `ControlPath="${controlPath}"`, "-o", "ProxyCommand=false"]; // fork: ssh-tunnel-safety
 }
 
 export function getLastNonEmptyOutputLine(stdout: string): string | null {
@@ -275,6 +277,8 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
     "-o",
     "ServerAliveCountMax=3",
     ...(input.preHostArgs ?? []),
+    "-o", // fork: ssh-tunnel-safety
+    "ClearAllForwardings=yes",
     "--",
     hostSpec,
     ...(input.remoteCommandArgs ?? []),

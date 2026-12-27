@@ -11,6 +11,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type * as Statement from "effect/sql/Statement";
 
 import {
+  createMessageCjkSearchTriggers,
   searchableThreadCondition,
   foldedMessageSearchText,
   indexedMessageCondition,
@@ -19,6 +20,50 @@ import {
 
 // indexedMessageCondition carries this comment, so a live trigger shows which condition it runs.
 const FLEET_SEARCH_MARKER = "fork: fleet-search";
+const CJK_ARCHIVED_MARKER = "fork:cjk-archived-search-v1";
+
+const ensureCjkArchivedSearch = Effect.fn("ForkFleetSearch.ensureCjkArchivedSearch")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  const cjkTable = yield* sql`
+    SELECT 1 FROM sqlite_master WHERE name = 'orchestration_v2_message_cjk_search'
+  `;
+  if (cjkTable.length === 0) return;
+  const done = yield* sql`
+    SELECT 1 FROM orchestration_v2_projection_metadata
+    WHERE projection_name = ${CJK_ARCHIVED_MARKER}
+  `;
+  if (done.length > 0) return;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const checked = yield* sql`
+        SELECT 1 FROM orchestration_v2_projection_metadata
+        WHERE projection_name = ${CJK_ARCHIVED_MARKER}
+      `;
+      if (checked.length > 0) return;
+      yield* createMessageCjkSearchTriggers(sql);
+      yield* sql`
+        INSERT INTO orchestration_v2_message_cjk_search (rowid, text)
+        SELECT messages.rowid, messages.cjk_bigrams
+        FROM orchestration_v2_projection_messages AS messages
+        WHERE messages.cjk_bigrams IS NOT NULL
+          AND ${indexedMessageCondition(sql, "messages")}
+          AND NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_message_cjk_search AS indexed
+            WHERE indexed.rowid = messages.rowid
+          )
+      `;
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_metadata (
+          projection_name, schema_version, last_sequence, updated_at
+        ) VALUES (
+          ${CJK_ARCHIVED_MARKER}, 1, 1, '1970-01-01T00:00:00.000Z'
+        )
+        ON CONFLICT (projection_name) DO UPDATE SET last_sequence = 1
+      `;
+    }),
+  );
+});
 
 /**
  * Databases indexed before fleet search left out messages agents sent in. Recreates the
@@ -33,6 +78,7 @@ export const upgradeFleetMessageSearch = Effect.fn("ForkFleetSearch.upgradeIndex
   const trigger = triggers[0];
   if (trigger === undefined) return;
   yield* ensureInboxSearch(sql);
+  yield* ensureCjkArchivedSearch(sql);
   if (trigger.sql.includes(FLEET_SEARCH_MARKER)) return;
   yield* sql.withTransaction(
     Effect.gen(function* () {
@@ -89,7 +135,7 @@ const pickerAnswerHitsQuery = (
       (
         SELECT group_concat(
           answer.key || char(10) || CASE answer.type
-            WHEN 'array' THEN (SELECT group_concat(choice.value, ', ') FROM json_each(answer.value) AS choice)
+            WHEN 'array' THEN coalesce((SELECT group_concat(choice.value, ', ') FROM json_each(answer.value) AS choice), '')
             ELSE answer.value
           END,
           char(10) || char(10)
@@ -113,6 +159,13 @@ const pickerAnswerHitsQuery = (
       AND threads.thread_id NOT IN (SELECT value FROM json_each(${input.excludedThreadIds}))
       AND json_extract(threads.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
       AND json_extract(threads.payload_json, '$.lineage.sideChat') IS NOT 1
+      AND NOT EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_nodes AS node
+        INNER JOIN orchestration_v2_projection_runs AS run
+          ON run.run_id = node.run_id
+        WHERE node.node_id = requests.node_id
+          AND run.status = 'rolled_back'
+      )
   )
   SELECT * FROM answers
   WHERE text IS NOT NULL

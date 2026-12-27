@@ -14,6 +14,7 @@ import {
 import {
   createForkInboxAtoms,
   decideForkLaunchBot,
+  forkInitialLaunchBotPhase,
   forkLaunchBotHold,
   forkLaunchBotThread,
   forkQuestionsPrompt,
@@ -34,6 +35,7 @@ import { useEffect, useState } from "react";
 import { forkBotMenuAction, type ForkBotMenuState } from "../components/threadActionMenu.forkBots";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { isElectron } from "../env";
 import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
 import { newMessageId } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -496,7 +498,10 @@ export function useForkBotMenuHandler() {
 }
 
 // Once per app launch: a later visit to the index, after deleting a thread say, starts a draft.
-let launchBot: "pending" | "opening" | "done" = "pending";
+let launchBot: "pending" | "opening" | "done" = forkInitialLaunchBotPhase(
+  typeof window === "undefined" ? undefined : window.location,
+  isElectron,
+);
 
 /**
  * A launch onto the index opens the Chief of staff bot's thread once thread shells load. Returns

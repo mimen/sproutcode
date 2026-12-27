@@ -1846,19 +1846,19 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
     "ServerAliveInterval=15",
     "-o",
     "ServerAliveCountMax=3",
-    "-n",
-    "-N",
+    "-T", // fork: ssh-tunnel-safety
     "-L",
-    `${input.localPort}:${remoteForwardTarget}`,
+    `127.0.0.1:${input.localPort}:${remoteForwardTarget}`, // fork: ssh-tunnel-safety
     "--",
     hostSpec,
+    "sh -c 'exec cat >/dev/null'", // fork: ssh-tunnel-safety
   ];
   const { controlPath, scope } = input;
   // The master's own GatewayPorts would otherwise decide the bind address.
   const controlMasterForward = `127.0.0.1:${input.localPort}:${remoteForwardTarget}`;
   const { args, stdin } =
     controlPath === null
-      ? { args: directArgs, stdin: { stream: Stream.empty, endOnDone: true } }
+      ? { args: directArgs, stdin: "pipe" as const } // fork: ssh-tunnel-safety
       : {
           // A mux client with -N exits once the master takes the forward, so hold a session
           // open on stdin to keep a process whose exit means the tunnel is gone.
@@ -1890,6 +1890,8 @@ const startSshTunnel = Effect.fn("ssh/tunnel.startSshTunnel")(function* (input: 
       runSshCommand(input.resolvedTarget, {
         preHostArgs: [
           ...controlMasterArgs(controlPath),
+          "-o", // fork: ssh-tunnel-safety
+          "ClearAllForwardings=no",
           "-O",
           "cancel",
           "-L",

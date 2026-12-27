@@ -283,6 +283,11 @@ export const make = Effect.gen(function* () {
           Effect.fail(toTrackerError(operation, error, now)),
         ),
       ),
+      // fork: live-turn-guard
+      Effect.timeoutOrElse({
+        duration: "30 seconds",
+        orElse: () => Effect.fail(fail(operation, "failed", "Linear did not respond in time.")),
+      }),
       Effect.provideService(LinearToken, key),
     );
   });

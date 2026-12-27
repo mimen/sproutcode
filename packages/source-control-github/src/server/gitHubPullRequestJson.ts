@@ -46,6 +46,7 @@ import {
 import type { ProviderChangeRequestSummary } from "@t3tools/source-control-core/server/PullRequestProvider";
 
 import type * as GitHubSchema from "../../schema/github.graphql.ts";
+import { forkPreserveCrossOriginFailures } from "./forkPullRequestChecks.ts"; // fork: live-turn-guard
 import type {
   PullRequestSummaryFieldsBase,
   PullRequestWatchFingerprintRepositoryPullRequestPullRequest as WatchedPullRequest,
@@ -808,7 +809,7 @@ function rollupChecksState(
 function toChecks(
   raw: ReadonlyArray<CheckFields> | null | undefined,
 ): ReadonlyArray<PullRequestCheck> {
-  return dedupeChecks(toCheckEntries(raw));
+  return forkPreserveCrossOriginFailures(raw, toCheckEntries(raw), dedupeChecks); // fork: live-turn-guard
 }
 
 function isReviewVerdict(reviewState: string | null): boolean {

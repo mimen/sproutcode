@@ -10,6 +10,10 @@ const { getStateFromPath } = requireFromNative("@react-navigation/core") as {
 
 const ENVIRONMENT_ID = "environment-1";
 const MCP_THREAD_ID = "mcp:7b5c0f3e-2a41-4c8e-9d6b-1f2e3a4b5c6d";
+const BOT_THREAD_ID = "thread:bot-chief";
+const threadIndex = new Map<string, { readonly botId: string | null }>([
+  [BOT_THREAD_ID, { botId: "chief" }],
+]);
 
 vi.mock("react-native", () => ({
   AppState: { addEventListener: vi.fn() },
@@ -62,11 +66,17 @@ vi.mock("../../../state/shell", () => ({
   environmentShell: { stateValueAtom: () => ({ removedAt: new Map() }) },
 }));
 vi.mock("../../../state/threads", () => ({
-  environmentThreadShells: { environmentThreadIndexAtom: () => new Map() },
+  environmentThreadShells: { environmentThreadIndexAtom: () => threadIndex },
   startOpeningEnvironmentThread: vi.fn(),
 }));
 
-import { launchWorkspaceURL } from "./workspace-selection-store";
+import {
+  currentWorkspaceSelections,
+  launchWorkspaceURL,
+  markWorkspaceThreadReopened,
+  recordWorkspaceSelections,
+  workspaceThreadReopening,
+} from "./workspace-selection-store";
 
 it("reopens a remembered chat whose id has reserved characters at that same chat", async () => {
   const url = await launchWorkspaceURL();
@@ -80,4 +90,32 @@ it("reopens a remembered chat whose id has reserved characters at that same chat
     name: "Thread",
     params: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
   });
+});
+
+it("keeps Chats' remembered thread while clearing reopened when a bot opens on iOS", () => {
+  const chat = { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID };
+  recordWorkspaceSelections({
+    index: 1,
+    routes: [
+      { key: "home", name: "Home" },
+      { key: "chat-1", name: "Thread", params: chat },
+    ],
+  } as never);
+  markWorkspaceThreadReopened(chat);
+  expect(workspaceThreadReopening(ENVIRONMENT_ID as never, MCP_THREAD_ID as never)).not.toBeNull();
+
+  // Opening a bot thread clears reopened, but Chats still remembers the ordinary chat.
+  recordWorkspaceSelections({
+    index: 1,
+    routes: [
+      { key: "home", name: "Home" },
+      {
+        key: "bot-1",
+        name: "Thread",
+        params: { environmentId: ENVIRONMENT_ID, threadId: BOT_THREAD_ID },
+      },
+    ],
+  } as never);
+  expect(currentWorkspaceSelections().threads).toMatchObject(chat);
+  expect(workspaceThreadReopening(ENVIRONMENT_ID as never, MCP_THREAD_ID as never)).toBeNull();
 });

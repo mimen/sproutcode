@@ -185,10 +185,16 @@ const decodeRead = Schema.decodeUnknownEffect(
     text: Schema.String,
   }),
 );
+const DraftChanged = Schema.Struct({
+  status: Schema.Literal("changed"),
+  text: Schema.String,
+  updatedAt: Schema.Number,
+});
 const decodeUpdate = Schema.decodeUnknownEffect(
   Schema.Union([
     Schema.Struct({ status: Schema.Literal("saved"), updatedAt: Schema.Number }),
     Schema.Struct({ status: Schema.Literal("gone") }),
+    DraftChanged,
     ExistingSend,
   ]),
 );
@@ -196,11 +202,7 @@ const decodeSend = Schema.decodeUnknownEffect(
   Schema.Union([
     Schema.Struct({ status: Schema.Literal("queued") }),
     Schema.Struct({ status: Schema.Literal("gone") }),
-    Schema.Struct({
-      status: Schema.Literal("changed"),
-      text: Schema.String,
-      updatedAt: Schema.Number,
-    }),
+    DraftChanged,
     Schema.Struct({
       status: Schema.Literal("conversation_changed"),
       by: Schema.Literals(["me", "them"]),
@@ -211,7 +213,11 @@ const decodeSend = Schema.decodeUnknownEffect(
   ]),
 );
 const decodeDiscard = Schema.decodeUnknownEffect(
-  Schema.Union([Schema.Struct({ status: Schema.Literals(["discarded", "gone"]) }), ExistingSend]),
+  Schema.Union([
+    Schema.Struct({ status: Schema.Literals(["discarded", "gone"]) }),
+    DraftChanged,
+    ExistingSend,
+  ]),
 );
 const decodeError = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -860,6 +866,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         since: now - SETTLING_MS,
         threadId: only?.threadId,
       });
+      if (only === undefined) {
+        const liveIds = new Set(unsettled.map((item) => item.id));
+        for (const id of lineShown.keys()) {
+          if (!liveIds.has(id)) lineShown.delete(id);
+        }
+      }
       const items =
         only?.turnItemId === undefined
           ? unsettled
@@ -1227,7 +1239,11 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
                   status: "saved" as const,
                   updatedAt: Math.max(yield* nowMillis, item.draftUpdatedAt + 1),
                 }
-              : yield* call("update", { ...ids, text: action.text }, decodeUpdate);
+              : yield* call(
+                  "update",
+                  { ...ids, text: action.text, baseUpdatedAt: item.draftUpdatedAt },
+                  decodeUpdate,
+                );
             if (saved.status === "existing") {
               // Words typed after a failure are for the next try; after a success, the card shows what went out.
               yield* recordDelivery(
@@ -1238,6 +1254,15 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
                 saved.delivery,
               );
               return { outcome: "gone" as const };
+            }
+            if (saved.status === "changed") {
+              yield* record(target, item.id, {
+                ...base,
+                text: saved.text,
+                draftUpdatedAt: saved.updatedAt,
+                kept: "edited",
+              });
+              return { outcome: "changed" as const };
             }
             if (saved.status === "gone") {
               yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
@@ -1259,10 +1284,23 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           case "discard": {
             const discarded = isFailed
               ? { status: "discarded" as const }
-              : yield* call("discard", ids, decodeDiscard);
+              : yield* call(
+                  "discard",
+                  { ...ids, baseUpdatedAt: item.draftUpdatedAt },
+                  decodeDiscard,
+                );
             if (discarded.status === "existing") {
               yield* recordDelivery(target, item, discarded.delivery);
               return { outcome: "gone" as const };
+            }
+            if (discarded.status === "changed") {
+              yield* record(target, item.id, {
+                ...base,
+                text: discarded.text,
+                draftUpdatedAt: discarded.updatedAt,
+                kept: "edited",
+              });
+              return { outcome: "changed" as const };
             }
             yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
             yield* tellFailureOnce(item, "The user discarded it.");
@@ -1294,6 +1332,7 @@ const sendBody = (item: CommaDraftItem, next: CardFields) => ({
   draftId: item.draftId,
   text: next.text,
   ...(next.subject === undefined ? {} : { subject: next.subject }),
+  recipientAddress: item.recipientAddress,
   baseUpdatedAt: item.draftUpdatedAt,
   clientKey: commaClientKey(item),
 });

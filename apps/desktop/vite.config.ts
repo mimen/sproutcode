@@ -35,6 +35,10 @@ const connectConfig: DesktopBridge["connectConfig"] =
 const publicConfigDefine = {
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
+  // fork: identity
+  __T3CODE_FORK_UPSTREAM_CLI_VERSION__: JSON.stringify(
+    process.env.T3CODE_FORK_UPSTREAM_CLI_VERSION?.trim() ?? "",
+  ),
 };
 
 // vp pack uses Rolldown directly, without Vite's ?raw loader.

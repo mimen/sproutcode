@@ -1769,6 +1769,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rows,
     listRef,
     ready: findListReady && !restoringThreadPosition,
+    onLeaveEnd: navigateTimeline,
   });
 
   const activeFindDeferredTurnKey =

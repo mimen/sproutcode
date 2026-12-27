@@ -598,7 +598,12 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     }
     onSelectThread(thread);
   };
-  const visibleThreads = threadListItems.flatMap((item) =>
+  // fork: bots-tab, bots, inbox
+  const fl = { needsYou, threadListItems, now, queuedThreadKeys, resolvedSnoozePresets };
+  const fv = { selectedThreadKey, scopedProjectGroup, hasSearchQuery, sidebarSurface };
+  const forkBots = useForkHomeList(props, fl, fv, selectThread, insertThreadListShelfSpacer);
+  const { homeListItems, inboxCount } = forkBots;
+  const visibleThreads = forkBots.selectableItems.flatMap((item) =>
     item.type === "list-thread" ? [item.item.thread] : [],
   );
   const hasVisibleThreads = visibleThreads.length > 0;
@@ -627,14 +632,6 @@ export function HomeScreen(homeProps: HomeScreenProps) {
     actions: props.bulkActions,
     onBeforeEnterSelection: () => openSwipeableRef.current?.close(),
   });
-  // fork: bots-tab, bots, inbox
-  const forkBots = useForkHomeList(
-    props,
-    { needsYou, threadListItems, spaced: insertThreadListShelfSpacer(threadListItems) },
-    { selectedThreadKey, scopedProjectGroup, hasSearchQuery, now, queuedThreadKeys },
-    { sidebarSurface, resolvedSnoozePresets, selectThread, handlePinThread, handleUnpinThread },
-  );
-  const { homeListItems, inboxCount } = forkBots;
   const hasAnyThreads =
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
