@@ -154,6 +154,7 @@
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
+        "src/components/ForkWordmark.tsx!", // fork: branding. bundler/brand.fork.cjs swaps it in by path
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [

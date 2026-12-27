@@ -29,7 +29,7 @@ function forkThreadTask(
 export type ForkTask = ReturnType<typeof forkThreadTask>;
 
 // A keyboard submission has no click. Only the button for this revision can mark a task done.
-export function forkThreadTaskAnswers(
+function forkThreadTaskAnswers(
   request: PendingUserInput,
   progress: Progress,
   click?: ForkTaskClick,

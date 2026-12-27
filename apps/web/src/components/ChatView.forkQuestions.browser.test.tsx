@@ -2,7 +2,9 @@ import "./forkSidebarRows.testkit";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -10,8 +12,10 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { refreshForkInbox } from "~/state/forkInbox";
 import {
   ENVIRONMENT_ID,
+  answerRpc,
   dispatchedCommands,
   installFakeEnvironment,
   rejectPendingCommand,
@@ -202,4 +206,100 @@ it("a reply outlives a revision and a lost race without going anywhere by itself
   await expect.element(page.getByText("Reply to Fee")).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("No cabin");
   expect(answers()).toHaveLength(1);
+});
+
+it("the Requests box lists what the thread asks, goes to each, and hands over to the composer", async () => {
+  await page.viewport(1440, 900);
+  const name = "requests-box";
+  const asking = threadAsking(name, 1);
+  const [message, , asked] = asking.items as [
+    (typeof asking.items)[number],
+    (typeof asking.items)[number],
+    Extract<(typeof asking.items)[number], { type: "user_input_request" }>,
+  ];
+  const ask = (topic: string, ordinal: number) => {
+    const requestId = RuntimeRequestId.make(`fork:inbox:${name}:${topic}`);
+    return {
+      item: {
+        ...asked,
+        id: TurnItemId.make(`item:${requestId}`),
+        ordinal,
+        requestId,
+        questions: [
+          {
+            ...asked.questions[0]!,
+            id: topic,
+            header: topic,
+            question: `${topic}?`,
+            forkContext: `${topic} context. `.repeat(400),
+          },
+        ],
+      },
+      request: { ...asking.runtimeRequests[0]!, id: requestId },
+    };
+  };
+  const asks = [ask("Fee", 2), ask("Venue", 3)];
+  const thread = {
+    ...asking,
+    items: [message, asking.items[1]!, ...asks.map(({ item }) => item)],
+    runtimeRequests: asks.map(({ request }) => request),
+  };
+  const row = (key: string, title: string, extra: object = {}) => ({
+    key,
+    threadId: thread.id,
+    botId: `thread:${thread.id}`,
+    type: "question",
+    title,
+    category: "decision",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    ...extra,
+  });
+  using _inbox = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [
+        row(asks[0]!.item.requestId, "Settle the fee"),
+        row(asks[1]!.item.requestId, "Pick the venue"),
+        row("reported", "Read the report", { reported: true }),
+        row("elsewhere", "Another thread asks", { threadId: "elsewhere" }),
+      ],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  // Tests share one machine's list, which an earlier one may have read.
+  await refreshForkInbox(ENVIRONMENT_ID);
+  const box = page.getByRole("region", { name: "Requests" });
+  // Three of the four: the last belongs to another thread.
+  await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(3);
+  expect(document.querySelector('form button[aria-label="Inbox"]')).toBeNull();
+
+  const inView = (topic: string) => {
+    const card = document.querySelector(`[data-fork-question$=":${topic}"]`);
+    const top = card?.closest("[data-timeline-row-id]")?.getBoundingClientRect().top ?? -1;
+    return top >= 0 && top < 900;
+  };
+  await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
+  await expect.element(page.getByText("Reply to Venue")).toBeVisible();
+  await vi.waitFor(() => expect([inView("Fee"), inView("Venue")]).toEqual([false, true]));
+  await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
+  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
+  await vi.waitFor(() => expect(inView("Fee")).toBe(true));
+
+  await page.viewport(900, 900);
+  await expect.element(box).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(document.querySelector('form button[aria-label="Inbox"]')).not.toBeNull(),
+  );
+  await page.viewport(1440, 900);
+  await userEvent.click(box.getByRole("button", { name: /Read the report/ }));
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/bots/questions"));
 });
