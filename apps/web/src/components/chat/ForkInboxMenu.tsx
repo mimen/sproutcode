@@ -3,7 +3,6 @@ import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { AlarmClockOffIcon, ClockIcon, InboxIcon } from "lucide-react";
-import { useForkInbox } from "../../state/forkInbox";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -18,6 +17,7 @@ import {
 } from "../ui/menu";
 import { ForkQuestionSnooze } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
+import { useForkRequestsBoxShown, useForkThreadInbox } from "./forkThreadInbox";
 import type { useForkQuestions } from "./useForkQuestions";
 
 type Questions = ReturnType<typeof useForkQuestions>;
@@ -31,18 +31,16 @@ function InboxMenu({ questions }: { questions: Questions }) {
   const gt = useGT();
   const { environmentId, threadId } = questions.threadRef!;
   const { now, inline, cards } = questions;
-  const inbox = useForkInbox();
+  const inbox = useForkThreadInbox(questions);
+  const boxShown = useForkRequestsBoxShown(questions.threadRef!);
   const { wake } = useInboxActions();
   const inThread = new Set<string>([
     ...inline.map((request) => request.requestId),
     ...cards.map((card) => card.id),
   ]);
-  const belongs = (entry: { environmentId: string; threadId: string; key: string }) =>
-    entry.environmentId === environmentId &&
-    entry.threadId === threadId &&
-    !inThread.has(entry.key);
-  const waiting = inbox.open.filter(belongs);
-  const reported = inbox.snoozed.filter(belongs);
+  // The box under the thread details already lists what is open.
+  const waiting = boxShown ? [] : inbox.open.filter((entry) => !inThread.has(entry.key));
+  const reported = inbox.snoozed.filter((entry) => !inThread.has(entry.key));
   const asleep = inline.filter((request) =>
     snoozedQuestionUntil(request.questions[0], Date.parse(now)),
   );

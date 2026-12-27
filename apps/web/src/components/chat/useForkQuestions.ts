@@ -159,6 +159,17 @@ export function useForkQuestions(input: {
     show: useStableCallback((id: RuntimeRequestId) => setReveal({ id })),
     attach: useStableCallback(attach),
     explainHeld: useStableCallback(explainHeld),
+    /** Goes to a question's card and takes it up, unless the composer is busy with something else. */
+    onOpen: useStableCallback((request: PendingUserInput) => {
+      setReveal({ id: request.requestId });
+      if (approvalOpen || forms.length > 0 || !takesReply(request)) return;
+      if (attach(request)) focus();
+    }),
+    /** Answered or closed as far as this thread knows, whatever another list still says. */
+    isOver: (key: string) =>
+      [...sending].some((id) => id === key) ||
+      projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
+        true,
     onReply: useStableCallback((request: PendingUserInput) => {
       if (!takesReply(request)) return;
       if (attach(request)) focus();
