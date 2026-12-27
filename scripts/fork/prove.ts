@@ -41,6 +41,19 @@ import { answersIn, landings, reportThrownAway, thrownAway } from "./update.ts";
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
 /**
+ * On a busy machine the browser sometimes can't import a test file, which says nothing about the
+ * feature. Then all of them run once more, and that result counts: a loss that breaks the import
+ * breaks it again.
+ */
+function runLoaded(files: ReadonlyArray<string>) {
+  const run = runTests(root, files);
+  const unloaded = run.errors.filter((error) => error.includes("Failed to import test file"));
+  if (unloaded.length === 0) return run;
+  for (const error of unloaded) console.log(`Once more, because ${error}`);
+  return runTests(root, files);
+}
+
+/**
  * Takes each feature's edits out of upstream's files and expects its own tests to notice. `byFile`
  * then does it one file at a time, to show which hooks no test would miss. That never fails.
  */
@@ -57,7 +70,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   const files = [...new Set(features.flatMap((feature) => feature.tests))];
   for (const path of files) if (!exists(path)) throw new Error("Missing test: " + path);
   if (!files.length) throw new Error("No tests selected");
-  const intact = runTests(root, files);
+  const intact = runLoaded(files);
   console.log(
     `Nothing removed: ${intact.passed.size} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
   );
@@ -81,7 +94,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
           console.log(`UNSEEN ${feature.id} ${path} (${edits.length} edits): no test of this app`);
           continue;
         }
-        const run = withFiles(root, withoutEdits(root, "HEAD", edits), () => runTests(root, tests));
+        const run = withFiles(root, withoutEdits(root, "HEAD", edits), () => runLoaded(tests));
         const by = run.failed.find(
           (name) => intact.passed.has(name) && isEvidence(name, intact, run),
         );
@@ -108,7 +121,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
     const run =
       tests.length === 0 || losses === 0 || twin !== undefined
         ? undefined
-        : withFiles(root, lost, () => runTests(root, tests));
+        : withFiles(root, lost, () => runLoaded(tests));
     const broken = run?.failed.filter((name) => intact.passed.has(name)) ?? [];
     const said = (name: string) => `${name}\n      ${run?.reasons.get(name)?.slice(0, 300)}`;
     const evidence = broken.filter((name) => run !== undefined && isEvidence(name, intact, run));
