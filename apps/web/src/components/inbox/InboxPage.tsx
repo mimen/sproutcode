@@ -75,6 +75,7 @@ import { filterInbox, InboxList } from "./InboxList";
 import { InboxListPane } from "./InboxListPane";
 import { InboxOrder } from "./InboxOrder";
 import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
+import { useInboxDelivery } from "./inboxDelivery";
 import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
@@ -95,7 +96,9 @@ type Selection =
       readonly only: string | null;
       readonly less: ForkInboxLess | null;
     }
-  | { readonly type: "report"; readonly briefing: ForkInboxBriefingEntry };
+  | { readonly type: "report"; readonly briefing: ForkInboxBriefingEntry }
+  /** The last one was dealt with. What comes back waits in the list, still marked as new. */
+  | { readonly type: "none" };
 /** Whose past reports are shown, which one is open, and where Back leads. */
 type PastReports = {
   readonly of: ForkInboxBriefingEntry;
@@ -105,7 +108,8 @@ type PastReports = {
 
 /** ⌘Z takes back the last answer, and leaving the page sends the ones still waiting. */
 export function useInboxUndoKeys() {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo and page exit, tied to the shared submission buffer while mounted
+  useInboxDelivery();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo, tied to the shared submission buffer while mounted
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
@@ -113,13 +117,10 @@ export function useInboxUndoKeys() {
       if (event.defaultPrevented || event.repeat || isEditableFocused(event.target)) return;
       if (inboxSession.undoLatest()) event.preventDefault();
     };
-    const flush = () => inboxSession.flush();
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pagehide", flush);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pagehide", flush);
-      flush();
+      inboxSession.flush();
     };
   }, []);
 }
@@ -146,7 +147,7 @@ export function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null
   return (
     <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
       <span dir="auto" className="min-w-0 truncate max-md:sr-only">
-        {text} · {latest.label}
+        {latest.held ? gt`Sends when reconnected` : text} · {latest.label}
       </span>
       <Button
         size="xs"
@@ -257,7 +258,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     );
     const { previous, next } = forkInboxStopsAround(order, listed, closed);
     const to = next ?? previous;
-    if (to && isForkInboxBriefing(to)) showReport(to);
+    if (!to) setSelection({ type: "none" });
+    else if (isForkInboxBriefing(to)) showReport(to);
     else show(to);
   };
   const closeIfSelected = (closed: ForkInboxEntry) => {
@@ -344,7 +346,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     all.length === 0 &&
     inbox.updates.length === 0 &&
     inbox.briefings.length === 0 &&
-    selection === null &&
+    (selection === null || selection.type === "none") &&
     view === "queue";
   const onlyReports = inbox.briefings.length > 0 && count === 0 && inbox.updates.length === 0;
   const onBack = narrow ? () => show(undefined) : undefined;
@@ -498,7 +500,9 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <>
         <CheckIcon aria-hidden className="size-6 text-success-foreground" />
         <h2 className="text-xl font-medium tracking-tight">
-          {inbox.briefings.length > 0 ? gt`No requests left` : gt`Inbox cleared`}
+          {inbox.briefings.length > 0 || inbox.updates.length > 0 || inbox.bots.length > 0
+            ? gt`No requests left`
+            : gt`Inbox cleared`}
         </h2>
       </>
     );
@@ -507,9 +511,16 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       {state}
     </div>
   );
-  // Nothing open is left, and nothing is open to read.
-  if (view === "queue" && pane === null && !narrow && count === 0 && inbox.updates.length === 0)
-    pane = standing;
+  if (view === "queue" && pane === null && !narrow) {
+    // Nothing open is left, and nothing is open to read.
+    if (count === 0) pane = standing;
+    else if (order.length === 0 || selection?.type === "none")
+      pane = (
+        <p className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+          {order.length === 0 ? gt`No requests match` : gt`Choose a request from the list`}
+        </p>
+      );
+  }
 
   const reports = (
     <InboxReports

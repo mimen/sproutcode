@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxUnsent } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxAgo } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   arrangeForkInbox,
@@ -12,7 +14,9 @@ import {
   forkInboxEntryId,
   type ForkInboxLine,
   forkInboxLines,
+  forkInboxTalkId,
   type ForkInboxUpdateEntry,
+  forkInboxVersionId,
   holdForkInboxLines,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
@@ -32,6 +36,7 @@ import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { inboxSession } from "./inboxSession";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { InboxLines } from "./InboxLines";
@@ -120,8 +125,15 @@ export function InboxEntryLine(props: {
     | undefined;
 }) {
   const { entry, nowMs } = props;
+  const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const unsent = useAtomValue(
+    inboxSession.stateAtom,
+    (state) =>
+      state.errors.has(forkInboxVersionId(entry)) ||
+      forkInboxUnsent(state).has(forkInboxTalkId(entry)),
+  );
   return (
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}
@@ -138,6 +150,8 @@ export function InboxEntryLine(props: {
       end={
         props.closed ? (
           <CircleCheckIcon className="size-3.5 text-success-foreground" />
+        ) : unsent ? (
+          <span className="text-destructive-foreground">{gt`Not sent`}</span>
         ) : props.working || entry.talk?.waitingSince ? (
           <Spinner size="sm" tone="muted" />
         ) : entry.talk?.news ? (

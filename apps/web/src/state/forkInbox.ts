@@ -45,6 +45,8 @@ const noPastReportsAtom = Atom.make({
   briefings: [] as readonly ForkInboxBriefingEntry[],
 });
 
+export const forkInboxDataAtom = atoms.inboxAtom;
+
 /** Everything bots want from the user on every machine, without what this tab already answered. */
 export function useForkInbox() {
   const data = useAtomValue(atoms.inboxAtom);
@@ -96,9 +98,15 @@ export const useForkPastReports = (
 
 export const useForkInboxHistory = () => useAtomValue(atoms.historyAtom);
 
-/** Reads the list again, and resolves once it shows what was just done. */
+/** Reads the list again. Resolves false when it could not be read. */
 export const refreshForkInbox = (environmentId: EnvironmentId) =>
   atoms.refresh(appAtomRegistry, environmentId);
+
+/** An entry as the list last read has it. */
+export const readForkInboxRow = (entry: Parameters<typeof forkInboxEntryId>[0]) =>
+  appAtomRegistry
+    .get(atoms.inboxAtom)
+    .entries.find((row) => forkInboxEntryId(row) === forkInboxEntryId(entry)) ?? null;
 
 /** An entry's content, for something done to it from the list. */
 export const readForkInboxItem = (entry: ForkInboxEntry) => atoms.readItem(appAtomRegistry, entry);

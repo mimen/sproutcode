@@ -188,7 +188,15 @@ export interface ForkInboxClient {
   readonly cancelQueuedRun: Run<CancelQueuedRunInput>;
   readonly scheduleTask: Run<ScheduledTaskUpsertInput>;
   readonly readThread: (ref: ScopedThreadRef) => EnvironmentThreadShell | null;
-  readonly refresh: (environmentId: EnvironmentId) => Promise<void>;
+  /** Resolves false where the list could not be read. */
+  readonly refresh: (environmentId: EnvironmentId) => Promise<boolean | void>;
+  /**
+   * An entry as the list last read has it. With it, what was sent stays out of the list until a read
+   * shows that the server moved it, so an older read never puts it back for a moment.
+   */
+  readonly listed?: ((entry: ForkInboxSubject) => ForkInboxEntry | null) | undefined;
+  /** Typed words can be undone before they leave, as answers can. */
+  readonly undoesReplies?: boolean;
   readonly readItem: (entry: ForkInboxEntry) => Promise<ForkInboxItemResult | null>;
   readonly newId: () => string;
   readonly messages: M;
@@ -375,6 +383,13 @@ export type ForkInboxSubject = Pick<
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
 
+/** Reads that still show an entry as it was, before the list is believed over the send. */
+const STALE_READS = 5;
+/** A list out of reach is tried for minutes, since its old state says nothing about the send. */
+const MAX_READS = 24;
+const FIRST_WAIT_MS = 250;
+const LONGEST_WAIT_MS = 15_000;
+
 /** Per-session sets so React re-renders keep server-confirmed ratings without leaking across sessions. */
 const settledBySession = new WeakMap<object, Set<string>>();
 const ratedBySession = new WeakMap<object, Set<string>>();
@@ -428,25 +443,40 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options: {
       readonly message?: ForkInboxMessage;
+      readonly undoTo?: string | undefined;
+      readonly onLeave?: (() => void) | undefined;
       readonly staysOpen?: boolean;
       readonly submitted?: ForkInboxSubmitted | undefined;
       readonly onSent?: (() => void) | undefined;
       readonly settled?: (outcome: ForkInboxOutcome) => Promise<void>;
     } = {},
   ) => {
-    // A second try sends the very same command, so what was prepared once stays prepared.
+    // A second try sends the very same command, so what was prepared once stays prepared. It is
+    // prepared now rather than when it leaves, so it can be stored while it can still be undone.
     let prepared = typeof ready === "function" ? null : ready;
+    let preparing = typeof ready === "function" ? ready() : null;
+    const job =
+      prepared ??
+      preparing!.then(
+        (made) => ("error" in made ? null : made),
+        () => null,
+      );
     return session.submit({
       ...subject,
       kind,
       staysOpen: options.staysOpen,
       message: options.message,
+      undoTo: options.undoTo,
+      onLeave: options.onLeave,
       submitted: options.submitted,
-      ...(prepared ? { job: prepared } : {}),
+      job,
       dispatch: async () => {
         let outcome: ForkInboxOutcome;
         try {
-          const job = prepared ?? (typeof ready === "function" ? await ready() : ready);
+          const first = preparing;
+          preparing = null;
+          const job =
+            prepared ?? (await (first ?? (typeof ready === "function" ? ready() : ready)));
           if (!("error" in job)) prepared = job;
           outcome = "error" in job ? refused(job.error) : await runForkInboxJob(client, job);
           if (outcome.type === "sent" && !("error" in job)) {
@@ -462,13 +492,36 @@ export function createForkInboxActions(
     });
   };
 
+  /** Reads the list until it shows what the server did with an entry, or insists it did nothing. */
+  const confirm = async (
+    entry: ForkInboxSubject & Pick<ForkInboxEntry, "talk">,
+    isReply: boolean,
+  ) => {
+    const { listed } = client;
+    if (!listed) return void (await client.refresh(entry.environmentId));
+    const isAsSent = () => {
+      const row = listed(entry);
+      if (!row || forkInboxVersionId(row) !== forkInboxVersionId(entry)) return false;
+      // Opening it clears old news, which is not the server moving it.
+      const news = row.talk?.news;
+      return !isReply || (!row.talk?.waitingSince && (!news || news === entry.talk?.news));
+    };
+    for (let read = 1, stale = 0, wait = FIRST_WAIT_MS; read <= MAX_READS; read++) {
+      const wasRead = (await client.refresh(entry.environmentId)) !== false;
+      if (wasRead && (!isAsSent() || ++stale >= STALE_READS)) return;
+      // oxlint-disable-next-line effecttsgo/global-timers -- between reads for a screen, outside Effect
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+    }
+  };
+
   const submitEntry = (
     entry: ForkInboxSubject,
     kind: ForkInboxSubmissionKind,
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted"
+      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -476,7 +529,9 @@ export function createForkInboxActions(
       ...options,
       settled: async (outcome) => {
         if (client.holds && (outcome.type === "unreached" || outcome.type === "unknown")) return;
-        await client.refresh(entry.environmentId);
+        if (outcome.type === "sent" && !options?.staysOpen)
+          await confirm(entry, options?.message !== undefined);
+        else await client.refresh(entry.environmentId);
         // The user has moved on, and a changed entry comes back as another version of itself.
         const error = failureOf(outcome);
         if (error !== null)
@@ -652,6 +707,8 @@ export function createForkInboxActions(
       item: ForkInboxTalkItem,
       text: string,
       ready: Ready<ForkInboxPreparedReply>,
+      /** The words are the message's from now on, so the box can let go of them. */
+      onLeave?: () => void,
     ) {
       const messageId = MessageId.make(client.newId());
       const edited =
@@ -684,8 +741,12 @@ export function createForkInboxActions(
             at: new Date().toISOString(),
             ...(attachments?.length ? { attachments } : {}),
           },
+          onLeave,
+          undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
         },
       );
+      // Where it can be undone, that already says what became of it.
+      if (client.undoesReplies) return;
       const bot = client.readThread(refOf(entry))?.title?.trim();
       client.notify({
         type: "success",

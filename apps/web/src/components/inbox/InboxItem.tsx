@@ -93,7 +93,7 @@ import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxReply } from "./InboxReply";
 import { InboxSource } from "./InboxSource";
-import { InboxNews, InboxTalk, useInboxExchange } from "./InboxTalk";
+import { InboxNews, InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { InboxTint } from "./InboxTint";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
@@ -598,10 +598,10 @@ function QuestionItem(
               threadRef={threadRef}
               draftId={files.keys[0]!}
               bot={bot}
-              value={drafts[single.id]?.customAnswer ?? ""}
+              value={question.box.value}
               onChange={(value) => type(single, value)}
               ready={(typed !== "" || typedFiles > 0) && !files.blocked}
-              disabled={talks ? !canOperate : !answerable}
+              disabled={question.box.locked || (talks ? !canOperate : !answerable)}
               onSend={() => (talks ? say() : task ? finish(false) : answers && send(answers))}
               onStop={question.onStop}
             />
@@ -794,6 +794,7 @@ export function MessageReply(props: {
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
   const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  const box = useInboxReplyBox(entry, about, text);
   // The words stay in the box until they leave, where the entry stays open. Once is enough.
   const sending = useAtomValue(inboxSession.stateAtom, (state) =>
     state.pending.some(
@@ -805,10 +806,10 @@ export function MessageReply(props: {
       threadRef={threadRef}
       draftId={files.keys[0]!}
       bot={props.bot}
-      value={text}
+      value={box.value}
       onChange={(words) => editMessage(draftKey, words)}
-      ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked}
-      disabled={!canOperate || sending}
+      ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked && !box.hidden}
+      disabled={!canOperate || sending || box.locked}
       onStop={props.onStop}
       onSend={() => {
         const clear = () => {
@@ -829,11 +830,16 @@ export function MessageReply(props: {
           };
         };
         if (about) {
-          props.actions.say(entry, about, text, async () => {
-            const prepared = await prepare(text);
-            if (!("error" in prepared)) clear();
-            return prepared;
-          });
+          props.actions.say(
+            entry,
+            about,
+            text,
+            () => prepare(text),
+            () => {
+              const now = usePendingUserInputAnswers.getState()[draftKey]?.[draftKey];
+              if (now?.customAnswer === text) clear();
+            },
+          );
           props.onSent?.();
           return;
         }

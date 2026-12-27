@@ -68,10 +68,14 @@ export interface ForkInboxOutgoing extends ForkInboxMessage {
   readonly error?: string | undefined;
   /** It certainly never arrived, so it can be changed and sent as something new. */
   readonly editable: boolean;
+  /** It still waits out the undo window, so its words are also still in the reply box. */
+  readonly undoable?: true;
 }
 
 export interface ForkInboxSubmission<Job> {
   readonly message?: ForkInboxMessage | undefined;
+  /** Set where a message waits out the undo window as an answer does: the version Undo opens. */
+  readonly undoTo?: string | undefined;
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
@@ -80,10 +84,15 @@ export interface ForkInboxSubmission<Job> {
   readonly staysOpen?: boolean | undefined;
   /** Kept with the first of what it closes. */
   readonly submitted?: ForkInboxSubmitted | undefined;
+  /** It can no longer be undone, and is kept here from now on rather than where it was typed. */
+  readonly onLeave?: (() => void) | undefined;
   /** Resolves once the list was read again after the attempt. */
   readonly dispatch: () => Promise<ForkInboxOutcome>;
-  /** The same submission as data, so it outlives the app. Without it, it lives in memory only. */
-  readonly job?: Job | undefined;
+  /**
+   * The same submission as data, so it outlives the app. Without it, it lives in memory only. A
+   * promise stands for one still being prepared, null for one that cannot be sent.
+   */
+  readonly job?: Job | Promise<Job | null> | undefined;
 }
 
 export interface ForkInboxSavedSubmission<Job> {
@@ -97,6 +106,8 @@ export interface ForkInboxSavedSubmission<Job> {
   readonly job: Job;
   /** It was handed to the connection at least once, so it can no longer be taken back. */
   readonly attempted: boolean;
+  /** Words the server refused, and why. They wait for the user, never for a connection. */
+  readonly refused?: string | undefined;
 }
 
 export interface ForkInboxSessionState {
@@ -116,13 +127,23 @@ export interface ForkInboxSessionState {
 
 interface Waiting<Job> {
   readonly submission: ForkInboxSubmission<Job>;
+  job: Job | undefined;
+  /** Settles once `job` is known. */
+  readonly preparing: Promise<void> | null;
+  /** On its way to being sent, so a second call does not send it too. */
+  leaving?: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   phase: "window" | "held" | "sending" | "failed";
   attempted: boolean;
   error?: string | undefined;
   /** An attempt got no reply, so the server may have it. */
   uncertain?: boolean;
+  unclear?: number;
 }
+
+/** Words that leave at once are answered, not taken back: stopping the bot is their undo. */
+const undoes = <Job>({ message, undoTo }: ForkInboxSubmission<Job>) =>
+  !message || undoTo !== undefined;
 
 const isEditable = <Job>({ phase, attempted, uncertain }: Waiting<Job>) =>
   !uncertain && (phase === "failed" || (phase === "held" && !attempted));
@@ -142,6 +163,13 @@ export interface ForkInboxHolding<Job> {
   ) => Promise<ForkInboxOutcome>;
   /** Whether any version it closed is still open in the list as last read. */
   readonly stillOpen: (closes: readonly string[]) => boolean;
+  /** Also stores words the server refused, so they come back as not sent after a restart. */
+  readonly keepsRefused?: boolean;
+  /**
+   * How many attempts may end in an unclear error before it comes back as not sent. Being out of
+   * reach never counts. Left out, it goes on trying.
+   */
+  readonly unclearAttempts?: number;
   readonly retryMs?: number;
 }
 
@@ -193,7 +221,7 @@ export function createForkInboxSession<Job = never>(options: {
   const publish = () => {
     update((state) => ({
       pending: Array.from(waiting).flatMap(([id, { submission, phase, attempted }]) =>
-        phase === "sending" || attempted || submission.message
+        phase === "sending" || attempted || !undoes(submission)
           ? []
           : [
               {
@@ -215,6 +243,7 @@ export function createForkInboxSession<Job = never>(options: {
                   id,
                   phase: entry.phase === "window" ? ("sending" as const) : entry.phase,
                   editable: isEditable(entry),
+                  ...(entry.phase === "window" ? { undoable: true as const } : {}),
                   ...(entry.error ? { error: entry.error } : {}),
                 },
               ]
@@ -223,22 +252,24 @@ export function createForkInboxSession<Job = never>(options: {
       ],
     }));
     if (!holding) return;
-    const saved = Array.from(waiting).flatMap(([id, { submission, attempted, phase }]) =>
-      submission.job === undefined || phase === "failed"
-        ? []
-        : [
-            {
-              id,
-              kind: submission.kind,
-              label: submission.label,
-              closes: submission.closes,
-              ...(submission.staysOpen ? { staysOpen: true } : {}),
-              ...(submission.message ? { message: submission.message } : {}),
-              ...(submission.submitted ? { submitted: submission.submitted } : {}),
-              job: submission.job,
-              attempted,
-            },
-          ],
+    const saved = Array.from(waiting).flatMap(
+      ([id, { submission, job, attempted, phase, error }]) =>
+        job === undefined || (phase === "failed" && !holding.keepsRefused)
+          ? []
+          : [
+              {
+                id,
+                kind: submission.kind,
+                label: submission.label,
+                closes: submission.closes,
+                ...(submission.staysOpen ? { staysOpen: true } : {}),
+                ...(submission.message ? { message: submission.message } : {}),
+                ...(submission.submitted ? { submitted: submission.submitted } : {}),
+                job,
+                attempted,
+                ...(phase === "failed" ? { refused: error ?? "" } : {}),
+              },
+            ],
     );
     // One write at a time, so an older list never lands on a newer one.
     stored = stored.catch(() => undefined).then(() => holding.save(saved));
@@ -246,7 +277,7 @@ export function createForkInboxSession<Job = never>(options: {
     stored.catch(() => undefined);
   };
 
-  const reopen = (closes: readonly string[], error: string | null) =>
+  const reopen = (closes: readonly string[], error: string | null, undoTo = closes[0]) =>
     update((state) => {
       const errors = new Map(state.errors);
       for (const id of closes) {
@@ -258,7 +289,7 @@ export function createForkInboxSession<Job = never>(options: {
         submitted: new Map([...state.submitted].filter(([id]) => !closes.includes(id))),
         errors,
         // A failure waits in the list. The user may be reading the next entry by now.
-        returned: error === null ? (closes[0] ?? null) : state.returned,
+        returned: error === null ? (undoTo ?? null) : state.returned,
       };
     });
 
@@ -293,11 +324,19 @@ export function createForkInboxSession<Job = never>(options: {
 
   const send = async (id: string) => {
     const entry = waiting.get(id);
-    if (!entry || entry.phase === "sending") return;
+    if (!entry || entry.phase === "sending" || entry.leaving) return;
     if (entry.timer !== null) clearTimeout(entry.timer);
     entry.timer = null;
-    const { submission } = entry;
-    const { job } = submission;
+    if (entry.preparing) {
+      entry.leaving = true;
+      await entry.preparing;
+      entry.leaving = false;
+      // Undone in the meantime.
+      if (waiting.get(id) !== entry) return;
+    }
+    const { submission, job } = entry;
+    // What could not be prepared stays where it was typed.
+    if (entry.phase === "window" && (job !== undefined || !entry.preparing)) submission.onLeave?.();
     const kept = holding !== undefined && job !== undefined;
     if (kept && !holding.reachable(job)) return hold(entry, false);
     const repeated = entry.attempted;
@@ -310,7 +349,9 @@ export function createForkInboxSession<Job = never>(options: {
     const outcome = await submission.dispatch();
     entry.uncertain ||= outcome.type === "unknown";
     if (outcome.type === "sent") return finish(id, entry);
-    if (kept && outcome.type !== "refused") {
+    if (outcome.type === "unknown") entry.unclear = (entry.unclear ?? 0) + 1;
+    const givesUp = (entry.unclear ?? 0) >= (holding?.unclearAttempts ?? Infinity);
+    if (kept && outcome.type !== "refused" && !(givesUp && holding.reachable(job))) {
       if (outcome.type === "unreached") entry.attempted = repeated;
       return hold(entry, true);
     }
@@ -336,11 +377,10 @@ export function createForkInboxSession<Job = never>(options: {
     if (entry.timer !== null) clearTimeout(entry.timer);
     waiting.delete(id);
     publish();
-    reopen(entry.submission.closes, null);
+    reopen(entry.submission.closes, null, entry.submission.undoTo);
   };
-  /** Words go back to the reply box through `recall`, never through the answers' Undo. */
   const canTakeBack = ({ phase, attempted, submission }: Waiting<Job>) =>
-    phase !== "sending" && !attempted && !submission.message;
+    phase !== "sending" && phase !== "failed" && !attempted && undoes(submission);
 
   return {
     stateAtom,
@@ -356,21 +396,35 @@ export function createForkInboxSession<Job = never>(options: {
           returned: null,
         };
       });
-      waiting.set(id, {
+      const { job } = submission;
+      const later = job instanceof Promise;
+      const entry: Waiting<Job> = {
         submission,
-        // Words are answered, not taken back: stopping the bot is their undo.
-        timer: submission.message ? null : setTimeout(() => void send(id), windowMs),
+        job: later ? undefined : job,
+        preparing: later
+          ? job.then(
+              (made) => {
+                if (made === null) return;
+                entry.job = made;
+                if (waiting.get(id) === entry) publish();
+              },
+              () => undefined,
+            )
+          : null,
+        timer: undoes(submission) ? setTimeout(() => void send(id), windowMs) : null,
         phase: "window",
         attempted: false,
-      });
+      };
+      waiting.set(id, entry);
       publish();
-      if (submission.message) void send(id);
+      if (!undoes(submission)) void send(id);
     },
     /** Sends words again that did not go out. It is the same command, so they arrive once. */
     retry(id: string) {
       const entry = waiting.get(id);
       if (entry?.phase !== "failed") return;
       entry.error = undefined;
+      entry.unclear = 0;
       entry.phase = "held";
       void send(id);
     },
@@ -409,12 +463,15 @@ export function createForkInboxSession<Job = never>(options: {
       if (!holding || saved.length === 0) return;
       const made = [...waiting];
       waiting.clear();
-      for (const { id, job, attempted, ...submission } of saved)
+      for (const { id, job, attempted, refused, ...submission } of saved)
         waiting.set(id, {
           submission: { ...submission, job, dispatch: () => holding.replay(job, submission) },
+          job,
+          preparing: null,
           timer: null,
-          phase: "held",
+          phase: refused === undefined ? "held" : "failed",
           attempted,
+          ...(refused ? { error: refused } : {}),
         });
       for (const [id, entry] of made) waiting.set(id, entry);
       update((state) => ({

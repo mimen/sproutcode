@@ -28,7 +28,8 @@ import {
   forkInboxBriefingReply,
   forkInboxBriefingSubject,
 } from "./forkInboxBriefings.ts";
-import type { ForkInboxEntry } from "./forkInboxList.ts";
+import { forkInboxHeld, forkInboxUnsent } from "./forkInboxAtoms.ts";
+import { type ForkInboxEntry, forkInboxVersionId, splitForkInbox } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { forkInboxPullRequestTarget, forkPullRequestCard } from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
@@ -62,7 +63,7 @@ const lost = (outcomeUnknown?: true) =>
     ),
   );
 
-function app(holds: boolean) {
+function app(holds: boolean, more: Partial<ForkInboxClient> = {}) {
   const sent: { readonly name: string; readonly input: unknown }[] = [];
   const results: Record<string, unknown[]> = {};
   const command = (name: string) => async (value: { readonly input: unknown }) => {
@@ -91,6 +92,7 @@ function app(holds: boolean) {
     messages: mSource,
     notify,
     holds,
+    ...more,
   };
   const registry = AtomRegistry.make();
   const session = createForkInboxSession<ForkInboxJob>({
@@ -114,6 +116,7 @@ function app(holds: boolean) {
   return {
     actions: createForkInboxActions(client, session),
     recreate: () => createForkInboxActions(client, session),
+    session,
     state: () => registry.get(session.stateAtom),
     sent,
     results,
@@ -616,4 +619,93 @@ it("notifies that a replied item is with the agent and moves it out of open", as
     description: entry.title,
   });
   expect(state().outgoing).toMatchObject([{ text: "Let Mateo handle this.", phase: "sending" }]);
+});
+
+const talked = {
+  type: "user_input_request",
+  requestId: RuntimeRequestId.make("q"),
+  questions: [{ id: "q", forkRevision: 1, header: "Ops", question: "Restart?", options: [] }],
+} as never;
+
+/** A server whose list says what `rows` holds, one read after another, the last one for good. */
+function lagging(rows: readonly (ForkInboxEntry | null | "unreadable")[]) {
+  let read = -1;
+  let last: ForkInboxEntry | null = entry;
+  const made = app(false, {
+    undoesReplies: true,
+    listed: () => last,
+    refresh: async () => {
+      const row = rows[Math.min(++read, rows.length - 1)]!;
+      if (row === "unreadable") return false;
+      last = row;
+      return true;
+    },
+  });
+  const where = () => {
+    const state = made.state();
+    if (!last || state.closed.has(forkInboxVersionId(last))) return "gone";
+    const { open } = splitForkInbox([last], 0, forkInboxHeld(state));
+    return open.length ? "open" : "with the agent";
+  };
+  return { ...made, where };
+}
+
+it("never puts back what was sent while reads of the list are behind, or fail", async () => {
+  const waits = { ...entry, talk: { id: "q", waitingSince: "2027-01-01T12:00:10.000Z" } };
+  const replied = { ...entry, talk: { id: "q", news: "replied" } };
+  const seen: string[] = [];
+  const watch = async (where: () => string, ms: number) => {
+    for (let at = 0; at < ms; at += 50) {
+      await vi.advanceTimersByTimeAsync(50);
+      if (seen.at(-1) !== where()) seen.push(where());
+    }
+  };
+
+  const reply = lagging([entry, "unreadable", entry, waits]);
+  reply.actions.say(entry, talked, "Tomorrow", { text: "Tomorrow", attachments: [] });
+  expect(reply.where()).toBe("with the agent");
+  await watch(reply.where, 10_000);
+  expect(seen.splice(0)).toEqual(["with the agent"]);
+  expect(reply.state().outgoing).toMatchObject([{ phase: "sent" }]);
+
+  // The agent can be done before the first read that is up to date.
+  const quick = lagging([entry, replied]);
+  quick.actions.say(entry, talked, "Tomorrow", { text: "Tomorrow", attachments: [] });
+  await watch(quick.where, 10_000);
+  expect(seen.splice(0)).toEqual(["with the agent", "open"]);
+
+  const answer = lagging([entry, "unreadable", entry, null]);
+  answer.actions.answer(entry, RuntimeRequestId.make("q"), { answers: { q: "Yes" } });
+  await watch(answer.where, 10_000);
+  expect(seen.splice(0)).toEqual(["gone"]);
+  expect(answer.state().closed.size).toBe(0);
+
+  // A list that goes on showing it is right in the end.
+  const kept = lagging([entry]);
+  kept.actions.say(entry, talked, "Tomorrow", { text: "Tomorrow", attachments: [] });
+  await watch(kept.where, 20_000);
+  expect(seen.splice(0)).toEqual(["with the agent", "open"]);
+});
+
+it("undoes a reply before it leaves, and brings back one that was refused with its words", async () => {
+  const { actions, session, sent, results, state, where, notify } = lagging([entry]);
+  const say = () => actions.say(entry, talked, "Tomorrow", { text: "Tomorrow", attachments: [] });
+  say();
+  expect(state().pending).toMatchObject([{ kind: "reply", label: entry.title }]);
+  expect(session.undoLatest()).toBe(true);
+  expect(state()).toMatchObject({ returned: forkInboxVersionId(entry), outgoing: [] });
+  expect(where()).toBe("open");
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(sent).toEqual([]);
+
+  results.startTurn = [AsyncResult.failure(Cause.fail(new Error("Not allowed.")))];
+  say();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(where()).toBe("open");
+  expect(forkInboxUnsent(state()).size).toBe(1);
+  expect(state().outgoing).toMatchObject([
+    { text: "Tomorrow", phase: "failed", error: "Not allowed.", editable: true },
+  ]);
+  expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+  expect(session.undoLatest()).toBe(false);
 });

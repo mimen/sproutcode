@@ -327,10 +327,14 @@ export function InboxRequestReply(props: {
       threadRef={question.threadRef}
       draftId={files.keys[0]!}
       bot={props.bot}
-      value={question.drafts[single.id]?.customAnswer ?? ""}
+      value={question.box.value}
       onChange={(value) => question.type(single, value)}
       ready={(question.typed !== "" || question.typedFiles > 0) && !files.blocked}
-      disabled={(question.talks ? !question.canOperate : !question.answerable) || !current}
+      disabled={
+        question.box.locked ||
+        (question.talks ? !question.canOperate : !question.answerable) ||
+        !current
+      }
       onStop={question.onStop}
       onSend={() =>
         question.talks
