@@ -1998,7 +1998,8 @@ export function createServerEnvironmentAtoms<R, E>(
           ...(subscription.providerCatalogsOnDemand === true
             ? { providerCatalogsOnDemand: true }
             : {}),
-          ...(options.omitRefreshedProviders === true ? { omitProviders: true } : {}),
+          // A caller that reads the reply can ask for the providers.
+          omitProviders: input.omitProviders ?? options.omitRefreshedProviders === true,
           // The held lists are stale or missing, so the cwd snapshot brings the current ones.
           ...(provider?.catalogDigest !== undefined &&
           provider.loadedCatalogDigest !== provider.catalogDigest
@@ -2028,6 +2029,7 @@ export function createServerEnvironmentAtoms<R, E>(
             input.refreshModels ?? false,
             input.modelCatalogOnly ?? false,
             input.limitsOnly ?? false,
+            input.omitProviders ?? options.omitRefreshedProviders === true,
           ]),
       },
     }),
@@ -2298,6 +2300,14 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },
+    }),
+    // The host leaves out expired links by its own clock, so an open list only has to ask again.
+    guestShares: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:guest-share:list",
+      tag: WS_METHODS.guestShareList,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshIntervalMs: 30_000,
     }),
     // Off the config lane: answering a card must not queue behind settings
     // edits. One answer per card at a time.

@@ -139,9 +139,9 @@ export const forkServedTurn = (
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelSelection: { readonly model: string };
   },
-  providerTurnId: string,
+  providerTurnId: string | undefined,
   rootTurn: (ForkServedTurn["turn"] & { readonly id: string }) | null,
 ): ForkServedTurn | undefined =>
-  rootTurn?.id === providerTurnId
+  rootTurn !== null && rootTurn.id === providerTurnId
     ? { instanceId: run.providerInstanceId, model: run.modelSelection.model, turn: rootTurn }
     : undefined;

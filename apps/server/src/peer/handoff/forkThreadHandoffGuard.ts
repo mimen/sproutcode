@@ -64,19 +64,11 @@ const forkFormatImportedMessageText = (
   return `${text.slice(0, budget)}\n\n${note}`;
 };
 
-/** Messages as the import takes them. One with neither words nor attachments keeps its empty text. */
-export const forkWithAttachmentNotes = <
-  Message extends {
-    readonly text: string;
-    readonly attachments: ReadonlyArray<Pick<ChatAttachment, "name">>;
-  },
->(
-  messages: ReadonlyArray<Message>,
-) =>
-  messages.map((message) => ({
-    ...message,
-    text: forkFormatImportedMessageText(message.text, message.attachments) ?? "",
-  }));
+/** A shown message as the import takes it, or null when it has neither words nor attachments. */
+export const forkImportedMessageText = (item: {
+  readonly text: string;
+  readonly attachments?: ReadonlyArray<Pick<ChatAttachment, "name">> | undefined;
+}) => forkFormatImportedMessageText(item.text, item.attachments ?? []);
 
 const forkLinkGoneMessage = (label: string): string =>
   `The link to ${label} is gone; a copy of this thread may already be running there. Re-link and try again, or dismiss to continue here.`;

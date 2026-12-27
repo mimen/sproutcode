@@ -76,7 +76,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
 | `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
-| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; the Opus 5.6 model row |
+| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
 | `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
 | `apps/mobile/src/components/ui/AppSymbol.android.tsx` | questions-button: squeeze droplet; inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
@@ -116,6 +116,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the attached question, and a card answers its own |
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
+| `apps/web/src/components/chat/MessagesTimeline.logic.test.ts` | inbox: an open question stays visible between tool calls |
 | `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open questions to the conversation and the composer, and give the composer back for what only a message can carry; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
 | `apps/server/testkit/story/ThreadCommands.ts` | inbox: exercise the Inbox command in stories |

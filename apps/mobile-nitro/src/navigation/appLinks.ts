@@ -13,6 +13,7 @@ export type AppLink =
   | { readonly kind: "today"; readonly view: TodayTab } // fork: today
   | { readonly kind: "inbox"; readonly item?: string } // fork: inbox
   | { readonly kind: "usage" }
+  | { readonly kind: "wrapped" }
   | { readonly kind: "workflows" }
   | { readonly kind: "workflow-run"; readonly environmentId: string; readonly runId: string }
   | { readonly kind: "new-chat"; readonly promptSearch?: string }
@@ -268,6 +269,8 @@ export function parseAppLink(href: string): AppLink | null {
       const item = query.get("item");
       return item ? { kind: "inbox", item } : { kind: "inbox" };
     }
+    case "wrapped":
+      return segments.length === 1 ? { kind: "wrapped" } : null;
     case "workflows": {
       if (segments.length === 1) return { kind: "workflows" };
       const environmentId = decode(segments[1]);

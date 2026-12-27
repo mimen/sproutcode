@@ -465,6 +465,10 @@ export const OrchestratorMcpThreadListInput = Schema.Struct({
         "A bot thread's id: only the threads it owns, archived ones included. null: only open threads with no owner, bot threads left out.",
     }),
   ),
+  excludeLocalSubagents: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Skip local subagent threads while keeping tasks delegated from linked environments.",
+  }),
   archived: Schema.optional(Schema.Boolean),
   cursor: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)),

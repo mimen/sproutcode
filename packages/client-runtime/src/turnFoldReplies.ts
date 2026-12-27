@@ -2,6 +2,7 @@ export {
   findTerminalTurnFoldAssistantIndex,
   selectOpenQuestionReplyIds, // fork: inbox
   selectRetainedTurnFoldAssistantIds,
+  selectSupersededTurnFoldUpdateIds,
   selectTurnFoldSteerAnswerIds,
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,

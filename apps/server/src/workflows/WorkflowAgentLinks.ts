@@ -302,19 +302,19 @@ export const make = Effect.gen(function* () {
         left = Duration.toMillis(quiet);
       }
     });
-    // A wait that found the turn at work makes a later wait's failure a new drop of the link.
+    // Seeing the turn at work breaks a streak of lost reads, even if the next drop is
+    // while collecting the finished turn's activity, output or reply.
     let reached = false;
+    const withProgress = Effect.mapError((error: WorkflowAgentError) =>
+      reached && error.final !== true
+        ? new WorkflowAgentError({ reason: error.reason, reached })
+        : error,
+    );
     while (true) {
       // fork: live-turn-guard
       const waitedOpt = yield* callOrGone
         .waitTurn(environment, turn, Duration.toMillis(WAIT_PIECE))
-        .pipe(
-          Effect.mapError((error) =>
-            reached && error.final !== true
-              ? new WorkflowAgentError({ reason: error.reason, reached })
-              : error,
-          ),
-        );
+        .pipe(withProgress);
       if (Option.isNone(waitedOpt)) return forkStoppedDeletedThread(turn.threadId);
       const waited = waitedOpt.value;
       if (waited.timedOut) {
@@ -325,7 +325,7 @@ export const make = Effect.gen(function* () {
       const turnId = waited.runId ?? turn.turnId;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
       // fork: live-turn-guard
-      const readOpt = yield* callOrGone.readActivity(environment, turn.threadId);
+      const readOpt = yield* callOrGone.readActivity(environment, turn.threadId).pipe(withProgress);
       if (Option.isNone(readOpt)) return forkStoppedDeletedThread(turn.threadId);
       const read = readOpt.value;
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
@@ -334,11 +334,11 @@ export const make = Effect.gen(function* () {
         const output =
           waited.output !== undefined || options?.quiet === undefined
             ? Option.fromUndefinedOr(waited.output)
-            : yield* owed(turnId, options.quiet);
+            : yield* owed(turnId, options.quiet).pipe(withProgress);
         return {
           ending: "completed",
           detail: "",
-          reply: yield* reply({ ...turn, turnId }, environment),
+          reply: yield* reply({ ...turn, turnId }, environment).pipe(withProgress),
           ...(Option.isNone(output) ? {} : { output: output.value }),
         };
       }
