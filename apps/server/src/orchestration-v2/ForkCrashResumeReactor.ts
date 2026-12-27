@@ -1,11 +1,11 @@
-import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts";
-import {
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2Run,
-  type OrchestrationV2RuntimeRequest,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import { type HostPressure } from "@t3tools/contracts";
+import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2Run,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { HostPressure } from "@t3tools/contracts/resourceTelemetry";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -30,7 +30,8 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { continuationFailedBeforePrompt } from "./RestartBackgroundNote.ts";
 import { forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
-import { restartContinuationBlockReason, restartStopRequested } from "./RestartContinuation.ts";
+import { restartContinuationBlockReason } from "./RestartBackgroundNote.ts";
+import { restartStopRequested } from "./RestartContinuation.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
 /**

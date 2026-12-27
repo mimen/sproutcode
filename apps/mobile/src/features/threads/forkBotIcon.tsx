@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { botSymbol } from "./forkBotPlatform";
 import { forkSampleOwner } from "@t3tools/client-runtime/thread-row-layout";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";

@@ -1,6 +1,6 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { ServerProvider } from "@t3tools/contracts";
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts/chatAttachment";
 import { isPasteAsTextShortcut } from "@t3tools/client-runtime/text-paste";
 import * as Option from "effect/Option";
 import { useGT } from "gt-react";
@@ -12,7 +12,7 @@ import {
   useComposerDraftStore,
   useComposerThreadDraft,
 } from "../../composerDraftStore";
-import { composerRequiresModifier } from "../../composer-logic";
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
@@ -48,7 +48,7 @@ import {
 import {
   clipboardHtmlImageContent,
   clipboardImageNotReady,
-  environmentFileAttachmentBytes,
+  environmentFileUploadLimit,
   fileAttachmentStagingLimit,
   fileFitsUploadLimit,
   imagesToAttachBesidePastedText,
@@ -184,7 +184,7 @@ function AnswerEditor({
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const serverConfig = useEnvironment(environmentId)?.serverConfig ?? null;
   const supportsAttachmentUploads = serverConfig !== null;
-  const maxFileAttachmentBytes = environmentFileAttachmentBytes(
+  const { maxFileAttachmentBytes, indirectRoute } = environmentFileUploadLimit(
     serverConfig,
     Option.getOrNull(usePreparedConnection(environmentId)),
   );
@@ -194,6 +194,7 @@ function AnswerEditor({
     maxFileAttachmentBytes,
   });
   const promptRef = useRef(value);
+  const composerBox = useRef<HTMLElement | null>(null);
   const imagesRef = useRef(images);
   const filesRef = useRef(files);
   const blocked = useRef(disabled);
@@ -290,6 +291,7 @@ function AnswerEditor({
       attachmentTargetKey: key,
       attachmentDraftTarget: draftId,
       fileStagingLimit,
+      indirectUploadRoute: indirectRoute,
       promptRef,
       composerImagesRef: imagesRef,
       composerFilesRef: filesRef,
@@ -340,7 +342,10 @@ function AnswerEditor({
   };
   return (
     <div
-      ref={setMenuAnchor}
+      ref={(element) => {
+        setMenuAnchor(element);
+        composerBox.current = element;
+      }}
       className="min-w-0"
       onKeyDownCapture={(event) => {
         pasteAsTextUntil.current = isPasteAsTextShortcut(event, isMacPlatform(navigator.platform))
@@ -371,6 +376,8 @@ function AnswerEditor({
           activeItemId={menu.activeMenuItemId}
           onHighlightedItemChange={menu.onHighlightedItemChange}
           onSelect={menu.onSelect}
+          composerFormRef={composerBox as RefObject<HTMLFormElement | null>}
+          onDismiss={menu.onDismiss}
         />
       </DeferredComposerCommandMenuLayer>
       {(images.length > 0 || preparing.length > 0) && (

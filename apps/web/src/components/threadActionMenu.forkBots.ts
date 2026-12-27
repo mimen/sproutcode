@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import type { ForkBotsListResult } from "@t3tools/contracts/forkBots";
 import { forkOwnerMenuId } from "@t3tools/client-runtime/thread-row-layout";
 import { forkBotTeam } from "@t3tools/client-runtime/state/fork-bots-section";

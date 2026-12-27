@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-bots";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   forkCommaDraftState,
   type ForkCommaDraftAction,
@@ -28,8 +28,11 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Image, Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";

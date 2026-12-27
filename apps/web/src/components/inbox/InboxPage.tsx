@@ -30,7 +30,7 @@ import {
   forkInboxBriefingOpen,
   forkInboxUndoesIn,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { CheckIcon, InboxIcon, SearchIcon, ServerOffIcon, Undo2Icon, XIcon } from "lucide-react";

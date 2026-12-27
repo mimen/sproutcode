@@ -1,5 +1,8 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts";
-import type { OrchestrationV2ConversationMessage, OrchestrationV2Run } from "@t3tools/contracts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";

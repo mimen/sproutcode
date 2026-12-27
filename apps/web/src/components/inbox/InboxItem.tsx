@@ -32,13 +32,13 @@ import {
   forkInboxBefore,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { type ForkInboxFacts, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
-import { RuntimeRequestId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { Link } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import { useGT, useMessages } from "gt-react";

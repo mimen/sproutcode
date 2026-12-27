@@ -7,7 +7,7 @@ import {
   type ForkBot,
   isForkBotChatting,
 } from "@t3tools/contracts/forkBots";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { forkBotMatches } from "./forkBotSearch.ts";
 import { msg } from "gt-i18n";

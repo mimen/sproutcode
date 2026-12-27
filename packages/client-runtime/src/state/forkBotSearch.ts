@@ -1,5 +1,5 @@
 import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 
 export function forkBotMatches(bot: ForkBot, query: string, parentName?: string): boolean {

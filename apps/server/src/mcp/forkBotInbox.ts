@@ -1,10 +1,13 @@
-import type { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
+import type { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   FORK_BOT_INBOX_MAX_MESSAGES,
   FORK_BOT_INBOX_MESSAGE_MAX_LENGTH,
 } from "@t3tools/contracts/forkBots";
-import type { OrchestrationV2AppThread } from "@t3tools/contracts";
-import { OrchestratorMcpFailure, type OrchestratorMcpThreadSendResult } from "@t3tools/contracts";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestratorMcpFailure,
+  type OrchestratorMcpThreadSendResult,
+} from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
 import type { ThreadManagementServiceShape } from "../orchestration-v2/ThreadManagementService.ts";

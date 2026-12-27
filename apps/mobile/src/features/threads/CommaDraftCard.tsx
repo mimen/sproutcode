@@ -9,11 +9,14 @@ import {
   type ForkCommaDraftAction,
   type ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { OrchestrationV2ProjectedTurnItem, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { T, msg, useGT, useMessages } from "gt-react-native";
 import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   commaDraftEdits,
   commaDraftBusy,

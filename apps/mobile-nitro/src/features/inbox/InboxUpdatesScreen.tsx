@@ -22,7 +22,7 @@ import {
   useForkInboxView,
   useInboxBots,
 } from "../../state/forkInboxList.ts";
-import { useBottomInset, useListBottomPadding } from "../../ui/forkBottomInsets.ts";
+import { useBottomInset, useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { Button } from "../../ui/Button.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";

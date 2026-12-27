@@ -1,5 +1,5 @@
-import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts";
-import { canonicalJsonDigest } from "@t3tools/contracts";
+import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
   ForkInboxEvidence,
@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import { ForkTaskCommitment, ForkBotItem } from "@t3tools/contracts/forkBots";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";

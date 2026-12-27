@@ -7,19 +7,19 @@ import {
   ProviderTurnId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
-import { ProviderInstanceId } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ForkBotsListResult, forkBotReport } from "@t3tools/contracts/forkBots";
 import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2ServerCommand,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as McpSchema from "effect/ai/McpSchema";
-import { McpServer } from "effect/ai";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as ForkBots from "../../../orchestration-v2/ForkBots.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";

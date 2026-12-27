@@ -1,6 +1,6 @@
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Dialog from "../../components/ui/Dialog";
 import { TextInputWrapper } from "expo-paste-input";
 import { AppTextInput as TextInput } from "../../components/ui/AppText";
@@ -10,13 +10,14 @@ import {
   type ComposerMediaSource,
 } from "../../lib/composerImages";
 import { loadResizeImageAttachments } from "../../state/preferences";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type UserInputQuestion } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { UserInputQuestion } from "@t3tools/contracts/providerRuntime";
 import { useAtomValue } from "@effect/atom-react";
 import { View, type TextInputInstance } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts"; // fork: inbox
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas"; // fork: inbox
 import { useNavigation } from "@react-navigation/native";
 import { useMessages, useGT } from "gt-react-native";
 
@@ -220,7 +221,13 @@ export function QuestionAttachments(props: {
                 focusedRef.current = false;
                 onInputFocusChange?.(false);
               }}
-              placeholder={props.task ? gt`Reply to agent` : gt`Or type a custom answer`} // fork: inbox
+              placeholder={
+                props.task // fork: inbox
+                  ? gt`Reply to agent`
+                  : props.question.options.length === 0
+                    ? gt`Type your answer`
+                    : gt`Or type a custom answer`
+              }
               className={
                 props.compact
                   ? "min-h-[46px] max-h-20 rounded-2xl border border-input-border bg-input px-3 py-2 font-sans text-base text-foreground"

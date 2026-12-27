@@ -2,9 +2,9 @@
 
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import type { ForkInboxFacts, ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { readForkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";

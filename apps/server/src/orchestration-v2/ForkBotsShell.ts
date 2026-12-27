@@ -2,7 +2,7 @@ import { forkBotShellReport } from "@t3tools/contracts/forkBots";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2ConversationMessage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /** Another thread's agent sent this message, here or over a link; not the user, not a schedule. */

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { msg } from "gt-i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
@@ -23,7 +23,7 @@ import { preferencesAtom } from "../../state/preferences.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { ComposerEditor, type ComposerEditorHandle } from "../../ui/ComposerEditor.tsx";
 import { useAppearanceTypography } from "../../ui/fonts.ts";
-import { useBottomInset } from "../../ui/forkBottomInsets.ts";
+import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -126,6 +126,7 @@ export function InboxReplyBox(props: {
                 key: draftKey,
                 environmentId,
                 source,
+                readExistingCount: () => 0,
               })
             }
           />
@@ -168,6 +169,7 @@ export function InboxReplyBox(props: {
             void addPastedImages({
               key: draftKey,
               environmentId,
+              existingCount: 0,
               fileURLs,
               providerFailed,
               onFailure: () => {},

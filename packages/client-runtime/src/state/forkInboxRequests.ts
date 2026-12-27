@@ -1,6 +1,6 @@
 import type { ForkInboxBriefingRow, ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import { forkBriefingNames } from "@t3tools/contracts/forkBriefings";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 

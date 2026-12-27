@@ -1,6 +1,6 @@
 // fork: inbox — keep PR summaries and detail fresh within STALE_DETAIL_WINDOW and publish runAction state changes.
-import type { PullRequestSummary } from "@t3tools/contracts";
-import type { ThreadPullRequestKey } from "@t3tools/contracts";
+import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";

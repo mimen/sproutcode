@@ -1,5 +1,5 @@
 // fork: live-turn-guard
-import type { AuthSessionId } from "@t3tools/contracts";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 /** Revokes all other active sessions while preserving the caller's own proof-key renewal chain. */

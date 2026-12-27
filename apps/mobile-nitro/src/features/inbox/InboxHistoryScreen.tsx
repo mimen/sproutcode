@@ -16,7 +16,7 @@ import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-r
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useForkInboxHistory, useForkInboxView, useInboxBots } from "../../state/forkInboxList.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
-import { useListBottomPadding } from "../../ui/forkBottomInsets.ts";
+import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";

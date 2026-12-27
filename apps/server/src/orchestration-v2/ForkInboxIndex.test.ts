@@ -2,8 +2,8 @@ import { assert, it } from "@effect/vitest";
 import type { ForkBotItem, ForkBotReport } from "@t3tools/contracts/forkBots";
 import type { ForkBriefing } from "@t3tools/contracts/forkBriefings";
 import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
-import { ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

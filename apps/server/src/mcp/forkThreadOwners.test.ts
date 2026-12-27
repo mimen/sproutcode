@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -89,6 +89,7 @@ const reads = {
         : { threads: found, archivedThreads: [] },
     );
   },
+  listActiveThreadPage: () => Effect.succeed({ threads: listed, total: listed.length }),
 } satisfies {
   readonly [Read in keyof ThreadReads]: (input: {
     readonly projectId?: string;
@@ -115,6 +116,13 @@ it.effect("lists a bot's threads newest first, archived too, or only the unowned
     assert.deepStrictEqual(
       inProject.map(({ id }) => String(id)),
       ["owned-done", "owned-old"],
+    );
+    // An unfiltered list reads one page, which has to keep to the owner's threads too.
+    const page = yield* owned.listActiveThreadPage({ projectId: null, cursor: 1, limit: 1 });
+    assert.strictEqual(page.total, 3);
+    assert.deepStrictEqual(
+      page.threads.map(({ id }) => String(id)),
+      ["owned-elsewhere"],
     );
     // The handler picks one of the two lists by `archived`; an owner's list holds both kinds.
     const shells = yield* owned.getShellSnapshot({ location: "active", threadIds: [] });

@@ -11,7 +11,7 @@ import {
 } from "./forkSidebarRowLayout.ts"; // fork: bots, compact-status, owner-item, pin-chip
 export * from "./forkThreadRowLayout.ts"; // fork: bots, compact-status, no-project-label, owner-item, pin-chip
 import { FORK_BOT_ROW_ITEMS, forkStoredLayout } from "./forkThreadRowLayout.ts"; // fork: bots, owner-item, pin-chip
-import type { ServerSettings } from "@t3tools/contracts";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 
 export type {

@@ -1,7 +1,10 @@
-import { CommandId, MessageId, ThreadId } from "@t3tools/contracts";
+import { CommandId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { FORK_BOT_INBOX_AUTO_WAKE_THRESHOLD } from "@t3tools/contracts/forkBots";
 import { isForkCollabNote } from "@t3tools/contracts/forkCollab";
-import type { OrchestrationV2AppThread, OrchestrationV2Run } from "@t3tools/contracts";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -120,6 +123,7 @@ const make = Effect.gen(function* () {
             text: message.text,
             attachments: [],
             mode: "steer",
+            steerOnly: true,
             createdBy: "agent",
             creationSource: "mcp",
           })

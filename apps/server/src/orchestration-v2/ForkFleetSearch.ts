@@ -1,9 +1,9 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ForkThreadSearchAuthor,
   ForkThreadSearchMessageSource,
 } from "@t3tools/contracts/forkFleetSearch";
-import type { OrchestrationSearchThreadsResult } from "@t3tools/contracts";
+import type { OrchestrationSearchThreadsResult } from "@t3tools/contracts/threadSearch";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -301,11 +301,10 @@ export const forClients = <E, R>(
   }));
 
 /** The candidates an agent's search ranks: all of them, or the one thread it is for. */
-export const onlyThread = <T extends { readonly thread: { readonly id: ThreadId } }>(
+export const onlyThread = <T extends { readonly base: { readonly id: ThreadId } }>(
   candidates: ReadonlyArray<T>,
   threadId: ThreadId | undefined,
-) =>
-  threadId === undefined ? candidates : candidates.filter(({ thread }) => thread.id === threadId);
+) => (threadId === undefined ? candidates : candidates.filter(({ base }) => base.id === threadId));
 
 /** Message matches in threads whose titles don't match. */
 export const untitled = (

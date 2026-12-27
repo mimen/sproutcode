@@ -1,5 +1,5 @@
-import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { CommandId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -79,7 +79,7 @@ export class ForkThreadOwners extends Context.Reference<ForkThreadOwnersShape>(
 
 type ThreadLists = Pick<
   ThreadManagementService["Service"],
-  "getShellSnapshot" | "listProjectThreads"
+  "getShellSnapshot" | "listProjectThreads" | "listActiveThreadPage"
 >;
 type ReadError = SqlError.SqlError | Effect.Error<ReturnType<ThreadLists[keyof ThreadLists]>>;
 /** The same reads. Any of them may now fail the way the owner lookup or another one does. */
@@ -110,6 +110,13 @@ export const forkThreadLists = (threads: ThreadLists) =>
       return {
         getShellSnapshot: threads.getShellSnapshot,
         listProjectThreads: unowned,
+        listActiveThreadPage: ({ projectId, cursor, limit }) =>
+          unowned({ projectId: projectId ?? undefined, includeSubagents: true }).pipe(
+            Effect.map((listed) => ({
+              threads: listed.slice(cursor, cursor + limit),
+              total: listed.length,
+            })),
+          ),
       };
     }
     // The handler lists first and then asks for the page's shells, so one read serves both.
@@ -143,6 +150,11 @@ export const forkThreadLists = (threads: ThreadLists) =>
           Effect.map(([empty, shells]) => ({ ...empty, threads: shells, archivedThreads: shells })),
         ),
       listProjectThreads: ({ projectId }) => ownedIn(projectId),
+      listActiveThreadPage: ({ projectId, cursor, limit }) =>
+        Effect.map(ownedIn(projectId), (listed) => ({
+          threads: listed.slice(cursor, cursor + limit),
+          total: listed.length,
+        })),
     };
   });
 

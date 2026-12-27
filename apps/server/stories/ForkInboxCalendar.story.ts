@@ -1,7 +1,16 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, MessageId, NodeId, type ThreadId, TurnItemId } from "@t3tools/contracts";
+import {
+  CommandId,
+  MessageId,
+  NodeId,
+  type ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import { type ForkInboxCommand, forkInboxRequestId } from "@t3tools/contracts/forkInbox";
-import type { OrchestrationV2Command, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import {

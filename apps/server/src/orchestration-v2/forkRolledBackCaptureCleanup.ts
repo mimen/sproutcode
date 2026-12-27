@@ -1,10 +1,10 @@
 // fork: live-turn-guard — delete checkpoint refs written by an in-flight capture after conversation-only rollback.
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2Checkpoint,
   OrchestrationV2CheckpointScope,
   OrchestrationV2Run,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import type { CheckpointServiceV2Shape } from "./CheckpointService.ts";

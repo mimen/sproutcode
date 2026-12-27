@@ -8,8 +8,8 @@ import {
   type RuntimeRequestId,
   type ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { canonicalJsonDigest } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import { ForkReplyConversationId } from "@t3tools/contracts/forkInboxFacts";
 import {
   type ForkCommaDraftHistoryInput,
@@ -641,6 +641,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           text: note.text,
           attachments: [],
           mode: "steer",
+          steerOnly: true,
           createdBy: "agent",
           creationSource: "server",
         })

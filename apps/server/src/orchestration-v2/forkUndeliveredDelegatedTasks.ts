@@ -1,16 +1,12 @@
 // fork: live-turn-guard
+import type { MessageId, NodeId, ProviderThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isDeliveredProviderTurn,
-  type MessageId,
-  type NodeId,
-  type ProviderThreadId,
-} from "@t3tools/contracts";
-import type {
-  OrchestrationV2ConversationMessage,
-  OrchestrationV2ProviderTurn,
-  OrchestrationV2Run,
-  OrchestrationV2Subagent,
-} from "@t3tools/contracts";
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 /** The provider never accepted this completion wake's prompt, so its news never arrived. */
@@ -38,6 +34,15 @@ const loadUndeliveredDelegatedTasksNote = Effect.fn(
     Pick<OrchestrationV2ProviderTurn, "runAttemptId" | "promptDropped" | "status" | "nativeTurnRef">
   >;
   readonly compactionMessageIds: ReadonlySet<string>;
+  readonly fullRecords?:
+    | Effect.Effect<
+        {
+          readonly runs: ReadonlyArray<OrchestrationV2Run>;
+          readonly providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
+        },
+        E
+      >
+    | undefined;
   readonly loadRecords: (messageIds: ReadonlyArray<MessageId>) => Effect.Effect<
     {
       readonly messages: ReadonlyArray<
@@ -55,23 +60,27 @@ const loadUndeliveredDelegatedTasksNote = Effect.fn(
     input.providerThreadId === null ||
     candidate.providerThreadId === null ||
     candidate.providerThreadId === input.providerThreadId;
-  const lastCompletedOrdinal = input.runs
-    .filter(
+  const failedSince = ({ runs, providerTurns }: Pick<typeof input, "runs" | "providerTurns">) => {
+    const lastCompletedOrdinal = runs
+      .filter(
+        (candidate) =>
+          candidate.ordinal < input.run.ordinal &&
+          sameThread(candidate) &&
+          candidate.status === "completed" &&
+          !input.compactionMessageIds.has(candidate.userMessageId),
+      )
+      .reduce((max, candidate) => Math.max(max, candidate.ordinal), 0);
+    return runs.filter(
       (candidate) =>
+        candidate.ordinal > lastCompletedOrdinal &&
         candidate.ordinal < input.run.ordinal &&
         sameThread(candidate) &&
-        candidate.status === "completed" &&
-        !input.compactionMessageIds.has(candidate.userMessageId),
-    )
-    .reduce((max, candidate) => Math.max(max, candidate.ordinal), 0);
-
-  const failedCandidates = input.runs.filter(
-    (candidate) =>
-      candidate.ordinal > lastCompletedOrdinal &&
-      candidate.ordinal < input.run.ordinal &&
-      sameThread(candidate) &&
-      delegatedDeliveryFailedBeforePrompt(candidate, input.providerTurns),
-  );
+        delegatedDeliveryFailedBeforePrompt(candidate, providerTurns),
+    );
+  };
+  let failedCandidates = failedSince(input);
+  if (failedCandidates.length > 0 && input.fullRecords)
+    failedCandidates = failedSince(yield* input.fullRecords);
   if (failedCandidates.length === 0) return "";
 
   const { messages, subagents } = yield* input.loadRecords(
@@ -128,6 +137,7 @@ export const forkLoadUndeliveredNote = <Id, E>(
   },
   projection: {
     readonly thread: { readonly id: Id };
+    readonly omittedCompletedRuns?: boolean | undefined;
     readonly runs: ReadonlyArray<OrchestrationV2Run>;
     readonly providerTurns: ReadonlyArray<
       Pick<
@@ -139,6 +149,13 @@ export const forkLoadUndeliveredNote = <Id, E>(
   run: Pick<OrchestrationV2Run, "id" | "ordinal" | "userMessageId" | "providerThreadId">,
   fallbackProviderThreadId: ProviderThreadId | null,
   compactionMessageIds: ReadonlySet<string>,
+  fullRecords: Effect.Effect<
+    {
+      readonly runs: ReadonlyArray<OrchestrationV2Run>;
+      readonly providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
+    },
+    E
+  >,
 ) =>
   loadUndeliveredDelegatedTasksNote({
     providerThreadId: run.providerThreadId ?? fallbackProviderThreadId,
@@ -146,6 +163,8 @@ export const forkLoadUndeliveredNote = <Id, E>(
     runs: projection.runs,
     providerTurns: projection.providerTurns,
     compactionMessageIds,
+    // A start reads only recent completed runs, and an omitted one would have delivered the news.
+    fullRecords: projection.omittedCompletedRuns ? fullRecords : undefined,
     loadRecords: (messageIds) =>
       store.getThreadRecords(projection.thread.id, ["messages", "subagents"], { messageIds }),
   });

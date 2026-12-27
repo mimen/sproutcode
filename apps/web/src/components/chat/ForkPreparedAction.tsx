@@ -3,14 +3,14 @@ import {
   AuthOrchestrationOperateScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import {
   forkPreparedActionData,
   type ForkPreparedAction as Action,
 } from "@t3tools/contracts/forkPreparedAction";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts";
-import type { RuntimeRequestId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { CheckIcon, CopyIcon, ServerIcon, SquareTerminalIcon, TerminalIcon } from "lucide-react";
 import * as Atom from "effect/reactivity/Atom";

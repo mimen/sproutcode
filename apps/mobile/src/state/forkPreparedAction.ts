@@ -11,13 +11,13 @@ import {
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   type AuthEnvironmentScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import {
   forkPreparedActionData,
   type ForkPreparedAction,
 } from "@t3tools/contracts/forkPreparedAction";
-import type { RuntimeRequestId, EnvironmentId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeRequestId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 

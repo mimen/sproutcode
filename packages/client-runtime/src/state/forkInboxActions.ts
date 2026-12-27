@@ -1,4 +1,4 @@
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
   CommandId,
   type EnvironmentId,
@@ -6,7 +6,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
 import type {
   ForkCommaDraftAction,
   ForkCommaDraftActInput,
@@ -23,17 +23,17 @@ import {
   forkPullRequestEnding,
   forkPullRequestEnds,
 } from "@t3tools/contracts/forkInboxPullRequest";
-import type { ModelSelection } from "@t3tools/contracts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type {
   ProviderInteractionMode,
   ProviderUserInputAnswers,
   RuntimeMode,
   UserInputAttachments,
-} from "@t3tools/contracts";
-import type { ScheduledTaskUpsertInput } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import type { SecretRequestAnswerInput } from "@t3tools/contracts";
+} from "@t3tools/contracts/providerPolicy";
+import type { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";

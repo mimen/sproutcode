@@ -6,7 +6,7 @@ import {
   getQuestionAnswerHistory,
   userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
 import { createContext, useContext, useState } from "react";

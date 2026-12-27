@@ -1,6 +1,6 @@
 import { FORK_TEXT_GENERATION_DEFAULT_FALLBACKS } from "@t3tools/contracts/forkTextGeneration";
-import { DEFAULT_TEXT_GENERATION_MODEL } from "@t3tools/contracts";
-import type { ModelSelection } from "@t3tools/contracts";
+import { DEFAULT_TEXT_GENERATION_MODEL } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import * as Equal from "effect/Equal";
 import { T, useGT } from "gt-react";

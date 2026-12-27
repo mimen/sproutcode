@@ -199,6 +199,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/provider-core/src/server/runtimeInstructions.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
+      "packages/provider-copilot/src/server/forkBotInstructions.test.ts",
     ],
   },
   {

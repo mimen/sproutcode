@@ -1,5 +1,5 @@
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import { RuntimeRequestId } from "@t3tools/contracts";
+import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 import { useSelectedThreadRequests } from "./use-selected-thread-requests";
 

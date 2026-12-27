@@ -1,6 +1,6 @@
 import { looksLikeInterimNarration } from "@t3tools/shared/orchestrationV2Timeline";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 
 const STRUCTURE_RE = /(?:^#{1,6}\s+\S|^```|^\|.+\|\s*$|^\s*(?:[-*+]|\d+\.)\s+\S)/m;
 

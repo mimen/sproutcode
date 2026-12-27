@@ -1,5 +1,8 @@
-import { finishThreadMessageJump, requestThreadMessageJump } from "./threadMessageJump";
-import { MessageId } from "@t3tools/contracts";
+import {
+  finishThreadMessageJump,
+  requestThreadMessageJump,
+} from "@t3tools/client-runtime/thread-message-jump";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { endKeptJump, keptJump } from "./forkFeedJump";

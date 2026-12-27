@@ -2,7 +2,7 @@ import type {
   OrchestrationV2Command,
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import { inboxReplyLabel } from "./ForkInbox.ts";

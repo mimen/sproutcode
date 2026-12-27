@@ -1,5 +1,5 @@
 import type { SidebarRowLayout } from "./threadRowLayout.ts";
-import { SCRATCH_PROJECT_TITLE } from "./state/projectGrouping.ts";
+import { SCRATCH_PROJECT_TITLE } from "./state/scratchProjectTitle.ts";
 
 /**
  * The project a thread row names. `isScratch` compares path strings, so it misses a scratch folder

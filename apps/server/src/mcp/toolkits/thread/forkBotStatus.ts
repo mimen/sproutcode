@@ -3,8 +3,8 @@ import { ForkBotUpdateInputs, withForkFacts } from "@t3tools/contracts/forkInbox
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
 import { ForkBriefingInputs } from "@t3tools/contracts/forkBriefings";
-import { OrchestrationV2DispatchCommandResult } from "@t3tools/contracts";
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestrationV2DispatchCommandResult } from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

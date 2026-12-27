@@ -56,6 +56,7 @@ it("treats only the commands the composer runs itself as local", () => {
     codexFeedback: false,
     freshSession: false,
     settle: false,
+    fork: false,
   };
   const all = {
     ...none,
@@ -64,8 +65,16 @@ it("treats only the commands the composer runs itself as local", () => {
     codexFeedback: true,
     freshSession: true,
     settle: true,
+    fork: true,
   };
-  for (const text of ["/btw why?", "/usage-limits", "/feedback slow", "/clear", "/settle"]) {
+  for (const text of [
+    "/btw why?",
+    "/usage-limits",
+    "/feedback slow",
+    "/clear",
+    "/fork",
+    "/settle",
+  ]) {
     expect(composerRunsDraftLocally({ ...all, text })).toBe(true);
     expect(composerRunsDraftLocally({ ...none, text })).toBe(false);
   }

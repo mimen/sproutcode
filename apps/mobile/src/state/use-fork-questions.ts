@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
 import {
-  appendUnsentAnswers,
   forkInboxLabel,
   NO_QUESTION_REPLY,
   openQuestionsKey,
@@ -9,32 +8,30 @@ import {
   type PendingThreadRequests,
   takesReply,
   type ThreadPendingUserInput,
-  unsentCustomAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   type EnvironmentId,
   MessageId,
   type RuntimeRequestId,
   type ThreadId,
-} from "@t3tools/contracts";
-import type { ModelSelection } from "@t3tools/contracts";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { createContext, useEffect, useLayoutEffect, useRef } from "react";
 import { type EmitterSubscription, Keyboard } from "react-native";
 import * as Dialog from "../components/ui/Dialog";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
-import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useStableCallback } from "../lib/useStableCallback";
 import { appAtomRegistry } from "./atom-registry";
-import { userInputDraftsByRequestKeyAtom } from "./fork-answer-drafts";
 import {
   adoptSavedReply,
   carryReply,
@@ -47,9 +44,9 @@ import {
 import { useQueuedRunEdit } from "./queued-run-edit";
 import { useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
-import { getComposerDraftSnapshot, setComposerDraftText } from "./use-composer-drafts";
+import { setComposerDraftText } from "./use-composer-drafts";
 import {
-  returnUnsentAttachmentsToThreadDraft,
+  returnUnsentAnswersToThreadDraft,
   useThreadRequestsForInbox,
 } from "./use-selected-thread-requests";
 import { useQuietThreadStructure } from "./use-thread-detail";
@@ -80,19 +77,7 @@ function moveReplyToMessage(
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ) {
-  const threadKey = scopedThreadKey(environmentId, threadId);
-  const answers = unsentCustomAnswers(
-    appAtomRegistry.get(userInputDraftsByRequestKeyAtom),
-    environmentId,
-    threadId,
-    [requestId],
-  );
-  if (answers.length > 0)
-    setComposerDraftText(
-      threadKey,
-      appendUnsentAnswers(getComposerDraftSnapshot(threadKey).text, answers),
-    );
-  returnUnsentAttachmentsToThreadDraft(environmentId, threadId, [requestId]);
+  returnUnsentAnswersToThreadDraft(environmentId, threadId, [requestId]);
 }
 
 /** Open secrets and drafts, which have their own cards in the conversation. */

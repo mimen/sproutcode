@@ -1,12 +1,12 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots";
-import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts";
+import { CommandId, MessageId, RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   idleCompactionOf,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

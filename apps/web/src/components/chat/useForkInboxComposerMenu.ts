@@ -3,15 +3,15 @@ import { formatComposerModelMention } from "@t3tools/client-runtime/composer-mod
 import {
   collectInlineContextIds,
   formatInlineContextReference,
-} from "../../lib/composerContextReferences";
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { ProviderInstanceId } from "@t3tools/contracts";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { isTriggerAtPromptStart, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -175,6 +175,8 @@ export function useForkInboxComposerMenu(input: {
     sideChatAvailable: false,
     sideChatDisabledReason: null,
     freshSessionAvailable: false,
+    forkAvailable: false,
+    secretAvailable: false,
     settleAvailable: false,
     compactSlashCommandAvailable: false,
     slashCommandAtPromptStart,

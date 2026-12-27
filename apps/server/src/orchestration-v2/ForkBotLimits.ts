@@ -1,12 +1,12 @@
 import { activeForkBotLimit, type ForkBotLimit } from "@t3tools/contracts/forkBots";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
   resolveProjectProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts/settings";
-import { RunId, ThreadId } from "@t3tools/contracts";
-import type { ModelSelection } from "@t3tools/contracts";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   idleCompactionOf,
   type OrchestrationV2AppThread,
@@ -16,8 +16,8 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import type { ProviderInstanceId } from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import {
@@ -40,7 +40,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import { applyToProjection, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
-import { windowLimitsModel } from "../provider/claudeUsageLimits.ts";
+import { windowLimitsModel } from "@t3tools/shared/usageLimits";
 import { forkPlanUsageWindows } from "../usage/forkUsageLimitSources.ts";
 
 const MINUTE_MS = 60_000;

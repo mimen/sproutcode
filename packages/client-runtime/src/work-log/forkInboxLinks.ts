@@ -5,7 +5,7 @@ import type {
   OrchestrationV2Actor,
   OrchestrationV2UserInputQuestion,
   OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { turnItemIsWithdrawnReply } from "../state/turnItemPresentation.ts";
 

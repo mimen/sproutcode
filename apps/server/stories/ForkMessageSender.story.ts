@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2MessageSender } from "@t3tools/contracts/forkMessageSender";
 import * as Effect from "effect/Effect";
 

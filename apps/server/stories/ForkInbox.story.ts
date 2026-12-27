@@ -9,9 +9,9 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import { canonicalJsonDigest } from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import { type ForkBotItem, forkBotResolution } from "@t3tools/contracts/forkBots";
 import {
   forkInboxItemRequestId,
@@ -21,8 +21,11 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import { forkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
 import { ForkPreparedAction, forkPreparedActionData } from "@t3tools/contracts/forkPreparedAction";
-import type { TerminalWriteInput } from "@t3tools/contracts";
-import type { OrchestrationV2AppThread, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { TerminalWriteInput } from "@t3tools/contracts/terminal";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as DateTime from "effect/DateTime";

@@ -11,7 +11,7 @@ import {
   type ThreadUserInputQuestion,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "./atom-registry";
 

@@ -2,8 +2,8 @@ import {
   isForkQuestionItem,
   isSubstantiveReply,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { RuntimeRequestId } from "@t3tools/contracts";
-import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/providerPolicy";
 import type { WorkLogEntry } from "../../session-logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 

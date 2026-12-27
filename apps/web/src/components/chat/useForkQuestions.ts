@@ -11,8 +11,8 @@ import {
   type QuestionReplyEvent,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { createContext, useLayoutEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -43,7 +43,7 @@ type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 export function useForkQuestions(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly requests: readonly PendingUserInput[];
-  readonly projection: Pick<ThreadStructure, "thread" | "runtimeRequests"> | null;
+  readonly projection: Pick<ThreadStructure, "thread"> | null;
   readonly messageTarget: ComposerThreadTarget;
   readonly approvalOpen: boolean;
   readonly respondingIds: readonly RuntimeRequestId[];
@@ -116,7 +116,8 @@ export function useForkQuestions(input: {
 
   const { attached } = state;
   const status = attached
-    ? projection?.runtimeRequests.find((request) => request.id === attached.requestId)?.status
+    ? detail?.projection.runtimeRequests.find((request) => request.id === attached.requestId)
+        ?.status
     : undefined;
   const mismatch =
     attached && !sending.has(attached.requestId) ? questionReplyConflict(state, inline) : null;

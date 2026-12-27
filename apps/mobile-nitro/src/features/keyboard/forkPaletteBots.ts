@@ -1,7 +1,7 @@
 import type { useForkBots } from "../../state/forkBots.ts";
 import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { CommandPaletteItem } from "./commandPaletteItems.ts";
 

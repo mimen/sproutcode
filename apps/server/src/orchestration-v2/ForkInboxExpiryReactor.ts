@@ -1,7 +1,7 @@
-import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ForkBotReport, forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

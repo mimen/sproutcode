@@ -1,6 +1,6 @@
 // How the fork's items read to an agent.
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 export { withoutItemCalendar } from "../orchestration-v2/ForkInboxCalendar.ts";
 

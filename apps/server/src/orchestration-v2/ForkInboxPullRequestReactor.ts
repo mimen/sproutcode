@@ -1,4 +1,4 @@
-import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ForkBotReport } from "@t3tools/contracts/forkBots";
 import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
 import {
@@ -10,7 +10,7 @@ import {
 import {
   type OrchestrationV2DomainEvent,
   OrchestrationV2UserInputQuestion,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";

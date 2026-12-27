@@ -1,5 +1,5 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts";
-import type { OrchestrationV2Run } from "@t3tools/contracts";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { messageIsOneShot } from "@t3tools/shared/forkOneShot";
 import * as Cause from "effect/Cause";

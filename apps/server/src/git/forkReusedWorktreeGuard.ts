@@ -1,5 +1,5 @@
 // fork: live-turn-guard — lease and idle-check reused PR worktrees before refreshing HEAD or running setup scripts.
-import type { GitCommandError } from "@t3tools/contracts";
+import type { GitCommandError } from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
 
 import { withGitCheckoutLease } from "../workspace/workspaceLease.ts";

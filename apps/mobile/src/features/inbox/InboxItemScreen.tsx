@@ -35,10 +35,10 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
