@@ -32,6 +32,7 @@ import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
 import { setComposeTabHidden } from "../ui/uikit.ts";
 import { type AppLink, parseAppLink } from "./appLinks.ts";
+import { openForkAppLink } from "./forkAppNavigation.ts"; // fork: inbox, today
 import { notificationLinkFromBody, threadDeepLinkOnScreen } from "./notificationLinks.ts";
 import { isPresentedRoute } from "./routePresentations.ts";
 import {
@@ -398,42 +399,20 @@ function resolveScheduledTaskEnvironmentId(preferred?: string): EnvironmentId | 
   return connected?.entry.target.environmentId ?? ordered[0]?.entry.target.environmentId ?? null;
 }
 
+// fork: inbox, today
+const forkNavigation = { hasTab, stackOf, topOf, routeParams, showDetailInTab, pushInTab };
+
 /** Opens the screen `link` names, after the navigation tree mounts if it has not yet. */
 export function openAppLink(link: AppLink): void {
   if (container === null || !container.isReady()) {
     queued = link;
     return;
   }
+  if (openForkAppLink(link, container, forkNavigation)) return; // fork: inbox, today
   switch (link.kind) {
     case "chats":
       container.navigate("Tabs", { screen: hasTab("Chats") ? "Chats" : "SettingsTab" });
       return;
-    // fork: today
-    case "today":
-      return showDetailInTab(
-        hasTab("Chats") ? "Chats" : "SettingsTab",
-        { name: "ForkToday", params: { view: link.view } },
-        [],
-        (route) => route.name === "ForkToday" && routeParams(route).view === link.view,
-      );
-    // fork: inbox
-    case "inbox": {
-      const tab = hasTab("Chats") ? "Chats" : "SettingsTab";
-      const { item } = link;
-      const stack = stackOf(tab);
-      const top = stack && topOf(stack);
-      if (item && top?.name === "ForkInboxItem" && !routeParams(top).past) {
-        // An answer taken back opens on the page that moved on from it.
-        container.navigate("Tabs", { screen: tab });
-        container.dispatch({ type: "SET_PARAMS", payload: { params: { item } }, source: top.key });
-        return;
-      }
-      const page = { name: "ForkInboxItem", params: { item } };
-      if (item && top?.name === "ForkInbox") return pushInTab(tab, [page], () => false);
-      return showDetailInTab(tab, { name: "ForkInbox" }, item ? [page] : [], (route) =>
-        item ? routeParams(route).item === item : route.name === "ForkInbox",
-      );
-    }
     case "wrapped":
       if (hasTab("UsageTab")) {
         openTabDetail("UsageTab", "Wrapped");

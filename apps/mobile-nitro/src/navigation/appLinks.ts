@@ -1,17 +1,17 @@
 import { promptLinkSearchFromQuery } from "../features/prompt-links/prompt-link-model.ts";
-import { isTodayTab, type TodayTab } from "@t3tools/client-runtime/state/fork-today"; // fork: today
 import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 
 import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
+
+import { parseForkBotAppLink, type ForkBotAppLink } from "@t3tools/client-runtime/state/fork-today"; // fork: inbox, today
 
 /**
  * Where a link opens. apps/mobile's paths (Stack.tsx), mapped onto Nitro's tabs: threads and
  * workflow runs in Chats, pull requests and issues in PRs, settings pages in Settings.
  */
 export type AppLink =
+  | ForkBotAppLink // fork: inbox, today
   | { readonly kind: "chats" }
-  | { readonly kind: "today"; readonly view: TodayTab } // fork: today
-  | { readonly kind: "inbox"; readonly item?: string } // fork: inbox
   | { readonly kind: "usage" }
   | { readonly kind: "wrapped" }
   | { readonly kind: "workflows" }
@@ -246,6 +246,7 @@ export function parseAppLink(href: string): AppLink | null {
   const path = (queryStart === -1 ? rest : rest.slice(0, queryStart)).replace(/\/+$/, "");
   const query = new URLSearchParams(queryStart === -1 ? "" : rest.slice(queryStart + 1));
   const segments = path === "" ? [] : path.split("/");
+  if (segments[0] === "bots") return parseForkBotAppLink(segments, query); // fork: inbox, today
   const host = query.get("host");
 
   switch (segments[0]) {
@@ -257,17 +258,6 @@ export function parseAppLink(href: string): AppLink | null {
       }
       const promptSearch = promptLinkSearchFromQuery(query);
       return promptSearch ? { kind: "new-chat", promptSearch } : { kind: "new-chat" };
-    }
-    // fork: inbox
-    case "bots": {
-      // fork: today
-      if (segments[1] === "today" && segments.length === 2) {
-        const view = query.get("view");
-        return { kind: "today", view: isTodayTab(view) ? view : "overview" };
-      }
-      if (segments[1] !== "questions" || segments.length !== 2) return null;
-      const item = query.get("item");
-      return item ? { kind: "inbox", item } : { kind: "inbox" };
     }
     case "wrapped":
       return segments.length === 1 ? { kind: "wrapped" } : null;
