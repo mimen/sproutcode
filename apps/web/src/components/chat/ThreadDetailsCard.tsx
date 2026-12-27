@@ -55,7 +55,7 @@ export function ThreadDetailsCard({
   handle,
   contentKey,
   onContextMenu,
-  forkBelow,
+  forkBelow, // fork: inbox
   children,
 }: {
   threadRef: ScopedThreadRef;
