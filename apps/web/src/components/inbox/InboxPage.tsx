@@ -64,6 +64,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink, SettledDraft } from "./InboxItem";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList } from "./InboxList";
+import { InboxListPane } from "./InboxListPane";
 import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
 import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
@@ -160,7 +161,7 @@ function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
   );
 }
 
-/** Fork: one list of everything bots need the user for. */
+/** Fork: one list of everything agents need the user for. */
 export function InboxPage({ initial }: { initial?: string | undefined }) {
   const gt = useGT();
   const inbox = useForkInbox();
@@ -565,13 +566,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         ) : (
           <div className="flex min-h-0 flex-1">
             {listShown && (
-              <aside
-                className={
-                  narrow
-                    ? "flex min-h-0 min-w-0 flex-1 flex-col"
-                    : "flex min-h-0 w-86 shrink-0 flex-col border-e"
-                }
-              >
+              <InboxListPane resizable={!narrow}>
                 {view === "history" && pastReports ? (
                   <InboxPastReports
                     {...pastRead}
@@ -627,7 +622,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                     reports={reports}
                   />
                 )}
-              </aside>
+              </InboxListPane>
             )}
             {pane}
           </div>

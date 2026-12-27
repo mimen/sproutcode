@@ -7,9 +7,20 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it } from "vite-plus/test";
 
 import { forkToday } from "./forkToday.ts";
-import { createForkInboxListAtoms, forkInboxStanding, viewForkInbox } from "./forkInboxAtoms.ts";
+import {
+  createForkInboxListAtoms,
+  forkInboxBotNames,
+  forkInboxStanding,
+  viewForkInbox,
+} from "./forkInboxAtoms.ts";
 import { type ForkInboxBriefingEntry, forkInboxStopsAround } from "./forkInboxBriefings.ts";
-import { type ForkInboxEntry, forkInboxNeighbors, forkInboxVersionId } from "./forkInboxList.ts";
+import {
+  type ForkInboxEntry,
+  forkInboxBotKey,
+  forkInboxNeighbors,
+  forkInboxVersionId,
+} from "./forkInboxList.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
 
 const NOW = Date.parse("2027-01-11T12:00:00");
 const row = (key: string, facts: Partial<ForkInboxRow> = {}): ForkInboxRow => ({
@@ -185,4 +196,32 @@ it("keeps Today links on the publishing machine, follows the item and only cross
   expect(
     forkToday({ ...today, nowMs: Date.parse("2027-01-12T00:00:00Z") }, "overview").source,
   ).toBeUndefined();
+});
+
+it("hides what a snoozed thread asked until the thread wakes, and names it by its title", () => {
+  const environmentId = EnvironmentId.make("mini");
+  const shell = {
+    environmentId,
+    id: ThreadId.make("mine"),
+    title: "Ship the fix",
+    botId: undefined,
+    snoozedAt: "2027-01-11T08:00:00.000Z",
+    snoozedUntil: "2027-01-12T08:00:00.000Z",
+  } as unknown as EnvironmentThreadShell;
+  const entry = {
+    ...row("merge", { threadId: ThreadId.make("mine"), botId: "thread:mine" }),
+    environmentId,
+  };
+  const data = {
+    entries: [entry, { ...row("hold"), environmentId }],
+    putOff: [shell],
+    updates: [],
+    briefings: [],
+    more: 0,
+    reach: { pending: false, unreached: [] },
+  };
+  const open = (at: string) => viewForkInbox(data, new Set(), Date.parse(at)).open;
+  expect(open("2027-01-11T12:00:00.000Z").map(({ key }) => key)).toEqual(["hold"]);
+  expect(open("2027-01-12T09:00:00.000Z")).toHaveLength(2);
+  expect(forkInboxBotNames(new Map(), [shell]).name(forkInboxBotKey(entry))).toBe("Ship the fix");
 });

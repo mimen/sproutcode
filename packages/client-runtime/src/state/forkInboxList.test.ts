@@ -176,6 +176,7 @@ describe("the Inbox list", () => {
     expect(canStartForkInboxThread(draft)).toBe(true);
     expect(canStartForkInboxThread(secret)).toBe(true);
     expect(canStartForkInboxThread(wait)).toBe(false);
+    expect(canStartForkInboxThread({ ...asyncQuestion, botId: "thread:mine" })).toBe(false);
     expect(canStartForkInboxThread(handedOff)).toBe(false);
   });
 });

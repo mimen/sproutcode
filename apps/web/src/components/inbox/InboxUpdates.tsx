@@ -30,6 +30,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ScrollArea } from "../ui/scroll-area";
 import { inboxSession } from "./inboxSession";
+import { InboxSource } from "./InboxSource";
 import type { InboxActions } from "./useInboxActions";
 
 /** News that asks nothing: read it, answer it if you like, and it is gone. */
@@ -98,7 +99,7 @@ export function InboxUpdates(props: {
                           )}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {bots.name(forkInboxBotKey(update))}
+                          <InboxSource source={forkInboxBotKey(update)} bots={bots} />
                         </p>
                       </div>
                       <span
