@@ -276,7 +276,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
 | `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible and link delayed replies to visible decision cards |
-| `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `CommaDraftCard` |
+| `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow` |
 | `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |
 | `packages/client-runtime/src/turnFoldReplies.test.ts` | inbox: an open question keeps the message before it out of the fold |

@@ -20,7 +20,7 @@ import type { ComponentType } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { COMMA_DRAFT_ICON } from "../chat/CommaDraftCard";
+import { COMMA_DRAFT_ICON } from "../chat/CommaDraftRecipient";
 import { ForkRequestIcon, type RequestKind } from "../chat/ForkRequestIdentity";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 

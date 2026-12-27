@@ -1030,7 +1030,6 @@ function OtherItem(
         <CommaDraftCard
           environmentId={entry.environmentId}
           item={draft}
-          before={before?.text}
           held={working}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);
