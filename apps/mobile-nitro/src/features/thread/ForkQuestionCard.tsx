@@ -1,4 +1,3 @@
-import { ThreadPullRequest } from "../inbox/InboxPullRequest.tsx";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
@@ -17,6 +16,7 @@ import {
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 import { type ReactNode, use, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
@@ -29,6 +29,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard.tsx";
 import { ForkInboxSignIn } from "./ForkInboxSignIn.tsx";
 import { ForkPreparedAction } from "./ForkPreparedAction.tsx";
 import { ForkPriorDrafts } from "./ForkPriorDrafts.tsx";
@@ -117,6 +118,11 @@ function Question({
     return (
       <>
         {children}
+        {item.forkLanding ? (
+          <View layout={{ paddingBottom: 12 }}>
+            <ForkPullRequestCard threadRef={questions.ref} item={item} />
+          </View>
+        ) : null}
         {/* The composer already shows a reply it still holds. */}
         {questions.attached?.requestId !== item.requestId &&
         !questions.sending.has(item.requestId) ? (
@@ -131,6 +137,7 @@ function Question({
       key={request.requestId}
       questions={questions}
       request={request}
+      item={item}
       explained={explained}
     />
   );
@@ -172,10 +179,12 @@ function Snoozed({
 function QuestionCard({
   questions,
   request,
+  item,
   explained,
 }: {
   readonly questions: ForkQuestions;
   readonly request: ThreadPendingUserInput;
+  readonly item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
   readonly explained: boolean;
 }) {
   const m = useMessages();
@@ -218,6 +227,7 @@ function QuestionCard({
           <MessageMarkdown threadRef={threadRef} text={context} />
         </View>
       ) : null}
+      <ForkPullRequestCard threadRef={threadRef} item={item} />
       <View
         ref={(view) => measured("item:" + request.requestId, view)}
         layout={{ borderWidth: 1, overflow: "hidden" }}
@@ -283,14 +293,6 @@ function QuestionCard({
             </Text>
           ) : null}
         </View>
-        {question.forkFacts?.pullRequest ? (
-          <ThreadPullRequest
-            key={question.id}
-            thread={threadRef}
-            request={request}
-            disabled={disabled}
-          />
-        ) : null}
         {signIn ? null : (
           <View
             layout={{
@@ -354,7 +356,7 @@ function QuestionCard({
                   onPress={() => send("done")}
                 />
               </>
-            ) : question.forkFacts?.pullRequest && !answer.ready ? null : (
+            ) : (
               <AnswerButton
                 sending={sending}
                 answered={answer.ready}

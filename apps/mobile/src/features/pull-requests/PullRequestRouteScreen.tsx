@@ -156,7 +156,7 @@ import {
   PullRequestBranchRow,
   PullRequestReviewersRow,
 } from "./PullRequestStatusRows";
-import { InboxLandingElsewhere } from "../inbox/InboxApproveToLand"; // fork: inbox
+import { InboxApproveElsewhere } from "../inbox/InboxApproveElsewhere"; // fork: inbox
 import { PullRequestMergeControls } from "./PullRequestMergeControls";
 import { PullRequestStackCard } from "./PullRequestStackCard";
 import { usePullRequestStack, type PullRequestStackState } from "./usePullRequestStack";
@@ -393,7 +393,7 @@ function PullRequestOverview(props: {
         </Animated.View>
         <Animated.View layout={PR_ROW_LAYOUT}>
           {props.params.forkLands ? ( // fork: inbox
-            <InboxLandingElsewhere />
+            <InboxApproveElsewhere />
           ) : (
             <PullRequestMergeControls pr={pr} params={props.params} stack={props.stack} />
           )}

@@ -1,31 +1,47 @@
 <!-- This repo is public. Pictures use test data only. PRs to pingdotgg/t3code use upstream's own template instead. -->
 
-## What changes
+## Problem
 
-<!-- One or two sentences: what is different when you use T3? -->
+<!-- What goes wrong for the person, and how to make it happen. For a feature, what they can't do today. -->
 
-## See it
+## Change
 
-<!-- Before and after pictures. A short clip when it moves. Mac and iPhone if both changed. -->
+<!-- How this fixes it, in plain words. File and function names only where a reviewer needs them. -->
+
+## Surfaces
+
+<!-- For each: "done", "same code, not run", or why it doesn't apply. Reasons that count are in docs/internals/18_client-parity.md. -->
+
+- **Web / desktop:**
+- **Mobile (`apps/mobile`):**
+- **Nitro (`apps/mobile-nitro`):**
+- **Shared logic (`client-runtime`):**
+- **Agents (MCP tool):**
+
+## Scope
+
+- **In:** <!-- What this PR covers. More than one unrelated fix belongs in separate PRs. -->
+- **Left out:** <!-- What you chose not to do or fix, and why, or "Nothing" -->
+
+## Verification
+
+<!-- What you ran and what you saw. "Tests pass" is not enough.
+Use the least that proves it. One before and after pair with the change marked is usually enough.
+Record a clip only for a flow across several screens, or for motion and timing.
+`proof pr` uploads the pictures from `proof run`, or your own with --before and --after.
+Nothing looks different: write "No visible change: why" in place of the table. -->
 
 | Before | After |
 | ------ | ----- |
 |        |       |
 
-## Check it yourself
+**Still broken:** <!-- What this doesn't fix, or "Nothing known" -->
 
-1. <!-- After updating: where to go, what to press, what you should see. One to three steps. -->
+## Risk
 
-**Not checked:** <!-- iPhone, iPad, Android, or "Nothing" -->
+**Low / Medium / High.** <!-- Keep one. Then the worst case, whether a revert undoes it, and the file to read closely. -->
 
-## When this merges
+- **Needs a new TestFlight build?** <!-- No, or why -->
+- **Upstream files touched:** <!-- Which, or "None" -->
 
-- **Ships:** <!-- Merging releases it. Macs: after you quit and reopen. iPhone: by itself, or needs a new TestFlight build. -->
-- **To undo:**
-
-<details>
-<summary>For reviewers</summary>
-
-<!-- Surfaces covered, FORK.md rows, upstream files touched, `check:changed` result, evals if agent text changed, the model that did the work. -->
-
-</details>
+<!-- End with the model and harness that did the work. -->

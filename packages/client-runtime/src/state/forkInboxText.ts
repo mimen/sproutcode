@@ -75,10 +75,10 @@ export function forkInboxDueLabel(
   return time && (soon || full) ? `${day} ${time}` : day;
 }
 
-export type ForkInboxOutcomeTone = "done" | "quiet" | "late";
+export type ForkInboxOutcomeTone = "done" | "quiet" | "warn" | "late";
 export interface ForkInboxOutcomeLabel {
   readonly label: string;
-  readonly icon: "check" | "minus" | "hourglass" | "send";
+  readonly icon: "check" | "minus" | "hourglass" | "send" | "warning";
   readonly tone: ForkInboxOutcomeTone;
 }
 
@@ -103,6 +103,12 @@ export function forkInboxOutcomeLabels(m: M) {
       "done",
     ),
     merged: row(m(msg({ context: "pull request state" })`Merged`), "check", "done"),
+    landed_changed: row(
+      m(msg({ context: "a pull request that landed with other code than approved" })`Changed`),
+      "warning",
+      "warn",
+    ),
+    brought_back: row(m(msg("Reopened")), "minus", "quiet"),
     sending: row(m(msg("Sending")), "send", "quiet"),
     sent: row(m(msg("Sent")), "send", "done"),
     delivered: row(m(msg("Delivered")), "send", "done"),
@@ -267,14 +273,16 @@ export function forkInboxThreadBrief(
     .join("\n\n");
 }
 
-/** The user approved it and its bot landed it, so neither gets credit for the other's part. */
-function forkInboxLandingLine({ number: pullRequest, headSha, endedAs }: ForkInboxLanding, m: M) {
-  const number = String(pullRequest);
-  if (endedAs === "merged") return m(msg`Approved #${{ number }} to land. It has merged`);
-  if (endedAs) return m(msg`Approved #${{ number }} to land. It was closed without merging`);
-  return m(
-    msg`Approved #${{ number }} to land at ${{ sha: headSha.slice(0, 7) }}. Waiting to land`,
-  );
+/** The user approved it and its agent landed it, so neither gets credit for the other's part. */
+function forkInboxLandingLine(landing: ForkInboxLanding, m: M) {
+  const { endedAs, changedFiles } = landing;
+  const number = String(landing.number);
+  if (!endedAs) return m(msg`Approved #${{ number }}. Its agent is landing it`);
+  if (endedAs !== "merged") return m(msg`Approved #${{ number }}. It was closed without merging`);
+  if (!changedFiles) return m(msg`Approved #${{ number }}. It has merged`);
+  return changedFiles.length
+    ? m(msg`#${{ number }} landed with changes`)
+    : m(msg`#${{ number }} landed as approved`);
 }
 
 /** A closed request: what was chosen, whether it can be taken back, and what happened to it. */
@@ -339,7 +347,7 @@ export function forkInboxClosing(
       ? { at: DateTime.formatIso(item.completedAt), by, text: ending }
       : undefined,
     /** A pull request's own end closed it, which no option says. */
-    ended: pullRequest !== null,
+    ended: pullRequest !== null && !landing,
     /** Its bot read the user's words, so the item itself can come back as it was. */
     settledAs,
     canTakeBack:

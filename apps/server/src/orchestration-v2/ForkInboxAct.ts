@@ -22,7 +22,6 @@ import {
   isForkInboxItemRequest,
 } from "@t3tools/contracts/forkInbox";
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
-import { moveForkBriefingRequest } from "@t3tools/contracts/forkBriefings";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -33,6 +32,7 @@ import type {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
+import { askAgain } from "./ForkInboxAgain.ts";
 import { recordLanded } from "./ForkInboxLanding.ts";
 import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
@@ -455,98 +455,23 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
   // A date that has passed would close the question again at once.
   const ahead = due && forkBotItemDueMs(due) > DateTime.toEpochMillis(now);
   const { afterDue: _afterDue, ...facts } = forkFacts ?? {};
-  const askedId = forkInboxRequestId(commandId, 0);
-  const nodeId = NodeId.make(`node:${askedId}`);
-  const base = {
-    threadId,
-    nodeId,
-    ...(item.runId ? { runId: item.runId } : {}),
-    occurredAt: now,
-  };
-  const asked: QuestionItem = {
-    id: TurnItemId.make(`item:${askedId}`),
-    threadId,
-    runId: item.runId,
-    nodeId,
-    providerThreadId: item.providerThreadId,
-    providerTurnId: null,
-    nativeItemRef: null,
-    parentItemId: null,
-    ordinal: yield* store.getNextTurnItemOrdinal(threadId),
-    status: "waiting",
-    title: null,
-    startedAt: now,
-    completedAt: null,
-    updatedAt: now,
-    type: "user_input_request",
-    requestId: askedId,
-    questions: [
-      {
-        ...rest,
-        id: "decision-1",
-        forkRevision: 1,
-        ...(ahead ? { forkReportDue: due } : {}),
-        ...(ahead && forkFacts
-          ? { forkFacts }
-          : Object.keys(facts).length
-            ? { forkFacts: facts }
-            : {}),
-      },
-    ],
-    responseMode: "message",
-  };
-  const thread = yield* store.getThread(threadId);
-  const briefings = moveForkBriefingRequest(thread.botReport?.briefings, requestId, askedId);
-  return [
-    ...(thread.botReport && briefings && briefings !== thread.botReport.briefings
-      ? [botSet({ ...thread, botReport: { ...thread.botReport, briefings } }, now)]
-      : []),
+  return yield* askAgain(
+    item,
     {
-      ...base,
-      type: "node.updated",
-      payload: {
-        id: nodeId,
-        threadId,
-        runId: item.runId,
-        parentNodeId: null,
-        rootNodeId: nodeId,
-        kind: "user_input_request",
-        status: "waiting",
-        countsForRun: false,
-        providerThreadId: item.providerThreadId,
-        providerTurnId: null,
-        nativeItemRef: null,
-        runtimeRequestId: askedId,
-        checkpointScopeId: null,
-        startedAt: now,
-        completedAt: null,
-      },
+      ...rest,
+      id: "decision-1",
+      forkRevision: 1,
+      ...(ahead ? { forkReportDue: due } : {}),
+      ...(ahead && forkFacts
+        ? { forkFacts }
+        : Object.keys(facts).length
+          ? { forkFacts: facts }
+          : {}),
     },
-    { ...base, type: "turn-item.updated", payload: asked },
-    {
-      ...base,
-      type: "runtime-request.updated",
-      payload: {
-        id: askedId,
-        nodeId,
-        providerTurnId: null,
-        nativeRequestRef: null,
-        kind: "user_input",
-        status: "pending",
-        responseCapability: { type: "message" },
-        createdAt: now,
-        resolvedAt: null,
-      },
-    },
-    {
-      threadId,
-      ...(item.nodeId ? { nodeId: item.nodeId } : {}),
-      ...(item.runId ? { runId: item.runId } : {}),
-      occurredAt: now,
-      type: "turn-item.updated",
-      payload: { ...item, forkReopenedAs: askedId, updatedAt: now },
-    },
-  ] satisfies Event[];
+    forkInboxRequestId(commandId, 0),
+    store,
+    now,
+  );
 });
 
 export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (

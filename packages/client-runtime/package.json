@@ -208,6 +208,7 @@
     "./state/fork-inbox-actions": "./src/state/forkInboxActions.ts",
     "./state/fork-inbox-atoms": "./src/state/forkInboxAtoms.ts",
     "./state/fork-inbox-exchange": "./src/state/forkInboxExchange.ts",
+    "./state/fork-github-art": "./src/state/forkGitHubArt.ts",
     "./state/fork-inbox-pull-request": "./src/state/forkInboxPullRequest.ts",
     "./state/fork-inbox-phone": "./src/state/forkInboxPhone.ts",
     "./state/fork-inbox-requests": "./src/state/forkInboxRequests.ts",

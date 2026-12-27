@@ -15,14 +15,10 @@ import {
 import type { InboxQuestion } from "./useInboxQuestion";
 
 /** An option that is one picture shows it as wide as the card, and the pictures open as a set. */
-export function useInboxPictures(
-  { single, draft, select, place }: InboxQuestion,
-  /** The page shows something else in place of the options. */
-  replaced = false,
-) {
+export function useInboxPictures({ single, draft, select, place }: InboxQuestion) {
   const images = useQuestionImages(place);
   const pictures = new Map(
-    (single && !single.forkTask && !replaced ? single.options : []).flatMap((option) => {
+    (single && !single.forkTask ? single.options : []).flatMap((option) => {
       const picture = option.preview ? questionPicture(option.preview, place) : null;
       const label = recommendedOption(option).label;
       return picture

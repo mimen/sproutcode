@@ -16,7 +16,6 @@ import {
   forkInboxVersions,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkInboxPullRequestLink } from "@t3tools/client-runtime/state/fork-inbox-pull-request";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
@@ -89,11 +88,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
-import {
-  InboxPullRequestPanel,
-  useInboxPullRequest,
-  useSettleInboxPullRequest,
-} from "./InboxPullRequest";
+import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxReply } from "./InboxReply";
 import { InboxSourceIcon } from "./InboxSource";
 import { InboxNews, InboxTalk, useInboxExchange } from "./InboxTalk";
@@ -121,8 +116,6 @@ function Frame(props: {
   children: ReactNode;
   /** What was said about it, on top of the reply box. */
   talk?: ReactNode;
-  /** Fills the page below what the entry says, and scrolls by itself. */
-  panel?: ReactNode;
   /** A card that takes the room left between what the entry says and the reply box. */
   card?: ReactNode;
   reply?: ReactNode;
@@ -165,19 +158,7 @@ function Frame(props: {
         <span className="flex-1" />
         <div className="flex shrink-0 items-center gap-0.5">{props.actions}</div>
       </div>
-      {props.panel ? (
-        <>
-          {/* A long note scrolls, so the pull request under it always has most of the page. */}
-          <div className="max-h-2/5 shrink-0 overflow-y-auto border-b">
-            <div className="flex flex-col gap-2 px-4 py-4">{about}</div>
-          </div>
-          <div className="min-h-0 flex-1 pt-2">{props.panel}</div>
-          <div className="flex shrink-0 flex-col gap-2 border-t px-4 py-3 *:data-[slot=composer-shell]:max-w-none">
-            {props.talk}
-            {props.reply}
-          </div>
-        </>
-      ) : props.card ? (
+      {props.card ? (
         <>
           {/* On a short window the page scrolls, and the card keeps the height to be used. */}
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -519,24 +500,7 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
-  const review = useInboxPullRequest(entry, item);
-  const onPullRequestEnded = useSettleInboxPullRequest({
-    entry,
-    item,
-    review,
-    actions,
-    onClosed: () => props.onClosed(entry),
-  });
-  const approve = async (headSha: string) => {
-    const landing = review?.target.landing;
-    if (!landing) return false;
-    const approved = await actions.approveLanding(entry, item, { ...landing, headSha });
-    if (approved) props.onClosed(entry);
-    return approved;
-  };
-  const { text, picture } = splitForkInboxPicture(
-    review ? context : context + forkInboxPullRequestLink(item),
-  );
+  const { text, picture } = splitForkInboxPicture(context);
   const chat = <ShowInChat entry={entry} itemId={item.id} />;
   const versions = item.forkPriorQuestions && item.forkPriorQuestions.length > 0 && (
     <Fold label={gt`Earlier versions`}>
@@ -625,20 +589,8 @@ function QuestionItem(
           }}
         />
       }
-      panel={
-        review && (
-          // A bot that rewrote the item has pushed to its pull request, so it is read afresh.
-          <InboxPullRequestPanel
-            key={single?.id}
-            target={review.target}
-            onEnded={onPullRequestEnded}
-            onApprove={answerable ? approve : null}
-          />
-        )
-      }
       reply={
         <>
-          {review && versions}
           {single && (talks || takesReply(request)) ? (
             <InboxReply
               threadRef={threadRef}
@@ -663,154 +615,130 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {review ? (
-        <>
-          {context && (
-            <InboxTint before={before?.context ?? null}>
-              <Prose text={context} threadRef={threadRef} />
-            </InboxTint>
-          )}
-          <ItemError entry={entry} />
-          {/* Its bot wrote these without knowing T3 shows the pull request and its Merge. */}
-          {single && single.options.length > 0 && !review.target.named && (
-            <Fold label={gt`Options from ${{ bot }}`}>
-              <ul className="flex flex-col gap-1.5 text-sm">
-                {single.options.map((option) => (
-                  <li key={option.label} dir="auto" className="wrap-anywhere">
-                    {option.label}
-                    <span className="text-muted-foreground"> · {option.description}</span>
-                  </li>
-                ))}
-              </ul>
-            </Fold>
-          )}
-          {stopped}
-        </>
-      ) : (
-        <>
-          {text && (
-            <InboxTint before={before?.context ?? null}>
-              <Prose text={text} threadRef={threadRef} />
-            </InboxTint>
-          )}
-          <ItemError entry={entry} />
-          {!calendar && (
-            <div
-              className={
-                picture ? "grid items-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)]" : "contents"
-              }
-            >
-              {picture && (
-                <div className="[&_img]:rounded-xl [&_img]:outline [&_img]:-outline-offset-1 [&_img]:outline-border">
-                  <Prose text={picture} threadRef={threadRef} />
-                </div>
-              )}
-              <ForkCardChromeContext value={false}>
-                {task && single?.forkPreparedAction ? (
-                  <ForkPreparedAction
-                    threadRef={threadRef}
-                    requestId={requestId}
-                    question={single}
-                    disabled={!answerable}
-                    page={{ onDone: () => finish(true), footer: chat }}
-                  />
-                ) : task && single ? (
-                  <InboxTaskCard
-                    question={single}
-                    outcome={outcome}
-                    onOutcome={(value) => useInboxOutcomes.setState({ [draftKey]: value })}
-                    disabled={!answerable || files.blocked}
-                    onDone={() => finish(true)}
-                    onHandBack={() => finish(false)}
-                    footer={chat}
-                  />
-                ) : single ? (
-                  <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
-                    <QuestionBody
-                      attached
-                      request={request}
-                      disabled={!answerable}
-                      context={undefined}
-                      footer={chat}
-                      questions={{
-                        threadRef,
-                        cwd,
-                        supportsAttachments: question.supportsAttachments,
-                        sending: new Set(),
-                        conflict: null,
-                        onSelect: (_, id, value) => id === single.id && select(single, value),
-                        onDismiss: () => undefined,
-                        onReply: () => undefined,
-                        onAnswer: () => ready && answers && send(answers),
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {item.questions.map((question, index) => (
-                      <div
-                        key={question.id}
-                        className="min-w-0 overflow-hidden rounded-2xl border bg-card pb-3 shadow-xs"
-                      >
-                        <ComposerPendingUserInputPanel
-                          forkInline
-                          forkReadingContext
-                          pendingUserInputs={[
-                            { ...request, questions: [request.questions[index]!] },
-                          ]}
-                          cwd={cwd}
-                          threadRef={threadRef}
-                          disabled={!answerable}
-                          respondingRequestIds={[]}
-                          answers={drafts}
-                          questionIndex={0}
-                          onToggleOption={(_, value) => select(question, value)}
-                          onAdvance={() => {}}
-                          onDismiss={() => {}}
-                        />
-                        {question.allowCustomAnswer !== false && (
-                          <div className="px-4 pt-1">
-                            <ForkInboxComposer
-                              compact
-                              draftId={files.keys[index]!}
-                              draftIds={files.keys}
-                              environmentId={environmentId}
-                              threadId={threadId}
-                              disabled={!answerable}
-                              ariaLabel={gt`Other answer for ${{ header: question.header }}`}
-                              placeholder={gt`Write your own answer`}
-                              value={drafts[question.id]?.customAnswer ?? ""}
-                              onChange={(value) => type(question, value)}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                    <Button
-                      size="sm"
-                      className="self-end"
-                      disabled={!ready}
-                      onClick={() => answers && send(answers)}
-                    >
-                      {gt`Submit answers`}
-                    </Button>
-                  </div>
-                )}
-                {task && single && (
-                  <ForkPriorDrafts
-                    inThread
-                    threadRef={threadRef}
-                    requestId={requestId}
-                    question={{ ...single, multiSelect: single.multiSelect ?? false }}
-                  />
-                )}
-              </ForkCardChromeContext>
+      {text && (
+        <InboxTint before={before?.context ?? null}>
+          <Prose text={text} threadRef={threadRef} />
+        </InboxTint>
+      )}
+      <ForkPullRequestCard
+        threadRef={threadRef}
+        item={item}
+        onClosed={() => props.onClosed(entry)}
+      />
+      <ItemError entry={entry} />
+      {!calendar && (
+        <div
+          className={
+            picture ? "grid items-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)]" : "contents"
+          }
+        >
+          {picture && (
+            <div className="[&_img]:rounded-xl [&_img]:outline [&_img]:-outline-offset-1 [&_img]:outline-border">
+              <Prose text={picture} threadRef={threadRef} />
             </div>
           )}
-          {versions}
-          {stopped}
-        </>
+          <ForkCardChromeContext value={false}>
+            {task && single?.forkPreparedAction ? (
+              <ForkPreparedAction
+                threadRef={threadRef}
+                requestId={requestId}
+                question={single}
+                disabled={!answerable}
+                page={{ onDone: () => finish(true), footer: chat }}
+              />
+            ) : task && single ? (
+              <InboxTaskCard
+                question={single}
+                outcome={outcome}
+                onOutcome={(value) => useInboxOutcomes.setState({ [draftKey]: value })}
+                disabled={!answerable || files.blocked}
+                onDone={() => finish(true)}
+                onHandBack={() => finish(false)}
+                footer={chat}
+              />
+            ) : single ? (
+              <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
+                <QuestionBody
+                  attached
+                  request={request}
+                  disabled={!answerable}
+                  context={undefined}
+                  footer={chat}
+                  questions={{
+                    threadRef,
+                    cwd,
+                    supportsAttachments: question.supportsAttachments,
+                    sending: new Set(),
+                    conflict: null,
+                    onSelect: (_, id, value) => id === single.id && select(single, value),
+                    onDismiss: () => undefined,
+                    onReply: () => undefined,
+                    onAnswer: () => ready && answers && send(answers),
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {item.questions.map((question, index) => (
+                  <div
+                    key={question.id}
+                    className="min-w-0 overflow-hidden rounded-2xl border bg-card pb-3 shadow-xs"
+                  >
+                    <ComposerPendingUserInputPanel
+                      forkInline
+                      forkReadingContext
+                      pendingUserInputs={[{ ...request, questions: [request.questions[index]!] }]}
+                      cwd={cwd}
+                      threadRef={threadRef}
+                      disabled={!answerable}
+                      respondingRequestIds={[]}
+                      answers={drafts}
+                      questionIndex={0}
+                      onToggleOption={(_, value) => select(question, value)}
+                      onAdvance={() => {}}
+                      onDismiss={() => {}}
+                    />
+                    {question.allowCustomAnswer !== false && (
+                      <div className="px-4 pt-1">
+                        <ForkInboxComposer
+                          compact
+                          draftId={files.keys[index]!}
+                          draftIds={files.keys}
+                          environmentId={environmentId}
+                          threadId={threadId}
+                          disabled={!answerable}
+                          ariaLabel={gt`Other answer for ${{ header: question.header }}`}
+                          placeholder={gt`Write your own answer`}
+                          value={drafts[question.id]?.customAnswer ?? ""}
+                          onChange={(value) => type(question, value)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+                <Button
+                  size="sm"
+                  className="self-end"
+                  disabled={!ready}
+                  onClick={() => answers && send(answers)}
+                >
+                  {gt`Submit answers`}
+                </Button>
+              </div>
+            )}
+            {task && single && (
+              <ForkPriorDrafts
+                inThread
+                threadRef={threadRef}
+                requestId={requestId}
+                question={{ ...single, multiSelect: single.multiSelect ?? false }}
+              />
+            )}
+          </ForkCardChromeContext>
+        </div>
       )}
+      {versions}
+      {stopped}
     </Frame>
   );
 }
@@ -1030,7 +958,6 @@ function OtherItem(
         <CommaDraftCard
           environmentId={entry.environmentId}
           item={draft}
-          before={before?.text}
           held={working}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);
@@ -1310,7 +1237,6 @@ export function ClosedItem(props: {
   const question = item.questions[0];
   const exchange = useInboxExchange(entry, item);
   const talked = item.forkTalk ? item : null;
-  const review = useInboxPullRequest(entry, item);
   const stamp = (iso: string) => formatDayAwareTimestamp(iso, timestampFormat);
   const { chosen, typed, ending, canTakeBack } = forkInboxClosing(item, {
     bot,
@@ -1350,7 +1276,6 @@ export function ClosedItem(props: {
           onEdit={(words) => editMessage(messageDraftKey(entry, talked), words)}
         />
       }
-      panel={review && <InboxPullRequestPanel target={review.target} />}
       reply={<MessageReply entry={entry} actions={props.actions} bot={bot} about={talked} />}
       facts={
         item.forkExpired ? (
@@ -1364,6 +1289,7 @@ export function ClosedItem(props: {
       }
     >
       {question?.forkContext && <Prose text={question.forkContext} threadRef={threadRef} />}
+      <ForkPullRequestCard threadRef={threadRef} item={item} />
       <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} actions={props.actions}>
         <div className="mt-2 border-t pt-2.5">
           <h4 className="pb-1 text-xs font-medium text-muted-foreground">{gt`History`}</h4>
@@ -1387,8 +1313,13 @@ export function ClosedItem(props: {
               </HistoryLine>
             )}
             {item.forkReopenedAs && (
-              <HistoryLine at={stamp(DateTime.formatIso(item.updatedAt))} by={gt`You`}>
-                {gt`Took it back. It was asked again.`}
+              <HistoryLine
+                at={stamp(DateTime.formatIso(item.updatedAt))}
+                by={item.forkLanding?.broughtBack ? bot : gt`You`}
+              >
+                {item.forkLanding?.broughtBack
+                  ? gt`Brought it back. Something changed after the approval.`
+                  : gt`Took it back. It was asked again.`}
               </HistoryLine>
             )}
           </Versions>

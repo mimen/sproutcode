@@ -14,7 +14,7 @@ import type {
 } from "@t3tools/contracts/forkCommaDrafts";
 import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import type { ForkInboxLand, ForkUpdateRating } from "@t3tools/contracts/forkInboxFacts";
+import type { ForkUpdateRating } from "@t3tools/contracts/forkInboxFacts";
 import type { ForkOfferTimes } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxTalkRun, ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
@@ -116,7 +116,6 @@ export type ForkInboxJob =
       readonly answers: ProviderUserInputAnswers;
       readonly attachmentsByQuestionId?: UserInputAttachments | undefined;
       readonly modelSelection?: ModelSelection | undefined;
-      readonly forkLand?: ForkInboxLand | undefined;
       readonly forkOffer?: ForkOfferTimes | undefined;
       /** It turns the question down, so what was typed as an answer was not sent. */
       readonly dismisses?: true;
@@ -803,8 +802,8 @@ export function createForkInboxActions(
       entry: ForkInboxSettleEntry,
       item: ForkInboxSettleItem,
       pullRequest: ForkPullRequestState,
-      /** `watched` when it was open on this page, so the user is told how it ended. */
-      seen: { readonly named: boolean; readonly watched: boolean },
+      /** When it was open on this page, the user is told how it ended. */
+      watched: boolean,
     ): Promise<boolean> {
       const question = item.questions[0];
       const id = forkInboxEntryId(entry);
@@ -812,7 +811,7 @@ export function createForkInboxActions(
         !question ||
         item.status !== "waiting" ||
         settled.has(id) ||
-        !forkPullRequestEnds(pullRequest, { named: seen.named, askedAt: entry.createdAt })
+        !forkPullRequestEnds(pullRequest)
       )
         return false;
       settled.add(id);
@@ -828,7 +827,7 @@ export function createForkInboxActions(
       // Out of reach, the bot's own machine or the next look does it.
       if (!over) settled.delete(id);
       await client.refresh(entry.environmentId);
-      if (over && seen.watched) {
+      if (over && watched) {
         const number = String(pullRequest.number);
         client.notify({
           type: "success",
@@ -840,46 +839,6 @@ export function createForkInboxActions(
         });
       }
       return over;
-    },
-
-    /**
-     * Approves one version of a pull request that its bot lands. T3 merges nothing. The user already
-     * confirmed it and reads the reply in place, so it leaves at once. Resolves whether it went
-     * through. A refusal says why, and the page reads the pull request again.
-     */
-    async approveLanding(
-      entry: Pick<ForkInboxEntry, "environmentId" | "threadId" | "title">,
-      item: Pick<ForkInboxQuestionItem, "requestId">,
-      land: ForkInboxLand,
-    ): Promise<boolean> {
-      const outcome = await runForkInboxJob(client, {
-        type: "answer",
-        environmentId: entry.environmentId,
-        threadId: entry.threadId,
-        commandId: commandId(),
-        requestId: item.requestId,
-        answers: {},
-        forkLand: land,
-      });
-      await client.refresh(entry.environmentId);
-      const number = String(land.number);
-      if (outcome.type === "sent") {
-        client.notify({
-          type: "success",
-          title: m(msg`Approved #${{ number }} to land`),
-          description: entry.title,
-        });
-        return true;
-      }
-      client.notify({
-        type: "error",
-        title:
-          outcome.type === "unknown"
-            ? m(msg`Not sure #${{ number }} was approved`)
-            : m(msg`#${{ number }} was not approved`),
-        ...(outcome.error ? { description: outcome.error } : {}),
-      });
-      return false;
     },
 
     /** Sends a message about an entry that is not a question. The draft or secret stays open. */

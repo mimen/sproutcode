@@ -25,7 +25,7 @@ export const ForkBotReportedDue = ForkBotItemDue.check(
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
 /** What a request is about, when its own shape does not say. */
-const FORK_INBOX_CATEGORIES = ["decision", "date", "code", "review"] as const;
+const FORK_INBOX_CATEGORIES = ["decision", "date", "review"] as const;
 
 /** The user is always the one asked, so naming them says nothing and would lift the request. */
 const someoneElse = text(60).check(
@@ -67,42 +67,54 @@ const taskFacts = {
   outcome: Schema.optional(text(120)),
 };
 
-/** The pull request a request asks the user to merge. A client shows it with its own Merge. */
-export const ForkInboxPullRequestRef = Schema.Struct({
+const pullRequestRef = {
   repository: text(200).check(Schema.isPattern(/^[^\s/]+(?:\/[^\s/]+)+$/)),
   number: PositiveInt,
   /** Left out for github.com. */
   host: Schema.optional(text(200)),
-  /** Its bot has its own way to land it, so the user approves a version and T3 merges nothing. */
-  botLands: Schema.optional(Schema.Boolean),
+  since: Schema.optional(text(600)).annotate({
+    description: "Only when you bring an approved one back: what changed since the approval.",
+  }),
+};
+
+/** The pull request a request asks to ship. */
+export const ForkInboxPullRequestRef = Schema.Struct({
+  ...pullRequestRef,
+  /** The options that approve shipping it, by label. Any other option approves nothing. */
+  ships: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ForkInboxPullRequestRef = typeof ForkInboxPullRequestRef.Type;
 
-/** A press of Approve to land: this version of this pull request, as this version of the item says. */
-export const ForkInboxLand = Schema.Struct({
-  repository: ForkInboxPullRequestRef.fields.repository,
-  number: PositiveInt,
-  host: ForkInboxPullRequestRef.fields.host,
-  headSha: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)),
-  revision: PositiveInt,
-});
-export type ForkInboxLand = typeof ForkInboxLand.Type;
-
-/** What the server keeps of an approval it took. Words never make one. */
+/** What the server keeps of an approval it took. Words alone never make one. */
 export const ForkInboxLanding = Schema.Struct({
   number: PositiveInt,
-  headSha: TrimmedNonEmptyString,
-  /** `merged` or `closed`, once the pull request ended. Until then it waits to land. */
+  /** The version there when the user approved. Absent where no project here can read it. */
+  headSha: Schema.optional(TrimmedNonEmptyString),
+  /** Its agent brought it back after the approval, so the user did not take it back. */
+  broughtBack: Schema.optional(Schema.Boolean),
+  /** `merged` or `closed`, once the pull request ended. Until then its agent is at work on it. */
   endedAs: Schema.optional(TrimmedNonEmptyString),
+  /** A print of each approved file's added and removed lines. A rebase leaves them alone. */
+  prints: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  landedSha: Schema.optional(TrimmedNonEmptyString),
+  /** Files that merged with other changes than the approved ones. Absent where nobody could tell. */
+  changedFiles: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ForkInboxLanding = typeof ForkInboxLanding.Type;
 
 export const ForkInboxRequestFactFields = requestFacts;
 export const ForkInboxTaskFactFields = taskFacts;
 export const ForkInboxPullRequestField = {
-  pullRequest: Schema.optional(ForkInboxPullRequestRef).annotate({
+  pullRequest: Schema.optional(
+    Schema.Struct({
+      ...pullRequestRef,
+      ships: Schema.Array(text(240)).annotate({
+        description: "Labels of the options that merge it. Never one that closes or replaces it.",
+      }),
+    }),
+  ).annotate({
     description:
-      "Ready PR to merge. T3 shows it with Merge in place of options, so context is 2-3 plain sentences that do not repeat it. Set botLands if you land it yourself, which you do only for the number@head in an [Approved to land · …] message",
+      "A finished PR you want to ship. T3 draws it under the context, so do not repeat its status there. options: 1 to 3, your pick first, each saying what you do and when it is live. T3 adds Not yet. Picking one in ships approves landing and release, both yours to do. T3 never merges. For any other PR question leave this out and link the PR.",
   }),
 };
 

@@ -1,12 +1,14 @@
-import type { ForkInboxLand } from "@t3tools/contracts/forkInboxFacts";
-import { forkInboxPullRequest } from "@t3tools/contracts/forkInboxPullRequest";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxPullRequestRef } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxPullRequestUrl } from "@t3tools/contracts/forkInboxPullRequest";
 import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
-import { LandingHeadChecked } from "./ForkInboxLanding.ts";
+import { approvedPullRequest, LandingHeadChecked } from "./ForkInboxLanding.ts";
+import { readPrints } from "./ForkInboxPrint.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
@@ -37,54 +39,54 @@ export function pullRequestReference(url: string, known: ReadonlyArray<ProjectSh
   );
 }
 
-const landUrl = ({ repository, number, host }: ForkInboxLand) =>
-  forkInboxPullRequest(
-    {
-      question: "",
-      forkFacts: { pullRequest: { repository, number, ...(host ? { host } : {}) } },
-    },
-    "code",
-    sourceControlDefinitions,
-  )?.url;
-
-/**
- * Asks the host whether the version the user approved is still the one it would land. Where no
- * project here can read it, the pin is what protects it: a landing command refuses a moved head.
- */
-const checkLandingHead = Effect.fn("ForkInboxLanding.checkHead")(function* (land: ForkInboxLand) {
+/** The version the user approves, as the host has it now, and a print of its changes. */
+const checkLandingHead = Effect.fn("ForkInboxLanding.checkHead")(function* (
+  pullRequest: ForkInboxPullRequestRef,
+) {
   const projects = yield* ProjectService.ProjectService;
   const pullRequests = yield* PullRequestService.PullRequestService;
+  const { number } = pullRequest;
   const unreadable = "Could not check the pull request, so nothing was approved. Try again.";
   const known = yield* projects.listShells().pipe(Effect.mapError(() => unreadable));
-  const url = landUrl(land);
+  const url = forkInboxPullRequestUrl({ pullRequest }, sourceControlDefinitions);
   const reference = url && pullRequestReference(url, known);
-  if (!reference) return;
+  if (!reference) return {};
   // Not the summary: GitHub's leaves the head out. The held detail may be older than the push.
   yield* pullRequests.invalidate({ reference });
   const { state, headSha } = yield* pullRequests
     .detail({ ...reference, allowStale: false })
     .pipe(Effect.mapError(() => unreadable));
   if (state !== "open")
-    return yield* Effect.fail(`#${land.number} is already ${state}, so nothing was approved.`);
+    return yield* Effect.fail(`#${number} is already ${state}, so nothing was approved.`);
   if (headSha === undefined) return yield* Effect.fail(unreadable);
-  if (headSha.toLowerCase() !== land.headSha)
-    return yield* Effect.fail(
-      `#${land.number} has new commits, so nothing was approved. Look at the new version and approve that one.`,
-    );
+  // Without prints it still lands. The history then says only that it did.
+  const prints = yield* readPrints(pullRequests, reference).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  return { headSha: headSha.toLowerCase(), ...(prints ? { prints } : {}) };
 });
 
-/** Lets a command through. An approval to land goes on only once the host agreed on its head. */
+/** Lets a command through. An approval goes on only once the host was asked about its pull request. */
 export const checksLanding =
   (command: OrchestrationV2Command) =>
   <A, E, R>(dispatch: Effect.Effect<A, E, R>) => {
-    const land = command.type === "runtime-request.respond" ? command.forkLand : undefined;
     const { commandId, type: commandType } = command;
     const check = Effect.gen(function* () {
-      if (!land) return false;
+      if (
+        command.type !== "runtime-request.respond" ||
+        !command.requestId.startsWith("fork:inbox:")
+      )
+        return null;
       const threads = yield* ThreadManagementService.ThreadManagementService;
+      const { threadId, requestId } = command;
+      const { item } = yield* threads.getTurnItem({
+        threadId,
+        itemId: TurnItemId.make(`item:${requestId}`),
+      });
+      const approved = approvedPullRequest(command, item);
+      if (!approved) return null;
       // A repeat of an approval the server took gets the same reply, whatever happened since.
-      if (!(yield* threads.hasReceipt(commandId))) yield* checkLandingHead(land);
-      return true;
+      return (yield* threads.hasReceipt(commandId)) ? {} : yield* checkLandingHead(approved);
     }).pipe(
       Effect.mapError(
         (cause) => new Orchestrator.OrchestratorDispatchError({ commandId, commandType, cause }),

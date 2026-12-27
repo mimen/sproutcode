@@ -11,6 +11,7 @@ import {
   withForkFacts,
   type ForkInboxFacts,
 } from "@t3tools/contracts/forkInboxFacts";
+import { forkShipOptions } from "@t3tools/contracts/forkInboxPullRequest";
 import {
   forkBotItemDueMs,
   forkBotResolution,
@@ -31,6 +32,7 @@ import type {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { askAgain } from "./ForkInboxAgain.ts";
 import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
@@ -69,7 +71,9 @@ const question = Effect.fn("ForkInbox.question")(function* (
     readonly facts?: ForkInboxFacts | undefined;
     readonly due?: string | undefined;
     readonly calendar?: OrchestrationV2UserInputQuestion["forkCalendar"];
+    readonly options?: OrchestrationV2UserInputQuestion["options"] | undefined;
   },
+  cameBack = false,
 ) {
   const {
     context,
@@ -126,30 +130,38 @@ const question = Effect.fn("ForkInbox.question")(function* (
     title: _title,
     replySince: _since,
     replyConversationId: _id,
+    pullRequest: before,
     ...kept
   } = previous?.facts ?? {};
-  const { pullRequest } = facts;
-  const landed = previous?.facts?.pullRequest;
+  // Other options make it another question, so the pull request goes with the old ones.
+  const named =
+    facts.pullRequest ??
+    (before && !task && !read && (options.length === 0 || sameLabels(options, previous?.options))
+      ? { ...before, ships: before.ships ?? [] }
+      : undefined);
+  if (named && (task || signInInstanceId || read || multiSelect))
+    return yield* Effect.fail("A pull request stands alone. Ask anything else apart.");
+  const ship = named && forkShipOptions(options, named.ships);
+  if (ship === null)
+    return yield* Effect.fail("pullRequest.ships names an option this request does not offer.");
+  if (ship && ship.options.length > 4)
+    return yield* Effect.fail("Give at most 3 options with pullRequest. T3 adds Not yet.");
+  const pullRequest = named && ship && { ...named, ships: ship.ships };
+  const since = pullRequest?.since;
+  if (since && !cameBack && !before?.since)
+    return yield* Effect.fail("since is only for bringing back one the user approved.");
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
-    ...forkInboxFacts(facts),
+    ...forkInboxFacts({ ...facts, pullRequest }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
-    // Left out of a rewrite, the flag would hand the user a Merge its bot's own rules forbid.
-    ...(pullRequest &&
-    pullRequest.botLands === undefined &&
-    landed?.botLands &&
-    landed.number === pullRequest.number &&
-    landed.repository === pullRequest.repository
-      ? { pullRequest: { ...pullRequest, botLands: true } }
-      : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {
     header,
     question: text,
-    options: calendar ? calendarOptions(calendar) : options,
+    options: calendar ? calendarOptions(calendar) : (ship?.options ?? options),
     ...(calendar
       ? { forkCalendar: calendar, multiSelect: true }
       : multiSelect === undefined
@@ -168,10 +180,18 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
-    forkContext: withForkFacts(context, forkFacts.facts),
+    forkContext: withForkFacts(
+      since ? `**Since your approval:** ${since}\n\n${context}` : context,
+      forkFacts.facts,
+    ),
     forkRevision: revision,
   };
 });
+
+const sameLabels = (
+  a: ReadonlyArray<{ readonly label: string }>,
+  b: ReadonlyArray<{ readonly label: string }> | undefined,
+) => a.length === b?.length && a.every(({ label }, index) => label === b[index]?.label);
 
 // Snoozing changes presentation only. The original request and its revision stay answerable.
 export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
@@ -411,6 +431,42 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       });
       return events;
     }
+    const approved = item?.type === "user_input_request" ? item.questions[0] : undefined;
+    if (
+      change.replacement?.pullRequest &&
+      approved?.forkRevision === change.revision &&
+      item?.type === "user_input_request" &&
+      item.forkLanding &&
+      !item.forkLanding.endedAs &&
+      !item.forkReopenedAs
+    ) {
+      const { due, ...replacement } = change.replacement;
+      const { number, repository, since } = change.replacement.pullRequest;
+      const { pullRequest: before } = approved.forkFacts ?? {};
+      if (before?.number !== number || before.repository !== repository || !since)
+        return yield* Effect.fail(
+          "Bring back the same pull request, and say in since what changed after the approval.",
+        );
+      const thread = yield* store.getThread(threadId);
+      const asked = yield* question(
+        { ...replacement, ...(due ? { due } : {}) },
+        1,
+        taskGate(store, thread),
+        undefined,
+        true,
+      );
+      return yield* askAgain(
+        { ...item, forkLanding: { ...item.forkLanding, broughtBack: true } },
+        {
+          ...asked,
+          forkAuthor,
+          ...(approved.forkReportItemId ? { forkReportItemId: approved.forkReportItemId } : {}),
+        },
+        forkInboxRequestId(command.commandId, 0),
+        store,
+        now,
+      );
+    }
     if (
       !node ||
       node.threadId !== threadId ||
@@ -541,6 +597,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
                     claim: previous.forkTaskClaim,
                     due: reportDue,
                     calendar: previous.forkCalendar,
+                    options: previous.options,
                     // Without its date there is nothing left to happen after it.
                     facts: reportDue
                       ? previous.forkFacts
@@ -764,11 +821,11 @@ export function inboxReplyLabel(
     : question.forkTask
       ? "Task reply"
       : approved
-        ? "Approved to land"
+        ? "Approved"
         : system && question.forkFacts?.pullRequest
           ? "Pull request status"
-          : question.forkFacts?.pullRequest?.botLands
-            ? "Inbox answer, not an approval to land"
+          : question.forkFacts?.pullRequest
+            ? "Inbox answer, not an approval"
             : "Inbox answer";
   return `[${kind} · ${question.header} · v${question.forkRevision} · ${requestId}]\n${question.question}`;
 }

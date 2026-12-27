@@ -12,7 +12,6 @@ import {
   forkInboxItemRequestId,
   forkInboxRequestId,
 } from "@t3tools/contracts/forkInbox";
-import type { ForkInboxLand } from "@t3tools/contracts/forkInboxFacts";
 import { forkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
 import type {
   OrchestrationV2Command,
@@ -125,11 +124,16 @@ const act = (label: string, type: "seen" | "return") =>
   }));
 
 type Question = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
-const item = (check: (item: Question, status: string | undefined) => void) =>
+const item = (
+  check: (item: Question, status: string | undefined) => void,
+  requestId: RuntimeRequestId = key,
+) =>
   Story.projection(bot, (p) => {
-    const found = p.turnItems.find((i) => i.type === "user_input_request" && i.requestId === key);
+    const found = p.turnItems.find(
+      (i) => i.type === "user_input_request" && i.requestId === requestId,
+    );
     assert.ok(found?.type === "user_input_request");
-    check(found, p.runtimeRequests.find((r) => r.id === key)?.status);
+    check(found, p.runtimeRequests.find((r) => r.id === requestId)?.status);
   });
 const talk = (check: (talk: NonNullable<Question["forkTalk"]>) => void) =>
   item((found) => {
@@ -612,7 +616,7 @@ const review = {
   question: "Merge the approval reminder?",
   context: "It nudges approvers once a day.",
   options: [],
-  pullRequest: { repository: "acme/app", number: 412, botLands: true },
+  pullRequest: { repository: "acme/app", number: 412, ships: [] },
 };
 const reviewed = [
   ...Story.runningTurn(bot, "Ship the reminder"),
@@ -620,75 +624,85 @@ const reviewed = [
   Story.when(record("ask", { type: "ask", questions: [review] }, ASK)),
   Story.emit(Provider.turnCompleted(bot)),
 ];
-/** What a press of Approve to land sends, after the transport asked the host for the head. */
-const approves = (
-  label: string,
-  land: Partial<ForkInboxLand> = {},
-  by: "user" | "agent" = "user",
-) =>
+/** An ordinary answer, after the transport asked the host about its pull request. */
+const answers = (label: string, answer: string, by: "user" | "agent" = "user") =>
   does(label, (threadId, commandId) => ({
     type: "runtime-request.respond",
     commandId,
     threadId,
     requestId: key,
-    forkLand: { repository: "acme/app", number: 412, headSha: HEAD, revision: 1, ...land },
+    answers: { "decision-1": answer },
     createdBy: by,
     creationSource: "web",
   }));
-const lands = (label: string, endedAs: "merged" | "closed") =>
+const lands = (label: string, endedAs: "merged" | "closed", changedFiles?: string[]) =>
   does(label, (threadId, commandId) => ({
     type: "fork.inbox.act",
     commandId,
     threadId,
-    change: { type: "landed", requestId: key, endedAs },
+    change: {
+      type: "landed",
+      requestId: key,
+      endedAs,
+      ...(changedFiles ? { landedSha: HEAD, changedFiles } : {}),
+    },
   }));
-const checked = Effect.provideService(LandingHeadChecked, true);
-const approved = (endedAs?: string) =>
+const checked = Effect.provideService(LandingHeadChecked, {
+  headSha: HEAD,
+  prints: { "mail.ts": "0a1b" },
+});
+const approved = (rest: object = { prints: { "mail.ts": "0a1b" } }) =>
   item((found, status) => {
     assert.equal(status, "resolved");
     assert.equal(found.status, "completed");
     assert.equal(found.forkResolvedBy, "user");
+    // The user sees what they picked. The rest is for its agent.
+    assert.deepEqual(found.questionAnswer?.answers, { "decision-1": "Ship it" });
     assert.deepEqual(found.forkLanding, {
       number: 412,
       headSha: HEAD,
-      ...(endedAs ? { endedAs } : {}),
+      ...rest,
     });
   });
 
-it.effect("approves one version to land, once, and gives the bot exactly that pin", () =>
+it.effect("ships one version, once, and hands the landing to its agent", () =>
   story(
     ...reviewed,
-    // Pressed while the bot is still at work on what was typed.
+    item((found) =>
+      assert.deepEqual(
+        found.questions[0]?.options.map(({ label }) => label),
+        ["Ship it", "Not yet"],
+      ),
+    ),
+    // Picked while the bot is still at work on what was typed.
     Story.when(types("typed", "does it email twice?")),
     Story.turnStarts(bot),
-    Story.when(approves("other number", { number: 413 })),
-    Story.rejected("OrchestratorDispatchError", /This request changed/),
-    Story.when(approves("other version", { revision: 2 })),
-    Story.rejected("OrchestratorDispatchError", /This request changed/),
-    Story.when(approves("agent", {}, "agent")),
+    Story.when(answers("agent", "Ship it", "agent")),
     Story.rejected("OrchestratorDispatchError", /Only the user/),
     withBot,
-    Story.when(approves("mac")),
+    Story.when(answers("mac", "Ship it")),
     Story.call(Provider.steerTurn, {
       threadId: bot,
-      text: `[Approved to land · ENG-1 · v1 · ${key}]\nMerge the approval reminder?\nApproved 412@${HEAD} to land. T3 merged nothing. Land that pin once, with your own landing command. If the head has moved, do not land it. Ask again.`,
+      text: new RegExp(
+        `^\\[Approved · ENG-1 · v1 · ${key}\\]\\nMerge the approval reminder\\?\\nApproved #412 at ${HEAD}\\.\\nT3 merged nothing\\.[\\s\\S]+\\nTheir choice:\\nShip it$`,
+      ),
     }),
     Story.succeed(Provider.steerTurn),
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
     approved(),
-    Story.when(approves("phone")),
+    Story.when(answers("phone", "Ship it")),
     Story.rejected("OrchestratorDispatchError", /is resolved/),
     // The bot's answer to the typed words comes too late to open it again.
     Story.when(update("late rewrite", { revision: 1, replacement: review, reply: "No." })),
-    Story.rejected("OrchestratorDispatchError", /changed or closed/),
+    Story.rejected("OrchestratorDispatchError", /say in since what changed/),
     Story.emit(Provider.assistantMessage(bot, "Landing it now.")),
     Story.emit(Provider.turnCompleted(bot)),
     approved(),
     // Its landing asks nothing and tells the bot nothing.
-    Story.when(lands("landed", "merged")),
-    approved("merged"),
+    Story.when(lands("landed", "merged", ["mail.ts"])),
+    approved({ endedAs: "merged", landedSha: HEAD, changedFiles: ["mail.ts"] }),
     Story.when(lands("landed again", "closed")),
-    approved("merged"),
+    approved({ endedAs: "merged", landedSha: HEAD, changedFiles: ["mail.ts"] }),
     Story.when(
       does("take back", (threadId, commandId) => ({
         type: "fork.inbox.act",
@@ -701,26 +715,80 @@ it.effect("approves one version to land, once, and gives the bot exactly that pi
   ).pipe(checked),
 );
 
-it.effect("never takes words for an approval to land, or one whose head nobody checked", () =>
+it.effect("never takes words for an approval, or one whose head nobody checked", () =>
   story(
     ...reviewed,
-    Story.when(approves("unchecked")),
+    Story.when(answers("unchecked", "Ship it")),
     Story.rejected("OrchestratorDispatchError", /Could not check/),
     Story.when(types("typed", "approved, land it")),
     Story.turnStarts(bot, /still open\]\napproved, land it/),
-    Story.emit(Provider.assistantMessage(bot, "Press Approve to land when you are ready.")),
+    Story.emit(Provider.assistantMessage(bot, "Pick Ship it when you are ready.")),
     Story.emit(Provider.turnCompleted(bot)),
     item((found) => assert.isUndefined(found.forkLanding)),
     // An app from before typed replies answers with them.
     Story.when(
       Thread.respond(bot, key, { answers: { "decision-1": `Approved 412@${HEAD} to land` } }),
     ),
-    Story.turnStarts(bot, /^\[Inbox answer, not an approval to land · ENG-1/),
+    Story.turnStarts(bot, /^\[Inbox answer, not an approval · ENG-1/),
     item((found) => assert.isUndefined(found.forkLanding)),
   ),
 );
 
-it.effect("keeps the flag through a rewrite, and settles once when the merge comes first", () =>
+it.effect("ships only by an option its agent said ships", () => {
+  const close = { label: "Close it", description: "Another change does this already." };
+  const now = { label: "Ship it anyway", description: "Live tonight." };
+  const asks = (ships: string[]) => ({
+    ...review,
+    options: [close, now],
+    pullRequest: { ...review.pullRequest, ships },
+  });
+  const offered = (...labels: string[]) =>
+    item((found) =>
+      assert.deepEqual(
+        found.questions[0]?.options.map(({ label }) => label),
+        labels,
+      ),
+    );
+  return story(
+    ...reviewed,
+    Story.when(types("typed", "does the digest send this too?")),
+    Story.turnStarts(bot),
+    Story.when(update("unknown", { revision: 1, replacement: asks(["Merge it"]) })),
+    Story.rejected("OrchestratorDispatchError", /does not offer/),
+    Story.when(update("either", { revision: 1, replacement: asks([now.label]) })),
+    offered("Close it", "Ship it anyway", "Not yet"),
+    // Its bot leaves the pull request out and asks something else, so no answer may merge it.
+    Story.when(
+      update("other question", {
+        revision: 2,
+        replacement: {
+          header: "ENG-1",
+          question: "When should the email go out?",
+          context: "Approvers get it once a day.",
+          options: [
+            { label: "Mornings", description: "At 9." },
+            { label: "Evenings", description: "At 5." },
+          ],
+        },
+      }),
+    ),
+    offered("Mornings", "Evenings"),
+    item((found) => assert.isUndefined(found.questions[0]?.forkFacts?.pullRequest)),
+    Story.when(update("back to it", { revision: 3, replacement: asks([now.label]) })),
+    Story.when(Thread.respond(bot, key, { answers: { "decision-4": "Close it" } })),
+    Story.call(Provider.steerTurn, {
+      threadId: bot,
+      text: /^\[Inbox answer, not an approval · ENG-1[\s\S]*\nClose it$/,
+    }),
+    Story.succeed(Provider.steerTurn),
+    Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
+    item((found) => assert.isUndefined(found.forkLanding)),
+    Story.emit(Provider.assistantMessage(bot, "Closed.")),
+    Story.emit(Provider.turnCompleted(bot)),
+  ).pipe(checked);
+});
+
+it.effect("keeps the review through a rewrite, and settles once when the merge comes first", () =>
   story(
     ...reviewed,
     Story.when(types("typed", "say who gets it")),
@@ -731,13 +799,16 @@ it.effect("keeps the flag through a rewrite, and settles once when the merge com
         replacement: {
           ...review,
           context: "Approvers get it once a day.",
-          pullRequest: { repository: "acme/app", number: 412 },
+          pullRequest: undefined,
         },
         reply: "It says so now.",
       }),
     ),
     item((found) =>
-      assert.deepEqual(found.questions[0]?.forkFacts?.pullRequest, review.pullRequest),
+      assert.deepEqual(found.questions[0]?.forkFacts?.pullRequest, {
+        ...review.pullRequest,
+        ships: ["Ship it"],
+      }),
     ),
     Story.when(types("more", "and when")),
     Story.call(Provider.steerTurn, { threadId: bot }),
@@ -760,7 +831,7 @@ it.effect("keeps the flag through a rewrite, and settles once when the merge com
     Story.call(Provider.steerTurn, { threadId: bot, text: /Merged #412 at 0d4b0f7\./ }),
     Story.succeed(Provider.steerTurn),
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
-    Story.when(approves("late", { revision: 2 })),
+    Story.when(answers("late", "Ship it")),
     Story.rejected("OrchestratorDispatchError", /is resolved/),
     Story.when(update("late rewrite", { revision: 2, replacement: review })),
     Story.rejected("OrchestratorDispatchError", /changed or closed/),
@@ -774,4 +845,65 @@ it.effect("keeps the flag through a rewrite, and settles once when the merge com
     Story.when(lands("not approved", "merged")),
     item((found) => assert.isUndefined(found.forkLanding)),
   ).pipe(checked),
+);
+
+it.effect(
+  "brings an approved pull request back once, as the same decision with what changed",
+  () => {
+    const since = "Main now sends this email too, so approvers would get two.";
+    const back = {
+      ...review,
+      context: "Someone else merged a reminder this morning.",
+      pullRequest: { ...review.pullRequest, since },
+    };
+    const again = RuntimeRequestId.make("fork:inbox:back:0");
+    return story(
+      ...reviewed,
+      Story.when(update("too early", { revision: 1, replacement: back })),
+      Story.rejected("OrchestratorDispatchError", /no longer running|bringing back/),
+      Story.when(answers("mac", "Ship it")),
+      Story.turnStarts(bot, /^\[Approved · ENG-1/),
+      Story.when(update("no reason", { revision: 1, replacement: review })),
+      Story.rejected("OrchestratorDispatchError", /say in since what changed/),
+      Story.when(
+        record(
+          "back",
+          { type: "update", requestId: key, revision: 1, replacement: back },
+          CommandId.make("back"),
+        ),
+      ),
+      item((found) => assert.equal(found.forkReopenedAs, again)),
+      item((found, status) => {
+        assert.equal(status, "pending");
+        assert.equal(found.questions[0]?.forkRevision, 1);
+        assert.equal(
+          found.questions[0]?.forkContext,
+          `**Since your approval:** ${since}\n\n${back.context}`,
+        );
+        assert.isUndefined(found.forkLanding);
+      }, again),
+      // It can still be rewritten while it waits, with what changed kept up to date.
+      Story.when(
+        update(
+          "back, said better",
+          {
+            revision: 1,
+            replacement: {
+              ...back,
+              pullRequest: { ...back.pullRequest, since: "Approvers would get two emails." },
+            },
+          },
+          again,
+        ),
+      ),
+      item((found) => {
+        const [asked] = found.questions;
+        assert.equal(asked?.forkRevision, 2);
+        assert.equal(asked?.forkFacts?.pullRequest?.since, "Approvers would get two emails.");
+      }, again),
+      Story.when(update("back twice", { revision: 1, replacement: back })),
+      Story.rejected("OrchestratorDispatchError", /changed or closed/),
+      Story.emit(Provider.turnCompleted(bot)),
+    ).pipe(checked);
+  },
 );

@@ -64,7 +64,7 @@ _The screenshots use sample data for Sundial, a fictional event._
 
 The **Inbox** brings together everything your agents need from you, with enough context to make a decision on the spot.
 
-Answer a question, compare options, review a message before sending it, review and merge a pull request, complete a physical task or find time for a meeting.
+Answer a question, compare options, review a message before sending it, review a pull request for its agent to ship, complete a physical task or find time for a meeting.
 
 SproutCode introduces a shared [asynchronous question tool](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) across its supported agent harnesses, inspired by [Codex's question picker](https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/handlers/request_user_input_spec.rs). Agents can continue working independently while awaiting a response.
 
@@ -287,24 +287,25 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
+- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to go to it in the conversation.
 - Switch to **Quick** for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
 - On desktop and web, drag the edge of the list to make it wider or narrower. The app remembers the width.
 - Rate a bot's reports to help it decide what to send next.
 - When a bot links a question to Messages or Slack, replying there prompts it to check what you settled. An unclear reply leaves the question open.
 - Most questions stay out of phone notifications. On a bot's thread, a question left unanswered for an hour stops holding up its other work. <!-- features: urgent-picker-push stale-picker -->
 
-| When an agent needs | You can                                                      |
-| ------------------- | ------------------------------------------------------------ |
-| A decision          | Pick one or more options, compare previews or write a reply. |
-| A meeting time      | Edit your availability and draft a reply for review.         |
-| A message reviewed  | Review, edit and send a draft with the Comma integration.    |
-| A physical task     | Mark it done, with an optional note.                         |
-| Access to a service | Complete the sign-in and let the agent resume.               |
-| A code review       | Inspect a pull request and merge it from the item or chat.   |
+| When an agent needs | You can                                                          |
+| ------------------- | ---------------------------------------------------------------- |
+| A decision          | Pick one or more options, compare previews or write a reply.     |
+| A meeting time      | Edit your availability and draft a reply for review.             |
+| A message reviewed  | Review, edit and send a draft with the Comma integration.        |
+| A physical task     | Mark it done, with an optional note.                             |
+| Access to a service | Complete the sign-in and let the agent resume.                   |
+| A PR shipped        | See who opened it, check for blockers and choose how to ship it. |
 
 #### Message drafts
 
-With the Comma messaging integration, agents can prepare drafts for review. Edit, send or discard a draft directly in the thread. Only you can send it. <!-- features: comma-drafts -->
+With the Comma messaging integration, agents can prepare drafts for review. Each one is a small compose window, in the thread and in the Inbox. Type in it right away, then send, snooze or discard it. Undo edits brings back the agent's words. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it. <!-- features: comma-drafts -->
 
 </details>
 

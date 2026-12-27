@@ -41,6 +41,7 @@ import { Markdown, type MarkdownImage } from "../markdown/Markdown.tsx";
 import { useTimelineEmbedWidth } from "../thread/embedWidth.ts";
 import { openThreadPullRequest } from "../thread/git/threadGit.ts";
 import { displaySize } from "../thread/ViewedImages.tsx";
+import { ForkForgeCell, useForkForgeWidth } from "./ForkForgeWidth.tsx"; // fork: inbox
 import {
   forgeGalleryIndex,
   forgeMediaSource,
@@ -145,7 +146,7 @@ function ForgeInlineImage(props: {
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
-  const maxWidth = Math.max(160, useTimelineEmbedWidth() - 16);
+  const maxWidth = useForkForgeWidth(Math.max(160, useTimelineEmbedWidth() - 16)); // fork: inbox
   const media = useForgeMediaUrl(props.url, props.location);
   const size = displaySize(maxWidth, media.dimensions);
 
@@ -401,7 +402,10 @@ export const ForgeMarkdown = memo(function ForgeMarkdown(props: {
             <View key={row.key} layout={{ flexDirection: "row", gap: 8 }}>
               {row.cells.map(({ key, cell }) => (
                 <View key={key} layout={{ flex: 1, gap: 6 }}>
-                  {renderSegments(cell.segments)}
+                  {/* fork: inbox */}
+                  <ForkForgeCell columns={row.cells.length} gap={8}>
+                    {renderSegments(cell.segments)}
+                  </ForkForgeCell>
                 </View>
               ))}
             </View>

@@ -1,9 +1,8 @@
 import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ForkBotReport } from "@t3tools/contracts/forkBots";
-import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
+import { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import {
-  forkInboxPullRequest,
-  type ForkInboxPullRequest,
+  forkInboxPullRequestUrl,
   forkPullRequestEnding,
   forkPullRequestEnds,
 } from "@t3tools/contracts/forkInboxPullRequest";
@@ -11,6 +10,7 @@ import {
   type OrchestrationV2DomainEvent,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -28,14 +28,8 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
-import { reportItemRequest } from "./ForkInboxAct.ts";
-import {
-  inboxItemCategory,
-  inboxItemTitle,
-  inboxQuestionCategory,
-  inboxQuestionTitle,
-} from "./ForkInboxTitles.ts";
 import { pullRequestReference } from "./ForkInboxLandingCheck.ts";
+import { changedPrints, readPrints } from "./ForkInboxPrint.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 /** How often a pull request nobody reported a change to is read again. */
@@ -43,39 +37,40 @@ const LOOK_AGAIN = Duration.minutes(5);
 /** A client that merged says so itself, as the user. This speaks up only when none did. */
 const CLIENT_FIRST = Duration.seconds(10);
 
-const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ForkBotReport));
+const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
 const decodeQuestion = Schema.decodeUnknownOption(
   Schema.fromJsonString(OrchestrationV2UserInputQuestion),
 );
+
+type LandedChange = Extract<ForkInboxAct["change"], { type: "landed" }>;
 
 interface OpenReview {
   readonly threadId: ThreadId;
   readonly requestId: RuntimeRequestId;
   readonly questionId: string;
-  readonly askedAt: string;
-  readonly pullRequest: ForkInboxPullRequest;
+  readonly url: string;
   /** The user approved it, so its item is closed and only the history still has to say how it ended. */
-  readonly approved?: boolean;
+  readonly landing?: ForkInboxLanding | undefined;
 }
 
 /** How long an approved pull request is followed to its end. */
 const FOLLOW_APPROVED = Duration.days(14);
 
-/** What bots ask now about a pull request, whether posted or still in a report. */
+/** The pull requests agents ask about now, and the approved ones they are still landing. */
 const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* (
   sql: SqlClient.SqlClient,
 ) {
   const since = DateTime.formatIso(DateTime.subtractDuration(yield* DateTime.now, FOLLOW_APPROVED));
-  const [asked, reports] = yield* Effect.all([
-    sql<{
-      readonly threadId: string;
-      readonly requestId: string;
-      readonly status: string;
-      readonly askedAt: string;
-      readonly question: string;
-    }>`
+  const asked = yield* sql<{
+    readonly threadId: string;
+    readonly requestId: string;
+    readonly status: string;
+    readonly question: string;
+    readonly landing: string | null;
+  }>`
       SELECT r.thread_id AS "threadId", r.runtime_request_id AS "requestId", r.status AS status,
-        r.created_at AS "askedAt", json_extract(i.payload_json, '$.questions[0]') AS question
+        json_extract(i.payload_json, '$.questions[0]') AS question,
+        json_extract(i.payload_json, '$.forkLanding') AS landing
       FROM orchestration_v2_projection_runtime_requests r
       JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
       JOIN orchestration_v2_projection_turn_items i
@@ -90,71 +85,32 @@ const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* 
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
         AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'
         AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departing'
-        AND json_extract(t.payload_json, '$.botId') IS NOT NULL
-        AND json_array_length(i.payload_json, '$.questions') = 1`,
-    sql<{ readonly threadId: string; readonly report: string }>`
-      SELECT thread_id AS "threadId", json_extract(payload_json, '$.botReport') AS report
-      FROM orchestration_v2_projection_threads
-      WHERE archived_at IS NULL AND deleted_at IS NULL
-        AND json_extract(payload_json, '$.handoff.state') IS NOT 'departed'
-        AND json_extract(payload_json, '$.handoff.state') IS NOT 'departing'
-        AND json_extract(payload_json, '$.botId') IS NOT NULL
-        AND json_extract(payload_json, '$.settledOverride') IS NOT 'settled'
-        AND json_array_length(payload_json, '$.botReport.items') > 0`,
-  ]).pipe(NodeSqliteClient.readOnly);
-  return [
-    ...asked.flatMap((row): OpenReview[] => {
-      const question = Option.getOrUndefined(decodeQuestion(row.question));
-      if (!question) return [];
-      const category = inboxQuestionCategory(question, inboxQuestionTitle(question));
-      const pullRequest = forkInboxPullRequest(question, category, sourceControlDefinitions);
-      return pullRequest
-        ? [
-            {
-              threadId: ThreadId.make(row.threadId),
-              requestId: RuntimeRequestId.make(row.requestId),
-              questionId: question.id,
-              askedAt: row.askedAt,
-              pullRequest,
-              approved: row.status !== "pending",
-            },
-          ]
-        : [];
-    }),
-    ...reports.flatMap(({ threadId: id, report }) => {
-      const threadId = ThreadId.make(id);
-      const botReport = Option.getOrUndefined(decodeReport(report));
-      return (botReport?.items ?? []).flatMap((entry): OpenReview[] => {
-        const requestId = forkInboxItemRequestId(threadId, entry);
-        const question = reportItemRequest({ id: threadId, botReport }, requestId)?.item
-          .questions[0];
-        if (!question) return [];
-        const category = inboxItemCategory(entry, inboxItemTitle(entry));
-        const pullRequest = forkInboxPullRequest(question, category, sourceControlDefinitions);
-        return pullRequest
-          ? [
-              {
-                threadId,
-                requestId,
-                questionId: question.id,
-                askedAt: entry.since ?? botReport!.reportedAt,
-                pullRequest,
-              },
-            ]
-          : [];
-      });
-    }),
-  ];
+        AND json_extract(i.payload_json, '$.questions[0].forkFacts.pullRequest') IS NOT NULL
+        AND json_array_length(i.payload_json, '$.questions') = 1`.pipe(NodeSqliteClient.readOnly);
+  return asked.flatMap((row): OpenReview[] => {
+    const question = Option.getOrUndefined(decodeQuestion(row.question));
+    const url = forkInboxPullRequestUrl(question?.forkFacts, sourceControlDefinitions);
+    if (!question || !url) return [];
+    const landing = Option.getOrUndefined(decodeLanding(row.landing));
+    if (row.status !== "pending" && !landing) return [];
+    return [
+      {
+        threadId: ThreadId.make(row.threadId),
+        requestId: RuntimeRequestId.make(row.requestId),
+        questionId: question.id,
+        url,
+        landing: row.status === "pending" ? undefined : landing,
+      },
+    ];
+  });
 });
 
 /** Whether an event can bring a request about another pull request. */
 const mayAskAboutOne = (event: OrchestrationV2DomainEvent) =>
-  event.type === "thread.bot-set"
-    ? (event.payload.botReport?.items?.length ?? 0) > 0
-    : event.type === "turn-item.updated" &&
-      event.payload.type === "user_input_request" &&
-      event.payload.status === "waiting" &&
-      event.payload.requestId.startsWith("fork:inbox:");
+  event.type === "turn-item.updated" &&
+  event.payload.type === "user_input_request" &&
+  event.payload.status === "waiting" &&
+  event.payload.requestId.startsWith("fork:inbox:");
 
 /** Fork: closes an Inbox request once its pull request is merged or closed, wherever that happened. */
 export class ForkInboxPullRequestReactor extends Context.Service<
@@ -175,9 +131,32 @@ const make = Effect.gen(function* () {
   /** When each open request's pull request was last read, so new requests do not reread the rest. */
   let readAt = new Map<string, { readonly ms: number; readonly number: number }>();
 
+  /** What merged against what the user approved. Says nothing where the host does not tell. */
+  const whatLanded = Effect.fn("ForkInboxPullRequestReactor.whatLanded")(
+    function* (landing: ForkInboxLanding, reference: PullRequestRef) {
+      yield* pullRequests.invalidate({ reference });
+      const { headSha } = yield* pullRequests.detail({ ...reference, allowStale: false });
+      if (!headSha) return {};
+      if (headSha.toLowerCase() === landing.headSha?.toLowerCase())
+        return { landedSha: headSha, changedFiles: [] };
+      const prints = landing.prints && (yield* readPrints(pullRequests, reference));
+      return {
+        landedSha: headSha,
+        ...(landing.prints && prints
+          ? { changedFiles: changedPrints(landing.prints, prints) }
+          : {}),
+      };
+    },
+    Effect.catch((cause) =>
+      Effect.logDebug("inbox: landed version not compared", { cause }).pipe(
+        Effect.as<Pick<LandedChange, "landedSha" | "changedFiles">>({}),
+      ),
+    ),
+  );
+
   const settle = Effect.fn("ForkInboxPullRequestReactor.settle")(
     function* (review: OpenReview, known: ReadonlyArray<ProjectShell>) {
-      const reference = pullRequestReference(review.pullRequest.url, known);
+      const reference = pullRequestReference(review.url, known);
       // A machine that can read it tells this one when someone looks at the request there.
       if (!reference) return;
       const summary = yield* pullRequests.summary(reference, { bypassCache: true }).pipe(
@@ -186,16 +165,9 @@ const make = Effect.gen(function* () {
         Effect.option,
         Effect.map(Option.getOrUndefined),
       );
-      if (
-        !summary ||
-        !forkPullRequestEnds(summary, {
-          named: review.pullRequest.named,
-          askedAt: review.askedAt,
-        })
-      )
-        return;
+      if (!summary || !forkPullRequestEnds(summary)) return;
       const now = DateTime.toEpochMillis(yield* DateTime.now);
-      if (review.approved) {
+      if (review.landing) {
         yield* orchestrator.dispatch({
           type: "fork.inbox.act",
           commandId: CommandId.make(`server:fork-inbox-landed:${review.requestId}:${now}`),
@@ -203,7 +175,9 @@ const make = Effect.gen(function* () {
           change: {
             type: "landed",
             requestId: review.requestId,
-            endedAs: summary.state === "merged" ? "merged" : "closed",
+            ...(summary.state === "merged"
+              ? { endedAs: "merged", ...(yield* whatLanded(review.landing, reference)) }
+              : { endedAs: "closed" }),
           },
         });
         return;
@@ -238,10 +212,10 @@ const make = Effect.gen(function* () {
       return !last || nowMs - last.ms >= Duration.toMillis(LOOK_AGAIN);
     });
     readAt = new Map(
-      open.flatMap(({ requestId, pullRequest }) => {
+      open.flatMap(({ requestId, url }) => {
         const last = readAt.get(requestId);
         if (last && nowMs - last.ms < Duration.toMillis(LOOK_AGAIN)) return [[requestId, last]];
-        const link = sourceControlDefinitions.parseChangeRequestUrl(pullRequest.url)?.link;
+        const link = sourceControlDefinitions.parseChangeRequestUrl(url)?.link;
         return link ? [[requestId, { ms: nowMs, number: link.number }]] : [];
       }),
     );

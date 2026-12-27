@@ -1,67 +1,71 @@
-import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
+import { forkShips } from "@t3tools/contracts/forkInboxPullRequest";
 import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
+import type { ForkPrints } from "./ForkInboxPrint.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 /**
- * Fork: a pull request its bot lands itself. The user presses Approve to land, which merges nothing.
- * It closes the item with the pull request number and the head on screen, once, and the bot hands
- * that pin to its landing command. Typed words never do this.
+ * Fork: the user picks a way to ship a pull request and its agent lands and releases it. T3 merges
+ * nothing. The item closes with the version there at that moment and a print of its changes, so what
+ * merges can be told from what was approved. Typed words never do this.
  */
 
 type Respond = Extract<OrchestrationV2Command, { type: "runtime-request.respond" }>;
-/** The transport asked the host for the head. Without it the orchestrator takes no approval. */
-export const LandingHeadChecked = Context.Reference<boolean>(
-  "t3/orchestration-v2/ForkLandingHeadChecked",
-  { defaultValue: () => false },
-);
+/** What the transport read from the host. Without it the orchestrator takes no approval. */
+export const LandingHeadChecked = Context.Reference<{
+  readonly headSha?: string;
+  readonly prints?: ForkPrints;
+} | null>("t3/orchestration-v2/ForkLandingHeadChecked", { defaultValue: () => null });
 
-const sameText = (a: string | undefined, b: string | undefined, none = "") =>
-  (a ?? none).toLowerCase() === (b ?? none).toLowerCase();
-
-/** The approval an answer carries, checked against the item it answers, or undefined for any other. */
-export const readLanding = Effect.fn("ForkInboxLanding.read")(function* (
-  { forkLand: land, createdBy, decision }: Respond,
+/** The pull request an answer approves, or undefined for any other answer. */
+export function approvedPullRequest(
+  command: OrchestrationV2Command,
   item: OrchestrationV2TurnItem | null | undefined,
 ) {
-  if (!land) return undefined;
-  if (createdBy !== "user" || decision !== undefined)
-    return yield* Effect.fail("Only the user can approve a pull request to land.");
-  if (!(yield* LandingHeadChecked))
-    return yield* Effect.fail("Could not check the pull request, so nothing was approved.");
+  if (command.type !== "runtime-request.respond" || command.decision !== undefined)
+    return undefined;
   const question = item?.type === "user_input_request" ? item.questions[0] : undefined;
-  const pullRequest = question?.forkFacts?.pullRequest;
-  if (!question?.forkRevision || !pullRequest?.botLands)
-    return yield* Effect.fail("This request does not take an approval to land.");
-  if (
-    question.forkRevision !== land.revision ||
-    pullRequest.number !== land.number ||
-    !sameText(pullRequest.repository, land.repository) ||
-    !sameText(pullRequest.host, land.host, "github.com")
-  )
-    return yield* Effect.fail("This request changed. Open the current version and approve that.");
-  const landing = { number: land.number, headSha: land.headSha };
-  return { landing, answers: { [question.id]: forkLandingApproval(landing) } };
+  return question && forkShips(question, command.answers?.[question.id])
+    ? question.forkFacts?.pullRequest
+    : undefined;
+}
+
+/** The approval an answer carries, or undefined for any other. */
+export const readLanding = Effect.fn("ForkInboxLanding.read")(function* (
+  command: Respond,
+  item: OrchestrationV2TurnItem | null | undefined,
+) {
+  const approved = approvedPullRequest(command, item);
+  if (!approved) return undefined;
+  if (command.createdBy !== "user")
+    return yield* Effect.fail("Only the user can approve a pull request.");
+  const checked = yield* LandingHeadChecked;
+  if (!checked)
+    return yield* Effect.fail("Could not check the pull request, so nothing was approved.");
+  return { number: approved.number, ...checked };
 });
 
 /** Notes how an approved pull request ended. Its item stays closed and its bot is told nothing. */
 export const recordLanded = Effect.fn("ForkInboxLanding.landed")(function* (
   threadId: ThreadId,
-  change: { readonly requestId: RuntimeRequestId; readonly endedAs: "merged" | "closed" },
+  change: Extract<ForkInboxAct["change"], { type: "landed" }>,
   store: Pick<ProjectionStoreV2Shape, "getRuntimeResponseContext">,
   now: DateTime.Utc,
 ) {
   const { item } = yield* store.getRuntimeResponseContext(threadId, change.requestId);
   if (item?.type !== "user_input_request" || !item.forkLanding || item.forkLanding.endedAs)
     return [];
+  const { prints: _prints, ...landing } = item.forkLanding;
+  const { endedAs, landedSha, changedFiles } = change;
   return [
     {
       type: "turn-item.updated",
@@ -71,7 +75,12 @@ export const recordLanded = Effect.fn("ForkInboxLanding.landed")(function* (
       occurredAt: now,
       payload: {
         ...item,
-        forkLanding: { ...item.forkLanding, endedAs: change.endedAs },
+        forkLanding: {
+          ...landing,
+          endedAs,
+          ...(landedSha ? { landedSha } : {}),
+          ...(changedFiles ? { changedFiles } : {}),
+        },
         updatedAt: now,
       },
     },

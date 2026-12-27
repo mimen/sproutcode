@@ -111,9 +111,11 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/state/threadRequests.ts` | inbox: select an asynchronous question without blocking chat |
 | `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the attached question, and a card answers its own |
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
+| `apps/web/src/components/chat/ThreadDetailsCard.tsx` | inbox: draws `forkBelow`, the Requests box, after the inline card |
+| `apps/web/src/components/chat/ThreadDetailsPanel.tsx` | inbox: passes the thread's open requests to the box under its card |
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
 | `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today |
-| `apps/web/src/components/ChatView.tsx` | inbox: pass open questions to the conversation and the composer, and give the composer back for what only a message can carry; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
+| `apps/web/src/components/ChatView.tsx` | inbox: pass open questions to the conversation, the composer and the Requests box, and give the composer back for what only a message can carry; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
 | `apps/server/testkit/story/Runner.ts` | bots: `forkBots` runs `ForkBotRetryReactor` in a story and rebuilds it on a restart |
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
@@ -174,7 +176,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ThreadManagementService.test.ts` | inbox: an inbox note does not start a turn on an idle thread |
 | `apps/server/src/ws.ts` | device-sender: carried upstream #20112, drop on merge; bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` handlers; inbox: `fork.inbox.*` handlers; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` handlers; inbox: `checksLanding` asks the host for the head before an approval to land |
 | `apps/server/src/ws.test.ts` | device-sender: carried upstream #20112, drop on merge |
-| `packages/contracts/src/orchestrationV2.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botId`, `botReport`, `latestRunAgentSent`, `thread.bot.*` and its event; cross-project-delegate: optional `projectId` on `delegated_task.request`; thread-project-move: `keepWorktreePath` on `thread.project.adopt-folder`; bots: `ownerBotThreadId` and `thread.owner.set`; bots: `botReply` and `thread.bot.reply`; bots: shell fields in the shell patch; comma-drafts: `comma_draft` turn item and `comma_draft.record` internal command; inbox: decisions and authors; bots: /here sender attribution; bots: `botChatAt` on threads and shells; bots: `botLimit` on threads and shells; inbox: `forkTalk` on items, `forkInboxTalk` on messages; inbox: `forkLand` on the respond command and `forkLanding` on its item; inbox: `briefings` on `thread.bot.report`; inbox: `forkCalendar` on a question, `forkOffered` on its item, `forkOffer` on the answer (`forkCalendar.ts`); collab: `coOwnerBotThreadIds` and `thread.owner.edit`; today: publish a daily briefing with a bot report |
+| `packages/contracts/src/orchestrationV2.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botId`, `botReport`, `latestRunAgentSent`, `thread.bot.*` and its event; cross-project-delegate: optional `projectId` on `delegated_task.request`; thread-project-move: `keepWorktreePath` on `thread.project.adopt-folder`; bots: `ownerBotThreadId` and `thread.owner.set`; bots: `botReply` and `thread.bot.reply`; bots: shell fields in the shell patch; comma-drafts: `comma_draft` turn item and `comma_draft.record` internal command; inbox: decisions and authors; bots: /here sender attribution; bots: `botChatAt` on threads and shells; bots: `botLimit` on threads and shells; inbox: `forkTalk` on items, `forkInboxTalk` on messages; inbox: `forkLanding` on an answered item; inbox: `briefings` on `thread.bot.report`; inbox: `forkCalendar` on a question, `forkOffered` on its item, `forkOffer` on the answer (`forkCalendar.ts`); collab: `coOwnerBotThreadIds` and `thread.owner.edit`; today: publish a daily briefing with a bot report |
 | `packages/contracts/src/orchestrationV2ShellWire.ts` | bots: `forkBotShellWirePolicy` keeps the fork's bots shell fields; collab: `coOwnerBotThreadIds` |
 | `packages/provider-core/src/server/runtimeInstructions.ts` | bots: `botInstructions` as the last section |
 | `packages/provider-core/src/server/subagentProjection.ts` | bots: subagent children start with no bot or bot state; collab: a subagent drops the co-owners |
@@ -227,7 +229,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views |
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
-| `packages/client-runtime/src/operations/commands.ts` | bots: give `forkCommands.ts` upstream's own sender; inbox: `startTurn` passes `forkInboxTalk` and `forkBotResolutions`, `respondToThreadUserInput` passes `forkLand`, `forkOffer` and `forkRevision` |
+| `packages/client-runtime/src/operations/commands.ts` | bots: give `forkCommands.ts` upstream's own sender; inbox: `startTurn` passes `forkInboxTalk` and `forkBotResolutions`, `respondToThreadUserInput` passes `forkOffer` and `forkRevision` |
 | `packages/client-runtime/src/state/threadCommands.test.ts` | bots: a bot or owner change is dropped when the history was rewound |
 | `packages/client-runtime/src/state/threadCommands.ts` | bots: `setBot` command and optimistic update, `snoozeBotItem` command; inbox: `actOnInbox` command; collab: `editOwner` command and optimistic update |
 | `packages/client-runtime/src/state/threadShellUpdates.ts` | bots: optimistic settle and un-settle of a bot chat follow the server rule |
@@ -264,7 +266,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
 | `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible and link delayed replies to visible decision cards |
-| `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `CommaDraftCard` |
+| `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow` |
 | `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |
 | `packages/client-runtime/src/turnFoldReplies.test.ts` | inbox: an open question keeps the message before it out of the fold |
@@ -308,15 +310,16 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts` | live-turn-guard: blocks non-replay provider `openSession` calls when `--disable-providers` is set |
 | `apps/web/src/components/sidebar/SidebarDraftBlock.tsx` | no-project-label: no icon for a draft without a project |
 | `apps/web/src/components/ui/badge.tsx` | inbox: the `input` variant, in the color of a thread that waits on an answer |
-| `apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx` | inbox: `startCondensed` opens the header the way scrolling leaves it, for the pull request inside an Inbox item; inbox: `landing` puts Approve to land in place of every way to merge |
+| `apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx` | inbox: `forkAgentShips` hides the ways to merge beside a request whose agent ships it |
 | `apps/mobile-nitro/src/features/home/PendingTaskRow.tsx` | no-project-label: no icon for a pending task without a project |
 | `apps/mobile-nitro/src/App.tsx` | inbox: `installForkInbox` sends saved answers and shows their Undo |
 | `apps/mobile-nitro/src/features/files/FilePreviews.tsx` | inbox: a Choose button in the gallery when its pictures are a question's options |
-| `apps/mobile-nitro/src/features/pull-requests/PullRequestOverview.tsx` | inbox: `MergeControls` is exported, for the merge row of an Inbox page; inbox: no merge row on a pull request opened from an item its bot lands |
+| `apps/mobile-nitro/src/features/forge/ForgeMarkdown.tsx` | inbox: pictures in a pull request description fit the card that shows it |
+| `apps/mobile-nitro/src/features/pull-requests/PullRequestOverview.tsx` | inbox: no merge row on a pull request opened from a request whose agent ships it |
 | `apps/mobile-nitro/Modules/T3UIKit/` | inbox: `setContentBackSwipe` and `prefersReducedMotion` on `T3UIKit`, for swiping between Inbox items. Android does nothing |
 | `apps/mobile-nitro/src/ui/uikit.ts` | inbox: `setContentBackSwipe` and `prefersReducedMotion` |
 | `apps/mobile/src/features/pull-requests/usePullRequestDiff.ts` | inbox: `forkLands` on the pull request route |
-| `apps/mobile/src/features/pull-requests/PullRequestRouteScreen.tsx` | inbox: no merge row on a pull request opened from an item its bot lands |
+| `apps/mobile/src/features/pull-requests/PullRequestRouteScreen.tsx` | inbox: no merge row on a pull request opened from a request whose agent ships it |
 | `apps/mobile-nitro/src/navigation/appLinks.ts` | inbox: `bots/questions` opens the Inbox; today: parse bots/today and the requested view |
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
@@ -349,7 +352,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/state/threadList.ts` | flat-settled: preserve settlement order across groups |
 | `apps/desktop/src/app/DesktopClerk.ts` | auto-update: a launch during an install closes again and is reopened afterwards, instead of cancelling the update; live-turn-guard: handle provider auth return links on cold-start argv and closed-window macOS launches via `forkProviderAuthReturn.ts` |
 | `scripts/check-changed.ts` | fork-rules: check hooks and feature coverage before a push |
-| `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: check approval of the displayed commit when a bot merges |
+| `apps/web/src/components/pullRequest/PullRequestDetailPanel.permissions.browser.test.tsx` | inbox: no Merge beside a request whose agent ships it |
 | `packages/provider-core/src/server/failure.ts` | crash-resume: retain signal exits during Claude startup |
 | `apps/web/src/components/auth/PairingRouteSurface.browser.test.tsx` | pairing-hash: exercise a second pairing link in the open page |
 
@@ -427,7 +430,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/ui/standalone-page.tsx` | branding: show the complete wordmark once on standalone pages |
 | `apps/web/src/lib/bootError.ts` | branding: point startup recovery to the fork |
 | `apps/web/vite.config.ts` | branding: apply the name to packaged interface copy |
-| `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files; fork-rules: register the proof command as a Knip entry point |
+| `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files, and name the wordmark the bundler swaps in; fork-rules: register the proof command as a Knip entry point |
 | `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
 | `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
 | `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |

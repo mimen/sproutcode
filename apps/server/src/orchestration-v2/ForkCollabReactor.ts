@@ -23,7 +23,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 const ENDED_RUN_STATUSES = new Set(["completed", "failed", "cancelled", "interrupted"]);
 
 /** What the agent of a thread several bots own is told, or undefined for any other thread. */
-export function forkCollabInstructions(
+function forkCollabInstructions(
   thread: Pick<OrchestrationV2AppThread, "botId" | "ownerBotThreadId" | "coOwnerBotThreadIds">,
 ): string | undefined {
   if (thread.botId || !isForkCollab(thread)) return undefined;
