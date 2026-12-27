@@ -58,6 +58,7 @@ import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { CommaDraftCard } from "./CommaDraftCard"; // fork: comma-drafts
 import { ForkQuestionMark, ForkQuestionRow } from "./ForkQuestionCard"; // fork: inbox
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
+import { useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
@@ -3597,7 +3598,8 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
   return null;
 }
 
-export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
+export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
+  const props = useForkFeedJump(given); // fork: inbox
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();

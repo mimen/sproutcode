@@ -133,7 +133,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
-    also: [`${runtime}/state/forkInboxSwipe.test.ts`],
+    also: [
+      `${runtime}/state/forkInboxSwipe.test.ts`,
+      "apps/mobile/src/features/threads/forkFeedJump.test.ts",
+    ],
   },
   {
     id: "inbox-next-phone",
