@@ -1,60 +1,59 @@
 // fork: comma-drafts. A draft the agent placed in Comma, edited and sent from the thread.
 import { useAtomValue } from "@effect/atom-react";
 import {
-  commaDraftClosedLabel,
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkInboxBefore, forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  forkCommaDraftState,
-  type ForkCommaDraftAction,
-  type ForkCommaDraftPlatform,
+import type {
+  ForkCommaDraftAction,
+  ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import * as DateTime from "effect/DateTime";
-import { T, msg, useMessages } from "gt-react";
+import { T, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
   ArrowUpRightIcon,
   ClockIcon,
-  PaperclipIcon,
+  PencilIcon,
   SendIcon,
+  Undo2Icon,
 } from "lucide-react";
-import { type Ref, useRef, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { useClientSettings } from "../../hooks/useSettings";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { refreshForkInbox } from "../../state/forkInbox";
+import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatShortTimestamp } from "../../timestampFormat";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CommaClosedDraft, type CommaDraftItem, DraftRecipient } from "./CommaClosedDraft";
 import {
   type CommaDraftSource,
   commaDraftEdit,
   commaDraftKey,
   editCommaDraft,
+  keepCommaDraftOriginal,
+  undoCommaDraftEdit,
   useCommaDraftEdits,
 } from "./commaDraftEdits";
-import { ForkDraftConversation, type ForkConversationDraft } from "./ForkDraftConversation";
+import {
+  DraftFiles,
+  firstName,
+  ForkDraftConversation,
+  type ForkConversationDraft,
+} from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedDraftUntil } from "./ForkInboxSnooze.logic";
-import { WorkLogRow } from "./WorkLog";
-
-type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
 export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   imessage: IMessageIcon,
@@ -94,19 +93,22 @@ function CommaDraftNotes({
   );
 }
 
+export interface CommaDraftPage {
+  readonly send: (action: ForkCommaDraftAction) => void;
+  readonly snooze: (until: string | null) => void;
+  readonly discard: () => void;
+}
+
 export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
-  /** Takes the send, for a page that lets the user undo it and has its own snooze and dismiss. */
-  readonly onSend?: ((action: ForkCommaDraftAction) => void) | undefined;
-  /** What it said before its bot rewrote it. The new words are tinted until they are edited. */
-  readonly before?: string | null | undefined;
+  /** Takes the card's buttons, for a page that lets the user undo them and moves on by itself. */
+  readonly page?: CommaDraftPage | undefined;
   /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
 }) {
-  const { item, onSend } = props;
+  const { item } = props;
   const m = useMessages();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const act = useAtomCommand(serverEnvironment.actOnCommaDraft, {
     label: "act on comma draft",
     reportFailure: false,
@@ -117,7 +119,6 @@ export function CommaDraftCard(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
-  const [viewing, setViewing] = useState(false);
   // Two clicks can land before a render.
   const inFlight = useRef(false);
   const Icon = COMMA_DRAFT_ICON[item.platform];
@@ -125,6 +126,7 @@ export function CommaDraftCard(props: {
     environmentId: props.environmentId,
     threadId: item.threadId,
     turnItemId: item.id,
+    conversationId: item.conversationId,
     version: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
     text: item.text,
     recipientAddress: item.recipientAddress,
@@ -152,11 +154,12 @@ export function CommaDraftCard(props: {
     });
     if (result._tag === "Success") {
       if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
-        const { edits } = useCommaDraftEdits.getState();
+        const { edits, originals } = useCommaDraftEdits.getState();
         const previous = commaDraftEdit(edits, draft);
         const next = { ...draft, text: action.text, version: result.value.savedVersion };
         if (previous.subject !== undefined && !edits.has(commaDraftKey(next)))
           editCommaDraft(next, { subject: previous.subject });
+        keepCommaDraftOriginal(next, originals.get(commaDraftKey(draft)) ?? item.text);
       }
       if (action.type === "snooze" && result.value.outcome === "snoozed") {
         void refreshForkInbox(props.environmentId);
@@ -172,107 +175,62 @@ export function CommaDraftCard(props: {
   };
 
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
-    const settledInTalk = item.draftStatus === "open" && item.forkSettledAs !== undefined;
-    const sent = item.draftStatus === "sent";
-    const state = forkCommaDraftState(item);
-    const unnamed = state === "unknown" || state === "replied" || state === "replaced";
-    const sentAt =
-      item.draftDelivery?.at ??
-      (item.completedAt === null ? null : DateTime.toEpochMillis(item.completedAt));
     return (
-      <div data-v2-item-type={item.type} className="flex min-w-0 flex-col">
-        <WorkLogRow
-          icon={<Icon className="size-3.5" />}
-          label={settledInTalk ? item.forkSettledAs : commaDraftClosedLabel(item, m)}
-          trailing={
-            <span className="flex items-center gap-2">
-              {unnamed || settledInTalk ? (
-                <span className="text-xs text-muted-foreground">{item.recipientName}</span>
-              ) : null}
-              {(state === "sent" || state === "delivered") && sentAt !== null ? (
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {formatShortTimestamp(new Date(sentAt).toISOString(), timestampFormat)}
-                </span>
-              ) : null}
-              {state === "unknown" ? (
-                <Button
-                  size="xs"
-                  variant="ghost-muted"
-                  render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
-                >
-                  <T>Check in Comma</T>
-                  <ArrowUpRightIcon aria-hidden />
-                </Button>
-              ) : null}
-              {settledInTalk ? null : sent ? (
-                <Button size="xs" variant="ghost-muted" onClick={() => setViewing((open) => !open)}>
-                  {viewing ? <T>Hide</T> : <T>View</T>}
-                </Button>
-              ) : (
-                <Button
-                  size="xs"
-                  variant="ghost-muted"
-                  disabled={busy || !canAct}
-                  onClick={() => void run({ type: "restore" })}
-                >
-                  {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
-                </Button>
-              )}
-            </span>
-          }
-        />
-        {sent && viewing ? (
-          <p className="pt-1 pb-2 pl-5 text-sm whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-            {item.text}
-          </p>
-        ) : null}
-        {error !== null ? (
-          <p role="alert" className="pl-5 text-xs text-destructive">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      <CommaClosedDraft
+        environmentId={props.environmentId}
+        item={item}
+        Icon={Icon}
+        disabled={busy || !canAct}
+        error={error}
+        onAction={run}
+      />
     );
   }
 
   return (
     <OpenDraft
-      // A new draft text from Comma or another device starts the editor over from it.
-      key={`${item.draftId}:${item.draftUpdatedAt}`}
       item={item}
       draft={draft}
       Icon={Icon}
       busy={busy || props.held === true}
-      before={props.before ?? null}
       canAct={canAct}
       error={error}
       editedInComma={editedInComma}
       onAction={run}
-      onSend={onSend}
+      page={props.page}
     />
   );
 }
 
-/** The words of the text box again, unseen, with a tint under the new ones. A text box has no marks. */
-function DraftTint({
-  ref,
-  before,
-  text,
-}: {
-  ref: Ref<HTMLDivElement>;
-  before: string;
-  text: string;
-}) {
-  const parts = forkInboxTint(before, text);
+/** A labelled box that is plainly a text field. */
+function DraftField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div
-      ref={ref}
+    <label className="group/field block cursor-text rounded-lg border border-input bg-card shadow-xs/5 ring-ring/24 transition-shadow hover:border-ring/50 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-inset has-disabled:cursor-default has-disabled:opacity-64 dark:bg-input/32">
+      <span className="flex items-center justify-between px-3 pt-1.5 text-xs leading-4 text-muted-foreground">
+        {label}
+        <PencilIcon
+          aria-hidden
+          className="size-3 group-has-focus-visible/field:text-info-foreground"
+        />
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const MESSAGE_TEXT =
+  "px-3 pt-0.5 pb-2.5 text-base leading-6 whitespace-pre-wrap wrap-anywhere sm:text-sm sm:leading-5.5";
+
+/** The words of the text box again, unseen, with a tint under the new ones. A text box has no marks. */
+function DraftTint({ before, text }: { before: string; text: string }) {
+  return (
+    <span
       aria-hidden
       dir="auto"
       data-draft-tint
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden px-3 py-1.5 text-base whitespace-pre-wrap text-transparent wrap-anywhere sm:text-sm"
+      className={cn("pointer-events-none absolute inset-0 block text-transparent", MESSAGE_TEXT)}
     >
-      {parts.map(({ at, text: words, fresh }) =>
+      {forkInboxTint(before, text).map(({ at, text: words, fresh }) =>
         fresh ? (
           <mark
             key={at}
@@ -284,7 +242,7 @@ function DraftTint({
           <span key={at}>{words}</span>
         ),
       )}
-    </div>
+    </span>
   );
 }
 
@@ -292,7 +250,7 @@ function DraftTint({
 function shortRecipient(name: string) {
   if (/^#[\w-]{1,24}$/.test(name)) return name;
   if (name.includes(",")) return null;
-  const first = name.trim().split(/\s+/)[0] ?? "";
+  const first = firstName(name);
   return /^\p{L}[\p{L}'’.-]{0,19}$/u.test(first) ? first : null;
 }
 
@@ -301,29 +259,29 @@ function OpenDraft(props: {
   readonly draft: CommaDraftSource & ForkConversationDraft;
   readonly Icon: Icon;
   readonly busy: boolean;
-  readonly before: string | null;
   readonly canAct: boolean;
   readonly error: string | null;
   readonly editedInComma: boolean;
   readonly onAction: (action: ForkCommaDraftAction) => Promise<void>;
-  readonly onSend: ((action: ForkCommaDraftAction) => void) | undefined;
+  readonly page: CommaDraftPage | undefined;
 }) {
-  const { item, Icon } = props;
+  const { item, page } = props;
+  const gt = useGT();
   const m = useMessages();
   const now = `${useNowMinute()}Z`;
   const snoozedUntil = snoozedDraftUntil(item, Date.parse(now));
   const draft = props.draft;
-  const edit = commaDraftEdit(
-    useCommaDraftEdits((state) => state.edits),
-    draft,
-  );
+  const { edits, originals } = useCommaDraftEdits();
+  const edit = commaDraftEdit(edits, draft);
+  const original = originals.get(commaDraftKey(draft)) ?? item.text;
   const { text } = edit;
   const subject = edit.subject ?? item.subject ?? "";
   const disabled = props.busy || !props.canAct;
   const failed = item.draftDelivery?.state === "failed";
   const canSend = !disabled && text.trim().length > 0;
   const recipient = shortRecipient(item.recipientName);
-  const tint = useRef<HTMLDivElement>(null);
+  const before = forkInboxBefore(item)?.text ?? null;
+  const edited = text !== original || subject !== (item.subject ?? "");
 
   const send = () => {
     if (!canSend) return;
@@ -333,32 +291,38 @@ function OpenDraft(props: {
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
     };
-    if (props.onSend) props.onSend(action);
+    if (page) page.send(action);
     else void props.onAction(action);
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       send();
     }
   };
 
+  const undo = () => {
+    // A page saves nothing on its own, so there the agent's words wait for the send like any edit.
+    if (undoCommaDraftEdit(draft, original) && !page)
+      void props.onAction({ type: "save", text: original });
+  };
+  const snooze = (until: string | null) => {
+    if (page) page.snooze(until);
+    else void props.onAction({ type: "snooze", snoozedUntil: until });
+  };
+  const discard = () => {
+    if (page) page.discard();
+    else void props.onAction({ type: "discard" });
+  };
+
   return (
     <section
       data-v2-item-type={item.type}
       aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-4"
+      className="@container/draft min-w-0 rounded-2xl border border-primary/25 bg-card shadow-sm shadow-primary/8 dark:border-primary/50"
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <Icon className="size-6 shrink-0" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="wrap-anywhere text-sm font-medium text-foreground">{item.recipientName}</p>
-          {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-            <p className="wrap-anywhere text-xs text-muted-foreground tabular-nums">
-              {item.recipientAddress}
-            </p>
-          ) : null}
-        </div>
+      <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+        <DraftRecipient item={item} Icon={props.Icon} />
         <Button
           size="xs"
           variant="ghost-muted"
@@ -372,97 +336,95 @@ function OpenDraft(props: {
       </div>
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
       {failed ? null : <ForkDraftConversation draft={draft} />}
-      <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-primary/4 p-3">
         {item.subject !== undefined ? (
-          <Input
-            aria-label={m(msg("Subject"))}
-            value={subject}
-            disabled={disabled}
-            onChange={(event) => editCommaDraft(draft, { subject: event.currentTarget.value })}
-          />
+          <DraftField label={gt`Subject`}>
+            <input
+              aria-label={gt`Subject`}
+              dir="auto"
+              value={subject}
+              disabled={disabled}
+              onChange={(event) => editCommaDraft(draft, { subject: event.currentTarget.value })}
+              onKeyDown={onKeyDown}
+              className="block w-full bg-transparent px-3 pt-0.5 pb-1.5 text-base leading-6 font-medium outline-none sm:text-sm sm:leading-5.5"
+            />
+          </DraftField>
         ) : null}
-        <div className="relative flex">
-          {props.before !== null && text === item.text ? (
-            <DraftTint ref={tint} before={props.before} text={text} />
+        <DraftField label={gt`Message`}>
+          <span className="relative block">
+            {before !== null && text === item.text ? (
+              <DraftTint before={before} text={text} />
+            ) : null}
+            <textarea
+              aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
+              dir="auto"
+              value={text}
+              disabled={disabled}
+              onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
+              onBlur={(event) => {
+                // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
+                if (page) return;
+                if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
+                if (text !== item.text && text.trim().length > 0) {
+                  void props.onAction({ type: "save", text });
+                }
+              }}
+              onKeyDown={onKeyDown}
+              className={cn(
+                "relative block field-sizing-content min-h-14 w-full resize-none bg-transparent outline-none",
+                MESSAGE_TEXT,
+              )}
+            />
+          </span>
+          {item.attachments.length > 0 ? (
+            <span className="block px-3 pb-3">
+              <DraftFiles names={item.attachments} />
+            </span>
           ) : null}
-          <Textarea
-            onScroll={(event) => {
-              if (tint.current) tint.current.scrollTop = event.currentTarget.scrollTop;
-            }}
-            aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
-            value={text}
-            disabled={disabled}
-            onChange={(event) => editCommaDraft(draft, { text: event.currentTarget.value })}
-            onBlur={(event) => {
-              // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
-              if (props.onSend) return;
-              if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
-              if (text !== item.text && text.trim().length > 0) {
-                void props.onAction({ type: "save", text });
-              }
-            }}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-        {item.attachments.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {item.attachments.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 rounded-md border border-border/60 px-2 py-0.5 text-xs text-muted-foreground"
-              >
-                <PaperclipIcon className="size-3" aria-hidden />
-                {name}
-              </span>
-            ))}
+        </DraftField>
+        <CommaDraftNotes draft={item} />
+        {props.error !== null ? (
+          <p role="alert" className="text-xs text-destructive">
+            {props.error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+          <div className="me-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            {edited ? (
+              <Button size="sm" variant="ghost-muted" disabled={disabled} onClick={undo}>
+                <Undo2Icon aria-hidden />
+                <T>Undo edits</T>
+              </Button>
+            ) : null}
+            {props.editedInComma ? (
+              <T>Edited in Comma</T>
+            ) : snoozedUntil ? (
+              <>
+                <ClockIcon aria-hidden className="ms-1 size-3" />
+                {snoozeWakeLabel(snoozedUntil, { now }, m)}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={disabled}
+                  onClick={() => snooze(null)}
+                >
+                  <AlarmClockOffIcon />
+                  <T>Wake</T>
+                </Button>
+              </>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-      <CommaDraftNotes draft={item} />
-      {props.error !== null ? (
-        <p role="alert" className="text-xs text-destructive">
-          {props.error}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {props.editedInComma ? (
-          <span className="me-auto text-xs text-muted-foreground">
-            <T>Edited in Comma</T>
-          </span>
-        ) : snoozedUntil ? (
-          <span className="me-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-            <ClockIcon className="size-3" />
-            {snoozeWakeLabel(snoozedUntil, { now }, m)}
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => void props.onAction({ type: "snooze", snoozedUntil: null })}
-            >
-              <AlarmClockOffIcon />
-              <T>Wake</T>
-            </Button>
-          </span>
-        ) : null}
-        {!snoozedUntil && !props.onSend ? (
-          <SnoozeMenu
-            size="sm"
-            environmentId={props.draft.environmentId}
-            disabled={disabled}
-            snooze={(until) => void props.onAction({ type: "snooze", snoozedUntil: until })}
-          />
-        ) : null}
-        <div className={props.onSend ? "contents" : "grid grid-cols-2 gap-2"}>
-          {props.onSend ? null : (
-            <Button
+          {snoozedUntil ? null : (
+            <SnoozeMenu
               size="sm"
-              variant="outline"
+              environmentId={draft.environmentId}
               disabled={disabled}
-              onClick={() => void props.onAction({ type: "discard" })}
-            >
-              <T>Discard</T>
-            </Button>
+              snooze={snooze}
+            />
           )}
+          <Button size="sm" variant="outline" disabled={disabled} onClick={discard}>
+            <T>Discard</T>
+          </Button>
           <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!canSend} onClick={send}>
             {failed ? (
               <T>Try again</T>
