@@ -85,6 +85,8 @@ A rehearsal, taken Saturday, December 26, 6:16 to 7:02 PM. "Before" is the pract
 
 Pictures are in `pictures/099f80dfdf5/`, `pictures/8394ce36e7f/` and `pictures/1ef9e23d65f/`. Side by side: `pictures/pairs/test2-*.png` and `pictures/pairs/test3-*.png`.
 
+Both bugs were fixed the same evening, see section 3.
+
 ### Bug 1, in tests 2 and 3: the button to an open question does nothing
 
 - **To see it:** open the thread "Expenses", which has an open question further up. Tap "Lanterns · Replying" above the message box.
@@ -164,3 +166,29 @@ The battery icon is covered on every screen. No covered wording changed.
 - The same list as in section 1.
 - Whether the missing tabs are also missing in the practice copy's `mobile-nitro`.
 - Other places that jump to a question or a message, such as a search result.
+
+## 3. The two fixes, checked the same evening
+
+Taken Saturday, December 26, 7:13 to 7:28 PM and 8:11 to 8:15 PM. Pictures are in `pictures/jump/`.
+
+| Version | What it is | App it ran on |
+|---|---|---|
+| `3373c7319f7` | that evening's `main` with the fork's own jump, without `main`'s extra line in upstream's check | `dc0e7c4cbe9`, the same 129 native inputs |
+| `5eedf033531` | section 2's test 2 with the same jump | `099f80dfdf5`, the same 127 native inputs |
+| `09999126b64` | the new practice copy, with the jump and both tabs. It replaces `099f80dfdf5` | its own build, only `t3-native-controls` differs |
+
+| Check | Version | Result |
+|---|---|---|
+| The button to the question jumps to it and goes away | `3373c7319f7` | 3 of 3 |
+| The same | `5eedf033531` | 2 of 2. Without the fix 0 of 4 |
+| The same | `09999126b64` | 1 of 1 |
+| Scrolling to the end by hand after the jump | `3373c7319f7` | the list stays, looked at after 1.5, 11.5 and 33.5 seconds, once |
+| A new message after scrolling away | `3373c7319f7` | the list follows the new message, it doesn't go back to the question, once |
+| "Show in chat" for an answered question, from the Inbox's History | `3373c7319f7` | the thread opens at the question, once |
+| Tab bar, `chats`, the three bot screens, `inbox` | `09999126b64` | both tabs are there, 0 pixels from `main` (`dc0e7c4cbe9`) |
+| Scrolling a little down after the jump, to the middle of the list | `3373c7319f7` | the list stays, looked at after 1.5, 11.5 and 33.5 seconds, once |
+| Jump from search on Chats to an older answer | `3373c7319f7` | the thread opens at that answer, not at its end, once |
+
+In `main-then-message.png` the made-up agent says "TOOL REFUSED". That is this check's stand-in agent repeating an old request, not the app.
+
+Not checked: the new practice copy's other 23 screens, the same jumps on `mobile-nitro`, and a jump to a question in history that isn't loaded yet.
