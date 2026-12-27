@@ -1,318 +1,341 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
-import type {
-  ForkCommaDraftHistoryResult,
-  ForkCommaDraftVersion,
-} from "@t3tools/contracts/forkCommaDrafts";
-import { T, useGT, useMessages } from "gt-react";
-import {
-  ChevronDownIcon,
-  ChevronsDownUpIcon,
-  ChevronsUpDownIcon,
-  PaperclipIcon,
-  RefreshCwIcon,
-} from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
+import { T, part, plural, useGT, useLocale, useMessages } from "gt-react";
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
+import { Fragment, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useStableCallback } from "../../hooks/useStableCallback";
-import { observeIntersection } from "../../lib/observeIntersection";
-import { observeResize } from "../../lib/observeResize";
-import { useOwnerWindow } from "../../lib/ownerWindow";
+import { useTheme } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { formatDayAwareTimestamp } from "../../timestampFormat";
+import { formatDayAwareTimestamp, formatShortTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { ScrollArea } from "../ui/scroll-area";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { PierreEntryIcon } from "./PierreEntryIcon";
+import { useCommaConversation } from "./useCommaConversation";
+import type { CommaDraftItem } from "./useCommaDraft";
 
-export type ForkConversationDraft = Pick<
-  ForkBotDraft,
-  "threadId" | "turnItemId" | "platform" | "version" | "moved"
-> & {
-  readonly environmentId: EnvironmentId;
-};
-
-export function ForkDraftConversation({ draft }: { readonly draft: ForkConversationDraft }) {
-  const allowed = useAtomValue(
-    serverEnvironment.getCommaDraftHistory.permissionAtom(draft.environmentId),
-  );
-  if (!allowed || !draft.version) return null;
+/** The files a message carries, by name. */
+export function DraftFiles({ names }: { readonly names: readonly string[] }) {
+  const { resolvedTheme } = useTheme();
+  if (names.length === 0) return null;
   return (
-    <Conversation
-      key={JSON.stringify([
-        draft.environmentId,
-        draft.threadId,
-        draft.turnItemId,
-        draft.version.draftId,
-        draft.version.draftUpdatedAt,
-      ])}
-      draft={draft}
-      expected={draft.version}
-    />
+    <div className="flex flex-wrap gap-1.5">
+      {Array.from(new Set(names)).map((name) => (
+        <span
+          key={name}
+          className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-lg px-2 py-0.5 text-sm text-foreground/80 ring-1 ring-foreground/8 dark:ring-white/12"
+        >
+          <PierreEntryIcon
+            pathValue={name}
+            kind="file"
+            theme={resolvedTheme}
+            className="size-3.5"
+          />
+          <span dir="auto" className="min-w-0 wrap-anywhere">
+            {name}
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 
-function mergePage(
-  current: ForkCommaDraftHistoryResult | undefined,
-  page: ForkCommaDraftHistoryResult,
-  earlier: boolean,
-) {
-  if (!current) return page;
-  const oldest = earlier ? page : current;
-  const newest = earlier ? current : page;
-  const overlap = oldest.messages.findIndex((message) => message.id === newest.messages[0]?.id);
-  if (!earlier && (overlap <= 0 || !page.nextCursor)) return page;
-  return {
-    ...oldest,
-    messages: [...oldest.messages.slice(0, overlap < 0 ? undefined : overlap), ...newest.messages],
+const FACE_TONES = [
+  "bg-violet-100 text-violet-700 dark:bg-violet-400/20 dark:text-violet-200",
+  "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
+  "bg-teal-100 text-teal-800 dark:bg-teal-400/20 dark:text-teal-200",
+  "bg-rose-100 text-rose-700 dark:bg-rose-400/20 dark:text-rose-200",
+];
+
+/** One person, who has initials. A channel, a group and a phone number have none. */
+export const isPerson = (name: string) => /^\p{L}/u.test(name) && !name.includes(",");
+
+export function Face({ name }: { readonly name: string }) {
+  const words = name.trim().split(/\s+/);
+  const [first = ""] = words;
+  const last = words.length > 1 ? (words.at(-1) ?? "") : "";
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-full text-3xs font-medium uppercase",
+        FACE_TONES[first.length % FACE_TONES.length],
+      )}
+    >
+      {Array.from(first)[0]}
+      {Array.from(last)[0]}
+    </span>
+  );
+}
+
+/** A person's first name. An address, a number or a group stays whole. */
+export const firstName = (name: string) =>
+  /[,@\d]/.test(name) ? name : (name.trim().split(/\s+/)[0] ?? name);
+
+const HOUR_MS = 60 * 60_000;
+const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
+function useDayLabel() {
+  const gt = useGT();
+  const locale = useLocale();
+  const now = Date.parse(`${useNowMinute()}Z`);
+  return (at: number) => {
+    // Rounded, since a day around a clock change is not 24 hours.
+    const days = Math.round((startOfDay(now) - startOfDay(at)) / (24 * HOUR_MS));
+    if (days <= 0) return gt`Today`;
+    if (days === 1) return gt`Yesterday`;
+    return new Date(at).toLocaleDateString(locale, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      ...(new Date(at).getFullYear() === new Date(now).getFullYear() ? {} : { year: "numeric" }),
+    });
   };
 }
 
-function Conversation({
-  draft,
-  expected,
+/** Names, "To" and "Subject" start in one column, so a conversation and its reply line up. */
+export const DRAFT_COLUMNS = "grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 px-4";
+
+/**
+ * Messages as their app shows them: iMessage goes back and forth, mail and Slack read down a list.
+ * `after` is the message above the first one, when something else draws it.
+ */
+export function ConversationMessages(props: {
+  readonly bubbles: boolean;
+  readonly messages: readonly ForkCommaDraftMessage[];
+  readonly after?: ForkCommaDraftMessage | undefined;
+  readonly subject?: string | undefined;
+  /** Leaves out "Today" where nothing older is above it. */
+  readonly todayIsPlain?: boolean | undefined;
+}) {
+  const { bubbles, messages } = props;
+  const gt = useGT();
+  const dayLabel = useDayLabel();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const group =
+    new Set(messages.flatMap(({ isFromMe, sender }) => (isFromMe ? [] : [sender]))).size > 1;
+  return messages.map((message, index) => {
+    const last = messages[index - 1] ?? props.after;
+    const date = new Date(message.sentAt).toISOString();
+    const time = formatShortTimestamp(date, timestampFormat);
+    const day = dayLabel(message.sentAt);
+    const newDay = last
+      ? startOfDay(last.sentAt) !== startOfDay(message.sentAt)
+      : !(props.todayIsPlain && day === gt`Today`);
+    if (bubbles) {
+      return (
+        <li key={message.id} className="flex flex-col px-3">
+          {newDay || (last && message.sentAt - last.sentAt > HOUR_MS) ? (
+            <time
+              dateTime={date}
+              className="py-2 text-center text-xs text-muted-foreground tabular-nums"
+            >
+              {`${day} ${time}`}
+            </time>
+          ) : null}
+          <div
+            className={cn(
+              "mb-1.5 flex max-w-[78%] min-w-0 flex-col gap-1",
+              message.isFromMe ? "items-end self-end" : "items-start self-start",
+            )}
+          >
+            <span
+              className={
+                group && !message.isFromMe
+                  ? "px-1 text-xs wrap-anywhere text-muted-foreground"
+                  : "sr-only"
+              }
+            >
+              {message.isFromMe ? gt`You` : message.sender}
+            </span>
+            {message.text !== "" ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <p
+                      dir="auto"
+                      className={cn(
+                        "max-w-full rounded-2xl px-3.5 py-2 text-sm leading-5 whitespace-pre-wrap wrap-anywhere",
+                        message.isFromMe
+                          ? "rounded-br-md bg-primary/12 dark:bg-primary/30"
+                          : "rounded-bl-md bg-card ring-1 ring-foreground/6 dark:bg-white/8",
+                      )}
+                    />
+                  }
+                >
+                  {message.text}
+                </TooltipTrigger>
+                <TooltipPopup>{time}</TooltipPopup>
+              </Tooltip>
+            ) : null}
+            <DraftFiles names={message.attachments} />
+          </div>
+        </li>
+      );
+    }
+    return (
+      <Fragment key={message.id}>
+        {newDay ? (
+          <li className={cn(DRAFT_COLUMNS, "pt-2 text-xs text-muted-foreground")}>
+            <span className="col-start-2">{day}</span>
+          </li>
+        ) : null}
+        <li className={cn(DRAFT_COLUMNS, "py-1.5 text-sm leading-6")}>
+          {message.isFromMe ? (
+            <span className="truncate text-muted-foreground">{gt`You`}</span>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger render={<span className="truncate font-medium" />}>
+                {firstName(message.sender)}
+              </TooltipTrigger>
+              <TooltipPopup>{message.sender}</TooltipPopup>
+            </Tooltip>
+          )}
+          <div className="flex min-w-0 gap-4">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              {props.subject ? (
+                <p dir="auto" className="font-medium wrap-anywhere">
+                  {props.subject}
+                </p>
+              ) : null}
+              {message.text !== "" ? (
+                <p
+                  dir="auto"
+                  className={cn(
+                    "whitespace-pre-wrap wrap-anywhere",
+                    props.subject !== undefined && "leading-5.5",
+                  )}
+                >
+                  {message.text}
+                </p>
+              ) : null}
+              <DraftFiles names={message.attachments} />
+            </div>
+            <time
+              dateTime={date}
+              className="shrink-0 text-xs leading-6 text-muted-foreground tabular-nums"
+            >
+              {time}
+            </time>
+          </div>
+        </li>
+      </Fragment>
+    );
+  });
+}
+
+/** The message being answered lies behind the reply, as the sheet under it, and opens upward. */
+export function ForkDraftConversation({
+  environmentId,
+  item,
 }: {
-  readonly draft: ForkConversationDraft;
-  readonly expected: ForkCommaDraftVersion;
+  readonly environmentId: EnvironmentId;
+  readonly item: CommaDraftItem;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const timestamp = useClientSettings((settings) => settings.timestampFormat);
-  const view = useOwnerWindow();
-  const [open, setOpen] = useState(draft.platform !== "gmail");
-  const [large, setLarge] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [history, setHistory] = useState<ForkCommaDraftHistoryResult>();
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const scroller = useRef<HTMLDivElement>(null);
-  const anchor = useRef<number | null>(null);
-  const pinned = useRef(true);
-  const list = useRef<HTMLOListElement>(null);
-  const request = useRef<AbortController | null>(null);
-  const read = useAtomCommand(serverEnvironment.getCommaDraftHistory, { reportFailure: false });
-  const load = useStableCallback(async (cursor?: string) => {
-    if (request.current || view.document.hidden) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true);
-    const result = await read(
-      {
-        environmentId: draft.environmentId,
-        input: {
-          threadId: draft.threadId,
-          turnItemId: draft.turnItemId,
-          expected,
-          ...(cursor ? { cursor } : {}),
-        },
-      },
-      { signal: controller.signal },
-    );
-    if (controller.signal.aborted) return;
-    request.current = null;
-    setBusy(false);
-    setFailed(result._tag !== "Success");
-    if (result._tag !== "Success") return;
-    const el = scroller.current;
-    anchor.current =
-      !el || el.scrollHeight - el.clientHeight - el.scrollTop < 4
-        ? null
-        : el.scrollTop - (cursor ? el.scrollHeight : 0);
-    setHistory((prev) => mergePage(prev, result.value, !!cursor));
-  });
+  const now = Date.parse(`${useNowMinute()}Z`);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const [open, setOpen] = useState(item.platform !== "gmail");
+  const { allowed, history, busy, failed, watch, list, onScroll, reload, loadEarlier, showNewest } =
+    useCommaConversation(environmentId, item, open);
+  if (!allowed) return null;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only visible conversations subscribe to the Comma feed.
-  useEffect(() => {
-    if (!visible) return;
-    const refresh = () => void load();
-    // A folded email thread loads once too. The read also has the server check the draft with Comma.
-    refresh();
-    if (!open) return;
-    const timer = view.setInterval(refresh, 30_000);
-    view.document.addEventListener("visibilitychange", refresh);
-    return () => {
-      view.clearInterval(timer);
-      view.document.removeEventListener("visibilitychange", refresh);
-      request.current?.abort();
-      request.current = null;
-    };
-  }, [load, open, visible, view]);
-
-  const movedAt = draft.moved?.at;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card just said somebody wrote, so their message has to be here
-  useEffect(() => {
-    if (movedAt !== undefined && open && visible) void load();
-  }, [load, movedAt, open, visible]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retain the reading position when earlier messages are inserted.
-  useLayoutEffect(() => {
-    const el = scroller.current;
-    const rows = list.current;
-    if (!el || !rows || !open || !history) return;
-    const size = () => {
-      const start = rows.children[Math.max(0, rows.children.length - 2)];
-      if (!start) return;
-
-      const height = rows.getBoundingClientRect().bottom - start.getBoundingClientRect().top;
-      el.style.setProperty("--exchange", Math.ceil(height) + "px");
-      if (pinned.current) el.scrollTop = el.scrollHeight;
-    };
-    size();
-
-    const y = anchor.current;
-    el.scrollTop = y === null ? el.scrollHeight : y < 0 ? el.scrollHeight + y : y;
-    return observeResize([rows, el], size);
-  }, [history, open]);
-
-  const chat = draft.platform !== "gmail";
-  const resize = large ? gt`Shrink conversation` : gt`Expand conversation`;
+  const messages = history?.messages ?? [];
+  const latest = messages.findLast(({ isFromMe }) => !isFromMe) ?? messages.at(-1);
+  const empty = history !== undefined && !latest && !history.nextCursor;
+  const Chevron = open ? ChevronUpIcon : ChevronDownIcon;
+  // Still there when empty, since it is what says the card is on screen.
+  if (empty) return <div ref={watch} />;
   return (
     <div
-      className="min-w-0"
-      ref={(node) =>
-        node ? observeIntersection(node, (entry) => setVisible(entry.isIntersecting)) : undefined
-      }
+      ref={watch}
+      className="mx-2.5 -mb-3 rounded-t-2xl bg-foreground/[0.025] pb-3 ring-1 ring-foreground/6 dark:bg-white/4 dark:ring-white/8"
     >
-      <div className="flex items-center justify-between">
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          aria-expanded={open}
-          onClick={() => {
-            anchor.current = null;
-            setOpen(!open);
-          }}
-        >
-          <ChevronDownIcon className={open ? undefined : "-rotate-90"} aria-hidden />
-          <T>Conversation</T>
-        </Button>
-        {open && (
-          <div className="flex items-center gap-1">
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              title={gt`Refresh`}
-              aria-label={gt`Refresh`}
-              disabled={busy}
-              onClick={() => void load()}
-            >
-              <RefreshCwIcon aria-hidden />
-            </Button>
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              title={resize}
-              aria-label={resize}
-              onClick={() => {
-                const el = scroller.current;
-                if (el) {
-                  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-                  el.style.height = large ? "min(calc(var(--exchange) + 0.5rem), 28dvh)" : "48dvh";
-                  if (atEnd) el.scrollTop = el.scrollHeight;
-                }
-                setLarge(!large);
-              }}
-            >
-              {large ? <ChevronsDownUpIcon aria-hidden /> : <ChevronsUpDownIcon aria-hidden />}
-            </Button>
-          </div>
-        )}
-      </div>
-      {open && failed && (
-        <div role="status" className="text-xs text-muted-foreground">
-          <T>Could not refresh conversation.</T>
-        </div>
-      )}
-      {open &&
-        history &&
-        (history.messages.length || history.nextCursor ? (
-          <div
-            ref={scroller}
-            tabIndex={0}
-            role="group"
-            aria-label={gt`Conversation`}
-            aria-busy={busy}
-            className={cn(
-              "min-h-16 max-h-[65dvh] resize-y overflow-y-auto overscroll-contain px-1 py-1 [overflow-anchor:none]",
-              large ? "h-[48dvh]" : "h-[min(calc(var(--exchange)+0.5rem),28dvh)]",
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={gt`Conversation`}
+        onClick={() => {
+          showNewest();
+          setOpen(!open);
+        }}
+        className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-t-2xl px-3 text-left text-sm outline-none hover:bg-foreground/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        {open || !latest ? (
+          <span className="flex-1 text-muted-foreground tabular-nums">
+            {!history ? (
+              <T>Conversation</T>
+            ) : history.nextCursor ? (
+              gt`${{ count: messages.length }}+ messages`
+            ) : (
+              gt`${plural(messages.length, {
+                one: part`${{ count: messages.length }} message`,
+                other: part`${{ count: messages.length }} messages`,
+              })}`
             )}
-            onScroll={(event) => {
-              const el = event.currentTarget;
-              pinned.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-              if (
-                el.scrollTop < 20 &&
-                el.scrollHeight > el.clientHeight &&
-                history.nextCursor &&
-                !failed
-              )
-                void load(history.nextCursor);
-            }}
-          >
-            {history.nextCursor && (
-              <div className="flex justify-center">
-                <Button
-                  size="xs"
-                  variant="ghost-muted"
-                  disabled={busy}
-                  onClick={() => void load(history.nextCursor)}
-                >
-                  <T>Earlier messages</T>
-                </Button>
-              </div>
-            )}
-            <ol ref={list} className="flex flex-col gap-2">
-              {history.messages.map((message) => {
-                const date = new Date(message.sentAt).toISOString();
-                return (
-                  <li
-                    key={message.id}
-                    className={cn(
-                      "flex min-w-0 flex-col",
-                      chat ? "max-w-[82%]" : "max-w-[88%]",
-                      message.isFromMe ? "items-end self-end" : "items-start self-start",
-                    )}
-                  >
-                    <div className="flex max-w-full items-baseline gap-2 px-1 text-xs text-muted-foreground">
-                      <span className="wrap-anywhere font-medium">
-                        {message.isFromMe ? <T>You</T> : message.sender}
-                      </span>
-                      <time className="shrink-0" dateTime={date}>
-                        {formatDayAwareTimestamp(date, timestamp, undefined, undefined, m)}
-                      </time>
-                    </div>
-                    <div
-                      className={cn(
-                        "mt-0.5 max-w-full px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere",
-                        chat
-                          ? message.isFromMe
-                            ? "rounded-2xl rounded-br-sm bg-primary text-primary-foreground"
-                            : "rounded-2xl rounded-bl-sm bg-foreground/10 text-foreground"
-                          : "rounded-xl",
-                        !chat &&
-                          (message.isFromMe
-                            ? "rounded-br-sm bg-primary/10"
-                            : "rounded-bl-sm bg-muted"),
-                      )}
-                    >
-                      {message.text}
-                      {Array.from(new Set(message.attachments)).map((name) => (
-                        <span key={name} className="flex items-center gap-1">
-                          <PaperclipIcon className="size-3 shrink-0" aria-hidden />
-                          {name}
-                        </span>
-                      ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+          </span>
         ) : (
-          <p className="text-xs text-muted-foreground">
-            <T>No messages yet</T>
-          </p>
-        ))}
+          <>
+            {latest.isFromMe || !isPerson(latest.sender) ? null : <Face name={latest.sender} />}
+            <bdi className="max-w-[40%] shrink-0 truncate font-medium">
+              {latest.isFromMe ? gt`You` : firstName(latest.sender)}
+            </bdi>
+            <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
+              {latest.text || latest.attachments.join(", ")}
+            </span>
+            <time
+              dateTime={new Date(latest.sentAt).toISOString()}
+              className="shrink-0 text-xs text-muted-foreground tabular-nums @max-md/draft:hidden"
+            >
+              {formatDayAwareTimestamp(
+                new Date(latest.sentAt).toISOString(),
+                timestampFormat,
+                now,
+                undefined,
+                m,
+              )}
+            </time>
+          </>
+        )}
+        <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      </button>
+      {open && failed ? (
+        <div
+          role="status"
+          className="flex items-center gap-1 px-3 pb-2 text-xs text-muted-foreground"
+        >
+          <T>Could not refresh conversation.</T>
+          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={reload}>
+            <T>Try again</T>
+          </Button>
+        </div>
+      ) : null}
+      {open && history ? (
+        <ScrollArea
+          radius="none"
+          scrollFade
+          observeContent
+          role="group"
+          aria-label={gt`Messages`}
+          aria-busy={busy}
+          className="h-auto max-h-60"
+          onScrollCapture={onScroll}
+        >
+          {history.nextCursor ? (
+            <div className="flex justify-center">
+              <Button size="xs" variant="ghost-muted" disabled={busy} onClick={loadEarlier}>
+                <T>Earlier messages</T>
+              </Button>
+            </div>
+          ) : null}
+          <ol ref={list} className="pb-2.5">
+            <ConversationMessages bubbles={item.platform === "imessage"} messages={messages} />
+          </ol>
+        </ScrollArea>
+      ) : null}
     </div>
   );
 }

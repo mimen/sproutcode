@@ -1,36 +1,38 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ForkInboxLand } from "@t3tools/contracts/forkInboxFacts";
-import { forkInboxPullRequest } from "@t3tools/contracts/forkInboxPullRequest";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import type { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxPullRequestUrl } from "@t3tools/contracts/forkInboxPullRequest";
 import {
   PullRequestOperationError,
+  type PullRequestCheckStatus,
+  type PullRequestDetail,
   type PullRequestRef,
   PullRequestUnavailableError,
 } from "@t3tools/contracts/pullRequest";
-import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-i18n";
+import { msg, part, select } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import {
+  closedAgo,
+  formatRelativeTimeSentence,
+  openedAgo,
+  type RelativeTimeSentence,
+} from "../relativeTime.ts";
 import { resolveChangeRequestLinkTarget } from "../changeRequestLinks.ts";
 import { sourceControlClients } from "../sourceControlClients.ts";
-import type { ForkInboxActions } from "./forkInboxActions.ts";
-import type { ForkInboxEntry } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 
 export interface ForkInboxPullRequestTarget {
-  /** Where it is read. Another connected machine when the bot's own has no project for it. */
+  /** Where it is read. Another connected machine when the agent's own has no project for it. */
   readonly environmentId: EnvironmentId;
   readonly reference: PullRequestRef;
   readonly url: string;
-  /** Its bot named it, rather than only linking to it. */
-  readonly named: boolean;
-  /** Its bot lands it, so the user approves a version of it here and nothing here merges it. */
-  readonly landing?: Omit<ForkInboxLand, "headSha">;
 }
 
-/** The pull request a request is about, where this client can read it, or null for the plain card. */
+/** The pull request a request asks to ship, where this client can read it, or null. */
 export function forkInboxPullRequestTarget(input: {
-  readonly entry: { readonly environmentId: EnvironmentId; readonly category: string };
+  readonly entry: { readonly environmentId: EnvironmentId };
   readonly item: Pick<ForkInboxQuestionItem, "questions">;
   readonly projects: ReadonlyArray<{
     readonly id: ProjectId;
@@ -38,24 +40,21 @@ export function forkInboxPullRequestTarget(input: {
     readonly repositoryIdentity?: RepositoryIdentity | null | undefined;
   }>;
   readonly configLoaded: (environmentId: EnvironmentId) => boolean;
-  /** The bot's own project, tried first. */
+  /** The agent's own project, tried first. */
   readonly projectId: ProjectId | undefined;
 }): ForkInboxPullRequestTarget | null {
   const { entry, item } = input;
   const question = item.questions.length === 1 ? item.questions[0]! : null;
-  if (!question?.forkRevision) return null;
-  const found = forkInboxPullRequest(question, entry.category, sourceControlClients);
-  const named = question.forkFacts?.pullRequest;
-  const target =
-    found &&
-    resolveChangeRequestLinkTarget({
-      url: found.url,
-      projects: input.projects,
-      configLoaded: input.configLoaded,
-      projectId: input.projectId,
-      primaryEnvironmentId: entry.environmentId,
-      lendHostProject: true,
-    });
+  const url = forkInboxPullRequestUrl(question?.forkFacts, sourceControlClients);
+  if (!url) return null;
+  const target = resolveChangeRequestLinkTarget({
+    url,
+    projects: input.projects,
+    configLoaded: input.configLoaded,
+    projectId: input.projectId,
+    primaryEnvironmentId: entry.environmentId,
+    lendHostProject: true,
+  });
   if (!target) return null;
   return {
     environmentId: target.project.environmentId,
@@ -65,115 +64,12 @@ export function forkInboxPullRequestTarget(input: {
       number: target.number,
       ...(target.host ? { host: target.host } : {}),
     },
-    ...found,
-    ...(named?.botLands
-      ? {
-          landing: {
-            repository: named.repository,
-            number: named.number,
-            ...(named.host ? { host: named.host } : {}),
-            revision: question.forkRevision,
-          },
-        }
-      : {}),
+    url,
   };
 }
 
-/** A thread can have a PR request even when its owner has no bot Inbox entry. */
-export type ThreadPullRequestProps = {
-  readonly thread: Pick<ForkInboxEntry, "environmentId" | "threadId">;
-  readonly request: Pick<ForkInboxQuestionItem, "requestId" | "questions"> & {
-    readonly createdAt: string;
-  };
-  readonly disabled: boolean;
-};
-
-/** The thread's request in the shape that closes an Inbox entry once its pull request ends. */
-export const threadPullRequestEntry = ({ thread, request }: ThreadPullRequestProps) => ({
-  entry: {
-    environmentId: thread.environmentId,
-    threadId: thread.threadId,
-    key: request.requestId,
-    title: request.questions[0]!.question,
-    createdAt: request.createdAt,
-  },
-  item: {
-    requestId: request.requestId,
-    questions: request.questions,
-    status: "waiting" as const,
-  },
-});
-
-export function threadLandingApproval(
-  { thread, request, disabled }: ThreadPullRequestProps,
-  target: ForkInboxPullRequestTarget,
-  actions: Pick<ForkInboxActions, "approveLanding">,
-) {
-  const { landing } = target;
-  if (disabled || !landing) return null;
-  return (headSha: string) =>
-    actions.approveLanding({ ...thread, title: request.questions[0]!.question }, request, {
-      ...landing,
-      headSha,
-    });
-}
-
-const HEAD = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-
-/**
- * What Approve to land says and whether it can be pressed. Checks do not hold it back: the landing
- * command runs its own, and the user sees them beside the button.
- */
-export function forkInboxLandingControl(
-  pr: {
-    readonly state: string;
-    readonly isDraft: boolean;
-    readonly mergeability: string;
-    readonly headSha?: string | undefined;
-    readonly baseBranch: string;
-    readonly number: number;
-  },
-  m: M,
-) {
-  const headSha = pr.headSha?.toLowerCase();
-  const number = String(pr.number);
-  const blocked =
-    pr.state !== "open"
-      ? m(msg("This pull request is no longer open."))
-      : pr.isDraft
-        ? m(msg("It is still a draft."))
-        : pr.mergeability === "conflicting"
-          ? m(msg("It has conflicts, so it cannot land yet."))
-          : headSha && HEAD.test(headSha)
-            ? null
-            : m(msg("T3 cannot tell which version this is. Refresh and try again."));
-  return {
-    label: m(msg("Approve to land")),
-    confirm: m(msg("Confirm approval?")),
-    busy: m(msg("Approving...")),
-    title: m(msg`Approve #${{ number }} to land?`),
-    /** What the press does, and does not do. */
-    detail: m(
-      msg`T3 does not merge it. The bot lands this exact version (${{ sha: headSha?.slice(0, 7) ?? "" }}) into ${{ branch: pr.baseBranch }}.`,
-    ),
-    blocked,
-    headSha: blocked === null ? headSha : undefined,
-  };
-}
-
-/** On T3's own pull request screen, opened from an item whose bot lands it. */
-export const forkInboxLandingElsewhere = (m: M) =>
-  m(msg("The bot lands this one. Approve it from its Inbox item."));
-
-/** The link to a pull request its bot only named, for the plain card where T3 cannot read it. */
-export function forkInboxPullRequestLink(item: ForkInboxQuestionItem): string {
-  const question = item.questions.length === 1 ? item.questions[0]! : null;
-  const named = question?.forkFacts?.pullRequest;
-  const found = named && forkInboxPullRequest(question!, "code", sourceControlClients);
-  return found && !question!.forkContext?.includes(found.url)
-    ? `\n\n[${named.repository}#${named.number}](${found.url})`
-    : "";
-}
+/** On T3's own pull request screen, opened from a request that ships it. */
+export const forkInboxApproveElsewhere = (m: M) => m(msg("Its agent ships this one."));
 
 const isUnavailable = Schema.is(PullRequestUnavailableError);
 const isOperationError = Schema.is(PullRequestOperationError);
@@ -181,3 +77,169 @@ const isOperationError = Schema.is(PullRequestOperationError);
 /** Nobody here can read it, as opposed to a read that failed and may work the next time. */
 export const isForkInboxPullRequestUnreadable = (failure: unknown) =>
   isUnavailable(failure) || (isOperationError(failure) && failure.reason === "not-found");
+
+export type ForkPullRequestCardState = "open" | "draft" | "merged" | "closed";
+
+/** One thing a card says about a pull request. A host that did not tell leaves it out. */
+export interface ForkPullRequestFact {
+  readonly id: "checks" | "conflicts";
+  readonly tone: "good" | "bad" | "wait" | "warn";
+  /** Beside the others on the closed card. */
+  readonly label: string;
+  /** On its own row once the card is open. */
+  readonly title: string;
+  readonly detail?: string;
+  readonly checks?: ReadonlyArray<{
+    readonly name: string;
+    readonly tone: CheckTone;
+    readonly url: string | null;
+  }>;
+}
+
+export interface ForkPullRequestCard {
+  readonly state: ForkPullRequestCardState;
+  readonly stateLabel: string;
+  readonly author: PullRequestDetail["author"];
+  /** What happened to it last, such as "Opened 3d ago". */
+  readonly when: string;
+  readonly facts: ReadonlyArray<ForkPullRequestFact>;
+}
+
+/** Keep every blocker in the summary. On a narrow card one positive signal is enough. */
+export function forkPullRequestSummary({ facts }: ForkPullRequestCard, compact = false) {
+  const attention = facts.filter((fact) => fact.tone !== "good");
+  if (attention.length) return attention;
+  return compact ? facts.slice(0, 1) : facts;
+}
+
+type CheckTone = "good" | "bad" | "wait" | "none";
+const TONE_ORDER: ReadonlyArray<CheckTone> = ["bad", "wait", "good", "none"];
+const CHECK_TONES: Record<PullRequestCheckStatus, CheckTone> = {
+  success: "good",
+  failure: "bad",
+  cancelled: "bad",
+  pending: "wait",
+  "action-required": "wait",
+  skipped: "none",
+  neutral: "none",
+};
+
+function checksFact(
+  { checks: listed }: Pick<PullRequestDetail, "checks">,
+  m: M,
+): ForkPullRequestFact | null {
+  const checks = listed
+    .filter(({ placeholder }) => !placeholder)
+    .map(({ name, status, url }) => ({ name, url, tone: CHECK_TONES[status] }))
+    .sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone));
+  const count = (tone: CheckTone) => checks.filter((check) => check.tone === tone).length;
+  const [failed, running, passed] = [count("bad"), count("wait"), count("good")];
+  if (failed) {
+    const label =
+      failed === 1 ? m(msg("1 check failed")) : m(msg`${{ count: String(failed) }} checks failed`);
+    return { id: "checks", tone: "bad", label, title: label, checks };
+  }
+  if (running)
+    return {
+      id: "checks",
+      tone: "wait",
+      label: m(msg("Checks running")),
+      title: m(msg("Checks are running")),
+      detail: m(msg`${{ count: String(running) }} in progress`),
+      checks,
+    };
+  // Skipped checks alone prove nothing, so they are not shown as a pass.
+  if (!passed) return null;
+  return {
+    id: "checks",
+    tone: "good",
+    label: m(msg("Checks passed")),
+    title: m(msg("All checks have passed")),
+    detail: m(msg`${{ count: String(passed) }} successful`),
+    checks,
+  };
+}
+
+const mergedAgo: RelativeTimeSentence = ({ unit, count }) =>
+  msg`Merged ${select(
+    { unit },
+    {
+      now: "just now",
+      minutes: part`${{ count }}m ago`,
+      hours: part`${{ count }}h ago`,
+      other: part`${{ count }}d ago`,
+    },
+  )}`;
+
+/** What a card shows of a pull request, in GitHub's words. */
+export function forkPullRequestCard(
+  pr: Pick<
+    PullRequestDetail,
+    | "state"
+    | "author"
+    | "isDraft"
+    | "checks"
+    | "mergeability"
+    | "baseBranch"
+    | "createdAt"
+    | "mergedAt"
+    | "closedAt"
+  >,
+  nowMs: number,
+  m: M,
+): ForkPullRequestCard {
+  const state = pr.state === "open" && pr.isDraft ? "draft" : pr.state;
+  const checks = checksFact(pr, m);
+  const open = pr.state === "open";
+  const clean = m(msg("No conflicts"));
+  const conflicts = m(msg`Conflicts with ${{ branch: pr.baseBranch }}`);
+  return {
+    state,
+    author:
+      pr.author?.isBot && !pr.author.login.endsWith("[bot]")
+        ? { ...pr.author, login: `${pr.author.login}[bot]` }
+        : pr.author,
+    stateLabel: {
+      open: m(msg({ context: "pull request state" })`Open`),
+      draft: m(msg({ context: "pull request state" })`Draft`),
+      merged: m(msg({ context: "pull request state" })`Merged`),
+      closed: m(msg({ context: "pull request state" })`Closed`),
+    }[state],
+    when:
+      pr.state === "merged" && pr.mergedAt
+        ? formatRelativeTimeSentence(pr.mergedAt, mergedAgo, m, nowMs)
+        : pr.state === "closed" && pr.closedAt
+          ? formatRelativeTimeSentence(pr.closedAt, closedAgo, m, nowMs)
+          : formatRelativeTimeSentence(pr.createdAt, openedAgo, m, nowMs),
+    facts: [
+      ...(checks ? [checks] : []),
+      ...(open && pr.mergeability === "mergeable"
+        ? [{ id: "conflicts", tone: "good", label: clean, title: clean } as const]
+        : open && pr.mergeability === "conflicting"
+          ? [{ id: "conflicts", tone: "warn", label: conflicts, title: conflicts } as const]
+          : []),
+    ],
+  };
+}
+
+export interface ForkPullRequestBadge {
+  readonly state: ForkPullRequestCardState;
+  readonly icon?: "alert" | "running";
+  readonly label: string;
+}
+
+/** Where an approved pull request stands with its agent, or null while nobody approved it. */
+export function forkPullRequestProgress(
+  landing: ForkInboxLanding | undefined,
+  m: M,
+): ForkPullRequestBadge | null {
+  if (!landing) return null;
+  if (!landing.endedAs)
+    return landing.broughtBack
+      ? { state: "open", label: m(msg("Asked again")) }
+      : { state: "open", icon: "running", label: m(msg("Shipping")) };
+  if (landing.endedAs !== "merged") return { state: "closed", label: m(msg("Closed")) };
+  return landing.changedFiles?.length
+    ? { state: "merged", icon: "alert", label: m(msg("Merged with changes")) }
+    : { state: "merged", label: m(msg({ context: "pull request state" })`Merged`) };
+}

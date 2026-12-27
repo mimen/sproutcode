@@ -33,7 +33,10 @@ import {
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
-import { readForkPullRequestEnding } from "@t3tools/contracts/forkInboxPullRequest";
+import {
+  forkLandingOutcome,
+  readForkPullRequestEnding,
+} from "@t3tools/contracts/forkInboxPullRequest";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -620,7 +623,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         const ended = row.settledAs
           ? null
           : landing
-            ? { state: landing.endedAs ?? "approved", number: landing.number }
+            ? { state: forkLandingOutcome(landing), number: landing.number }
             : readForkPullRequestEnding(answer);
         return [
           {

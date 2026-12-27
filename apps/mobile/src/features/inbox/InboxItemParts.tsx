@@ -319,29 +319,6 @@ export function InboxEarlierVersions(props: {
   );
 }
 
-/** What a bot offered to pick from, where the page has its own way to do it. */
-export function InboxUnseenOptions(props: {
-  readonly bot: string;
-  readonly options: ForkInboxQuestionItem["questions"][number]["options"];
-}) {
-  const gt = useGT();
-  if (props.options.length === 0) return null;
-  return (
-    <Fold label={gt`Options from ${{ bot: props.bot }}`}>
-      {props.options.map((option) => (
-        <View key={option.label} className="pb-2">
-          <AppText selectable textRole="footnote">
-            {option.label}
-          </AppText>
-          <AppText selectable textRole="footnote" className="text-foreground-muted">
-            {option.description}
-          </AppText>
-        </View>
-      ))}
-    </Fold>
-  );
-}
-
 /** What a request that is over asked, and what was chosen. `children` close the card. */
 export function InboxClosedAnswer(props: {
   readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;

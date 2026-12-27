@@ -267,7 +267,6 @@ export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
   readonly answers: ProviderUserInputAnswers;
   readonly modelSelection?: ModelSelection;
-  readonly forkLand?: import("@t3tools/contracts/forkInboxFacts").ForkInboxLand; // fork: inbox
   readonly forkOffer?: import("@t3tools/contracts/forkCalendar").ForkOfferTimes; // fork: inbox
   readonly attachmentsByQuestionId?: import("@t3tools/contracts/providerPolicy").UserInputAttachments;
 }
@@ -1172,7 +1171,6 @@ export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondTo
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       requestId: input.requestId,
-      ...(input.forkLand ? { forkLand: input.forkLand } : {}), // fork: inbox
       ...(input.forkOffer ? { forkOffer: input.forkOffer } : {}), // fork: inbox
       answers: input.answers,
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),

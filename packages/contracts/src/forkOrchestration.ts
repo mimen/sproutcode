@@ -33,12 +33,7 @@ import {
   ForkInboxWork,
   ForkPreparedAction,
 } from "./forkInbox.ts";
-import {
-  ForkBotUpdateInputs,
-  ForkInboxFacts,
-  ForkInboxLand,
-  ForkInboxLanding,
-} from "./forkInboxFacts.ts";
+import { ForkBotUpdateInputs, ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
 import { OrchestrationV2MessageSender } from "./forkMessageSender.ts";
 import { ForkTitleCheck, ForkTitleCheckCommand } from "./forkTitleDrift.ts";
@@ -78,7 +73,6 @@ export const MessageFields = {
 /** What an answer to a question carries besides the answers. */
 export const AnswerFields = {
   forkRevision: Schema.optional(PositiveInt),
-  forkLand: Schema.optional(ForkInboxLand),
   forkOffer: Schema.optional(ForkOfferTimes),
 };
 

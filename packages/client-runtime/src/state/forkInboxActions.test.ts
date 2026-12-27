@@ -30,11 +30,7 @@ import {
 } from "./forkInboxBriefings.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
-import {
-  forkInboxLandingControl,
-  forkInboxPullRequestLink,
-  forkInboxPullRequestTarget,
-} from "./forkInboxPullRequest.ts";
+import { forkInboxPullRequestTarget, forkPullRequestCard } from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
 import { forkInboxClosing } from "./forkInboxText.ts";
 
@@ -336,14 +332,13 @@ it("closes a request for its merged pull request at once, one time, and says so"
   const { actions, sent, state, notify } = app(true);
   const asked = { ...entry, key: "merged-here" };
   const pullRequest = { state: "merged", number: 42, headSha: HEAD };
-  const seen = { named: true, watched: true };
   // The page sees it end from the merge's own reply and from the read that follows.
   const [first, second] = await Promise.all([
-    actions.settlePullRequest(asked, review(), pullRequest, seen),
-    actions.settlePullRequest(asked, review(), pullRequest, seen),
+    actions.settlePullRequest(asked, review(), pullRequest, true),
+    actions.settlePullRequest(asked, review(), pullRequest, true),
   ]);
   expect([first, second]).toEqual([true, false]);
-  expect(await actions.settlePullRequest(asked, review(), pullRequest, seen)).toBe(false);
+  expect(await actions.settlePullRequest(asked, review(), pullRequest, true)).toBe(false);
   expect(sent).toEqual([
     {
       name: "respond",
@@ -356,30 +351,6 @@ it("closes a request for its merged pull request at once, one time, and says so"
     expect.objectContaining({ type: "success", title: "Merged #42" }),
   );
   // A merge cannot be taken back, so nothing offers to.
-  expect(state().pending).toEqual([]);
-});
-
-it("approves the version on screen to land, and says when it was refused", async () => {
-  const { actions, sent, results, state, notify } = app(true);
-  const land = { repository: "acme/app", number: 42, headSha: HEAD, revision: 2 };
-  results.respond = [
-    AsyncResult.failure(Cause.fail(new Error("#42 has new commits, so nothing was approved."))),
-  ];
-  expect(await actions.approveLanding(entry, review(), land)).toBe(false);
-  expect(notify).toHaveBeenLastCalledWith({
-    type: "error",
-    title: "#42 was not approved",
-    description: "#42 has new commits, so nothing was approved.",
-  });
-  expect(await actions.approveLanding(entry, review(), land)).toBe(true);
-  expect(sent.at(-1)).toEqual({
-    name: "respond",
-    input: expect.objectContaining({ answers: {}, forkLand: land }),
-  });
-  expect(notify).toHaveBeenLastCalledWith(
-    expect.objectContaining({ type: "success", title: "Approved #42 to land" }),
-  );
-  // It was confirmed before it left, so no Undo pretends it has not gone yet.
   expect(state().pending).toEqual([]);
 });
 
@@ -405,39 +376,14 @@ it("hands over the times on screen once, also after the connection was gone", as
   expect(state().pending).toEqual([]);
 });
 
-it("offers an approval only for a version it can name", () => {
-  const pr = {
-    state: "open",
-    isDraft: false,
-    mergeability: "mergeable",
-    headSha: HEAD.toUpperCase(),
-    baseBranch: "main",
-    number: 42,
-  };
-  expect(forkInboxLandingControl(pr, mSource)).toMatchObject({ blocked: null, headSha: HEAD });
-  for (const change of [
-    { state: "merged" },
-    { isDraft: true },
-    { mergeability: "conflicting" },
-    { headSha: HEAD.slice(0, 7) },
-  ])
-    expect(forkInboxLandingControl({ ...pr, ...change }, mSource)).toMatchObject({
-      blocked: expect.any(String),
-      headSha: undefined,
-    });
-});
-
 it("tries again where the bot's machine was out of reach, and leaves an open one alone", async () => {
   const { actions, sent, results, notify } = app(true);
   results.respond = [lost()];
   const asked = { ...entry, key: "merged-away" };
   const closed = { state: "closed", number: 7, closedAt: "2027-01-02T12:00:00.000Z" };
-  const seen = { named: false, watched: false };
   const settle = (pullRequest: Parameters<typeof actions.settlePullRequest>[2]) =>
-    actions.settlePullRequest(asked, review(), pullRequest, seen);
+    actions.settlePullRequest(asked, review(), pullRequest, false);
   expect(await settle({ state: "open", number: 7 })).toBe(false);
-  // Closed before the bot asked, so the question is about something else.
-  expect(await settle({ ...closed, closedAt: "2026-12-31T12:00:00.000Z" })).toBe(false);
   expect(sent).toEqual([]);
   expect(await settle(closed)).toBe(false);
   expect(await settle(closed)).toBe(true);
@@ -459,41 +405,71 @@ it("finds the project that can read the pull request, on the bot's machine first
       provider: SourceControlProviderKind.make("github"),
     },
   });
-  const find = (item: never, projects: ReturnType<typeof project>[], category = "code") =>
+  const find = (item: never, projects: ReturnType<typeof project>[]) =>
     forkInboxPullRequestTarget({
-      entry: { environmentId, category },
+      entry: { environmentId },
       item,
       projects,
       configLoaded: () => true,
       projectId: undefined,
     });
-  const named = review({ forkFacts: { pullRequest: { repository: "acme/app", number: 42 } } });
+  const pullRequest = { repository: "acme/app", number: 42 };
+  const named = review({ forkFacts: { pullRequest } });
   const laptop = project("laptop-app", "laptop", "acme/app");
   const own = project("app", "mini", "acme/app");
   expect(find(named, [laptop, own])).toEqual({
     environmentId,
     reference: { projectId: "app", repository: "acme/app", number: 42, host: "github.com" },
     url: "https://github.com/acme/app/pull/42",
-    named: true,
   });
   expect(find(named, [laptop])?.environmentId).toBe("laptop");
-  const pullRequest = { repository: "acme/app", number: 42, botLands: true };
-  expect(find(review({ forkFacts: { pullRequest } }), [own])?.landing).toEqual({
-    repository: "acme/app",
-    number: 42,
-    revision: 2,
-  });
   expect(find(named, [])).toBeNull();
-  // Until bots name it, one link in a pull request review stands for it. Two could be either.
-  const url = "https://github.com/acme/app/pull";
-  const linked = (forkContext: string) => review({ forkContext });
-  expect(find(linked(`Ready: ${url}/42. See ${url}/42/files.`), [own])).toMatchObject({
-    reference: { number: 42 },
-    named: false,
-  });
-  expect(find(linked(`${url}/42 or ${url}/43`), [own])).toBeNull();
-  expect(find(linked(`${url}/42`), [own], "decision")).toBeNull();
-  expect(forkInboxPullRequestLink(named)).toBe(`\n\n[acme/app#42](${url}/42)`);
+  // A link is only a link.
+  const url = "https://github.com/acme/app/pull/42";
+  expect(find(review({ forkContext: `Ready: ${url}` }), [own])).toBeNull();
+});
+
+it("says of a pull request only what its host told, and never that skipped checks passed", () => {
+  const now = Date.parse("2027-01-04T12:00:00.000Z");
+  const check = (name: string, status: string) => ({ name, status, description: null, url: null });
+  const card = (more: object) =>
+    forkPullRequestCard(
+      {
+        state: "open",
+        isDraft: false,
+        checks: [],
+        mergeability: "unknown",
+        baseBranch: "main",
+        createdAt: "2027-01-01T12:00:00.000Z",
+        mergedAt: null,
+        closedAt: null,
+        ...more,
+      } as never,
+      now,
+      mSource,
+    );
+  const said = (more: object) => card(more).facts.map(({ label }) => label);
+  expect(card({})).toMatchObject({ state: "open", when: "Opened 3d ago", facts: [] });
+  expect(said({ checks: [check("deploy", "skipped")] })).toEqual([]);
+  const mixed = [check("lint", "success"), check("e2e", "failure"), check("build", "pending")];
+  expect(said({ checks: mixed, mergeability: "conflicting" })).toEqual([
+    "1 check failed",
+    "Conflicts with main",
+  ]);
+  expect(card({ checks: mixed }).facts[0]?.checks?.map(({ name }) => name)).toEqual([
+    "e2e",
+    "build",
+    "lint",
+  ]);
+  expect(said({ checks: [check("lint", "success")], mergeability: "mergeable" })).toEqual([
+    "Checks passed",
+    "No conflicts",
+  ]);
+  // It is in, so whether it would merge says nothing.
+  expect(
+    card({ state: "merged", mergedAt: "2027-01-04T11:00:00.000Z", mergeability: "conflicting" }),
+  ).toMatchObject({ state: "merged", when: "Merged 1h ago", facts: [] });
+  expect(card({ isDraft: true }).state).toBe("draft");
 });
 
 it("shows how a pull request ended, with nothing to take back", () => {
@@ -516,15 +492,24 @@ it("shows how a pull request ended, with nothing to take back", () => {
   expect(closing("Merged #42 already? Send it on Mondays.")).toMatchObject({ canTakeBack: true });
   // An approval can be taken back until its bot has landed it.
   const landing = { number: 42, headSha: HEAD };
-  expect(closing("Approved", landing)).toMatchObject({
-    ending: { by: "You", text: "Approved #42 to land at 0d4b0f7. Waiting to land" },
+  expect(closing("Ship it", landing)).toMatchObject({
+    chosen: ["Ship it"],
+    ended: false,
+    ending: { by: "You", text: "Approved #42. Its agent is landing it" },
     typed: [],
     canTakeBack: true,
   });
-  expect(closing("Approved", { ...landing, endedAs: "merged" })).toMatchObject({
-    ending: { by: "You", text: "Approved #42 to land. It has merged" },
+  expect(closing("Ship it", { ...landing, endedAs: "merged" })).toMatchObject({
+    ending: { by: "You", text: "Approved #42. It has merged" },
     canTakeBack: false,
   });
+  const merged = { ...landing, endedAs: "merged", landedSha: "f".repeat(40) };
+  expect(closing("Ship it", { ...merged, changedFiles: [] }).ending?.text).toBe(
+    "#42 landed as approved",
+  );
+  expect(closing("Ship it", { ...merged, changedFiles: ["pay.ts"] }).ending?.text).toBe(
+    "#42 landed with changes",
+  );
 });
 
 it("sets resendAfterSocketLoss false on held phone messages, surfaces interrupted web submits, and keeps ratings across recreated actions (J2, J3, J6)", async () => {

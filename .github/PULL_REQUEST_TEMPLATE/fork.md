@@ -40,6 +40,7 @@ Nothing looks different: write "No visible change: why" in place of the table. -
 ## Risk
 
 **Low / Medium / High.** <!-- Keep one. Then the worst case, whether a revert undoes it, and the file to read closely. -->
+
 - **Needs a new TestFlight build?** <!-- No, or why -->
 - **Upstream files touched:** <!-- Which, or "None" -->
 

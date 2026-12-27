@@ -1,4 +1,3 @@
-import { ThreadPullRequest } from "../inbox/InboxPullRequest";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isPendingUserInputOptionSelected,
@@ -35,6 +34,7 @@ import {
 import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
+import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { ForkPreparedAction } from "./ForkPreparedAction";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
@@ -100,6 +100,9 @@ function OwnQuestion({
     return (
       <>
         {children}
+        {item.forkLanding ? (
+          <ForkPullRequestCard threadRef={questions.ref} item={item} className="mb-3" />
+        ) : null}
         {/* The composer already shows a reply it still holds. */}
         {questions.attached?.requestId !== item.requestId &&
           !questions.sending.has(item.requestId) && (
@@ -119,6 +122,7 @@ function OwnQuestion({
       key={request.requestId}
       questions={questions}
       request={request}
+      item={item}
       explained={explained}
       workspaceRoot={workspaceRoot}
     />
@@ -139,15 +143,18 @@ function Wake({
 function QuestionCard({
   questions,
   request,
+  item,
   explained,
   workspaceRoot,
 }: {
   readonly questions: ForkQuestions;
   readonly request: ThreadPendingUserInput;
+  readonly item: QuestionItem;
   readonly explained: boolean;
   readonly workspaceRoot: string | null;
 }) {
-  const { environmentId, threadId } = questions.ref!;
+  const threadRef = questions.ref!;
+  const { environmentId, threadId } = threadRef;
   const question = request.questions[0]!;
   const answer = useForkQuestionAnswer(questions, request);
   const attached = questions.attached?.requestId === request.requestId;
@@ -180,6 +187,7 @@ function QuestionCard({
           {markdown(context)}
         </View>
       ) : null}
+      <ForkPullRequestCard threadRef={threadRef} item={item} />
       <Pressable
         accessible={false}
         disabled={attached || disabled}
@@ -233,14 +241,6 @@ function QuestionCard({
             />
           ) : null}
         </View>
-        {question.forkFacts?.pullRequest ? (
-          <ThreadPullRequest
-            key={question.id}
-            thread={{ environmentId, threadId }}
-            request={request}
-            disabled={disabled}
-          />
-        ) : null}
         {signIn ? null : (
           <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
             {takesReply(request) ? (
@@ -260,7 +260,7 @@ function QuestionCard({
                   sendTask={answer.submit}
                 />
               </View>
-            ) : question.forkFacts?.pullRequest && !answer.ready ? null : (
+            ) : (
               <AnswerButton
                 sending={sending}
                 answered={answer.ready}

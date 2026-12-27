@@ -28,7 +28,7 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { RelativeTimeText } from "../../ui/RelativeTimeText.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
-import { InboxLandingElsewhere } from "../inbox/InboxApproveToLand.tsx"; // fork: inbox
+import { InboxApproveElsewhere } from "../inbox/InboxApproveElsewhere.tsx"; // fork: inbox
 import { colorWithAlpha, useTheme } from "../../ui/theme.ts";
 import { confirmAction, copyText, showAlert } from "../../ui/uikit.ts";
 import { singlePullRequestMergeAllowed } from "@t3tools/client-runtime/pull-request-stack";
@@ -541,8 +541,7 @@ function BranchRow(props: { readonly pr: PullRequestDetail }) {
   );
 }
 
-// fork: inbox. Exported, for the merge row of an Inbox page.
-export function MergeControls(props: { readonly pr: PullRequestDetail }) {
+function MergeControls(props: { readonly pr: PullRequestDetail }) {
   const theme = useTheme();
   const m = useMessages();
   const { params, permissions, action: stateAction, stack } = useOverview();
@@ -1006,7 +1005,7 @@ export function PullRequestStatusCard(props: {
         <ReviewersRow key="reviewers" pr={props.pr} activity={props.activity} />
         <BranchRow key="branch" pr={props.pr} />
         {params.forkLands ? ( // fork: inbox
-          <InboxLandingElsewhere key="merge" />
+          <InboxApproveElsewhere key="merge" />
         ) : (
           <MergeControls key="merge" pr={props.pr} />
         )}

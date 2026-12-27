@@ -12,6 +12,7 @@ import {
 import { ForkCalendarField, ForkCalendarInput } from "./forkCalendar.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import {
+  ForkInboxLanding,
   ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
@@ -86,6 +87,9 @@ export const ForkInboxAct = Schema.Struct({
       type: Schema.Literal("landed"),
       requestId: RuntimeRequestId,
       endedAs: Schema.Literals(["merged", "closed"]),
+      /** What merged against what was approved. Left out where T3 could not compare them. */
+      landedSha: ForkInboxLanding.fields.landedSha,
+      changedFiles: ForkInboxLanding.fields.changedFiles,
     }),
     /** Brings an item back from its bot once the run that had it is over. */
     Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),

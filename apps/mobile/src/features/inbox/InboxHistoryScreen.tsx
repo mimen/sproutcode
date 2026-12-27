@@ -32,11 +32,13 @@ const ICONS: Record<ForkInboxOutcomeLabel["icon"], AppSymbolName> = {
   check: "checkmark.circle",
   minus: "minus.circle",
   hourglass: "hourglass",
+  warning: "exclamationmark.triangle",
   send: "paperplane",
 };
 const TONES = {
   done: ["text-adaptive-emerald-700-300", "accent-adaptive-emerald-700-300"],
   quiet: ["text-foreground-muted", "accent-foreground-muted"],
+  warn: ["text-warning-foreground", "accent-warning-foreground"],
   late: ["text-danger-foreground", "accent-danger-foreground"],
 } as const;
 

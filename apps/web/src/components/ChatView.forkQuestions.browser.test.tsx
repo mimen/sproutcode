@@ -2,6 +2,7 @@ import "./forkSidebarRows.testkit";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ForkCommaDraftActInput } from "@t3tools/contracts/forkCommaDrafts";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -302,4 +303,121 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await page.viewport(1440, 900);
   await userEvent.click(box.getByRole("button", { name: /Read the report/ }));
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/bots/questions"));
+});
+
+it("a message draft saves edits, gives the agent's words back, and shows where it went", async () => {
+  await page.viewport(1280, 900);
+  const name = "message-draft";
+  const history = threadWithHistory(name, 1);
+  const { messageId: _, ...base } = history.items[0] as Extract<
+    (typeof history.items)[number],
+    { type: "user_message" }
+  >;
+  const draft = {
+    ...base,
+    type: "comma_draft" as const,
+    id: TurnItemId.make("comma-draft:elena"),
+    ordinal: 2,
+    conversationId: "conversation",
+    draftId: "draft",
+    draftUpdatedAt: 1,
+    platform: "gmail" as const,
+    recipientName: "Elena Ruiz",
+    recipientAddress: "elena@pier17.example",
+    subject: "Floor plan",
+    text: "Here is the plan.",
+    attachments: [],
+    url: "https://comma.test/c/conversation",
+    draftStatus: "open" as const,
+  };
+  const withDraft = (change: object) => ({
+    ...history,
+    items: [...history.items, { ...draft, ...change }],
+  });
+  using _environment = installFakeEnvironment([withDraft({})], { acceptCommands: true });
+  using _history = answerRpc(WS_METHODS.forkCommaDraftHistory, () =>
+    Effect.succeed({
+      messages: [
+        { id: "1", sender: "Elena Ruiz", text: "Can you send the plan?", at: 1_000 },
+        { id: "2", sender: "Elena Ruiz", text: "I need it by 2.", at: 2_000 },
+      ].map(({ at, ...message }) => ({
+        ...message,
+        isFromMe: false,
+        sentAt: at,
+        attachments: [],
+      })),
+    }),
+  );
+  const acts: ForkCommaDraftActInput[] = [];
+  using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
+    const input = payload as ForkCommaDraftActInput;
+    acts.push(input);
+    if (input.action.type !== "save") return Effect.succeed({ outcome: "sent" });
+    const draftUpdatedAt = acts.length + 1;
+    updateFakeThread(withDraft({ text: input.action.text, draftUpdatedAt, kept: "edited" }));
+    return Effect.succeed({
+      outcome: "saved",
+      savedVersion: { draftId: draft.draftId, draftUpdatedAt },
+    });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  const conversation = page.getByRole("button", { name: "Conversation" });
+  await expect.element(conversation, { timeout: 5_000 }).toBeVisible();
+  await vi.waitFor(() => expect(conversation.element().textContent).toContain("I need it by 2."));
+  const message = page.getByLabelText("Message to Elena Ruiz");
+  const undo = page.getByRole("button", { name: "Undo edits" });
+  await expect.element(undo).not.toBeInTheDocument();
+  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
+  expect(logos()).toBe(1);
+  await message.fill("Here is the new plan.");
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await vi.waitFor(() => expect(acts).toHaveLength(1));
+
+  // Comma has the user's words by now, and Undo still knows the agent's.
+  await userEvent.click(undo);
+  await vi.waitFor(() =>
+    expect(acts).toMatchObject([
+      { expected: { draftUpdatedAt: 1 }, action: { type: "save", text: "Here is the new plan." } },
+      { expected: { draftUpdatedAt: 2 }, action: { type: "save", text: "Here is the plan." } },
+    ]),
+  );
+  await expect.element(message).toHaveValue("Here is the plan.");
+  await expect.element(undo).not.toBeInTheDocument();
+
+  await userEvent.click(message);
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await vi.waitFor(() =>
+    expect(acts[2]).toMatchObject({ expected: { draftUpdatedAt: 3 }, action: { type: "send" } }),
+  );
+  updateFakeThread(
+    withDraft({ draftStatus: "sent", draftDelivery: { state: "sent", at: 3_000, attempt: 1 } }),
+  );
+  await userEvent.click(page.getByRole("button", { name: "View message" }));
+  await expect.element(page.getByText("I need it by 2.")).toBeVisible();
+  await expect.element(page.getByText("Here is the plan.")).toBeVisible();
+  expect(logos()).toBe(1);
+
+  const closed = [
+    ["Sending…", { draftStatus: "sent", draftDelivery: { state: "sending", at: 3_000 } }],
+    [/^Sent /, { draftStatus: "sent", draftDelivery: { state: "sent", at: 3_000 } }],
+    [/^Delivered /, { draftStatus: "sent", draftDelivery: { state: "delivered", at: 3_000 } }],
+    [/^Couldn't confirm/, { draftStatus: "sent", draftDelivery: { state: "unknown", at: 3_000 } }],
+    ["Discarded", { draftStatus: "discarded" }],
+    ["You replied in Gmail", { draftStatus: "discarded", repliedAt: 3_000 }],
+    ["Replaced by a newer draft", { draftStatus: "superseded" }],
+    ["No longer needed", { forkSettledAs: "No longer needed" }],
+  ] as const;
+  await userEvent.click(page.getByRole("button", { name: "Hide" }));
+  for (const [label, change] of closed) {
+    updateFakeThread(withDraft(change));
+    await expect.element(page.getByText(label)).toBeVisible();
+    expect(logos(), String(label)).toBe(1);
+  }
 });

@@ -20,7 +20,6 @@ import {
   ForkRatedUpdate,
   type ForkUpdateRating,
   ForkInboxFactFields,
-  ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
   forkReplyLink,
@@ -358,7 +357,6 @@ const ForkBotDecideItem = Schema.Struct({
   summary: ForkBotItemSummary,
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
-  ...ForkInboxPullRequestField,
   ...ForkBotDecideFields,
   question: ForkBotDecideFields.question.annotateKey({
     messageMissingKey: "A `decide` needs `question`: the full question the user answers.",
