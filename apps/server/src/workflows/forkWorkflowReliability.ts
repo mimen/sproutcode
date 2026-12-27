@@ -1,9 +1,5 @@
 import type { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import {
-  type OrchestratorMcpFailure,
-  OrchestratorMcpThreadReadResult,
-  OrchestratorMcpThreadWaitResult,
-} from "@t3tools/contracts/orchestratorMcp";
+import type { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Schedule from "effect/Schedule";
@@ -73,7 +69,7 @@ export function forkMakeLinkedCallOrGone(
   },
   refused: (environment: string, tool: string, error: OrchestratorMcpFailure) => string,
 ) {
-  const callOrGone = <S extends Schema.Decoder<unknown>>(
+  return <S extends Schema.Decoder<unknown>>(
     environment: string,
     tool: string,
     success: S,
@@ -94,25 +90,6 @@ export function forkMakeLinkedCallOrGone(
           }),
       ),
     );
-  return Object.assign(callOrGone, {
-    waitTurn: (
-      environment: string,
-      turn: { readonly threadId: string; readonly turnId: string },
-      timeoutMs: number,
-    ) =>
-      callOrGone(environment, "t3_thread_wait", OrchestratorMcpThreadWaitResult, {
-        threadId: turn.threadId,
-        runId: turn.turnId,
-        timeoutMs,
-      }),
-    readActivity: (environment: string, threadId: string) =>
-      callOrGone(environment, "t3_thread_read", OrchestratorMcpThreadReadResult, {
-        threadId,
-        view: "activity",
-        limit: 10,
-        runLimit: 50,
-      }),
-  });
 }
 
 export const forkPrunedWebhookRunId = Effect.fnUntraced(function* (
