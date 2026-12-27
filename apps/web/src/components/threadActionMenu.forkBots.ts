@@ -34,7 +34,7 @@ export interface ForkBotMenuState {
   }>;
 }
 
-export function forkBotMenuItems(
+function forkBotMenuItems(
   state: ForkBotMenuState | undefined,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ForkBotMenuId>> {
