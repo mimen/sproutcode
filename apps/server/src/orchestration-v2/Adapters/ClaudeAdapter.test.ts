@@ -120,6 +120,10 @@ import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.
 import * as ForkBots from "../ForkBots.ts"; // fork: bots
 import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 import {
+  assertForkAddServerReusesLiveTurn,
+  isForkAddServerChange,
+} from "./forkClaudeBackgroundPolicy.testkit.ts"; // fork: live-turn-guard
+import {
   ClaudeSdkFrames,
   claudeRunnerError,
   makeFakeClaudeQueryRunner,
@@ -10045,6 +10049,16 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
         );
 
         changed = true;
+        if (isForkAddServerChange(change)) {
+          // fork: live-turn-guard
+          return yield* assertForkAddServerReusesLiveTurn({
+            h: h as never,
+            wakeTurnInit,
+            assistantText: (text) => F.assistantText(text),
+            firedAfter,
+            nativeSession: NATIVE_SESSION,
+          });
+        }
         const refused = yield* h
           .startTurn("Read my files.", { providerTurnOrdinal: 3 })
           .pipe(Effect.flip);

@@ -13,6 +13,11 @@ import {
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
+  forkBackgroundWorkPolicyMatches,
+  rememberForkDeferredToolNotice,
+  takeForkDeferredToolNotice,
+} from "./forkClaudeBackgroundPolicy.ts"; // fork: live-turn-guard
+import {
   commandDescription,
   dynamicToolTitle,
   formatReadToolLabel,
@@ -16834,10 +16839,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             existing.nativeThreadId === nativeThreadId &&
             !hasClaudeQueryEnded(existing) &&
             existing.queryPolicyKey !== openedQueryPolicyKey &&
-            existing.backgroundWorkPolicyKey === backgroundWorkPolicyKey &&
+            forkBackgroundWorkPolicyMatches(
+              existing.backgroundWorkPolicyKey,
+              backgroundWorkPolicyKey,
+            ) && // fork: live-turn-guard
             ((yield* liveProcessRunsBackgroundWork(existing)) ||
               openAppToolCalls.size > 0 ||
-              (yield* owedWakeTasksForNativeThread(nativeThreadId)).length > 0)
+              (yield* holdsScheduledWork(nativeThreadId))) // fork: live-turn-guard
               ? existing.queryPolicyKey
               : openedQueryPolicyKey;
           const promptSuggestionsSetting = yield* promptSuggestionsEnabled;
@@ -16973,6 +16981,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               !hasClaudeQueryEnded(existing) &&
               !existing.query.lostStdioRoute?.()
             ) {
+              rememberForkDeferredToolNotice(
+                // fork: live-turn-guard
+                existing,
+                turnInput.message.createdBy,
+                existing.backgroundWorkPolicyKey,
+                backgroundWorkPolicyKey,
+              );
               return existing;
             }
           }
@@ -17849,6 +17864,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // An init that arrived before this turn attached, as on a reused session.
               yield* announceAutoFallback(context, querySession);
+              const deferredToolNotice = takeForkDeferredToolNotice(querySession); // fork: live-turn-guard
+              if (deferredToolNotice !== undefined)
+                yield* emitSystemNotice(
+                  context,
+                  `deferred-tool-settings:${context.providerTurnId}`,
+                  deferredToolNotice,
+                );
               yield* emitProviderEvent({
                 type: "provider_turn.updated",
                 driver: CLAUDE_PROVIDER,
