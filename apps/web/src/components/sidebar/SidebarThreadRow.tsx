@@ -1470,8 +1470,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ) : null}
     </span>
   );
-  // fork: bots, inbox
-  const title = ForkRow.rowTitle(plainTitle, props, isRenaming);
+  // fork: bots, inbox, title-drift
+  const title = ForkRow.rowTitle(plainTitle, props, isRenaming, titleStretches);
 
   const prBadgeShape = useSharedThreadPullRequestBadge(
     thread.environmentId,

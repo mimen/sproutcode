@@ -43,7 +43,7 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Drop files onto a thread** (web/desktop): Drag files from your computer onto any thread row to open it and attach them to its composer.
 - **Pin and reorder**: Pin a thread from its menu or drag threads between **Pinned**, **Active**, and **Settled** (or drag out of **Snoozed** to wake). On mobile, use **Arrange threads** or **Move up / Move down** in the thread menu. Custom order syncs across devices (requires an up-to-date server).
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
-- **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project). A refresh icon beside a title means the thread has moved on to something else; press it to write a new title.
+- **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project). A tinted title with a refresh icon beside it, in the sidebar or the open thread's header, means the thread has moved on to something else; press the icon to write a new title. In an open thread on a phone, use the title's menu.
 
 ### Working section (beta)
 

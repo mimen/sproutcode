@@ -14,7 +14,8 @@ import { cn } from "../../lib/utils";
 import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow";
 import { BotInboxBadge } from "./ForkInboxBadge";
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkThreadOwnerMark";
-import { ForkTitleDrift } from "./ForkTitleDrift";
+import { ForkDriftedTitle } from "./ForkTitleDrift";
+import { sidebarRowItemFlexClassName } from "./sidebarRowLayout";
 
 type RowThread = ComponentProps<typeof ForkThreadBotMark>["thread"] & {
   readonly id: ThreadId;
@@ -48,13 +49,24 @@ export const rowTitle = (
     readonly inbox?: BotInboxCount | undefined;
   },
   isRenaming: boolean,
+  stretches: boolean,
 ) => (
   <>
     {row.bot ? null : <ForkThreadBotMark thread={row.thread} />}
-    {(!isRenaming && row.bot?.label) || title}
-    {!isRenaming && forkShowsTitleDrift(row.thread) ? (
-      <ForkTitleDrift environmentId={row.thread.environmentId} threadId={row.thread.id} />
-    ) : null}
+    {!isRenaming && !row.bot && forkShowsTitleDrift(row.thread) ? (
+      <ForkDriftedTitle
+        environmentId={row.thread.environmentId}
+        threadId={row.thread.id}
+        className={sidebarRowItemFlexClassName(
+          { id: "title", form: null, key: "title" },
+          stretches,
+        )}
+      >
+        {title}
+      </ForkDriftedTitle>
+    ) : (
+      (!isRenaming && row.bot?.label) || title
+    )}
     {row.inbox && !isRenaming ? <BotInboxBadge {...row.inbox} /> : null}
   </>
 );

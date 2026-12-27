@@ -12,6 +12,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useThreadShell } from "../../state/entities";
 import { forkBotOf } from "../../state/forkBots";
 import { forkBotIconInPlace } from "./forkThreadRow";
+import { ForkTitleDrift, type ForkDriftRow } from "./ForkTitleDrift";
 
 export function ForkBotIcon(props: {
   readonly bot: Pick<ForkBot, "icon" | "color"> | null;
@@ -37,16 +38,20 @@ export function ForkThreadBotMark(props: {
   return <ForkBotIcon bot={useAtomValue(forkBotOf(props))} size={16} />;
 }
 
-/** A row's title with its bot's icon before it. */
-export function ForkBotTitle(props: {
+/** A row's title with its bot's icon before it, or the mark that it is out of date after it. */
+export function ForkMarkedTitle(props: {
   readonly environmentId: EnvironmentId;
-  readonly botId: string;
-  readonly children: ReactNode;
+  readonly botId?: string | null;
+  readonly drift?: ForkDriftRow | null;
+  readonly children?: ReactNode;
 }) {
   return (
     <View className="flex-row items-center gap-2">
-      <ForkThreadBotMark environmentId={props.environmentId} botId={props.botId} />
+      {props.botId ? (
+        <ForkThreadBotMark environmentId={props.environmentId} botId={props.botId} />
+      ) : null}
       {props.children}
+      {props.drift ? <ForkTitleDrift row={props.drift} /> : null}
     </View>
   );
 }
