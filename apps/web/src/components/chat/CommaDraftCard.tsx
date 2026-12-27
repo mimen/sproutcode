@@ -4,16 +4,14 @@ import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxTint } from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ForkBotDraft } from "@t3tools/contracts/forkBotQuestions";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
   ArrowUpRightIcon,
+  CircleAlertIcon,
   ClockIcon,
-  PencilIcon,
+  InfoIcon,
   SendIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -24,13 +22,13 @@ import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { CommaClosedDraft, DraftRecipient } from "./CommaClosedDraft";
-import { DraftFiles, firstName, ForkDraftConversation } from "./ForkDraftConversation";
+import { CommaClosedDraft, DRAFT_SHEET, DraftRecipient } from "./CommaClosedDraft";
+import { DraftFiles, firstName, ForkDraftConversation, isPerson } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
   type CommaDraftControls,
   type CommaDraftItem,
-  type CommaDraftPage,
+  type CommaDraftProps,
   useCommaDraft,
 } from "./useCommaDraft";
 
@@ -40,13 +38,8 @@ export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   slack: SlackIcon,
 };
 
-export function CommaDraftCard(props: {
-  readonly environmentId: EnvironmentId;
-  readonly item: CommaDraftItem;
-  readonly page?: CommaDraftPage | undefined;
-  /** Its bot is rewriting it. */
-  readonly held?: boolean | undefined;
-}) {
+/** A small compose window, always live, on the sheet that holds the conversation it answers. */
+export function CommaDraftCard(props: CommaDraftProps) {
   const { environmentId, item } = props;
   const m = useMessages();
   const draft = useCommaDraft(props);
@@ -58,160 +51,175 @@ export function CommaDraftCard(props: {
     <section
       data-v2-item-type={item.type}
       aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
-      className="@container/draft min-w-0 rounded-2xl border border-primary/25 bg-card shadow-sm shadow-primary/8 dark:border-primary/50"
+      className="@container/draft max-w-[36rem] min-w-0"
     >
-      <DraftHeader item={item} Icon={Icon} />
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
       {draft.failed ? null : <ForkDraftConversation environmentId={environmentId} item={item} />}
-      <div className="flex min-w-0 flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-primary/4 p-3">
+      <div
+        className={cn(
+          DRAFT_SHEET,
+          "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
+        )}
+      >
+        <DraftHeader item={item} Icon={Icon} />
         <DraftFields item={item} draft={draft} />
-        <DraftNotes draft={item} />
-        {draft.error !== null ? (
-          <p role="alert" className="text-xs text-destructive">
-            {draft.error}
-          </p>
-        ) : null}
-        <DraftActions environmentId={environmentId} item={item} draft={draft} />
+        <DraftNotices item={item} draft={draft} />
+        <DraftActions {...props} draft={draft} />
       </div>
     </section>
   );
 }
 
-function DraftHeader({ item, Icon }: { item: CommaDraftItem; Icon: Icon }) {
+const HEAD =
+  "flex min-h-11 items-start gap-3 border-b border-foreground/6 px-4 py-2 dark:border-white/8";
+const HEAD_LABEL = "w-12 shrink-0 text-sm leading-7 text-muted-foreground";
+// Only iPhone and iPad browsers have touch-callout, and they zoom the page into a field under 16px.
+const FIELD =
+  "block field-sizing-content w-full resize-none bg-transparent text-sm outline-none supports-[-webkit-touch-callout:none]:text-base";
+
+function DraftHeader({ item, Icon }: { readonly item: CommaDraftItem; readonly Icon: Icon }) {
+  const gt = useGT();
+  const address = item.recipientAddress === item.recipientName ? "" : item.recipientAddress;
   return (
-    <div className="flex min-w-0 items-center gap-3 px-4 py-3">
-      <DraftRecipient item={item} Icon={Icon} />
-      <Button
-        size="xs"
-        variant="ghost-muted"
-        render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
-      >
-        <span className="max-sm:sr-only">
-          <T>Open in Comma</T>
-        </span>
-        <ArrowUpRightIcon aria-hidden />
-      </Button>
+    <div className={HEAD}>
+      <span className={HEAD_LABEL}>
+        <T context="who a message goes to">To</T>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <DraftRecipient name={item.recipientName} Icon={Icon} />
+        {address !== "" ? (
+          <bdi className="min-w-0 text-sm leading-7 wrap-anywhere text-muted-foreground tabular-nums @max-md/draft:pl-1.5">
+            {address}
+          </bdi>
+        ) : null}
+      </span>
+      {isPerson(item.recipientName) ? <Icon className="mt-1.5 size-4 shrink-0" /> : null}
+      <span className="mt-0.5 -mr-1.5 -ml-2 shrink-0">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={gt`Open in Comma`}
+                render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+              />
+            }
+          >
+            <ArrowUpRightIcon aria-hidden />
+          </TooltipTrigger>
+          <TooltipPopup>
+            <T>Open in Comma</T>
+          </TooltipPopup>
+        </Tooltip>
+      </span>
     </div>
   );
 }
 
-/** A labelled box that is plainly a text field. */
-function DraftField({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="group/field block cursor-text rounded-lg border border-input bg-card shadow-xs/5 ring-ring/24 transition-shadow hover:border-ring/50 has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-inset has-disabled:cursor-default has-disabled:opacity-64 dark:bg-input/32">
-      <span className="flex items-center justify-between px-3 pt-1.5 text-xs leading-4 text-muted-foreground">
-        {label}
-        <PencilIcon
-          aria-hidden
-          className="size-3 group-has-focus-visible/field:text-info-foreground"
-        />
-      </span>
-      {children}
-    </label>
-  );
-}
-
-const MESSAGE_TEXT =
-  "px-3 pt-0.5 pb-2.5 text-base leading-6 whitespace-pre-wrap wrap-anywhere sm:text-sm sm:leading-5.5";
-
-/** The words of the text box again, unseen, with a tint under the new ones. A text box has no marks. */
-function DraftTint({ before, text }: { before: string; text: string }) {
-  return (
-    <span
-      aria-hidden
-      dir="auto"
-      data-draft-tint
-      className={cn("pointer-events-none absolute inset-0 block text-transparent", MESSAGE_TEXT)}
-    >
-      {forkInboxTint(before, text).map(({ at, text: words, fresh }) =>
-        fresh ? (
-          <mark
-            key={at}
-            className="rounded-xs bg-info/16 box-decoration-clone py-0.5 text-transparent dark:bg-info/28"
-          >
-            {words}
-          </mark>
-        ) : (
-          <span key={at}>{words}</span>
-        ),
-      )}
-    </span>
-  );
-}
-
-function DraftFields({ item, draft }: { item: CommaDraftItem; draft: CommaDraftControls }) {
+function DraftFields({
+  item,
+  draft,
+}: {
+  readonly item: CommaDraftItem;
+  readonly draft: CommaDraftControls;
+}) {
   const gt = useGT();
   const m = useMessages();
   return (
     <>
       {draft.subject !== null ? (
-        <DraftField label={gt`Subject`}>
-          <input
+        <label className={cn(HEAD, "cursor-text")}>
+          <span className={HEAD_LABEL}>
+            <T>Subject</T>
+          </span>
+          <textarea
             aria-label={gt`Subject`}
             dir="auto"
+            rows={1}
             value={draft.subject}
-            disabled={draft.disabled}
-            onChange={(event) => draft.setSubject(event.currentTarget.value)}
-            onKeyDown={draft.onKeyDown}
-            className="block w-full bg-transparent px-3 pt-0.5 pb-1.5 text-base leading-6 font-medium outline-none sm:text-sm sm:leading-5.5"
+            readOnly={draft.disabled}
+            // It wraps like text, but a subject is one line.
+            onChange={(event) =>
+              draft.setSubject(event.currentTarget.value.replace(/\s*\n\s*/g, " "))
+            }
+            onKeyDown={(event) => {
+              draft.onKeyDown(event);
+              if (event.key === "Enter") event.preventDefault();
+            }}
+            className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 font-medium wrap-anywhere")}
           />
-        </DraftField>
+        </label>
       ) : null}
-      <DraftField label={gt`Message`}>
-        <span className="relative block">
-          {draft.before !== null ? <DraftTint before={draft.before} text={draft.text} /> : null}
-          <textarea
-            aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
-            dir="auto"
-            value={draft.text}
-            disabled={draft.disabled}
-            onChange={(event) => draft.setText(event.currentTarget.value)}
-            onBlur={draft.onBlur}
-            onKeyDown={draft.onKeyDown}
-            className={cn(
-              "relative block field-sizing-content min-h-14 w-full resize-none bg-transparent outline-none",
-              MESSAGE_TEXT,
-            )}
-          />
-        </span>
-        {item.attachments.length > 0 ? (
-          <span className="block px-3 pb-3">
-            <DraftFiles names={item.attachments} />
-          </span>
-        ) : null}
-      </DraftField>
+      <textarea
+        aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
+        dir="auto"
+        value={draft.text}
+        // Not disabled: a save that starts as the user comes back would take the focus away.
+        readOnly={draft.disabled}
+        onChange={(event) => draft.setText(event.currentTarget.value)}
+        onBlur={draft.onBlur}
+        onKeyDown={draft.onKeyDown}
+        className={cn(
+          FIELD,
+          "min-h-20 px-4 pt-3.5 pb-4 leading-5.5 whitespace-pre-wrap wrap-anywhere",
+        )}
+      />
+      {item.attachments.length > 0 ? (
+        <div className="px-4 pb-4">
+          <DraftFiles names={item.attachments} />
+        </div>
+      ) : null}
     </>
   );
 }
 
-/** What an open draft's last send or its conversation did since it was written. */
-function DraftNotes({
+function Notice({ urgent, children }: { readonly urgent?: boolean; readonly children: ReactNode }) {
+  const Glyph = urgent ? CircleAlertIcon : InfoIcon;
+  return (
+    <div
+      role={urgent ? "alert" : "status"}
+      className={cn(
+        "flex items-start gap-2 px-4 pb-3 text-sm leading-5 wrap-anywhere",
+        urgent ? "font-medium text-destructive-foreground" : "text-muted-foreground",
+      )}
+    >
+      <Glyph aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </div>
+  );
+}
+
+/** What the last send, Comma or the conversation did to the draft since it was written. */
+function DraftNotices({
+  item,
   draft,
 }: {
-  readonly draft: Pick<ForkBotDraft, "draftDelivery" | "moved" | "platform">;
+  readonly item: CommaDraftItem;
+  readonly draft: CommaDraftControls;
 }) {
   const m = useMessages();
-  const failure = commaDraftFailureLine(draft, m);
-  const moved = commaDraftMovedLine(draft.moved, m);
+  const failure = commaDraftFailureLine(item, m);
+  const moved = commaDraftMovedLine(item.moved, m);
   return (
     <>
+      {moved !== null ? <Notice>{moved}</Notice> : null}
+      {draft.editedInComma ? (
+        <Notice>
+          <T>Edited in Comma</T>
+        </Notice>
+      ) : null}
       {failure !== null ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={<p role="status" className="self-start text-xs text-destructive" />}
-          >
-            {failure}
-          </TooltipTrigger>
-          {draft.draftDelivery?.reason ? (
-            <TooltipPopup>{draft.draftDelivery.reason}</TooltipPopup>
-          ) : null}
-        </Tooltip>
+        <Notice urgent>
+          <Tooltip>
+            <TooltipTrigger render={<span />}>{failure}</TooltipTrigger>
+            {item.draftDelivery?.reason ? (
+              <TooltipPopup>{item.draftDelivery.reason}</TooltipPopup>
+            ) : null}
+          </Tooltip>
+        </Notice>
       ) : null}
-      {moved !== null ? (
-        <p role="status" className="wrap-anywhere text-xs text-muted-foreground">
-          {moved}
-        </p>
-      ) : null}
+      {draft.error !== null ? <Notice urgent>{draft.error}</Notice> : null}
     </>
   );
 }
@@ -227,63 +235,88 @@ function shortRecipient(name: string) {
 function DraftActions({
   environmentId,
   item,
+  onSend,
   draft,
-}: {
-  environmentId: EnvironmentId;
-  item: CommaDraftItem;
-  draft: CommaDraftControls;
-}) {
+}: CommaDraftProps & { readonly draft: CommaDraftControls }) {
+  const gt = useGT();
   const m = useMessages();
   const { disabled, snoozedUntil } = draft;
   const recipient = shortRecipient(item.recipientName);
+  const snooze = { environmentId, disabled, snooze: draft.snooze, size: "sm" as const };
   return (
-    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
-      <div className="me-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-        {draft.edited ? (
-          <Button size="sm" variant="ghost-muted" disabled={disabled} onClick={draft.undo}>
-            <Undo2Icon aria-hidden />
-            <T>Undo edits</T>
+    <div className="flex items-center gap-1 border-t border-foreground/6 p-2 dark:border-white/8">
+      {/* A page with its own send has its own snooze and dismiss too. */}
+      {onSend ? null : snoozedUntil ? (
+        <span className="flex shrink-0 items-center gap-1.5 pl-2 text-sm text-muted-foreground tabular-nums">
+          <ClockIcon aria-hidden className="size-3.5" />
+          {snoozeWakeLabel(snoozedUntil, { now: draft.now }, m)}
+          <Button
+            size="sm"
+            variant="ghost-muted"
+            aria-label={gt({ context: "verb, end a snooze now" })`Wake`}
+            disabled={disabled}
+            onClick={() => draft.snooze(null)}
+          >
+            <AlarmClockOffIcon aria-hidden />
+            <span className="@max-md/draft:hidden">
+              <T context="verb, end a snooze now">Wake</T>
+            </span>
           </Button>
-        ) : null}
-        {draft.editedInComma ? (
-          <T>Edited in Comma</T>
-        ) : snoozedUntil ? (
-          <>
-            <ClockIcon aria-hidden className="ms-1 size-3" />
-            {snoozeWakeLabel(snoozedUntil, { now: draft.now }, m)}
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={disabled}
-              onClick={() => draft.snooze(null)}
-            >
-              <AlarmClockOffIcon />
-              <T>Wake</T>
-            </Button>
-          </>
-        ) : null}
-      </div>
-      {snoozedUntil ? null : (
-        <SnoozeMenu
-          size="sm"
-          environmentId={environmentId}
-          disabled={disabled}
-          snooze={draft.snooze}
-        />
+        </span>
+      ) : (
+        <>
+          <span className="contents @max-md/draft:hidden">
+            <SnoozeMenu {...snooze} />
+          </span>
+          <span className="hidden @max-md/draft:contents">
+            <SnoozeMenu {...snooze} compact />
+          </span>
+        </>
       )}
-      <Button size="sm" variant="outline" disabled={disabled} onClick={draft.discard}>
-        <T>Discard</T>
-      </Button>
-      <Button size="sm" title={m(msg("Send (⌘↵)"))} disabled={!draft.canSend} onClick={draft.send}>
-        {draft.failed ? (
-          <T>Try again</T>
-        ) : recipient ? (
-          m(msg`Send to ${{ name: recipient }}`)
-        ) : (
-          <T>Send</T>
-        )}
-        <SendIcon aria-hidden />
-      </Button>
+      {draft.edited ? (
+        <Button
+          size="sm"
+          variant="ghost-muted"
+          aria-label={gt`Undo edits`}
+          disabled={disabled}
+          onClick={draft.undo}
+        >
+          <Undo2Icon aria-hidden />
+          <span className="@max-md/draft:hidden">
+            <T>Undo edits</T>
+          </span>
+        </Button>
+      ) : null}
+      <span className="flex-1" />
+      {onSend ? null : (
+        <Button size="sm-touch" variant="ghost-muted" disabled={disabled} onClick={draft.discard}>
+          <T>Discard</T>
+        </Button>
+      )}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              type="button"
+              disabled={!draft.canSend}
+              onClick={draft.send}
+              className="ml-1 inline-flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-foreground pr-2.5 pl-3 text-sm font-medium text-background shadow-sm outline-none hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-64"
+            />
+          }
+        >
+          <span className="truncate">
+            {draft.failed ? (
+              <T>Try again</T>
+            ) : recipient ? (
+              m(msg`Send to ${{ name: recipient }}`)
+            ) : (
+              <T>Send</T>
+            )}
+          </span>
+          <SendIcon aria-hidden className="size-3.5 shrink-0 opacity-80" />
+        </TooltipTrigger>
+        <TooltipPopup>{m(msg("Send (⌘↵)"))}</TooltipPopup>
+      </Tooltip>
     </div>
   );
 }

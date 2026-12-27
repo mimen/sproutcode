@@ -87,6 +87,8 @@ export function useInboxActions(): InboxActions {
           turnItemId: item.id,
           version: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
           text: item.text,
+          recipientAddress: item.recipientAddress,
+          platform: item.platform,
           ...(item.subject === undefined ? {} : { subject: item.subject }),
         });
         if (edit.text === item.text && edit.subject === undefined) return null;

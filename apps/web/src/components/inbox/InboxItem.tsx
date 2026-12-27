@@ -1031,19 +1031,9 @@ function OtherItem(
           environmentId={entry.environmentId}
           item={draft}
           held={working}
-          page={{
-            send: (action) => {
-              actions.sendDraft(entry, draft, action);
-              props.onClosed(entry);
-            },
-            snooze: (until) => {
-              void actions.snooze(entry, draft, until);
-              if (until) props.onClosed(entry);
-            },
-            discard: () => {
-              actions.dismiss(entry, draft);
-              props.onClosed(entry);
-            },
+          onSend={(action) => {
+            actions.sendDraft(entry, draft, action);
+            props.onClosed(entry);
           }}
         />
       ) : item?.type === "secret_request" ? (

@@ -1,7 +1,6 @@
 // fork: comma-drafts. What a draft card knows and can do, with nothing about how it looks.
 import { useAtomValue } from "@effect/atom-react";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -28,20 +27,17 @@ import { snoozedDraftUntil } from "./ForkInboxSnooze.logic";
 
 export type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
-/** A page that takes the card's buttons, so the user can undo them, and moves on by itself. */
-export interface CommaDraftPage {
-  readonly send: (action: ForkCommaDraftAction) => void;
-  readonly snooze: (until: string | null) => void;
-  readonly discard: () => void;
-}
-
-export function useCommaDraft(props: {
+export interface CommaDraftProps {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
-  readonly page?: CommaDraftPage | undefined;
+  /** Takes the send, for a page that lets the user undo it and has its own snooze and dismiss. */
+  readonly onSend?: ((action: ForkCommaDraftAction) => void) | undefined;
+  /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
-}) {
-  const { item, page } = props;
+}
+
+export function useCommaDraft(props: CommaDraftProps) {
+  const { item, onSend } = props;
   const m = useMessages();
   const now = `${useNowMinute()}Z`;
   const act = useAtomCommand(serverEnvironment.actOnCommaDraft, {
@@ -122,7 +118,7 @@ export function useCommaDraft(props: {
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
     };
-    if (page) page.send(action);
+    if (onSend) onSend(action);
     else void run(action);
   };
 
@@ -130,8 +126,6 @@ export function useCommaDraft(props: {
     text,
     /** Null for a message that has no subject line. */
     subject: item.subject === undefined ? null : subject,
-    /** What it said before its agent rewrote it, until the user edits the new words. */
-    before: text === item.text ? (forkInboxBefore(item)?.text ?? null) : null,
     edited: text !== original || subject !== (item.subject ?? ""),
     failed: item.draftDelivery?.state === "failed",
     snoozedUntil: snoozedDraftUntil(item, Date.parse(now)),
@@ -145,7 +139,7 @@ export function useCommaDraft(props: {
     /** For the message field. Moving within the card, or to nothing worth keeping, saves nothing. */
     onBlur: (event: FocusEvent<HTMLElement>) => {
       // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
-      if (page) return;
+      if (onSend) return;
       if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
       if (text !== item.text && text.trim().length > 0) void run({ type: "save", text });
     },
@@ -157,17 +151,12 @@ export function useCommaDraft(props: {
     },
     undo: () => {
       // A page saves nothing on its own, so there the agent's words wait for the send like any edit.
-      if (undoCommaDraftEdit(source, original) && !page) void run({ type: "save", text: original });
+      if (undoCommaDraftEdit(source, original) && !onSend)
+        void run({ type: "save", text: original });
     },
     send,
-    snooze: (until: string | null) => {
-      if (page) page.snooze(until);
-      else void run({ type: "snooze", snoozedUntil: until });
-    },
-    discard: () => {
-      if (page) page.discard();
-      else void run({ type: "discard" });
-    },
+    snooze: (until: string | null) => void run({ type: "snooze", snoozedUntil: until }),
+    discard: () => void run({ type: "discard" }),
     restore: () => void run({ type: "restore" }),
   };
 }

@@ -3,13 +3,7 @@ import { commaDraftClosedLabel } from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
-import {
-  ArrowUpRightIcon,
-  CheckCircle2Icon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, CheckCircle2Icon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -18,26 +12,21 @@ import { cn } from "../../lib/utils";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import type { Icon } from "../Icons";
 import { Button } from "../ui/button";
-import { ConversationMessages } from "./ForkDraftConversation";
+import { ConversationMessages, DRAFT_COLUMNS, Face, isPerson } from "./ForkDraftConversation";
 import { commaDraftSentAt, useSentConversation } from "./useCommaConversation";
 import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 
-/** Who a draft goes to: the app's logo, the person and their address. */
-export function DraftRecipient({ item, Icon }: { item: CommaDraftItem; Icon: Icon }) {
+/** The window a draft is written in, and the row it leaves behind. */
+export const DRAFT_SHEET =
+  "relative rounded-2xl bg-card shadow-xl ring-1 shadow-black/6 ring-foreground/7 dark:bg-linear-to-b dark:from-foreground/4 dark:to-foreground/4 dark:shadow-black/40 dark:ring-white/10";
+
+/** Who it goes to, as one object. A channel or group shows its app where a person has a face. */
+export function DraftRecipient({ name, Icon }: { readonly name: string; readonly Icon: Icon }) {
   return (
-    <>
-      <Icon className="size-6 shrink-0" />
-      <div className="flex min-w-0 flex-1 basis-40 flex-col">
-        <p dir="auto" className="text-sm leading-5 font-medium wrap-anywhere">
-          {item.recipientName}
-        </p>
-        {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-          <p className="text-xs leading-4 wrap-anywhere text-muted-foreground tabular-nums">
-            {item.recipientAddress}
-          </p>
-        ) : null}
-      </div>
-    </>
+    <span className="inline-flex min-h-7 max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-foreground/5 py-0.5 pr-2.5 pl-1.5 text-sm font-medium dark:bg-white/8">
+      {isPerson(name) ? <Face name={name} /> : <Icon className="size-4 shrink-0" />}
+      <bdi className="min-w-0 wrap-anywhere">{name}</bdi>
+    </span>
   );
 }
 
@@ -72,51 +61,42 @@ function useClosedLabel(item: CommaDraftItem) {
 function SentConversation({
   environmentId,
   item,
-  arrived,
 }: {
-  environmentId: EnvironmentId;
-  item: CommaDraftItem;
-  arrived: boolean;
+  readonly environmentId: EnvironmentId;
+  readonly item: CommaDraftItem;
 }) {
   const gt = useGT();
   const [all, setAll] = useState(false);
   const { before, sent } = useSentConversation(environmentId, item);
-  const chat = item.platform !== "gmail";
+  const bubbles = item.platform === "imessage";
   const earlier = all ? 0 : Math.max(0, before.length - 2);
-  const list = cn("flex flex-col px-4", chat && "gap-1.5");
   return (
     <>
       {before.length > 0 ? (
-        <div className="border-t border-border/70 pt-1.5 pb-1">
+        <ol className="border-t border-border/70 bg-foreground/3 py-1.5">
           {earlier > 0 ? (
-            <div className="px-2">
-              <Button size="xs" variant="ghost-muted" onClick={() => setAll(true)}>
-                <ChevronRightIcon aria-hidden />
-                {gt`${plural(earlier, {
-                  one: part`${{ count: earlier }} earlier message`,
-                  other: part`${{ count: earlier }} earlier messages`,
-                })}`}
-              </Button>
-            </div>
+            <li className={cn(DRAFT_COLUMNS, "py-0.5")}>
+              <span className="col-start-2 -ml-2">
+                <Button size="xs" variant="ghost-muted" onClick={() => setAll(true)}>
+                  {gt`${plural(earlier, {
+                    one: part`${{ count: earlier }} earlier message`,
+                    other: part`${{ count: earlier }} earlier messages`,
+                  })}`}
+                  <ChevronDownIcon aria-hidden />
+                </Button>
+              </span>
+            </li>
           ) : null}
-          <ol className={list}>
-            <ConversationMessages chat={chat} messages={before.slice(earlier)} />
-          </ol>
-        </div>
+          <ConversationMessages bubbles={bubbles} messages={before.slice(earlier)} todayIsPlain />
+        </ol>
       ) : null}
-      <ol
-        className={cn(
-          list,
-          "rounded-b-2xl border-t py-1.5",
-          chat && "py-3",
-          arrived ? "border-success/20 bg-success/5" : "border-border/70",
-        )}
-      >
+      <ol className="border-t border-border/70 py-2.5">
         <ConversationMessages
-          chat={chat}
+          bubbles={bubbles}
           messages={[sent]}
           after={before.at(-1)}
           subject={item.subject}
+          todayIsPlain
         />
       </ol>
     </>
@@ -129,82 +109,77 @@ export function CommaClosedDraft(props: {
   readonly Icon: Icon;
   readonly draft: Pick<CommaDraftControls, "disabled" | "error" | "restore">;
 }) {
-  const { item, Icon, draft } = props;
+  const { item, draft } = props;
   const [viewing, setViewing] = useState(false);
   const sent = item.draftStatus === "sent";
   const state = forkCommaDraftState(item);
   const arrived = state === "sent" || state === "delivered";
   const label = useClosedLabel(item);
   const open = sent && viewing;
-
-  const actions = (
-    <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <span
-        role="status"
-        className={cn(
-          "flex min-w-0 items-center gap-1.5 px-1 text-xs wrap-anywhere tabular-nums",
-          arrived ? "text-success-foreground" : "text-muted-foreground",
-        )}
-      >
-        {arrived ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
-        {label}
-      </span>
-      {state === "unknown" ? (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
-        >
-          <T>Check in Comma</T>
-          <ArrowUpRightIcon aria-hidden />
-        </Button>
-      ) : null}
-      {sent ? (
-        <Button
-          size="xs"
-          variant="ghost-muted"
-          aria-expanded={viewing}
-          onClick={() => setViewing(!viewing)}
-        >
-          {viewing ? <T>Hide</T> : <T>View message</T>}
-          {viewing ? <ChevronUpIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}
-        </Button>
-      ) : item.draftStatus === "open" ? null : (
-        <Button size="xs" variant="ghost-muted" disabled={draft.disabled} onClick={draft.restore}>
-          {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
-        </Button>
-      )}
-    </div>
-  );
-
+  const Chevron = viewing ? ChevronUpIcon : ChevronDownIcon;
   return (
     <section
       data-v2-item-type={item.type}
-      className={cn("@container/draft min-w-0 border bg-card", open ? "rounded-2xl" : "rounded-xl")}
+      className={cn("@container/draft max-w-[36rem] overflow-clip", DRAFT_SHEET)}
     >
-      {open ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pr-2 pl-4">
-          <DraftRecipient item={item} Icon={Icon} />
-          {actions}
-        </div>
-      ) : (
-        <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5 pr-2 pl-3.5">
-          <Icon className="size-4 shrink-0" />
-          <p className="min-w-0 flex-1 basis-40 truncate text-sm text-muted-foreground">
-            <bdi className="me-2.5 font-medium text-foreground">{item.recipientName}</bdi>
-            <bdi>{item.subject || item.text}</bdi>
-          </p>
-          {actions}
-        </div>
-      )}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-2 pl-2.5">
+        <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+          <DraftRecipient name={item.recipientName} Icon={props.Icon} />
+          <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+            {open
+              ? item.recipientAddress !== item.recipientName && item.recipientAddress
+              : item.subject || item.text}
+          </span>
+        </span>
+        <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+          <span
+            role="status"
+            className={cn(
+              "flex min-w-0 items-center gap-1.5 px-1 text-sm wrap-anywhere tabular-nums",
+              arrived ? "text-success-foreground" : "text-muted-foreground",
+            )}
+          >
+            {arrived ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
+            {label}
+          </span>
+          {state === "unknown" ? (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+            >
+              <T>Check in Comma</T>
+              <ArrowUpRightIcon aria-hidden />
+            </Button>
+          ) : null}
+          {sent ? (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              aria-expanded={viewing}
+              onClick={() => setViewing(!viewing)}
+            >
+              {viewing ? <T>Hide</T> : <T>View message</T>}
+              <Chevron aria-hidden />
+            </Button>
+          ) : item.draftStatus === "open" ? null : (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              disabled={draft.disabled}
+              onClick={draft.restore}
+            >
+              {state === "replied" ? <T>Reopen draft</T> : <T>Restore</T>}
+            </Button>
+          )}
+        </span>
+      </div>
       {draft.error !== null ? (
-        <p role="alert" className="px-4 pb-2 text-xs text-destructive">
+        <p role="alert" className="px-4 pb-3 text-sm text-destructive-foreground">
           {draft.error}
         </p>
       ) : null}
-      {open ? (
-        <SentConversation environmentId={props.environmentId} item={item} arrived={arrived} />
-      ) : null}
+      {open ? <SentConversation environmentId={props.environmentId} item={item} /> : null}
     </section>
   );
 }

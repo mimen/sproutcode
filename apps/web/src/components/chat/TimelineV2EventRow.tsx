@@ -91,7 +91,12 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
         </p>
       );
     }
-    return <CommaDraftCard environmentId={ctx.activeThreadEnvironmentId} item={item} />;
+    // The row clips at its edges, so the card's border and shadow need room inside it.
+    return (
+      <div className="pt-px pr-px pb-6 pl-4">
+        <CommaDraftCard environmentId={ctx.activeThreadEnvironmentId} item={item} />
+      </div>
+    );
   }
   if (item.type === "link_request") {
     return (

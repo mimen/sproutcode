@@ -368,11 +368,9 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
 
-  const conversation = page.getByRole("button", { name: /^Conversation/ });
+  const conversation = page.getByRole("button", { name: "Conversation" });
   await expect.element(conversation, { timeout: 5_000 }).toBeVisible();
-  await vi.waitFor(() =>
-    expect(conversation.element().textContent).toMatch(/^Conversation2Elena.*I need it by 2\./),
-  );
+  await vi.waitFor(() => expect(conversation.element().textContent).toContain("I need it by 2."));
   const message = page.getByLabelText("Message to Elena Ruiz");
   const undo = page.getByRole("button", { name: "Undo edits" });
   await expect.element(undo).not.toBeInTheDocument();
