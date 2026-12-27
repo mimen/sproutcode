@@ -34,7 +34,7 @@ If a hook needs more than six significant lines in one edit, move the branching 
 
 Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
 
-When both sides add imports, use Git's diff3 conflict style and try `node scripts/fork/resolveImports.ts --input path/to/conflicted.ts --output path/to/candidate.ts`. The candidate keeps both sets of named imports. Review their order and check for side effects before applying it. The tool leaves the original alone and refuses to overwrite an existing candidate.
+Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. It settles the ones where both sides only added lines or changed different imports, stages those files and prints what it put there. It never picks between two versions of a line and leaves files alone that someone has already worked on. In each settled file, still read what else upstream changed: new code there may need the fork's rule too.
 
 ## Upstream files
 

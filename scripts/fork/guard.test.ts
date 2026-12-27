@@ -8,8 +8,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { besideRules } from "./beside.ts";
 import { guard } from "./guard.ts";
-import { resolveImports } from "./resolveImports.ts";
 import { readsSource, ruleProblems } from "./rules.ts";
+import { settle } from "./settle.ts";
 import { answersIn, landings, thrownAway } from "./update.ts";
 
 type Files = Readonly<Record<string, string>>;
@@ -388,27 +388,56 @@ describe("contributing a fork hook", () => {
   });
 });
 
-describe("independent import conflicts", () => {
-  const ours = 'import { own } from "./fork.ts"; // fork: inbox\n';
-  const theirs = 'import { other } from "./upstream.ts";\n';
-  const conflict = (incoming: string, base = "") =>
-    `<<<<<<< HEAD\n${ours}||||||| base\n${base}=======\n${incoming}>>>>>>> nightly\n`;
+describe("conflicts that settle by themselves", () => {
+  const conflict = (ours: string, theirs: string, base = "") =>
+    `<<<<<<< HEAD\n${ours}||||||| base\n${base}=======\n${theirs}>>>>>>> nightly\n`;
+  const own = 'import { own } from "./fork.ts"; // fork: inbox\n';
+  const other = 'import { other } from "./upstream.ts";\n';
+  const body = "export const both = [own, other];\n";
 
-  it("keeps both additions in a separate candidate", () => {
-    const body = "export const both = [own, other];\n";
-    expect(resolveImports(conflict(theirs) + body, "file.ts")).toBe(ours + theirs + body);
+  it("keeps the fork's and upstream's imports, also when both changed the same group", () => {
+    expect(settle(conflict(own, other) + body, "file.ts").text).toBe(own + other + body);
+    const old = 'import { old } from "./old.ts";\n';
+    const renamed = 'import { old, more } from "./old.ts";\n';
+    expect(settle(conflict(old + own, renamed + other, old) + body, "file.ts")).toEqual({
+      text: own + renamed + other + body,
+      settled: [own + renamed + other],
+      left: 0,
+    });
   });
 
-  it("leaves collisions, replacements, side effects and unrelated conflicts for review", () => {
+  it("keeps lines that both sides added to the same list", () => {
+    const list = (inside: string) => `const props = {\n${inside}};\n`;
+    const mine = "  botId, // fork: bots\n";
+    expect(settle(list(conflict(mine, "  pinned,\n")), "file.ts").text).toBe(
+      list(mine + "  pinned,\n"),
+    );
+  });
+
+  it("leaves everything that needs a decision", () => {
+    const line = "  open(id);\n";
     for (const text of [
-      conflict('import { other as own } from "./upstream.ts";\n'),
-      conflict('import { other } from "./fork.ts";\n'),
-      conflict('import "./side-effect.ts";\n'),
-      conflict(theirs, "import { old } from './base.ts';\n"),
-      conflict(theirs) + conflict("call();\n"),
-      "const example = `\n" + conflict(theirs) + "`;\n",
+      // Both changed the same line, or one took out what the other changed.
+      conflict("  open(id, bot); // fork: bots\n", "  open(id, true);\n", line),
+      conflict("  open(id, bot); // fork: bots\n", "", line),
+      // Upstream has the fork's line now.
+      conflict("  close(id); // fork: bots\n  more(id);\n", "  more(id);\n"),
+      // Nobody can tell whose line it is.
+      conflict("  close(id);\n", "  more(id);\n"),
+      conflict(own, 'import { other as own } from "./upstream.ts";\n'),
+      conflict(own, 'import "./side-effect.ts";\n'),
+      "const example = `\n" + conflict(own, "`;\n"),
     ])
-      expect(resolveImports(text, "file.ts")).toBeUndefined();
+      expect(settle(text, "file.ts")).toEqual({ text, settled: [], left: 1 });
+  });
+
+  it("settles what it can and leaves the rest of the file open", () => {
+    const hard = conflict("call(own); // fork: inbox\n", "call(other);\n", "call();\n");
+    expect(settle(conflict(own, other) + hard, "file.ts")).toEqual({
+      text: own + other + hard,
+      settled: [own + other],
+      left: 1,
+    });
   });
 });
 
