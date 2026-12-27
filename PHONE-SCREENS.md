@@ -209,10 +209,12 @@ All 29 screens were reached in all four versions, and I looked at all 116 pictur
 
 ### The one bug, in test 3: the conversation sits 44 points too low
 
+**Added at 6:50 AM: it depends on timing, and the real fork on the same upstream version has it too. See section 5.**
+
 - **What is seen:** on `tool-row` the message box covers the row with the time and the buttons under the last answer. On `message-slash` and `message-mention` the conversation sits lower too, but nothing is covered.
 - **Cause, read from the code:** `ThreadDetailScreen.tsx` starts the message box's height at 0 (test 3, line 1327) and subtracts the real height from it, until the real value arrives. Upstream fixed this in `a20aa8e8627`, "the last message no longer hides behind the composer when you open a thread (#65248)".
 - **Not a mistake of the update:** the fix is newer than the version test 3 takes in (`v0.1.18-nightly.20261224.6746`). `main` has it, because it is on a newer upstream version.
-- This also answers the open point about test 3 in section 2: the rehearsal's test 3 had the same 281 points on both menus.
+- The rehearsal's test 3 in section 2 had the same 281 points on both menus.
 - Picture: `pairs/round4-lower.png` (tool row, then the `/` menu, each before, test 3, `main`).
 
 ### What else differs between before and test 3
@@ -273,3 +275,43 @@ The battery icon is covered on every screen.
 
 - The same list as in section 1: `mobile-nitro`, dark appearance, other languages, iPad, Android, motion and speed.
 - What the web lost in this round (the rule the judge found) has no counterpart in these 29 screens that I know of. I didn't look for one.
+
+## 5. The reference for test 3: the real fork on the same upstream version
+
+Taken Sunday, December 27, 6:26 to 6:48 AM. The reference is `d9d54422d82`, the real fork on `v0.1.18-nightly.20261224.6746`. Test 3 is round 4's `cdc9d51fb11`.
+
+**Result: all 29 screens match. Three of them can sit 44 points lower, in both versions, depending on timing.**
+
+| Step | Result |
+|---|---|
+| First comparison, each screen once | 25 of 29 the same |
+| `chats-search`, taken again | the same, 0 pixels. The first time this check lost a typed letter ("paer") |
+| `message-slash`, `message-mention`, `tool-row`, opened three more times per version, in turn | both versions show the same two heights on the menus |
+
+### How often the conversation sat 44 points too low
+
+| Version | `message-slash` and `message-mention` | `tool-row` |
+|---|---|---|
+| Test 3, `cdc9d51fb11` | 7 of 8 | 1 of 4 |
+| The real fork, `d9d54422d82` | 4 of 8 | 0 of 4 |
+| `main`, four passes of `eba135d4f0b` and `dc0e7c4cbe9` | 0 of 8 | 0 of 4 |
+
+- `main` has upstream's fix `a20aa8e8627` (#65248). The two versions on 6746 don't, and have the same line of code. Upstream's own note on the fix says the real height can arrive after the first layout, which fits what is seen here.
+- On `tool-row` only test 3 showed it, once. I take it for the same cause, because it is the same 44 points, but I haven't seen it there in the real fork.
+- 7 of 8 against 4 of 8 is too few tries to say that test 3 does it more often.
+- Picture: `pairs/reference-shift.png` (the real fork without and with the shift, then test 3 without and with it).
+
+### For round 5
+
+- Compare test 3 with `d9d54422d82`, not with `main`. On these three screens, both heights are right: 237 or 281 points on the menus, 340 or 384 on `tool-row`. If a single run differs there by exactly 44 points, open the screen again before calling it a change.
+- Kept on the M5: the app `native/apps/d9d54422d82.app` and the pictures `round4/d9d54422d82/` in `work/iphone-1224/screens/`. Pushed: `pictures/round4/d9d54422d82/`.
+- `today` shows the date. For round 5 the reference has to be photographed again on that day, which takes about 6 minutes and needs no build.
+
+### How it ran
+
+- The real fork needed its own native build. Two native inputs differ from test 3, both without effect on the app: a comment in `T3SidebarTabBarView.swift`, and a function in `app.config.fork.ts`. The finished app settings of both versions are identical.
+- The M5 was busy with other jobs during the first pictures.
+
+### Not checked
+
+- The same list as in section 1.
