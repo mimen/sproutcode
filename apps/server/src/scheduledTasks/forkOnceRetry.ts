@@ -5,7 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Exit from "effect/Exit";
 
 const ONCE_RETRY_DELAY_SECONDS = 60;
-const ONCE_RETRY_WINDOW_MS = 15 * 60_000;
+export const ONCE_RETRY_WINDOW_MS = 15 * 60_000;
 
 const PERMANENT_ONCE_ERROR_RE =
   /archived|deleted|not found|does not exist|disabled|policy|invalid|unsupported|permission|unauthorized/i;
