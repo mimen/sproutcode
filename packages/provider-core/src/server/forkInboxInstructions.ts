@@ -9,3 +9,28 @@ export const forkInboxInstructions = `- Answer the current sender directly. Befo
 
 export const forkAcpQuestionExample =
   'Call t3_ask_user with {"questions":[{"header":"…","question":"…","context":"…","options":[{"label":"…","description":"…"}]}]}. Each decision gets its own entry.';
+
+export function forkWithInboxInstructions(sections: ReadonlyArray<string>): ReadonlyArray<string> {
+  const [orchestration, links, ...rest] = sections;
+  const intro = "Ordinary coding tasks need no T3 tools.\n\n";
+  const login = "- A login, token,";
+  const at = orchestration?.indexOf(intro) ?? -1;
+  if (
+    orchestration === undefined ||
+    at === -1 ||
+    at !== orchestration.lastIndexOf(intro) ||
+    links === undefined ||
+    !links.includes(login)
+  ) {
+    throw new Error(
+      "The upstream orchestration instructions changed. Check the Inbox section boundary and credential wording.",
+    );
+  }
+  const boundary = at + intro.length;
+  return [
+    orchestration.slice(0, boundary) + forkInboxInstructions,
+    orchestration.slice(boundary),
+    links.replace(login, "- A login credential, token,"),
+    ...rest,
+  ];
+}
