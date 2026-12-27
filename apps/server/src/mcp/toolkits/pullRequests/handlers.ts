@@ -1526,16 +1526,9 @@ const make = Effect.gen(function* () {
           return yield* new PullRequestProjectNotFoundError({ repository: "" });
         }
         // fork: pr-repository
-        const cwd = yield* forkPullRequestCwd(
-          input.repositoryPath,
-          pullRequestCwd(thread, project),
-          {
-            path,
-            fullAccess:
-              TaskFolders.projectCommandsForAgent(thread.linkOrigin, thread, maxRuntimeMode) ===
-              "permitted",
-          },
-        );
+        const own = pullRequestCwd(thread, project);
+        const access = { path, thread, maxRuntimeMode };
+        const cwd = yield* forkPullRequestCwd(input.repositoryPath, own, access);
         const create = (
           pushHooks?: Parameters<
             GitManager.GitManager["Service"]["createPullRequest"]

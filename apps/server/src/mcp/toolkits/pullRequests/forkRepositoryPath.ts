@@ -1,7 +1,10 @@
 // fork: pr-repository -- opens a PR from a checkout outside the thread's own project folder.
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
 
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import { PullRequestForgeError } from "./tools.ts";
 
 const PASS_PATH = "Pass repositoryPath, the absolute path of the checkout that has the branch.";
@@ -10,7 +13,11 @@ const PASS_PATH = "Pass repositoryPath, the absolute path of the checkout that h
 export const forkPullRequestCwd = Effect.fn("PullRequestsToolkit.forkPullRequestCwd")(function* <R>(
   repositoryPath: string | undefined,
   own: Effect.Effect<string, PullRequestForgeError, R>,
-  { fullAccess, path }: { readonly fullAccess: boolean; readonly path: Path.Path },
+  access: {
+    readonly path: Path.Path;
+    readonly thread: OrchestrationV2ThreadShell;
+    readonly maxRuntimeMode: RuntimeMode | undefined;
+  },
 ) {
   if (repositoryPath === undefined) {
     return yield* own.pipe(
@@ -25,12 +32,16 @@ export const forkPullRequestCwd = Effect.fn("PullRequestsToolkit.forkPullRequest
     );
   }
   // Below Full access a person approves what the agent does outside the thread's folder.
-  if (!fullAccess) {
+  const { thread } = access;
+  if (
+    TaskFolders.projectCommandsForAgent(thread.linkOrigin, thread, access.maxRuntimeMode) !==
+    "permitted"
+  ) {
     return yield* new PullRequestForgeError({
       detail: "repositoryPath needs Full access. This thread opens PRs from its own project only.",
     });
   }
-  if (!path.isAbsolute(repositoryPath)) {
+  if (!access.path.isAbsolute(repositoryPath)) {
     return yield* new PullRequestForgeError({
       detail: `repositoryPath must be absolute, not ${repositoryPath}.`,
     });
