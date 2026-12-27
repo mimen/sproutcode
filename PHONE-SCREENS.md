@@ -74,4 +74,93 @@ The notice covers a strip of the lists behind it on the screens where it showed.
 
 ## 2. Practice copy with tests 2 and 3
 
-Not photographed yet.
+A rehearsal, taken Saturday, December 26, 6:16 to 7:02 PM. "Before" is the practice copy `099f80dfdf5`, which both results contain. Test 2 is `8394ce36e7f`, test 3 is `1ef9e23d65f`.
+
+**Result: both tests break the button that leads to an open question, and `main` doesn't have that bug. The practice copy itself is missing the Inbox and Bots tabs.**
+
+| Compared with the practice copy | Same | Differ | Not reached |
+|---|---|---|---|
+| Test 2 | 24 of 29 | 1 (`message-slash`, not caused by the update) | `question`, and the 3 bot screens in both versions |
+| Test 3 | 11 of 29 | 14, listed below | `question` in test 3, the 3 bot screens in the practice copy |
+
+Pictures are in `pictures/099f80dfdf5/`, `pictures/8394ce36e7f/` and `pictures/1ef9e23d65f/`. Side by side: `pictures/pairs/test2-*.png` and `pictures/pairs/test3-*.png`.
+
+### Bug 1, in tests 2 and 3: the button to an open question does nothing
+
+- **To see it:** open the thread "Expenses", which has an open question further up. Tap "Lanterns · Replying" above the message box.
+- **Expected, and what the practice copy does:** the conversation jumps up to the question "Order forty lanterns?".
+- **What happens:** the conversation stays at the bottom, also after 30 seconds, and the button stays.
+- **How often:** test 2 failed 4 of 4 times, test 3 failed 1 of 1. The practice copy worked 4 of 4 times. `main` worked in all three passes of section 1.
+- **Cause, read from the code:** upstream's `4cb6ec524c1` (#56904) replaced the check whether the jump's target is loaded, in `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`. The new check knows messages and proposed plans, but not the fork's questions. The app then takes the target for missing and ends the jump. In test 2 it is lines 1099 to 1109, in test 3 lines 1133 to 1148. `main` has one more line there (1149): `if (String(item.id) === String(jumpMessageId)) return true; // fork: inbox`. I haven't tried that line in the test versions.
+- Picture: `pairs/test2-question.png` (practice copy, test 2, test 3).
+
+### Bug 2, in the practice copy and test 2: no Inbox and Bots tabs
+
+- **What is seen:** the tab bar has only Chats, pull requests and Settings. The Inbox opens by link, and then Chats is marked in the bar. The bot screens can't be reached.
+- **Cause, read from the code:** in `apps/mobile/modules/t3-native-controls/ios/T3SidebarTabBarView.swift` the practice copy goes through a `labels` list without "bots" and "inbox", so the bar never makes those two buttons. The fork commit it was made from, `92a1da5aeff`, names both in that loop (line 126). The app's own list of tabs does contain them.
+- Test 3 has the right loop again and shows both tabs. So its two new tabs repair the practice copy, they aren't a feature of the update.
+- Picture: `pairs/test3-chats.png`, `pairs/test3-bots.png`.
+
+### Not caused by test 2: the conversation's height behind the `/` and `@` menus
+
+The menu sometimes hides the last message, partly or wholly. I opened each of the two menus four times per version. It was hidden in at least one picture in 2 of 8 visits in the practice copy and in 2 of 8 in test 2, and sometimes it moved between pictures of one visit. The pixel count of a single run means nothing here. Picture: `pairs/test2-menu-heights.png` (two from the practice copy, three from test 2).
+
+### What differs in test 3
+
+| Screens | Practice copy | Test 3 | Cause |
+|---|---|---|---|
+| `chats`, `chats-group-folded`, `chats-search`, `chats-needs-you`, `inbox` | three tabs | also Inbox with "4", and Bots | Bug 2 above, gone in test 3 |
+| `inbox-sign-in`, `inbox-change-account`, `question-sign-in` | the account on the card, its hidden address on a second line | a heading "Account", the account in a grey row, its text cut off after "Signed in" | Upstream moved the account into its own part, `ProviderAccount.tsx`, from `14b1e5b6932` (#64198) on. I didn't look up which commit made which of these changes |
+| `form`, `form-picked` | "Or type a custom answer" | "Type your answer" | Upstream's `4e0c6b6833f` (#64347), on purpose |
+| `tool-row` | the tool's answer names `projectId` for every thread | it doesn't, and names `creationSource` | Fits upstream's `61c0857569b`, "agents get shorter thread and project lists (#64640)". Read from its title and files only |
+| `settled` | conversation right above the message box | 116 points higher | Not looked up. `main` shows test 3's height in all three passes |
+| `message-slash`, `message-mention` | message at 353 and 237 points from the top | 281 points in both, fully visible | **Open.** `main` has 237 in all three passes. Test 3 was opened only once, and this height varies anyway |
+
+Thirteen of test 3's screens were also compared with `main` (`dc0e7c4cbe9`): the 14 above without `chats-group-folded`, `chats-needs-you`, `form-picked` and `tool-row`, plus the three bot screens. Only the height behind the two menus differs, apart from times, the text cursor and the glint in `form`.
+
+### Every screen, and what is covered on it
+
+| Screen | Test 2 | Test 3 | Covered |
+|---|---|---|---|
+| `chats` | same | Inbox and Bots tabs | nothing |
+| `chats-group-folded` | same | Inbox and Bots tabs | nothing |
+| `chats-search` | same | Inbox and Bots tabs, seen through the keyboard | nothing |
+| `bots` | not reachable in either | reachable only in test 3 | nothing |
+| `bots-all` | not reachable in either | reachable only in test 3 | nothing |
+| `bots-finance` | not reachable in either | reachable only in test 3 | nothing |
+| `inbox` | same | Inbox and Bots tabs | nothing |
+| `inbox-question` | same | same | nothing |
+| `inbox-sign-in` | same | account row | nothing |
+| `inbox-task` | same | same | nothing |
+| `inbox-change-account` | same | account row | nothing |
+| `inbox-history` | same | same | nothing |
+| `today` | same | same | "Updated at" and its time |
+| `thread` | same | same | clock times |
+| `question-out-of-view` | same | same | clock times |
+| `question` | **not reached in test 2** | **not reached in test 3** | not compared |
+| `question-sign-in` | same | account row | "Worked for …", clock times |
+| `question-task` | same | same | "Worked for …", clock times |
+| `draft-card` | same | same | "Worked for …", clock times |
+| `inbox-draft` | same | same | nothing |
+| `message-slash` | height varies in both | height | clock times |
+| `message-mention` | same, height varies in both on repeats | height | clock times |
+| `answer-slash` | same | same | clock times |
+| `settings-thread-rows` | same | same | nothing |
+| `form` | same | text in the answer field | "Working for …", clock times |
+| `form-picked` | same | text in the answer field | "Working for …", clock times |
+| `chats-needs-you` | same | Inbox and Bots tabs | nothing |
+| `settled` | same | height | clock times |
+| `tool-row` | same | text of the tool's answer | "Worked for …", clock times |
+
+The battery icon is covered on every screen. No covered wording changed.
+
+### How it ran
+
+- Each version ran its own JavaScript and its own server. The practice copy and test 2 share one native build, because their 127 native inputs are identical. Test 3 got its own build.
+- The practice copy's pictures were taken once and used for both comparisons, apart from the repeats.
+
+### Not checked
+
+- The same list as in section 1.
+- Whether the missing tabs are also missing in the practice copy's `mobile-nitro`.
+- Other places that jump to a question or a message, such as a search result.
