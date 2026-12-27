@@ -1281,7 +1281,12 @@ export function resolveWorkingStartedAt(
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
 }): ThreadStatusPill | null {
-  const { thread } = input;
+  // fork: inbox. The pill treats only blocking Inbox input as pending.
+  const hasPendingUserInput = needsUserInput(input.thread);
+  const thread =
+    hasPendingUserInput === input.thread.hasPendingUserInput
+      ? input.thread
+      : { ...input.thread, hasPendingUserInput };
 
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
@@ -1298,7 +1303,7 @@ export function resolveThreadStatusPill(input: {
     dotClass: "bg-indigo-500 dark:bg-indigo-300/90",
     pulse: false,
   };
-  if (needsUserInput(thread) || thread.pendingSubagentRequest === "user_input") {
+  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return waitsOnlyOnUserAction(thread) ? needsYou : { ...needsYou, label: msg("Awaiting Input") };
   }
 
@@ -1375,7 +1380,7 @@ export function resolveThreadStatusPill(input: {
   if (backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? [])) return waiting;
 
   const hasPlanReadyPrompt =
-    !needsUserInput(thread) &&
+    !thread.hasPendingUserInput &&
     thread.interactionMode === "plan" &&
     isLatestRunSettled(thread.latestRun, thread.runtime) &&
     thread.hasActionableProposedPlan;
