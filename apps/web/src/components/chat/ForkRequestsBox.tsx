@@ -95,7 +95,11 @@ function RequestsBox({
                   key={forkInboxEntryId(entry)}
                   icon={<InboxKindIcon category={entry.category} via={entry.via} />}
                   title={entry.title}
-                  bot={topicOf(entry)}
+                  source={
+                    <span dir="auto" className="block truncate">
+                      {topicOf(entry)}
+                    </span>
+                  }
                   selected={questions.attached?.requestId === entry.key}
                   below={
                     <>
