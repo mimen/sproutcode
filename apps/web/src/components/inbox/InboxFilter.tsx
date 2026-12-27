@@ -152,12 +152,15 @@ export function InboxFilter(
           <Button
             size="sm"
             variant="ghost-muted"
+            aria-label={gt({ context: "verb, narrow the inbox" })`Filter`}
             disabled={props.open.length === 0 && props.filters.length === 0}
           />
         }
       >
         <ListFilterIcon />
-        {gt({ context: "verb, narrow the inbox" })`Filter`}
+        <span className="hidden @2xl/bar:inline">
+          {gt({ context: "verb, narrow the inbox" })`Filter`}
+        </span>
         {/* The chips have no room there. */}
         {props.filters.length > 0 && (
           <span className="tabular-nums sm:hidden">{props.filters.length}</span>

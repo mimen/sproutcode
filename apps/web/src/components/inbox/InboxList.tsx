@@ -19,11 +19,9 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
-  ArrowDownWideNarrowIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CircleCheckIcon,
-  LayersIcon,
   MessageSquareIcon,
 } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
@@ -32,14 +30,6 @@ import { cn } from "../../lib/utils";
 import { ProjectFavicon } from "../ProjectFavicon";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
-import {
-  Menu,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuRadioItemIndicator,
-  MenuTrigger,
-} from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { InboxNews } from "./InboxTalk";
@@ -236,49 +226,6 @@ export const filterInbox = (
       (search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search)),
   );
 
-/** Group or Sort. Its choice shows only when it is not the usual one. */
-function OrderMenu<T extends string>(props: {
-  name: string;
-  icon: ReactNode;
-  choices: readonly (readonly [T, string])[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  const { choices, value } = props;
-  const label = choices.find(([id]) => id === value)![1];
-  const usual = value === choices[0]![0];
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            size="xs"
-            variant={usual ? "ghost-muted" : "ghost"}
-            aria-label={`${props.name}: ${label}`}
-          />
-        }
-      >
-        {usual && props.icon}
-        {props.name}
-        {!usual && <span className="text-muted-foreground">{label}</span>}
-        <ChevronDownIcon className="size-3 opacity-70" />
-      </MenuTrigger>
-      <MenuPopup align="end">
-        <MenuRadioGroup value={value} onValueChange={(next) => props.onChange(next as T)}>
-          {choices.map(([id, text]) => (
-            <MenuRadioItem key={id} value={id} closeOnClick>
-              <span className="flex items-center justify-between gap-3">
-                {text}
-                <MenuRadioItemIndicator />
-              </span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
-  );
-}
-
 export function InboxList(props: {
   /** Already narrowed by the filter. */
   inbox: ReturnType<typeof useForkInbox>;
@@ -289,9 +236,7 @@ export function InboxList(props: {
   quickOnly: boolean;
   onQuickOnly: (quick: boolean) => void;
   grouping: ForkInboxGroupBy;
-  onGrouping: (grouping: ForkInboxGroupBy) => void;
   sort: ForkInboxSort;
-  onSort: (sort: ForkInboxSort) => void;
   selected: string | null;
   /** The item on screen, when its bot settled it there. */
   settled: ForkInboxEntry | null;
@@ -362,18 +307,6 @@ export function InboxList(props: {
     if (grouping === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
-  const groupings = [
-    ["priority", gt`Due date`],
-    ["kind", gt`Kind`],
-    ["bot", gt`Bot or thread`],
-    ["project", gt`Project`],
-    ["none", gt({ context: "no grouping" })`None`],
-  ] as const;
-  const sorts = [
-    ["due", gt`Due date`],
-    ["newest", gt`Newest`],
-    ["oldest", gt`Oldest`],
-  ] as const;
   const groupIcon = (key: string) => {
     if (grouping === "kind") return <InboxKindIcon category={key} className="size-3.5" />;
     if (grouping === "bot") return <InboxSourceIcon source={key} bots={bots} />;
@@ -386,7 +319,7 @@ export function InboxList(props: {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {nothingOpen && props.reports}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-3 pb-2">
+      <div className="flex shrink-0 items-center px-3 pt-3 pb-2">
         <ToggleGroup
           aria-label={gt`Filter inbox`}
           value={[props.quickOnly ? "quick" : "all"]}
@@ -406,22 +339,6 @@ export function InboxList(props: {
             </ToggleGroupItem>
           )}
         </ToggleGroup>
-        <span className="ms-auto flex items-center">
-          <OrderMenu
-            name={gt({ context: "verb, arrange the list under headings" })`Group`}
-            icon={<LayersIcon />}
-            choices={groupings}
-            value={grouping}
-            onChange={props.onGrouping}
-          />
-          <OrderMenu
-            name={gt({ context: "verb, order the list" })`Sort`}
-            icon={<ArrowDownWideNarrowIcon />}
-            choices={sorts}
-            value={sort}
-            onChange={props.onSort}
-          />
-        </span>
       </div>
       {first && search === "" && !props.quickOnly && (
         <div className="shrink-0 border-b px-2 pb-1.5" onKeyDown={walkInboxLines}>

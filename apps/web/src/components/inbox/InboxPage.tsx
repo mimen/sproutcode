@@ -73,6 +73,7 @@ import { InboxFilter, InboxFilterChips } from "./InboxFilter";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList } from "./InboxList";
 import { InboxListPane } from "./InboxListPane";
+import { InboxOrder } from "./InboxOrder";
 import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
 import { inboxSession } from "./inboxSession";
 import { InboxUpdates } from "./InboxUpdates";
@@ -527,13 +528,15 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <WorkspacePageHeader electron={isElectron} className="border-b">
+        <WorkspacePageHeader electron={isElectron} className="@container/bar border-b max-sm:gap-2">
           <InboxIcon aria-hidden className="size-4 shrink-0 max-sm:hidden" />
           <h1 className="text-sm font-medium">{gt`Inbox`}</h1>
           {count > 0 && (
-            <Badge size="sm" variant="input">
-              {count}
-            </Badge>
+            <span className="hidden @md/bar:flex">
+              <Badge size="sm" variant="input">
+                {count}
+              </Badge>
+            </span>
           )}
           <ToggleGroup
             aria-label={gt`Inbox view`}
@@ -549,20 +552,22 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             </ToggleGroupItem>
             <ToggleGroupItem value="history">{gt`History`}</ToggleGroupItem>
           </ToggleGroup>
-          <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
-          <InboxFilter
-            {...{ filters, places, bots }}
-            onToggle={toggleFilter}
-            open={inbox.open}
-            count={shown.open.length}
-          />
-          {filters.length > 0 && (
-            <div className="flex min-w-0 shrink items-center gap-1.5 overflow-x-auto [-webkit-app-region:no-drag] max-sm:hidden">
-              <InboxFilterChips {...{ filters, places, bots }} onToggle={toggleFilter} />
-            </div>
-          )}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
-            <UndoStatus reading={reading} />
+          <span aria-hidden className="hidden h-4 w-px shrink-0 bg-border @md/bar:block" />
+          <div className="flex min-w-0 shrink items-center overflow-x-auto [-webkit-app-region:no-drag] [scrollbar-width:none]">
+            <InboxFilter
+              {...{ filters, places, bots }}
+              onToggle={toggleFilter}
+              open={inbox.open}
+              count={shown.open.length}
+            />
+            {view === "queue" && (
+              <InboxOrder
+                grouping={grouping}
+                onGrouping={setGrouping}
+                sort={sort}
+                onSort={setSort}
+              />
+            )}
             {searching ? (
               <div className="flex w-56 min-w-0 items-center gap-1">
                 <Input
@@ -602,6 +607,14 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
               </Button>
             )}
           </div>
+          {filters.length > 0 && (
+            <div className="flex min-w-0 shrink items-center gap-1.5 overflow-x-auto [-webkit-app-region:no-drag] max-sm:hidden">
+              <InboxFilterChips {...{ filters, places, bots }} onToggle={toggleFilter} />
+            </div>
+          )}
+          <div className="ms-auto flex min-w-0 items-center max-md:shrink-0 [-webkit-app-region:no-drag]">
+            <UndoStatus reading={reading} />
+          </div>
         </WorkspacePageHeader>
         {empty ? (
           standing
@@ -640,12 +653,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   <InboxList
                     inbox={shown}
                     {...{ bots, places, filters, sort }}
-                    onSort={setSort}
                     search={words}
                     quickOnly={quickOnly}
                     onQuickOnly={setQuickOnly}
                     grouping={grouping}
-                    onGrouping={setGrouping}
                     settled={settled}
                     selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
                     onSelect={(chosenEntry) => show(chosenEntry)}

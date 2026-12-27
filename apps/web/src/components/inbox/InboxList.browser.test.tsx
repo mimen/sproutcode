@@ -162,9 +162,7 @@ describe("InboxList right-click menu", () => {
           quickOnly={false}
           onQuickOnly={() => {}}
           grouping="priority"
-          onGrouping={() => {}}
           sort="due"
-          onSort={() => {}}
           places={places}
           filters={[]}
           selected={null}
@@ -234,9 +232,7 @@ describe("InboxList right-click menu", () => {
           quickOnly={false}
           onQuickOnly={() => {}}
           grouping="priority"
-          onGrouping={() => {}}
           sort="due"
-          onSort={() => {}}
           places={places}
           filters={[]}
           selected={null}
