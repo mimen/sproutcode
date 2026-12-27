@@ -1,6 +1,7 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import {
+  FORK_INBOX_THREAD_SOURCE,
   type ForkInboxHistoryRow,
   type ForkInboxRow,
   type ForkInboxUpdateRow,
@@ -166,6 +167,18 @@ export const forkInboxBotKey = (entry: {
   readonly environmentId: string;
   readonly botId: string;
 }) => `${entry.environmentId}\n${entry.botId}`;
+
+/** The ordinary thread a `forkInboxBotKey` stands for, or null for a bot's. */
+export function forkInboxKeyThread(key: string) {
+  const at = key.indexOf("\n");
+  const botId = key.slice(at + 1);
+  return isForkInboxThreadSource(botId)
+    ? {
+        environmentId: EnvironmentId.make(key.slice(0, at)),
+        threadId: ThreadId.make(botId.slice(FORK_INBOX_THREAD_SOURCE.length)),
+      }
+    : null;
+}
 
 /** `entries` come ordered, and stay so inside each group. */
 export function groupForkInbox<T extends ForkInboxEntry>(

@@ -38,6 +38,7 @@ import { ScrollArea } from "../ui/scroll-area";
 import { INBOX_LANE, MessageReply } from "./InboxItem";
 import { InboxOpenRequests, InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
 import { InboxFoldLine, InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
+import { InboxSource } from "./InboxSource";
 import { inboxSession } from "./inboxSession";
 import type { InboxActions } from "./useInboxActions";
 
@@ -84,7 +85,7 @@ export function InboxReports(props: {
             icon={<FileTextIcon aria-hidden className="size-4" />}
             title={line.briefing.report}
             takeaway={line.briefing.takeaway}
-            bot={bots.name(forkInboxBotKey(line.briefing))}
+            source={<InboxSource source={forkInboxBotKey(line.briefing)} bots={bots} />}
             end={requests > 0 && <InboxOpenRequests count={requests} />}
             selected={line.id === props.selected}
             onClick={() => props.onSelect(line.briefing)}

@@ -4851,6 +4851,7 @@ export default function ChatView(props: ChatViewProps) {
                 />
 
                 <ThreadDetailsPanelHost
+                  {...(isServerThread ? { forkQuestions } : {})} // fork: inbox
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}

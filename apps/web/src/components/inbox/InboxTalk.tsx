@@ -30,10 +30,10 @@ import { cn } from "../../lib/utils";
 import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
 import { useEnvironment } from "../../state/environments";
 import ChatMarkdown from "../ChatMarkdown";
-import { ForkBotIcon } from "../Sidebar.forkBots";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { inboxSession } from "./inboxSession";
+import { InboxSourceIcon } from "./InboxSource";
 
 type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
 type Bots = ReturnType<typeof useInboxBots>;
@@ -170,7 +170,7 @@ function Theirs(props: {
   return (
     <div className="flex items-start gap-2.5">
       <span className="flex h-5 shrink-0 items-center">
-        <ForkBotIcon bot={props.bots.of(key)} className="size-4" />
+        <InboxSourceIcon source={key} bots={props.bots} className="size-4" />
       </span>
       <div className="min-w-0 flex-1 text-sm">
         <div className="flex items-center gap-2 leading-5">

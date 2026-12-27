@@ -34,7 +34,10 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { type ForkInboxFacts, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
-import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
+import {
+  type ForkInboxItemResult,
+  isForkInboxThreadSource,
+} from "@t3tools/contracts/forkInboxList";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
@@ -92,6 +95,7 @@ import {
   useSettleInboxPullRequest,
 } from "./InboxPullRequest";
 import { InboxReply } from "./InboxReply";
+import { InboxSourceIcon } from "./InboxSource";
 import { InboxNews, InboxTalk, useInboxExchange } from "./InboxTalk";
 import { InboxTint } from "./InboxTint";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
@@ -144,10 +148,11 @@ function Frame(props: {
             <ArrowLeftIcon />
           </Button>
         )}
+        <InboxSourceIcon source={forkInboxBotKey(entry)} bots={props.bots} />
         <Link
           to="/$environmentId/$threadId"
           params={buildThreadRouteParams(inboxThreadRef(entry))}
-          title={gt`Open the bot's thread`}
+          title={gt`Open thread`}
           className="min-w-0 truncate rounded font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {props.bots.name(forkInboxBotKey(entry))}
@@ -506,6 +511,7 @@ function QuestionItem(
   const { answerable, answers, ready, select, type, send, finish, draftKey } = question;
   const { exchange, before, talks, canOperate, say } = question;
   const task = single?.forkTask === true && !single.forkSignInInstanceId;
+  const ownThread = isForkInboxThreadSource(entry.botId);
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
@@ -601,7 +607,7 @@ function QuestionItem(
           }
           onTakeBack={entry.startedThreadId ? () => void actions.takeBack(entry) : undefined}
           onThread={
-            single?.forkRevision && thread && !entry.startedThreadId
+            single?.forkRevision && thread && !entry.startedThreadId && !ownThread
               ? async () => {
                   const started = await actions.startThread(
                     entry,
@@ -965,7 +971,7 @@ function OtherItem(
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }
             onThread={
-              draft && entry.startedThreadId
+              (draft && entry.startedThreadId) || isForkInboxThreadSource(entry.botId)
                 ? undefined
                 : async () => {
                     const started = await actions.startThread(
