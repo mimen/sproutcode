@@ -1,3 +1,4 @@
+import { createForkCommaDraftCommands } from "./forkCommaDraftCommands.ts"; // fork: comma-drafts
 import {
   errorI18nMessage,
   type MarkedText,
@@ -1569,6 +1570,7 @@ export function createServerEnvironmentAtoms<R, E>(
   );
 
   return {
+    ...createForkCommaDraftCommands(runtime), // fork: comma-drafts
     configValueAtom,
     skillMentionsAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
@@ -2272,34 +2274,6 @@ export function createServerEnvironmentAtoms<R, E>(
     createGuestShare: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,
-    }),
-    // fork: comma-drafts
-    getCommaDraftHistory: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:fork-comma-drafts:history",
-      tag: WS_METHODS.forkCommaDraftHistory,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) =>
-          JSON.stringify([
-            environmentId,
-            input.threadId,
-            input.turnItemId,
-            input.expected.draftId,
-            input.expected.draftUpdatedAt,
-            input.cursor,
-          ]),
-      },
-    }),
-    // fork: comma-drafts
-    actOnCommaDraft: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:fork-comma-drafts:act",
-      tag: WS_METHODS.forkCommaDraftAct,
-      concurrency: {
-        // Save, send and discard must never receive another action's result.
-        mode: "serial",
-        key: ({ environmentId, input }) =>
-          JSON.stringify([environmentId, input.threadId, input.turnItemId]),
-      },
     }),
     // The host leaves out expired links by its own clock, so an open list only has to ask again.
     guestShares: createEnvironmentRpcQueryAtomFamily(runtime, {
