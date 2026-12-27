@@ -192,3 +192,84 @@ Taken Saturday, December 26, 7:13 to 7:28 PM and 8:11 to 8:15 PM. Pictures are i
 In `main-then-message.png` the made-up agent says "TOOL REFUSED". That is this check's stand-in agent repeating an old request, not the app.
 
 Not checked: the new practice copy's other 23 screens, the same jumps on `mobile-nitro`, and a jump to a question in history that isn't loaded yet.
+
+## 4. Round 4: tests 2 and 3 against the new practice copy, and test 3 against `main`
+
+Taken Sunday, December 27, 2:00 to 2:21 AM, all four versions in one run. "Before" is `09999126b64`, test 2 is `4f0754d1b76`, test 3 is `cdc9d51fb11`, `main` is `dc0e7c4cbe9`.
+
+**Result: nothing of the fork is missing or broken on these 29 screens. Test 3 has one visible bug, and it is upstream's own.**
+
+| Comparison | Same | Differ |
+|---|---|---|
+| Test 2 against before | **29 of 29** | none |
+| Test 3 against before | 20 of 29 | 9, all explained below |
+| Test 3 against `main` | 26 of 29 | 3, all from the one upstream bug below |
+
+All 29 screens were reached in all four versions, and I looked at all 116 pictures. They are in `pictures/round4/`.
+
+### The one bug, in test 3: the conversation sits 44 points too low
+
+- **What is seen:** on `tool-row` the message box covers the row with the time and the buttons under the last answer. On `message-slash` and `message-mention` the conversation sits lower too, but nothing is covered.
+- **Cause, read from the code:** `ThreadDetailScreen.tsx` starts the message box's height at 0 (test 3, line 1327) and subtracts the real height from it, until the real value arrives. Upstream fixed this in `a20aa8e8627`, "the last message no longer hides behind the composer when you open a thread (#65248)".
+- **Not a mistake of the update:** the fix is newer than the version test 3 takes in (`v0.1.18-nightly.20261224.6746`). `main` has it, because it is on a newer upstream version.
+- This also answers the open point about test 3 in section 2: the rehearsal's test 3 had the same 281 points on both menus.
+- Picture: `pairs/round4-lower.png` (tool row, then the `/` menu, each before, test 3, `main`).
+
+### What else differs between before and test 3
+
+All of it looks the same on `main`, so the update brought it.
+
+| Screens | Before | Test 3 | Cause |
+|---|---|---|---|
+| `inbox-sign-in`, `inbox-change-account`, `question-sign-in` | the account with its hidden address on a second line | a heading "Account", the account in a grey row, its text cut off after "Signed in" | upstream's new account part, see section 2 |
+| `form`, `form-picked` | "Or type a custom answer" | "Type your answer" | upstream's `4e0c6b6833f` (#64347) |
+| `settled` | conversation right above the message box | 116 points higher | not looked up |
+| `tool-row` | the tool's answer names `projectId` for every thread | it names `creationSource` instead | fits upstream's `61c0857569b` (#64640) |
+
+Against `main`, five screens also read "Worked for 0s" instead of a number of ms. That is upstream's #65142 from section 1, newer than test 3. The text is covered, so those screens count as the same.
+
+### Every screen, and what is covered on it
+
+| Screen | Test 2 against before | Test 3 against before | Test 3 against `main` | Covered |
+|---|---|---|---|---|
+| `chats` | same | same | same | nothing |
+| `chats-group-folded` | same | same | same | nothing |
+| `chats-search` | same | same | same | nothing |
+| `bots` | same | same | same | nothing |
+| `bots-all` | same | same | same | nothing |
+| `bots-finance` | same | same | same | nothing |
+| `inbox` | same | same | same | nothing |
+| `inbox-question` | same | same | same | nothing |
+| `inbox-sign-in` | same | account row | same | nothing |
+| `inbox-task` | same | same | same | nothing |
+| `inbox-change-account` | same | account row | same | nothing |
+| `inbox-history` | same | same | same | nothing |
+| `today` | same | same | same | "Updated at" and its time |
+| `thread` | same | same | same | clock times |
+| `question-out-of-view` | same | same | same | clock times |
+| `question` | same | same | same | "Worked for …", clock times |
+| `question-sign-in` | same | account row | same | "Worked for …", clock times |
+| `question-task` | same | same | same | "Worked for …", clock times |
+| `draft-card` | same | same | same | "Worked for …", clock times |
+| `inbox-draft` | same | same | same | nothing |
+| `message-slash` | same | 44 points lower | 44 points lower | clock times |
+| `message-mention` | same | 44 points lower | 44 points lower | clock times |
+| `answer-slash` | same | same | same | clock times |
+| `settings-thread-rows` | same | same | same | nothing |
+| `form` | same | text in the answer field | same | "Working for …", clock times |
+| `form-picked` | same | text in the answer field | same | "Working for …", clock times |
+| `chats-needs-you` | same | same | same | nothing |
+| `settled` | same | 116 points higher | same | clock times |
+| `tool-row` | same | 44 points lower, and the tool's answer | 44 points lower | "Worked for …", clock times |
+
+The battery icon is covered on every screen.
+
+### How it ran
+
+- Each version ran its own JavaScript and its own server. Test 2 ran on the practice copy's native build, because their 127 native inputs are identical. Test 3 and `main` ran on their own builds.
+- Each screen was opened once per version.
+
+### Not checked
+
+- The same list as in section 1: `mobile-nitro`, dark appearance, other languages, iPad, Android, motion and speed.
+- What the web lost in this round (the rule the judge found) has no counterpart in these 29 screens that I know of. I didn't look for one.
