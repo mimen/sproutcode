@@ -98,6 +98,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${runtime}/work-log/threadFeed.test.ts`,
       `${runtime}/turnFoldReplies.test.ts`,
+      `${web}/chat/MessagesTimeline.logic.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },
