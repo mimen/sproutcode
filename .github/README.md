@@ -315,6 +315,7 @@ With the Comma messaging integration, agents can prepare drafts for review. Edit
 
 - Pick `/settle` from the slash menu or send it as the whole message. Settled threads appear as individual rows. Unsettle one to return it to its group. <!-- features: settle-command flat-settled -->
 - A one-shot thread stays open if it's pinned, still busy or waiting for an answer. <!-- features: one-shot -->
+- A small refresh mark beside a thread's title means the work has moved on from it. Press it to write a new title. The text generation model checks the title every five of your messages. <!-- features: title-drift -->
 - Use `/q` for open questions and the droplet (`/squeeze`) to look for unfinished work. Codex receives `$q` and `$squeeze` automatically. Nitro offers **Squeeze thread** under **+**. These shortcuts require the corresponding skills to be installed separately. <!-- features: questions-button -->
 - Start a thread on a machine you choose and move it into a project later. <!-- features: scratch-machine thread-project-move -->
 - Thread rows can show a separate pin, display status as an icon and omit the project label when there's no project. <!-- features: pin-chip compact-status no-project-label -->

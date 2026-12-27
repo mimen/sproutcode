@@ -22,6 +22,7 @@ import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.t
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts";
 import * as ForkOneShotSettleReactor from "./orchestration-v2/ForkOneShotSettleReactor.ts";
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts";
+import * as ForkTitleDriftReactor from "./orchestration-v2/ForkTitleDriftReactor.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
@@ -74,6 +75,9 @@ const jobs = Layer.mergeAll(
   ),
   started(ForkNewThreadReactor.ForkNewThreadReactor).pipe(
     Layer.provide(ForkNewThreadReactor.layer),
+  ),
+  started(ForkTitleDriftReactor.ForkTitleDriftReactor).pipe(
+    Layer.provide(ForkTitleDriftReactor.layer),
   ),
   started(CommaDrafts.CommaDrafts),
   ForkWatchRevive.layer.pipe(Layer.tap(() => runs("ForkWatchRevive"))),

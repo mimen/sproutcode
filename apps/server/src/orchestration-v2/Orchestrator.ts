@@ -20318,12 +20318,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "runtime-request.respond":
         yield* dispatchRuntimeRequestRespond(command, events, effects);
         break;
-      case "thread.user-input.snooze": // fork: inbox
-      case "fork.inbox.act": // fork: inbox
-      case "fork.inbox.record": // fork: inbox
-      case "comma_draft.record": // fork: comma-drafts
-        yield* dispatchForkRecord(command, emit(events, command), mapDispatchError(command));
-        break;
       case "thread.user-input.dismiss":
         yield* dispatchThreadUserInputDismiss(command, events, effects);
         break;
@@ -20548,6 +20542,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchLinkRequestRecord(command, events, effects);
         break;
       default:
+        // fork: inbox, comma-drafts, title-drift
+        if (Fork.isForkRecordCommand(command)) {
+          yield* dispatchForkRecord(command, emit(events, command), mapDispatchError(command));
+          break;
+        }
         return yield* dispatchUnsupported(command);
     }
     return {

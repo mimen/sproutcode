@@ -5,6 +5,8 @@ import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
+import { ForkTitleDrift } from "./ForkTitleDrift.tsx"; // fork: title-drift
+import { forkShowsTitleDrift } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: title-drift
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerActions } from "./forkThreadOwnersMenu.ts"; // fork: collab
 import { forkCardProps, ForkNoWords, ForkWords } from "./forkThreadCard.ts"; // fork: no-project-label, compact-status
@@ -737,7 +739,7 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
-> & { readonly multiSelected?: boolean };
+> & { readonly multiSelected?: boolean; readonly selectionMode?: boolean }; // fork: title-drift
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
@@ -945,8 +947,18 @@ export function threadCardLines(shown: ThreadCardProps, theme: Theme, m: Message
         ) : undefined
       }
       topTrailing={
-        context.inboxCount || props.hasQueuedMessages || props.pinned || hostPressure !== null ? ( // fork: inbox
+        forkShowsTitleDrift(thread) || // fork: title-drift
+        context.inboxCount ||
+        props.hasQueuedMessages ||
+        props.pinned ||
+        hostPressure !== null ? ( // fork: inbox
           <>
+            {/* fork: title-drift */}
+            <ForkTitleDrift
+              thread={thread}
+              color={tone.status ?? theme.warningForeground}
+              disabled={context.selectionMode === true}
+            />
             {/* fork: inbox */}
             <ForkInboxCount count={context.inboxCount} color={tone.muted} />
             {props.hasQueuedMessages ? (
@@ -1114,6 +1126,12 @@ function defaultThreadCard(
           </View>
         )}
         <View layout={STATUS_CLUSTER_LAYOUT}>
+          {/* fork: title-drift */}
+          <ForkTitleDrift
+            thread={thread}
+            color={tone.status ?? theme.warningForeground}
+            disabled={context.selectionMode === true}
+          />
           {/* fork: inbox */}
           <ForkInboxCount count={context.inboxCount} color={tone.muted} />
           {props.hasQueuedMessages ? (
@@ -1865,6 +1883,12 @@ function ThreadListRowView(props: ThreadRowData) {
               theme,
             )
           : null}
+        {/* fork: title-drift */}
+        <ForkTitleDrift
+          thread={thread}
+          color={tone.status ?? theme.warningForeground}
+          disabled={context.selectionMode === true}
+        />
         {/* fork: inbox */}
         <ForkInboxCount count={context.inboxCount} color={tone.muted} />
         {item.hasQueuedMessages ? (

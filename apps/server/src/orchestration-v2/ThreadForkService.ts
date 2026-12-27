@@ -17,6 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { withoutForkState } from "./ForkBotsShell.ts"; // fork: bots
 
 export interface ThreadForkPlanV2 {
   readonly targetThread: OrchestrationV2AppThread;
@@ -108,14 +109,6 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         delegatedFrom: _delegatedFrom,
         launchedFrom: _launchedFrom,
         workflowRun: _workflowRun,
-        // fork: bots — bot state belongs only to the source thread, never its forks.
-        botReport: _botReport,
-        botReply: _botReply,
-        botChatAt: _botChatAt,
-        botLimit: _botLimit,
-        ownerBotThreadId: _ownerBotThreadId,
-        coOwnerBotThreadIds: _coOwnerBotThreadIds, // fork: collab
-        botInbox: _botInbox,
         handoff: _handoff,
         movedSubagentBranches: _movedSubagentBranches,
         // The source's rewind is not the fork's to wait on.
@@ -123,7 +116,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
         group: _group,
         ...inherited
-      } = input.sourceProjection.thread;
+      } = withoutForkState(input.sourceProjection.thread); // fork: bots, collab, title-drift
       const contextThreadId = input.sideChat ? null : sideChatContextThreadId(sourceLineage);
       const targetThread: OrchestrationV2AppThread = {
         ...inherited,

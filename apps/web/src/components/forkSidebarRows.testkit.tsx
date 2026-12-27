@@ -130,6 +130,32 @@ it("shows a pin where the row layout puts it", async () => {
   ).not.toBeNull();
 });
 
+it("marks a title its thread has moved on from, and regenerates it when pressed", async () => {
+  const title = "Plan the trip";
+  const check = {
+    title,
+    userMessages: 5,
+    drifted: true,
+    checkedAt: "2026-03-17T19:12:28.000Z",
+  };
+  await using _app = await openApp([
+    thread("open", "Pay the band"),
+    thread("drifted", title, { titleCheck: check }),
+  ]);
+  const mark = page.getByRole("button", { name: "Title is out of date. Regenerate title" });
+  await expect.element(mark).toBeVisible();
+  expect(rowOf(title).contains(mark.element())).toBe(true);
+  expect(mark.elements()).toHaveLength(1);
+  await userEvent.click(mark);
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ threadId: "drifted", regenerateTitle: true }),
+    ),
+  );
+  // The press stays on the mark and does not open its thread.
+  expect(rowOf("Pay the band").querySelector('[aria-current="page"]')).not.toBeNull();
+});
+
 const SETTINGS_KEY = "t3code:client-settings:v1";
 const savedSettings = () =>
   JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<ClientSettings>;

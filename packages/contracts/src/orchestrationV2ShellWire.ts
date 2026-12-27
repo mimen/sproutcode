@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 
+import { FORK_SHELL_WIRE_POLICY } from "./forkShellWire.ts"; // fork: bots
 import type { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import type {
   OrchestrationV2AppThreadLineage,
@@ -123,13 +124,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   tags: "keep",
   group: "keep",
   toolOverrides: "keep",
-  botId: "keep", // fork: bots
-  botReport: "keep", // fork: bots
-  botReply: "keep", // fork: bots
-  botChatAt: "keep", // fork: bots
-  botLimit: "keep", // fork: bots
-  ownerBotThreadId: "keep", // fork: bots
-  coOwnerBotThreadIds: "keep", // fork: collab
+  ...FORK_SHELL_WIRE_POLICY, // fork: bots, collab, title-drift
   lastResultAt: "null",
   lastVisitedAt: "null",
   opens: "null",

@@ -61,6 +61,8 @@ export interface StoryOptions extends Pick<
   >;
   /** fork: bots. Runs the reactor that keeps a bot's work going when its run fails. */
   readonly forkBots?: true;
+  /** fork: title-drift. Answers the check of whether a thread's title still fits. */
+  readonly forkTitleModel?: ForkBotsRuntime.StoryTitleModel;
   /** Effect types the story makes fail on purpose; any other failed effect fails the story. */
   readonly expectedFailedEffects?: ReadonlyArray<string>;
 }
@@ -88,6 +90,7 @@ const run = Effect.fn("Story.run")(function* (
     providers,
     settings,
     forkBots: runsForkBots,
+    forkTitleModel, // fork: title-drift
     ...harnessOptions
   }: StoryOptions & {
     readonly providers: ReadonlyArray<readonly [string, StubAdapter.StoryProviderConfig]>;
@@ -146,7 +149,7 @@ const run = Effect.fn("Story.run")(function* (
     ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
   );
   const sql = Context.get(runtime, SqlClient.SqlClient);
-  const forkBots = runsForkBots ? yield* ForkBotsRuntime.make(runtime) : undefined; // fork: bots
+  const forkBots = runsForkBots ? yield* ForkBotsRuntime.make(runtime, forkTitleModel) : undefined; // fork: bots, title-drift
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];

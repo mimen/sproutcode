@@ -347,6 +347,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
   },
   {
+    id: "title-drift",
+    does: "A thread's row marks a title its work has moved on from, and pressing the mark writes a new one.",
+    labels: ["title-drift"],
+    jobs: ["ForkTitleDriftReactor"],
+    tests: [
+      "apps/server/stories/ForkTitleDrift.story.ts",
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+    ],
+  },
+  {
     id: "one-shot",
     does: "A one-shot thread settles by itself when its work is done.",
     labels: ["one-shot"],

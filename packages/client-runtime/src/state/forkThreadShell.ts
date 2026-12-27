@@ -16,6 +16,8 @@ export interface ForkThreadShell {
   readonly coOwnerBotThreadIds?: ReadonlyArray<ThreadId>;
   /** Another thread's agent sent the latest run's message. */
   readonly latestRunAgentSent?: boolean;
+  /** The thread's work has moved on from its title. */
+  readonly titleDrifted?: boolean;
 }
 
 export const forkThreadShell = (
@@ -36,4 +38,5 @@ export const forkThreadShell = (
   ...(thread.ownerBotThreadId ? { ownerBotThreadId: thread.ownerBotThreadId } : {}),
   ...(thread.coOwnerBotThreadIds ? { coOwnerBotThreadIds: thread.coOwnerBotThreadIds } : {}),
   ...(thread.latestRunAgentSent ? { latestRunAgentSent: true } : {}),
+  ...(thread.titleCheck?.drifted ? { titleDrifted: true } : {}),
 });

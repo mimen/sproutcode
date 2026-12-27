@@ -1,4 +1,4 @@
-import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
+import { forkRowBadges } from "./forkRowBadges"; // fork: inbox, title-drift
 import { forkBotInPlace, ForkBotTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkRowContent, forkRowLayout, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
@@ -2453,8 +2453,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   };
   const showsError =
     (rawStatus === "failed" || rawStatus === "limited") && Boolean(thread.runtime?.lastError);
-  // fork: inbox
-  const inboxBadge = props.inboxCount ? <ForkInboxCount count={props.inboxCount} /> : null;
+  const inboxBadge = forkRowBadges(props, handleRegenerateTitle); // fork: inbox, title-drift
   const hasTopTrailing = Boolean(
     inboxBadge || props.hasQueuedMessages || pinnedRow || hostPressure,
   );

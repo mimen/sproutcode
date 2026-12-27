@@ -5,6 +5,8 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+import { forkTitleDrift } from "./ForkTitleDrift.ts";
+
 /** Another thread's agent sent this message, here or over a link; not the user, not a schedule. */
 export const isForkAgentSentMessage = (
   message: Pick<OrchestrationV2ConversationMessage, "senderThreadId" | "linkedSender">,
@@ -37,7 +39,7 @@ export const isForkLatestRunAgentSent = (
     ? row.blocking_run_agent_sent
     : row.latest_run_agent_sent) === 1;
 
-/** What a thread's shell carries for bots. */
+/** What the fork adds to a thread's shell. */
 export const forkBotShell = (
   thread: Pick<
     OrchestrationV2AppThread,
@@ -49,6 +51,9 @@ export const forkBotShell = (
     | "ownerBotThreadId"
     | "coOwnerBotThreadIds"
     | "lineage"
+    | "title"
+    | "titleCheck"
+    | "lastTitleRegeneration"
   >,
   latestRunAgentSent = false,
 ) => ({
@@ -66,7 +71,21 @@ export const forkBotShell = (
   ...(thread.botReply ? { botReply: thread.botReply } : {}),
   ...(thread.botChatAt ? { botChatAt: thread.botChatAt } : {}),
   ...(thread.botLimit ? { botLimit: thread.botLimit } : {}),
+  ...forkTitleDrift(thread),
 });
+
+/** A thread as a fork of it starts: bot state and the check of its title stay with the source. */
+export const withoutForkState = ({
+  botReport: _botReport,
+  botReply: _botReply,
+  botChatAt: _botChatAt,
+  botLimit: _botLimit,
+  ownerBotThreadId: _ownerBotThreadId,
+  coOwnerBotThreadIds: _coOwnerBotThreadIds,
+  botInbox: _botInbox,
+  titleCheck: _titleCheck,
+  ...thread
+}: OrchestrationV2AppThread) => thread;
 
 /** The Chief of staff bot thread, the one place an unprompted picker is urgent enough to push. */
 export const CHIEF_OF_STAFF_THREAD_ID = "900fb89d-b896-40cd-abb5-a46c6da89ab5";

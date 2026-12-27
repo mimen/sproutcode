@@ -1,10 +1,12 @@
 import type { BotInboxCount } from "@t3tools/client-runtime/state/fork-bots-section";
+import { forkShowsTitleDrift } from "@t3tools/client-runtime/state/fork-title-drift";
 import {
   forkThreadOwnerIds,
   sidebarRowStatusCompact,
   type SidebarRowLayout,
   type SidebarRowToken,
 } from "@t3tools/client-runtime/thread-row-layout";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { SidebarSection } from "../Sidebar.logic";
@@ -12,8 +14,11 @@ import { cn } from "../../lib/utils";
 import { type ForkBotRowView, forkBotRowItemClassName } from "./forkBotRow";
 import { BotInboxBadge } from "./ForkInboxBadge";
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkThreadOwnerMark";
+import { ForkTitleDrift } from "./ForkTitleDrift";
 
-type RowThread = ComponentProps<typeof ForkThreadBotMark>["thread"] &
+type RowThread = ComponentProps<typeof ForkThreadBotMark>["thread"] & {
+  readonly id: ThreadId;
+} & Parameters<typeof forkShowsTitleDrift>[0] &
   Parameters<typeof forkThreadOwnerIds>[0];
 
 /** A bot row shows its own status in the thread's place, unless the bot waits on the user. */
@@ -34,7 +39,7 @@ export const rowClassName = (
     row.bot && statusInSlot && "[&_[class~='group/sidebar-status-slot']]:min-w-10",
   );
 
-/** The name a row draws: a bot's icon or a group lead's name before it, open Inbox items after. */
+/** The name a row draws: a bot's icon or a group lead's name before it, its marks after. */
 export const rowTitle = (
   title: ReactNode,
   row: {
@@ -47,6 +52,9 @@ export const rowTitle = (
   <>
     {row.bot ? null : <ForkThreadBotMark thread={row.thread} />}
     {(!isRenaming && row.bot?.label) || title}
+    {!isRenaming && forkShowsTitleDrift(row.thread) ? (
+      <ForkTitleDrift environmentId={row.thread.environmentId} threadId={row.thread.id} />
+    ) : null}
     {row.inbox && !isRenaming ? <BotInboxBadge {...row.inbox} /> : null}
   </>
 );

@@ -201,6 +201,7 @@
     "./state/fork-calendar-text": "./src/state/forkCalendarText.ts",
     "./state/fork-calendar-color": "./src/state/forkCalendarColor.ts",
     "./state/fork-times": "./src/state/forkTimes.ts",
+    "./state/fork-title-drift": "./src/state/forkTitleDrift.ts",
     "./state/fork-today": "./src/state/forkToday.ts",
     "./state/fork-inbox-briefings": "./src/state/forkInboxBriefings.ts",
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
