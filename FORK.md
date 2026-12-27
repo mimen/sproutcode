@@ -87,7 +87,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls |
 | `packages/contracts/src/providerSetup.ts` | inbox: bind an optional decision to provider sign-in |
 | `AGENTS.md` | fork block at the top |
-| `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: propagate decision changes without per-token updates |
+| `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: the subagent shell event test also expects questions, secrets, links, and drafts |
 | `apps/server/src/orchestration-v2/ShellStream.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
 | `packages/provider-core/src/server/mcpSession.ts` | inbox: register questions directly for Codex |
@@ -123,7 +123,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers |
-| `apps/server/src/orchestration-v2/ThreadFind.test.ts` | inbox: search decision context and answers |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
@@ -199,7 +198,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats |
 | `apps/web/src/components/threadActionMenu.logic.ts` | bots: Bot submenu splice and menu ids |
 | `apps/server/src/mcp/toolkits/thread/tools.ts` | bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
-| `apps/server/src/mcp/toolkits/core.test.ts` | strict-thread-target: merge, cancel, and model change with `threadIds` stay off the caller; fleet-search: a picker hit keeps `author` and time on the wire |
 | `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | bots: `t3_thread_send` describes `inbox`; scheduled-task-gate-script: accept optional `gateScript` on `schedule_task` |
 | `apps/web/src/hooks/useScratchProject.ts` | scratch-machine: a remembered machine wins over the primary environment for no-project threads |
 | `apps/web/src/hooks/useScratchProject.test.ts` | scratch-machine: injects the remembered machine and covers its precedence |
@@ -218,7 +216,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/relay/AgentAwarenessRelay.ts` | bots: `thread.bot-set` raises no awareness; urgent-picker-push: pickers pass `forkGatePickerPush` before publishing; reads `ThreadManagementService` through `Effect.serviceOption` |
 | `apps/server/src/orchestration-v2/ThreadForkService.ts` | bots: a forked child drops bot state (`botId`, `botReport`, `botReply`, `ownerBotThreadId`, `botInbox`, `botChatAt`); bots: a forked child drops `botLimit`; collab: a fork drops the co-owners |
 | `apps/server/src/orchestration-v2/ThreadForkService.test.ts` | bots: expects the fork's bot state cleared |
-| `apps/server/src/orchestration-v2/runtimeLayer.test.ts` | bots: bot set, report, and clear keep `updatedAt` and survive settle, and an ask's snooze survives a rebuild and a re-send; thread-project-move: cross-folder move tests, appended at the end |
+| `apps/server/src/orchestration-v2/runtimeLayer.test.ts` | bots: lifecycle assertions cover a bot report and clearing it |
 | `apps/server/testkit/OrchestratorScenario.ts` | bots: `thread.bot.set`, `thread.bot.report`, `thread.bot.item.snooze` and `thread.bot.inbox` in the command switch; bots: `thread.owner.set` in the command switch; bots: `thread.bot.reply` in the command switch; inbox: `fork.inbox.act` in the command switch; collab: `thread.owner.edit` in the command switch |
 | `apps/server/src/orchestration-v2/RunExecutionService.ts` | bots: reads the bot brief into the turn input; collab: a thread several bots own gets `forkCollabInstructions`; live-turn-guard: retry failed run-start finalization writes in service scope via `forkFinalizationRetry.ts` |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | bots: role follows the shared operating guidance in `systemPrompt.append`; `t3_bot_status` on the read-only allow list; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode; live-turn-guard: keep rejected user steers pending instead of marking them completed; keep user and automated turns running on live Claude processes across global MCP/skill/bearer changes while background work is active with a one-time deferred tool-settings notice via `forkClaudeBackgroundPolicy.ts` |
@@ -453,14 +451,10 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/ThreadImportService.ts` | bots: restore bot fields and pending Inbox requests atomically on `t3_thread_import` via `forkBotImport.ts` |
 | `packages/client-runtime/src/state/peerLinks.ts` | bots: `threadCanMoveNow` excludes non-PR-watch background work |
 | `apps/server/src/peer/handoff/HandoffGit.ts` | live-turn-guard: use `lstat` so force-added ignored directory/broken symlinks survive handoff pack |
-| `apps/server/src/peer/handoff/HandoffGit.test.ts` | live-turn-guard: verify force-added ignored directory/broken symlinks survive handoff pack |
-| `apps/server/stories/QueueAndHolds.story.ts` | live-turn-guard: verify promoting held queued messages clears `queueHeld` |
 | `apps/server/src/orchestration-v2/DelegateLaunches.ts` | live-turn-guard: carried upstream #59725 quota-hold revalidation via `forkDelegateQuotaRevalidate.ts`, drop on merge |
-| `apps/server/stories/DelegatedTasks.story.ts` | live-turn-guard: verify failed delegated completion wakes are noted on the parent's next turn |
 | `apps/server/src/provider/acp/AntigravityProtocol.ts` | live-turn-guard: do not release deferred steers on step 1's own `tool_call` after `usage_update` |
 | `apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.test.ts` | live-turn-guard: verify idle-exit `background_work.lost`, steer acceptance/step-1 tool boundary, and deferred outcome checks |
 | `apps/server/src/scheduledTasks/ScheduledTaskService.ts` | live-turn-guard: retry failed `once` scheduled tasks within a bounded window via `forkOnceRetry.ts` when no command receipt exists; persist accepted immediate webhooks in `scheduled_task_webhook_pending` via `forkImmediateWebhookQueue.ts` so restarts recover them |
-| `apps/server/src/scheduledTasks/ScheduledTaskService.test.ts` | live-turn-guard: verify transient failed `once` scheduled tasks schedule a bounded retry |
 | `apps/server/src/persistence/AuthSessions.ts` | live-turn-guard: exclude the caller's own proof-key thumbprint chain when revoking other sessions so renewed DPoP sockets stay alive |
 | `apps/server/src/requestUrl.ts` | live-turn-guard: parse comma-separated and mixed-case `x-forwarded-proto` headers |
 | `apps/mobile-nitro/src/state/threadOutbox.ts` | live-turn-guard: mint a fresh `commandId` on chat retry and set `resendAfterSocketLoss: false` on outbox sends |

@@ -80,7 +80,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],
     paths: /ThreadFind|ThreadSearch/,
-    tests: [`${v2}/ThreadFind.test.ts`],
+    tests: [`${v2}/ThreadFind.fork.test.ts`],
   },
   {
     id: "inbox-status",
@@ -163,6 +163,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkInboxTitles.test.ts`,
       `${v2}/ForkTaskCommitment.test.ts`,
       `${v2}/ShellStream.test.ts`,
+      `${v2}/ShellStream.fork.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
       `${v2}/Adapters/CodexAdapter.test.ts`,
@@ -252,6 +253,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     jobs: ["ForkBotInboxReactor", "ForkBotReplyReactor", "ForkBotHubReporter"],
     tests: [
       `${runtime}/state/threadCommands.test.ts`,
+      `${v2}/forkRuntimeBotSnooze.test.ts`,
       `${v2}/forkAgentSentRun.test.ts`,
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
@@ -266,6 +268,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotQueue.test.ts`,
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
+      `${v2}/forkRuntimeThreadProjectMove.test.ts`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
@@ -310,7 +313,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${v2}/ForkFleetSearch.test.ts`,
       `${v2}/ThreadSearch.test.ts`,
-      `${server}/mcp/toolkits/core.test.ts`,
+      `${server}/mcp/toolkits/core.fork.test.ts`,
     ],
     also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
   },
@@ -378,8 +381,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ProviderSessionManager.test.ts`,
       `${v2}/forkDelegateQuotaRevalidate.test.ts`,
       `${v2}/forkLimitRecoveryParentGuard.test.ts`,
-      "apps/server/stories/DelegatedTasks.story.ts",
-      "apps/server/stories/QueueAndHolds.story.ts",
+      `${v2}/forkRuntimeRunRecovery.test.ts`,
+      "apps/server/stories/ForkDelegatedTasks.story.ts",
+      "apps/server/stories/ForkQueueAndHolds.story.ts",
     ],
     also: [`${v2}/forkFinalizationRetry.test.ts`],
   },
@@ -387,7 +391,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "delegates-recover",
     does: "An agent hears when a delegated task's result never reached it, and a restart doesn't drop a child it steered.",
     labels: ["delegates-recover"],
-    tests: ["apps/server/stories/DelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
+    tests: ["apps/server/stories/ForkDelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
   },
   {
     id: "acp-recover",
@@ -405,7 +409,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${server}/workspace/forkTaskFolderWorkspaceLease.test.ts`,
       `${server}/forkArea3ServerReliability.test.ts`,
-      `${server}/peer/handoff/HandoffGit.test.ts`,
+      `${server}/peer/handoff/HandoffGit.fork.test.ts`,
     ],
   },
   {
@@ -415,7 +419,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths: /ScheduledTaskService/,
     tests: [
       `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
-      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+      `${server}/scheduledTasks/forkOnceTaskRetry.test.ts`,
     ],
   },
   {
@@ -520,7 +524,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "strict-thread-target",
     does: "Thread tools reject an unknown target key before changing the calling thread.",
     labels: ["strict-thread-target"],
-    tests: [`${server}/mcp/toolkits/core.test.ts`],
+    tests: [`${server}/mcp/toolkits/core.fork.test.ts`],
   },
   {
     id: "thread-project-move",
