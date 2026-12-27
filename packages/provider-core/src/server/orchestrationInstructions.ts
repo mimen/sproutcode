@@ -21,6 +21,7 @@ export interface T3CodeOrchestrationOptions {
 }
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
+// fork: inbox
 const upstreamOrchestrationSections = (
   nativeSubagents = true,
   { themeRouting = false, widgetRouting = false }: T3CodeOrchestrationOptions = {},
