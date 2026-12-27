@@ -62,7 +62,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A sign-in an agent asks for opens from the Inbox, and the agent goes on once it is done.",
     labels: ["inbox"],
     paths: /ProviderAuth|ProviderAccounts|ProvidersScreen|providerSetup|Terminal|\/terminal/,
-    tests: [`${server}/provider/ProviderAuthService.test.ts`],
+    tests: [`${server}/provider/ForkInboxSignIn.test.ts`],
   },
   {
     id: "inbox-pull-requests",
@@ -163,6 +163,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkInboxTitles.test.ts`,
       `${v2}/ForkTaskCommitment.test.ts`,
       `${v2}/ShellStream.test.ts`,
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
+      `${v2}/Adapters/CodexAdapter.test.ts`,
       `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
@@ -205,7 +208,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["bots"],
     paths: /^packages\/provider-|Adapters\/|workflows\//,
     tests: [
-      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
     ],
@@ -335,7 +338,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["device-sender"],
     tests: [
       `${server}/auth/messageSender.test.ts`,
-      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "apps/server/stories/ForkMessageSender.story.ts",
     ],
@@ -369,6 +372,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       /Adapters\/(Codex|Claude)Adapter|orchestration-v2\/(EffectWorker|DelegateLaunches|Orchestrator|ProjectionStore|ProviderSessionManager|RunExecutionService|ThreadManagementService)\.ts/,
     tests: [
       `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${v2}/Adapters/CodexAdapter.fork.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       `${v2}/Adapters/forkClaudeBackgroundPolicy.test.ts`,
       `${v2}/ProviderSessionManager.test.ts`,
@@ -572,7 +576,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "auto-update",
     does: "A downloaded update installs when the app quits.",
     labels: ["auto-update"],
-    tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+    tests: ["apps/desktop/src/updates/DesktopUpdates.fork.test.ts"],
     also: [
       "apps/desktop/src/electron/forkMacPrepareInstall.test.ts",
       "apps/desktop/src/updates/forkPendingInstall.test.ts",
@@ -595,6 +599,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "The open questions of a thread are one tap from its header.",
     labels: ["questions-button"],
     tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+    also: [`${v2}/Adapters/CodexAdapter.fork.test.ts`],
   },
   {
     id: "cli-send-mode",
@@ -615,7 +620,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "antigravity-env-strip",
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
-    tests: [`${server}/provider/antigravityAuthSupport.test.ts`],
+    tests: [`${server}/provider/antigravityAuthSupport.fork.test.ts`],
   },
   {
     id: "natural-snooze",

@@ -1088,27 +1088,6 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.notInclude(encodeJsonString(logged), "secret-settings-key");
   });
 
-  // fork: inbox
-  it("routes Claude questions through the Inbox only with T3 MCP", () => {
-    const options = (mcp: boolean) =>
-      ClaudeAdapter.makeClaudeQueryOptions({
-        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
-        nativeThreadId: "native-thread-claude-inbox",
-        botInstructions: "Review the album.",
-        resume: false,
-        cwd: "/workspace",
-        ...(mcp
-          ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
-          : {}),
-        environment: {},
-      });
-    assert.include(options(true).disallowedTools ?? [], "AskUserQuestion");
-    assert.isUndefined(options(false).disallowedTools);
-    const prompt = (options(true).systemPrompt as { readonly append?: string }).append ?? "";
-    assert.include(prompt, "t3_ask_user");
-    assert.isAbove(prompt.indexOf("Review the album."), prompt.indexOf("t3_ask_user"));
-  });
-
   // fork: bots
   it.effect(
     "appends a bot thread's brief from its bot file and opens without one when it is missing",

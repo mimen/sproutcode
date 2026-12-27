@@ -43,7 +43,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 
 | Path | Why |
 | --- | --- |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | questions-button: verify Codex skill text; inbox: verify direct exposure of T3 questions; live-turn-guard: verify rejected user steers stay pending and hung app-server RPCs time out |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | inbox: verify direct exposure of T3 questions; live-turn-guard: the upstream steering test expects rejected user steers to remain pending |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries; live-turn-guard: keep rejected user steers pending and bound app-server control/steer/rollback/fork RPCs with `withAppServerDeadline` |
 | `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks |
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
@@ -85,7 +85,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/mobile-nitro/src/features/thread/Timeline.tsx` | inbox: draws `ForkQuestionRow`; show decision context, authors and revision times |
 | `apps/mobile/src/features/threads/SecretRequestCard.tsx` | inbox: guard and refresh secure responses; inbox: takes the header of an Inbox page |
 | `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls |
-| `apps/server/src/provider/ProviderAuthService.test.ts` | inbox: verify flow isolation and safe sign-in completion |
 | `packages/contracts/src/providerSetup.ts` | inbox: bind an optional decision to provider sign-in |
 | `AGENTS.md` | fork block at the top |
 | `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: propagate decision changes without per-token updates |
@@ -141,7 +140,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/desktop/src/app/DesktopUserData.ts` | identity: Electron profile directory from `FORK_IDENTITY` |
 | `apps/desktop/src/app/DesktopEnvironment.ts` | identity: packaged app display name from `FORK_IDENTITY` |
 | `apps/desktop/src/updates/DesktopUpdates.ts` | auto-update: install a background download on quit, so an unclicked button never strands a Mac |
-| `apps/desktop/src/updates/DesktopUpdates.test.ts` | auto-update: background download only offers an update the selected track accepts |
 | `apps/desktop/src/updates/updatesTestHarness.ts` | auto-update: harness records setAutoDownload so tests can assert it |
 | `apps/desktop/src/app/DesktopEnvironment.test.ts` | identity: expects the fork's paths and name |
 | `apps/desktop/src/app/DesktopUserData.test.ts` | identity: expects the fork's profile directory |
@@ -183,7 +181,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/ws.test.ts` | device-sender: carried upstream #20112, drop on merge |
 | `packages/contracts/src/orchestrationV2.ts` | device-sender: carried upstream #20112, drop on merge; bots: `botId`, `botReport`, `latestRunAgentSent`, `thread.bot.*` and its event; cross-project-delegate: optional `projectId` on `delegated_task.request`; thread-project-move: `keepWorktreePath` on `thread.project.adopt-folder`; bots: `ownerBotThreadId` and `thread.owner.set`; bots: `botReply` and `thread.bot.reply`; bots: shell fields in the shell patch; comma-drafts: `comma_draft` turn item and `comma_draft.record` internal command; inbox: decisions and authors; bots: /here sender attribution; bots: `botChatAt` on threads and shells; bots: `botLimit` on threads and shells; inbox: `forkTalk` on items, `forkInboxTalk` on messages; inbox: `forkLand` on the respond command and `forkLanding` on its item; inbox: `briefings` on `thread.bot.report`; inbox: `forkCalendar` on a question, `forkOffered` on its item, `forkOffer` on the answer (`forkCalendar.ts`); collab: `coOwnerBotThreadIds` and `thread.owner.edit`; today: publish a daily briefing with a bot report |
 | `packages/contracts/src/orchestrationV2ShellWire.ts` | bots: wire policy keeps the fork's bots shell fields; collab: `coOwnerBotThreadIds` |
-| `packages/provider-core/src/server/runtimeInstructions.test.ts` | device-sender: carried #20112 `withUserDevice` tests beside upstream's; bots: the bot section comes last |
 | `packages/provider-core/src/server/runtimeInstructions.ts` | bots: `botInstructions` as the last section |
 | `packages/provider-core/src/server/subagentProjection.ts` | bots: subagent children start with no bot or bot state; collab: a subagent drops the co-owners |
 | `apps/web/src/components/auth/PairingRouteSurface.tsx` | pairing-hash: submits a pairing token that arrives by hashchange (dada3d110b) |
@@ -225,7 +222,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/testkit/OrchestratorScenario.ts` | bots: `thread.bot.set`, `thread.bot.report`, `thread.bot.item.snooze` and `thread.bot.inbox` in the command switch; bots: `thread.owner.set` in the command switch; bots: `thread.bot.reply` in the command switch; inbox: `fork.inbox.act` in the command switch; collab: `thread.owner.edit` in the command switch |
 | `apps/server/src/orchestration-v2/RunExecutionService.ts` | bots: reads the bot brief into the turn input; collab: a thread several bots own gets `forkCollabInstructions`; live-turn-guard: retry failed run-start finalization writes in service scope via `forkFinalizationRetry.ts` |
 | `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` | bots: role follows the shared operating guidance in `systemPrompt.append`; `t3_bot_status` on the read-only allow list; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode; live-turn-guard: keep rejected user steers pending instead of marking them completed; keep user and automated turns running on live Claude processes across global MCP/skill/bearer changes while background work is active with a one-time deferred tool-settings notice via `forkClaudeBackgroundPolicy.ts` |
-| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | bots: launch helper takes turn overrides; bot brief tests; inbox: prefer T3 questions and route connected Inbox tools in Claude Plan mode; live-turn-guard: verify add-server MCP changes reuse the live process on user turns with a deferred-settings notice via `forkClaudeBackgroundPolicy.testkit.ts` |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts` | bots: the launch helper takes turn overrides for the bot brief test; inbox: read-only and Plan mode allow connected Inbox tools; live-turn-guard: verify add-server MCP changes reuse the live process on user turns with a deferred-settings notice via `forkClaudeBackgroundPolicy.testkit.ts` |
 | `apps/server/src/mcp/toolkits/thread/handlers.ts` | bots: `set_bot` and `clear_bot` on `t3_thread_organize`; `t3_bot_status` handler; bots: `set_owner` and `clear_owner` dispatch `thread.owner.set`; inbox: register scoped decision tools and exclude non-blocking message-mode Inbox requests from `t3_pending_request` list; collab: `add_owner` and `remove_owner` dispatch `thread.owner.edit` |
 | `packages/provider-core/src/server/ProviderAdapter.ts` | bots: `botInstructions` on the turn input |
 | `packages/provider-acp/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions; live-turn-guard: emit `background_work.lost` on idle exit, report steer acceptance, and check deferred/continuation prompt outcomes via `forkAcpReliability.ts` |
@@ -308,7 +305,6 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts` | fork-default-origin: verify which repository receives the provider request |
 | `packages/source-control-github/src/server/GitHubSourceControlProvider.ts` | fork-default-origin: unmarked `FORK.md` checkouts default to `origin` via `resolveForkDefaultOrigin` so PR tools never target `upstream` |
 | `apps/server/src/provider/antigravityAuthSupport.ts` | antigravity-env-strip: strips ambient credential env vars (except `SSH_AUTH_SOCK`) from `antigravityEnvironment` via `isStrippedAntigravityCredentialEnvKey` |
-| `apps/server/src/provider/antigravityAuthSupport.test.ts` | antigravity-env-strip: verifies credential env vars (including empty values) are dropped while `SSH_AUTH_SOCK`, `PATH`, `HOME`, and configured auth key stay |
 | `.agents/skills/test-t3-app/references/sqlite-fixtures.md` | test-harness-provider-safety: document `--disable-providers` / `--no-restart-continuation` guards for isolated dev servers against copied live `statev2.sqlite` |
 | `apps/server/src/config.ts` | live-turn-guard: optional `disableProviders` and `noRestartContinuation` flags on `ServerConfig` |
 | `apps/server/src/cli/serverFlags.ts` | live-turn-guard: exposes `--disable-providers` and `--no-restart-continuation` flags |
