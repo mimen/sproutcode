@@ -1146,7 +1146,6 @@ function ThreadDetailBody(
         if (item.type === "user_message" || item.type === "assistant_message") {
           return item.messageId === jumpMessageId;
         }
-        if (String(item.id) === String(jumpMessageId)) return true; // fork: inbox
         return (
           String(item.id) === String(jumpMessageId) &&
           (item.type === "proposed_plan" ||
