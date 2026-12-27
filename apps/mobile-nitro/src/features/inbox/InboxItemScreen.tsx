@@ -944,7 +944,11 @@ function PastItem({ id }: { readonly id: string }) {
       reply={<InboxMessageReply key={forkInboxVersionId(entry)} entry={entry} bot={bot} />}
     >
       {item?.type === "comma_draft" ? (
-        <CommaDraftCard environmentId={entry.environmentId} projectedItem={projected(item)} />
+        <CommaDraftCard
+          environmentId={entry.environmentId}
+          projectedItem={projected(item)}
+          defaultViewing
+        />
       ) : detail ? null : (
         <ActivityIndicator />
       )}

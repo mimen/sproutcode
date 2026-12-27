@@ -103,6 +103,8 @@ export function CommaDraftCard(props: {
   readonly before?: string | null | undefined;
   /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
+  /** Expand a sent message card immediately, e.g. when viewing it in Inbox history. */
+  readonly defaultViewing?: boolean | undefined;
 }) {
   const { item, onSend } = props;
   const m = useMessages();
@@ -117,7 +119,7 @@ export function CommaDraftCard(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState(props.defaultViewing === true);
   // Two clicks can land before a render.
   const inFlight = useRef(false);
   const Icon = COMMA_DRAFT_ICON[item.platform];
@@ -134,7 +136,7 @@ export function CommaDraftCard(props: {
   };
 
   const run = async (action: ForkCommaDraftAction) => {
-    if (inFlight.current) return;
+    if (inFlight.current) return null;
     inFlight.current = true;
     setBusy(true);
     setError(null);
@@ -162,13 +164,14 @@ export function CommaDraftCard(props: {
         void refreshForkInbox(props.environmentId);
       }
       setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
-      return;
+      return result.value.outcome;
     }
-    if (isAtomCommandInterrupted(result)) return;
+    if (isAtomCommandInterrupted(result)) return null;
     setError(
       commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
         m(msg("Could not reach Comma. Try again.")),
     );
+    return null;
   };
 
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
@@ -222,11 +225,15 @@ export function CommaDraftCard(props: {
           }
         />
         {sent && viewing ? (
-          <p className="pt-1 pb-2 pl-5 text-sm whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-            {item.text}
-          </p>
+          <SentDraftDetails
+            item={item}
+            busy={busy}
+            canAct={canAct && !settledInTalk}
+            error={error}
+            onFollowUp={(action) => run(action)}
+          />
         ) : null}
-        {error !== null ? (
+        {!(sent && viewing) && error !== null ? (
           <p role="alert" className="pl-5 text-xs text-destructive">
             {error}
           </p>
@@ -247,9 +254,157 @@ export function CommaDraftCard(props: {
       canAct={canAct}
       error={error}
       editedInComma={editedInComma}
-      onAction={run}
+      onAction={async (action) => {
+        await run(action);
+      }}
       onSend={onSend}
     />
+  );
+}
+
+function SentDraftDetails(props: {
+  readonly item: CommaDraftItem;
+  readonly busy: boolean;
+  readonly canAct: boolean;
+  readonly error: string | null;
+  readonly onFollowUp: (
+    action: Extract<ForkCommaDraftAction, { readonly type: "follow_up" }>,
+  ) => Promise<string | null>;
+}) {
+  const { item } = props;
+  const m = useMessages();
+  const recipient = shortRecipient(item.recipientName);
+  const [text, setText] = useState("");
+  const [subject, setSubject] = useState(item.subject ?? "");
+  const [sentFollowUps, setSentFollowUps] = useState<
+    ReadonlyArray<{ readonly id: number; readonly text: string }>
+  >([]);
+  const canSend = props.canAct && !props.busy && text.trim().length > 0;
+
+  const sendFollowUp = async () => {
+    const trimmed = text.trim();
+    if (!props.canAct || props.busy || trimmed.length === 0) return;
+    const outcome = await props.onFollowUp({
+      type: "follow_up",
+      text: trimmed,
+      ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+    });
+    if (outcome === "sent") {
+      setText("");
+      setSentFollowUps((prev) => [...prev, { id: prev.length + 1, text: trimmed }]);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void sendFollowUp();
+    }
+  };
+
+  return (
+    <section
+      aria-label={m(msg`Sent message to ${{ name: item.recipientName }}`)}
+      className="mt-1 mb-2 ml-5 flex min-w-0 flex-col gap-3 rounded-xl border border-border/60 bg-card p-3.5"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="wrap-anywhere text-xs font-medium text-foreground">{item.recipientName}</p>
+          {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
+            <p className="wrap-anywhere text-xs text-muted-foreground tabular-nums">
+              {item.recipientAddress}
+            </p>
+          ) : null}
+        </div>
+        {item.url !== "" ? (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+          >
+            <T>Open in Comma</T>
+            <ArrowUpRightIcon aria-hidden />
+          </Button>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {item.subject ? (
+          <p className="wrap-anywhere text-xs font-medium text-muted-foreground">{item.subject}</p>
+        ) : null}
+        <p className="text-sm whitespace-pre-wrap wrap-anywhere text-foreground/90">{item.text}</p>
+        {item.attachments.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {item.attachments.map((name) => (
+              <span
+                key={name}
+                className="inline-flex items-center gap-1 rounded-md border border-border/60 px-2 py-0.5 text-xs text-muted-foreground"
+              >
+                <PaperclipIcon className="size-3" aria-hidden />
+                {name}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {sentFollowUps.length > 0 ? (
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2.5">
+          {sentFollowUps.map((entry) => (
+            <div key={entry.id} className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                <T>Follow-up sent</T>
+              </span>
+              <p className="text-sm whitespace-pre-wrap wrap-anywhere text-foreground/90">
+                {entry.text}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {props.canAct ? (
+        <div className="flex min-w-0 flex-col gap-2 border-t border-border/50 pt-3">
+          {item.subject !== undefined ? (
+            <Input
+              aria-label={m(msg("Follow-up subject"))}
+              value={subject}
+              disabled={props.busy}
+              onChange={(event) => setSubject(event.currentTarget.value)}
+            />
+          ) : null}
+          <Textarea
+            aria-label={m(msg`Follow-up to ${{ name: item.recipientName }}`)}
+            placeholder={
+              recipient
+                ? m(msg`Send a follow-up to ${{ name: recipient }}...`)
+                : m(msg("Send a follow-up..."))
+            }
+            value={text}
+            disabled={props.busy}
+            onChange={(event) => setText(event.currentTarget.value)}
+            onKeyDown={onKeyDown}
+          />
+          {props.error !== null ? (
+            <p role="alert" className="text-xs text-destructive">
+              {props.error}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              size="sm"
+              title={m(msg("Send follow-up (⌘↵)"))}
+              disabled={!canSend}
+              onClick={() => void sendFollowUp()}
+            >
+              <T>Send follow-up</T>
+              <SendIcon aria-hidden />
+            </Button>
+          </div>
+        </div>
+      ) : props.error !== null ? (
+        <p role="alert" className="text-xs text-destructive">
+          {props.error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

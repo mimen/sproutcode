@@ -83,6 +83,7 @@ export function CommaDraftCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly page?: DraftPage;
+  readonly defaultViewing?: boolean;
 }) {
   const { item } = props.projectedItem;
   if (item.type !== "comma_draft") return null;
@@ -91,7 +92,14 @@ export function CommaDraftCard(props: {
     props.projectedItem.sourceThreadId !== item.threadId
   )
     return <RequestNote>{item.recipientName + " · " + item.text}</RequestNote>;
-  return <CommaDraft environmentId={props.environmentId} item={item} page={props.page} />;
+  return (
+    <CommaDraft
+      environmentId={props.environmentId}
+      item={item}
+      page={props.page}
+      defaultViewing={props.defaultViewing}
+    />
+  );
 }
 
 type CardAction = ForkCommaDraftAction | { readonly type: "reply"; readonly text: string };
@@ -100,6 +108,7 @@ function CommaDraft(props: {
   readonly page: DraftPage | undefined;
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
+  readonly defaultViewing: boolean | undefined;
 }) {
   const { item } = props;
   const theme = useTheme();
@@ -113,10 +122,11 @@ function CommaDraft(props: {
   const busy = useAtomValue(busyAtom);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState(props.defaultViewing === true);
 
   const run = async (action: CardAction) => {
-    if (appAtomRegistry.get(busyAtom) || !(action.type === "reply" ? canReply : canAct)) return;
+    if (appAtomRegistry.get(busyAtom) || !(action.type === "reply" ? canReply : canAct))
+      return null;
     appAtomRegistry.set(busyAtom, true);
     setError(null);
     try {
@@ -141,7 +151,7 @@ function CommaDraft(props: {
         ) {
           setError(m(msg("Could not send the answer")));
         }
-        return;
+        return null;
       }
       const result = await runAtomCommand(
         appAtomRegistry,
@@ -163,13 +173,14 @@ function CommaDraft(props: {
         );
         refreshInbox(props.environmentId);
         setEditedInComma(result.value.outcome === "changed" && result.value.moved === undefined);
-        return;
+        return result.value.outcome;
       }
-      if (isAtomCommandInterrupted(result)) return;
+      if (isAtomCommandInterrupted(result)) return null;
       setError(
         commaDraftErrorMessage(squashAtomCommandFailure(result)) ??
           m(msg("Could not reach Comma. Try again.")),
       );
+      return null;
     } finally {
       appAtomRegistry.set(busyAtom, false);
     }
@@ -234,11 +245,15 @@ function CommaDraft(props: {
           </Pressable>
         </View>
         {sent && viewing ? (
-          <Text fontSize={14} lineHeight={20} color={theme.muted} layout={{ paddingLeft: 26 }}>
-            {item.text}
-          </Text>
+          <SentDraftDetails
+            item={item}
+            busy={busy}
+            canAct={canAct}
+            error={error}
+            onFollowUp={(action) => run(action)}
+          />
         ) : null}
-        <RequestError message={error} />
+        {!(sent && viewing) ? <RequestError message={error} /> : null}
       </View>
     );
   }
@@ -264,8 +279,146 @@ function CommaDraft(props: {
       error={error}
       editedInComma={editedInComma}
       canReply={canReply}
-      onAction={run}
+      onAction={async (action) => {
+        await run(action);
+      }}
     />
+  );
+}
+
+function SentDraftDetails(props: {
+  readonly item: CommaDraftItem;
+  readonly busy: boolean;
+  readonly canAct: boolean;
+  readonly error: string | null;
+  readonly onFollowUp: (
+    action: Extract<ForkCommaDraftAction, { readonly type: "follow_up" }>,
+  ) => Promise<string | null>;
+}) {
+  const { item } = props;
+  const theme = useTheme();
+  const m = useMessages();
+  const [text, setText] = useState("");
+  const [subject, setSubject] = useState(item.subject ?? "");
+  const [sentFollowUps, setSentFollowUps] = useState<
+    ReadonlyArray<{ readonly id: number; readonly text: string }>
+  >([]);
+  const bodyInput = useRef<TextInputRef>(null);
+  const subjectInput = useRef<TextInputRef>(null);
+  const disabled = props.busy || !props.canAct;
+  const editable = (edit: { proposedText: string; text: string }) =>
+    disabled ? edit.text : edit.proposedText;
+  const fieldStyle = {
+    background: theme.inputBackground,
+    cornerRadius: 16,
+    borderColor: theme.inputBorder,
+  };
+
+  const sendFollowUp = async () => {
+    const trimmed = text.trim();
+    if (
+      disabled ||
+      bodyInput.current?.markedTextRange ||
+      subjectInput.current?.markedTextRange ||
+      trimmed.length === 0
+    ) {
+      return;
+    }
+    const outcome = await props.onFollowUp({
+      type: "follow_up",
+      text: trimmed,
+      ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+    });
+    if (outcome === "sent") {
+      setText("");
+      bodyInput.current?.setText("");
+      setSentFollowUps((prev) => [...prev, { id: prev.length + 1, text: trimmed }]);
+    }
+  };
+
+  return (
+    <Card>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View layout={{ flex: 1, gap: 2 }}>
+          <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+            {item.recipientName}
+          </Text>
+          {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
+            <Text fontSize={12} color={theme.muted}>
+              {forkPhoneNumber(item.recipientAddress)}
+            </Text>
+          ) : null}
+        </View>
+        {item.url !== "" ? (
+          <Pressable
+            layout={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "center" }}
+            onPress={() => openUrl(item.url)}
+          >
+            <Text fontSize={14} color={theme.primary}>
+              {m(msg("Open in Comma"))}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {item.subject ? (
+        <Text fontSize={12} fontWeight="medium" color={theme.muted}>
+          {item.subject}
+        </Text>
+      ) : null}
+      <Text fontSize={14} lineHeight={20} color={theme.foreground}>
+        {item.text}
+      </Text>
+      {item.attachments.length > 0 ? (
+        <RequestNote>{item.attachments.join(", ")}</RequestNote>
+      ) : null}
+      {sentFollowUps.map((entry) => (
+        <View key={entry.id} layout={{ gap: 2 }}>
+          <Text fontSize={12} fontWeight="medium" color={theme.muted}>
+            {m(msg("Follow-up sent"))}
+          </Text>
+          <Text fontSize={14} lineHeight={20} color={theme.foreground}>
+            {entry.text}
+          </Text>
+        </View>
+      ))}
+      {props.canAct ? (
+        <View layout={{ gap: 10 }}>
+          {item.subject !== undefined ? (
+            <TextInput
+              placeholder={m(msg("Follow-up subject"))}
+              ref={subjectInput}
+              defaultValue={subject}
+              onTextChanged={(change) => setSubject(change.text)}
+              onBeforeTextChange={editable}
+              layout={{ height: 48, paddingLeft: 14, paddingRight: 14, borderWidth: 1 }}
+              style={fieldStyle}
+            />
+          ) : null}
+          <TextInput
+            placeholder={m(msg("Send a follow-up..."))}
+            ref={bodyInput}
+            defaultValue=""
+            multiline
+            onTextChanged={(change) => {
+              if (!disabled) setText(change.text);
+            }}
+            onBeforeTextChange={editable}
+            layout={{ minHeight: 80, padding: 14, borderWidth: 1 }}
+            style={fieldStyle}
+          />
+          <RequestError message={props.error} />
+          <Button
+            label={m(msg("Send follow-up"))}
+            tone="primary"
+            fullWidth
+            disabled={disabled || text.trim().length === 0}
+            onPress={() => void sendFollowUp()}
+          />
+        </View>
+      ) : (
+        <RequestError message={props.error} />
+      )}
+    </Card>
   );
 }
 
