@@ -317,7 +317,7 @@ export const make = Effect.gen(function* () {
         runId: turn.turnId,
         timeoutMs: Duration.toMillis(WAIT_PIECE),
       }).pipe(withProgress);
-      if (Option.isNone(wait)) return forkStoppedDeletedThread(turn.threadId);
+      if (Option.isNone(wait)) return forkStoppedDeletedThread(turn.threadId); // fork: live-turn-guard
       const waited = wait.value;
       if (waited.timedOut) {
         reached = true;
@@ -333,7 +333,7 @@ export const make = Effect.gen(function* () {
         limit: 10,
         runLimit: 50,
       }).pipe(withProgress);
-      if (Option.isNone(view)) return forkStoppedDeletedThread(turn.threadId);
+      if (Option.isNone(view)) return forkStoppedDeletedThread(turn.threadId); // fork: live-turn-guard
       const read = view.value;
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
       const status = read.recentRuns.find((run) => run.runId === turnId)?.status ?? waited.status;
