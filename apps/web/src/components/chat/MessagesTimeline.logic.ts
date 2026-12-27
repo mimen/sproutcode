@@ -2194,6 +2194,7 @@ export function deriveMessagesTimelineRows(
     workEntryHiddenByToolCallVisibility(entry, input.toolCallVisibility);
 
   const isStandaloneNotification = (entry: WorkLogEntry) =>
+    isForkInboxEntry(entry) || // fork: inbox
     entry.itemType === "notification" &&
     !(
       input.isWorking &&
