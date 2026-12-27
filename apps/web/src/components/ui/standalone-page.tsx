@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { T3Wordmark } from "../T3Wordmark";
+import { SproutBrand as T3Wordmark } from "../SproutBrand"; // fork: branding
 
 export function StandalonePage({ children }: { readonly children: ReactNode }) {
   return (
