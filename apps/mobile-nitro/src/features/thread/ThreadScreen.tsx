@@ -68,8 +68,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
-import { forkTitleDriftLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: title-drift
+import { forkHeaderLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: bots, title-drift
 import { type ForkQuestions, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
 import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
@@ -1257,8 +1256,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     gitMenu.busy ??
     (syncingMessages
       ? m(msg("Syncing messages…"))
-      : ((shell ? forkBotWaitingLine(shell, m) : null) ?? // fork: bots
-        (shell ? forkTitleDriftLine(shell, m) : null) ?? // fork: title-drift
+      : ((shell ? forkHeaderLine(shell, m) : null) ?? // fork: bots, title-drift
         (environmentLabel !== undefined ? `${projectTitle} · ${environmentLabel}` : projectTitle)));
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")

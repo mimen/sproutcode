@@ -1,11 +1,6 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
 import { forkBotInPlace, ForkMarkedTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
-import {
-  ForkSlimTitleDrift,
-  forkSlimTitle,
-  forkTitleTint,
-  type ForkDriftRow,
-} from "./ForkTitleDrift"; // fork: title-drift
+import * as ForkTitle from "./ForkTitleDrift"; // fork: title-drift
 import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkRowContent, forkRowLayout, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
 import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
@@ -2804,13 +2799,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               ) : null}
             </>
           )}
-          <View className={forkSlimTitle(props) /* fork: title-drift */}>
+          <View className={ForkTitle.forkSlimTitle(props) /* fork: title-drift */}>
             <Text
               className={cn(
                 "text-base",
                 inFolder && !recede && "font-t3-medium",
                 inFolder || selected ? titleColor : rowAppearance.mutedForegroundClassName,
-                forkTitleTint(props), // fork: title-drift
+                ForkTitle.forkTitleTint(props), // fork: title-drift
                 (isRegeneratingTitle || (inFolder && fadeCard)) && "opacity-55",
               )}
               numberOfLines={1}
@@ -2840,7 +2835,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
-          <ForkSlimTitleDrift row={props} />
+          <ForkTitle.ForkSlimTitleDrift row={props} />
           {/* fork: title-drift */}
           {pinnedRow ? (
             <SymbolView
@@ -3007,7 +3002,7 @@ export function useThreadRowMetrics() {
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
-  readonly drift?: ForkDriftRow | null; // fork: title-drift
+  readonly drift?: ForkTitle.ForkDriftRow | null; // fork: title-drift
   readonly owners?: readonly ThreadId[]; // fork: owner-item
   readonly ownersInteractive?: boolean; // fork: owner-item
   readonly title: string;
