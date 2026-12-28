@@ -3,7 +3,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { useEnvironmentScope } from "../../state/session";
-import { SecretRequestCard } from "./SecretRequestCard";
+import { ForkAccessCard } from "./ForkAccessCard";
 import { forkCredentialKey } from "./forkInboxCredentials";
 
 export function ForkCredentialCard({
@@ -18,7 +18,8 @@ export function ForkCredentialCard({
   if (!canOperate)
     return <p role="status" className="text-sm text-muted-foreground">{gt`Limited permissions`}</p>;
   return (
-    <SecretRequestCard
+    <ForkAccessCard
+      page
       key={forkCredentialKey({ environmentId, threadId: item.threadId, turnItemId: item.id })}
       item={item}
       visibility="local"

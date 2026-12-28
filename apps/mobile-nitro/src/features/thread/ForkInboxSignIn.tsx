@@ -9,8 +9,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { environmentPresentations } from "../../state/environments.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
 import { settingsTargetsAtom } from "../settings/EnvironmentPicker.tsx";
+import { AccessFrame, AccessQuietButton } from "./ForkAccessFrame.tsx";
+import type { AccessPlace } from "./ForkPreparedAction.tsx";
+import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
 import { ProviderAccount } from "../settings/ProvidersScreen.tsx";
-export function ForkInboxSignIn(inbox: ForkSignInTarget) {
+/** The sign-in of a provider's settings page, in the frame of an access card. */
+export function ForkInboxSignIn({
+  place,
+  ...inbox
+}: ForkSignInTarget & { readonly place: AccessPlace }) {
   const m = useMessages();
   const theme = useTheme();
   const { environmentId } = inbox.threadRef;
@@ -38,14 +45,31 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
           : m(msg("Limited permissions"))}
       </Text>
     );
+  const name = provider.displayName ?? provider.driver;
   return (
-    <ProviderAccount
-      key={inbox.instanceId}
-      provider={provider}
-      inbox={inbox}
-      always
-      environmentId={environmentId}
-      environmentLabel={environment.label}
-    />
+    <AccessFrame
+      icon={<ProviderIcon driver={provider.driver} size={28} />}
+      name={name}
+      where={environment.label}
+      start={place.start}
+      end={
+        place.onDecline ? (
+          <AccessQuietButton
+            label={m(msg({ context: "verb, refuses the secret request" })`Decline`)}
+            disabled={place.disabled}
+            onPress={place.onDecline}
+          />
+        ) : null
+      }
+    >
+      <ProviderAccount
+        key={inbox.instanceId}
+        provider={provider}
+        inbox={inbox}
+        always
+        environmentId={environmentId}
+        environmentLabel={environment.label}
+      />
+    </AccessFrame>
   );
 }

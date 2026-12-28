@@ -360,7 +360,7 @@ import {
 } from "@t3tools/client-runtime/providerSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
-import { fillPendingSecretRequest } from "./SecretRequestCard";
+import { fillPendingSecretRequest } from "./ForkAccessCard"; // fork: access-card
 import {
   appendPendingKeys,
   getPendingKeys,

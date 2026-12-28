@@ -357,7 +357,7 @@ vi.mock("../features/threads/thread-context-divider", () => ({}));
 vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchNote: () => null }));
 vi.mock("../features/threads/ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
 vi.mock("../features/threads/CommaDraftCard", () => ({})); // fork: inbox
-vi.mock("../features/threads/SecretRequestCard", () => ({}));
+vi.mock("../features/threads/ForkAccessCard", () => ({})); // fork: access-card
 vi.mock("../features/threads/LinkRequestCard", () => ({ LinkRequestCard: () => null }));
 vi.mock("../features/threads/worktree-setup-card", () => ({}));
 vi.mock("../features/threads/CopyTextButton", () => ({ CopyTextButton: () => null }));

@@ -28,6 +28,9 @@ export function forkFormQuestions(
 export const forkSignsIn = (request: ThreadPendingUserInput) =>
   request.questions[0]?.forkSignInInstanceId !== undefined;
 
+/** The form around it has the rest. */
+const HERE = { disabled: false };
+
 /** What a question adds under its text: its context, a prepared action, a sign-in. */
 export function ForkFormExtras(props: {
   readonly threadRef: ScopedThreadRef;
@@ -41,13 +44,19 @@ export function ForkFormExtras(props: {
       {question.forkContext && (
         <MessageMarkdown threadRef={threadRef} text={question.forkContext} />
       )}
-      <ForkPreparedAction threadRef={threadRef} requestId={requestId} question={question} />
+      <ForkPreparedAction
+        threadRef={threadRef}
+        requestId={requestId}
+        question={question}
+        place={HERE}
+      />
       {question.forkSignInInstanceId && (
         <ForkInboxSignIn
           threadRef={threadRef}
           requestId={requestId}
           questionId={question.id}
           instanceId={question.forkSignInInstanceId}
+          place={HERE}
         />
       )}
     </>

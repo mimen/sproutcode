@@ -1,11 +1,30 @@
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
+import { type ComponentProps, createContext, type ReactNode, use } from "react";
+import { cn } from "../../lib/utils";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
-export function ForkInboxSignIn(inbox: ForkSignInTarget) {
+import type { SettingsRow } from "../settings/settingsLayout";
+import { Button } from "../ui/button";
+import { ACCESS_LINE, AccessFrame } from "./ForkAccessSurface";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+
+/** What the place that shows a sign-in or a command adds to its card. */
+export interface AccessPlace {
+  readonly start?: ReactNode;
+  readonly disabled?: boolean;
+  readonly onDecline?: (() => void) | undefined;
+}
+
+const SignInCard = createContext<
+  | (AccessPlace & { readonly icon: ReactNode; readonly name: string; readonly where: string })
+  | undefined
+>(undefined);
+
+export function ForkInboxSignIn({ place, ...inbox }: ForkSignInTarget & { place?: AccessPlace }) {
   const gt = useGT();
   const { environmentId } = inbox.threadRef;
   const environment = useEnvironment(environmentId);
@@ -28,11 +47,23 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
         {permitted ? gt`Provider settings are unavailable` : gt`Limited permissions`}
       </p>
     );
+  const name = provider.displayName ?? provider.driver;
   return (
-    <div className="my-2 rounded-lg border bg-background p-3 text-sm">
-      <div className="font-medium">
-        {provider.displayName ?? provider.driver} · {environment.label}
-      </div>
+    <SignInCard
+      value={{
+        ...place,
+        name,
+        where: environment.label,
+        icon: (
+          <ProviderInstanceIcon
+            driverKind={provider.driver}
+            displayName={name}
+            className="size-8"
+            iconClassName="size-8"
+          />
+        ),
+      }}
+    >
       <ProviderAuthenticationSection
         key={inbox.instanceId}
         environmentId={environmentId}
@@ -42,8 +73,41 @@ export function ForkInboxSignIn(inbox: ForkSignInTarget) {
         readOnly={false}
         inbox={inbox}
       />
-    </div>
+    </SignInCard>
   );
 }
 
-// Provider authentication can render a form of its own. Keep it outside the message form.
+/** Settings' account row, drawn as an access card. The sign-in itself is the same one. */
+export function ForkSignInRow(props: ComponentProps<typeof SettingsRow>) {
+  const card = use(SignInCard);
+  if (!card) return null;
+  return (
+    <AccessFrame
+      icon={card.icon}
+      name={card.name}
+      line={props.description}
+      where={card.where}
+      start={card.start}
+      end={
+        <>
+          {card.onDecline ? (
+            <Button
+              size="sm-touch"
+              variant="ghost-muted"
+              disabled={card.disabled}
+              onClick={card.onDecline}
+            >
+              <T>Decline</T>
+            </Button>
+          ) : null}
+          {props.control}
+        </>
+      }
+    >
+      {props.children ? <div className={cn(ACCESS_LINE, "px-4 py-2")}>{props.children}</div> : null}
+      {props.status ? (
+        <div className={cn(ACCESS_LINE, "px-4 py-3 text-sm font-medium")}>{props.status}</div>
+      ) : null}
+    </AccessFrame>
+  );
+}

@@ -1,7 +1,8 @@
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import type { DetailRoutes } from "../../routes.ts";
 import { msg } from "gt-i18n";
-import { useState } from "react";
+import { accessProduct } from "@t3tools/client-runtime/fork-access-card";
+import { type ReactNode, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { randomUUID as uuid } from "../../platform/native.ts";
@@ -11,11 +12,9 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/server.ts
 import { terminalEnvironment, useKnownTerminalSessions } from "../../state/terminal.ts";
 import { useDeadlinePassed } from "../../state/threadList.ts";
 import { environmentThreadDetails } from "../../state/threads.ts";
-import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { copyText } from "../../ui/uikit.ts";
-import { InboxCard, InboxFootAction } from "../inbox/InboxCard.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { useAtomValue } from "@effect/atom-react";
@@ -26,21 +25,26 @@ import {
   type ActionProps,
 } from "../../../../mobile/src/state/forkPreparedAction.ts";
 
+import { AccessButton, AccessFrame, AccessLogo, AccessQuietButton } from "./ForkAccessFrame.tsx";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 
-/** The Inbox shows an action as its page's card, which can also be marked done. */
-interface ActionPage {
+/** What the place that shows the card adds to it. */
+export interface AccessPlace {
   readonly disabled: boolean;
-  readonly onDone: () => void;
+  /** Left out where the page has its own snooze. */
+  readonly start?: ReactNode;
+  readonly onDecline?: (() => void) | undefined;
+  /** The user finished it, here or by hand. */
+  readonly onDone?: (() => void) | undefined;
 }
 
 export function ForkPreparedAction({
   question,
-  page,
+  place,
   ...target
 }: Pick<ActionProps, "threadRef" | "requestId"> & {
   readonly question: ThreadUserInputQuestion;
-  readonly page?: ActionPage;
+  readonly place: AccessPlace;
 }) {
   const { forkPreparedAction: action, forkRevision: revision } = question;
   if (
@@ -57,26 +61,25 @@ export function ForkPreparedAction({
       {...target}
       action={action}
       revision={revision}
-      page={page}
+      title={question.question}
+      place={place}
     />
   );
 }
 
-function ActionCard(props: ActionProps & { readonly page: ActionPage | undefined }) {
-  const { threadRef, requestId, action, page } = props;
+function ActionCard(props: ActionProps & { readonly title: string; readonly place: AccessPlace }) {
+  const { threadRef, requestId, action, title, place } = props;
   const { environmentId, threadId } = threadRef;
   const m = useMessages();
-  const theme = useTheme();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const host = useAtomValue(environmentPresentations.presentationsAtom).get(environmentId);
   const machine = host?.serverConfig?.environment;
   const { sessions } = useKnownTerminalSessions(threadRef);
   const expired = useDeadlinePassed(action.expiresAt ? Date.parse(action.expiresAt) : null);
   // Its page can open before anything else read the thread the terminal belongs to.
-  const loaded =
-    useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef), (requests) =>
-      Boolean(requests),
-    ) || page === undefined;
+  const loaded = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef), (requests) =>
+    Boolean(requests),
+  );
   const canAnswer = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const launch = usePreparedAction(props, {
     registry: appAtomRegistry,
@@ -97,90 +100,89 @@ function ActionCard(props: ActionProps & { readonly page: ActionPage | undefined
     show: (terminalId) =>
       navigation.push("ThreadTerminal", { environmentId, threadId, terminalId }),
   });
-  const literal = (value: string) => (
-    <Text font={monoFont} fontSize={13} lineHeight={19} color={theme.foreground}>
-      {value}
-    </Text>
-  );
-  const caption = (value: string) => (
-    <Text fontSize={14} color={theme.secondary}>
-      {value}
-    </Text>
-  );
   const label = launch.busy
     ? m(msg("Opening…"))
     : launch.existing
       ? m(msg("Open terminal"))
       : launch.failed
         ? m(msg("Retry"))
-        : page
-          ? m(msg("Run in terminal"))
-          : m(msg("Run"));
-  const machineLabel = machine?.label ?? host?.entry.target.label ?? environmentId;
-  const problems = (
-    <>
-      {expired && caption(m(msg("Expired. Ask for a new request.")))}
-      {!launch.available &&
-        !expired &&
-        caption(m(msg("Ask the host owner for terminal access or a manual sign-in option.")))}
-      {launch.failed &&
-        caption(m(msg("Check the terminal and refresh the request before retrying.")))}
-    </>
+        : m(msg("Run in terminal"));
+  const product = accessProduct(`${title} ${action.command}`);
+  const problem = expired
+    ? m(msg("Expired. Ask for a new request."))
+    : !launch.available
+      ? m(msg("Ask the host owner for terminal access or a manual sign-in option."))
+      : launch.failed
+        ? m(msg("Check the terminal and refresh the request before retrying."))
+        : null;
+  const { disabled, onDecline, onDone } = place;
+  return (
+    <AccessFrame
+      icon={<AccessLogo icon={product?.icon ?? "terminal"} size={32} />}
+      name={product?.name ?? m(msg("Terminal"))}
+      line={title}
+      longLine
+      where={machine?.label ?? host?.entry.target.label ?? environmentId}
+      error={problem}
+      start={place.start}
+      end={
+        <>
+          {onDone ? (
+            <AccessQuietButton label={m(msg("Mark done"))} disabled={disabled} onPress={onDone} />
+          ) : null}
+          {onDecline ? (
+            <AccessQuietButton label={m(msg("Decline"))} disabled={disabled} onPress={onDecline} />
+          ) : null}
+          <AccessButton
+            label={label}
+            disabled={launch.disabled || !loaded}
+            onPress={() => void launch.press()}
+          />
+        </>
+      }
+      beneath={<CommandStrip action={action} />}
+    />
   );
-  if (page)
-    return (
-      <InboxCard
-        footer={
-          <>
-            <InboxFootAction
-              icon="checkmark"
-              label={m(msg("Mark done"))}
-              disabled={page.disabled}
-              onPress={page.onDone}
-            />
-            <Button
-              compact
-              tone="primary"
-              label={label}
-              disabled={launch.disabled || !loaded}
-              onPress={() => void launch.press()}
-            />
-          </>
-        }
-      >
-        <View layout={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16 }}>
-          <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Icon name="apple.terminal" size={19} color={theme.foreground} />
-            <Text fontSize={16} fontWeight="medium" color={theme.foreground}>
-              {m(msg("Sign in from the terminal"))}
-            </Text>
-          </View>
+}
+
+/** The exact command, tucked under the card and open to read before it runs. */
+function CommandStrip({ action }: { readonly action: ActionProps["action"] }) {
+  const m = useMessages();
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View
+      layout={{ marginHorizontal: 10, paddingHorizontal: 12, paddingBottom: open ? 12 : 0 }}
+      style={{ background: theme.subtle, cornerRadius: 14 }}
+    >
+      <View layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Icon name="apple.terminal" size={15} color={theme.muted} />
+        <Text
+          font={monoFont}
+          fontSize={12}
+          color={theme.muted}
+          numberOfLines={1}
+          layout={{ flex: 1 }}
+        >
+          {action.command}
+        </Text>
+        <Icon name={open ? "chevron.up" : "chevron.down"} size={11} color={theme.muted} />
+        <MenuOverlay
+          items={[]}
+          onSelect={() => {}}
+          accessibilityTitle={open ? m(msg("Hide command")) : m(msg("Show command"))}
+          onPress={() => setOpen(!open)}
+        />
+      </View>
+      {open ? (
+        <>
           <CopyableCommand label={m(msg("Command"))} value={action.command} />
           {action.verify ? (
             <CopyableCommand label={m(msg("Verify with"))} value={action.verify} />
           ) : null}
-          <Text fontSize={14} color={theme.muted} layout={{ marginTop: 10, marginBottom: 4 }}>
-            {m(msg("Machine"))}
-          </Text>
-          <Text fontSize={16} color={theme.foreground}>
-            {machineLabel}
-          </Text>
-          <View layout={{ gap: 6, paddingTop: 4 }}>{problems}</View>
-        </View>
-      </InboxCard>
-    );
-  return (
-    <View layout={{ gap: 6 }}>
-      {caption(machineLabel)}
-      {caption(m(msg("Working directory")))}
-      {literal(action.cwd)}
-      {caption(m(msg("Command")))}
-      {literal(action.command)}
-      {action.verify && caption(m(msg("Verify")))}
-      {action.verify && literal(action.verify)}
-      {action.expiresAt && caption(action.expiresAt)}
-      {problems}
-      <Button label={label} disabled={launch.disabled} onPress={() => void launch.press()} />
+          <CopyableCommand label={m(msg("Working directory"))} value={action.cwd} />
+        </>
+      ) : null}
     </View>
   );
 }

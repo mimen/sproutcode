@@ -35,8 +35,7 @@ import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
-import { ForkInboxSignIn } from "./ForkInboxSignIn";
-import { ForkPreparedAction } from "./ForkPreparedAction";
+import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
@@ -188,89 +187,103 @@ function QuestionCard({
         </View>
       ) : null}
       <ForkPullRequestCard threadRef={threadRef} item={item} />
-      <Pressable
-        accessible={false}
-        disabled={attached || disabled}
-        onPress={() => questions.onReply(request, false)}
-        onLayout={({ nativeEvent: { layout } }) =>
-          reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
-        }
-        className={QUESTION_CARD}
-      >
-        <QuestionBody
-          question={question}
-          draft={answer.draft}
-          disabled={disabled}
-          stopped={stopped}
-          onSelect={answer.select}
-          renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
-          trailing={
-            answer.snooze ? (
-              <View className="-mr-3 -mt-2">
+      {asksForAccess(question) ? (
+        <View
+          onLayout={({ nativeEvent: { layout } }) =>
+            reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
+          }
+        >
+          <ForkAccessQuestion
+            threadRef={threadRef}
+            requestId={request.requestId}
+            question={question}
+            place={{
+              disabled,
+              start: answer.snooze ? (
                 <ForkRequestActions
                   key={question.forkRevision}
                   onLater={answer.snooze}
-                  onDismiss={request.dismissible ? answer.dismiss : undefined}
+                  onDismiss={undefined}
                   disabled={disabled}
                 />
-              </View>
-            ) : null
-          }
-        />
-        <View className="gap-2 px-4 pb-2">
-          <ForkPreparedAction
-            threadRef={{ environmentId, threadId }}
-            requestId={request.requestId}
-            question={question}
+              ) : null,
+              onDecline: request.dismissible ? answer.dismiss : undefined,
+              onDone: question.forkTask ? () => void answer.submit(true) : undefined,
+            }}
           />
-          {signIn ? (
-            <ForkInboxSignIn
-              threadRef={{ environmentId, threadId }}
-              requestId={request.requestId}
-              questionId={question.id}
-              instanceId={signIn}
-            />
-          ) : null}
-          {context && explained ? <QuestionContext>{markdown(context)}</QuestionContext> : null}
-          {(question.forkRevision ?? 0) > 1 && !(attached && questions.conflict) ? (
-            <ForkPriorAnswers
-              disabled={disabled}
-              environmentId={environmentId}
-              threadId={threadId}
-              request={request}
-            />
-          ) : null}
         </View>
-        {signIn ? null : (
-          <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
-            {takesReply(request) ? (
-              <ReplyButton
-                topic={topic ?? ""}
-                attached={attached}
+      ) : (
+        <Pressable
+          accessible={false}
+          disabled={attached || disabled}
+          onPress={() => questions.onReply(request, false)}
+          onLayout={({ nativeEvent: { layout } }) =>
+            reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
+          }
+          className={QUESTION_CARD}
+        >
+          <QuestionBody
+            question={question}
+            draft={answer.draft}
+            disabled={disabled}
+            stopped={stopped}
+            onSelect={answer.select}
+            renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
+            trailing={
+              answer.snooze ? (
+                <View className="-mr-3 -mt-2">
+                  <ForkRequestActions
+                    key={question.forkRevision}
+                    onLater={answer.snooze}
+                    onDismiss={request.dismissible ? answer.dismiss : undefined}
+                    disabled={disabled}
+                  />
+                </View>
+              ) : null
+            }
+          />
+          <View className="gap-2 px-4 pb-2">
+            {context && explained ? <QuestionContext>{markdown(context)}</QuestionContext> : null}
+            {(question.forkRevision ?? 0) > 1 && !(attached && questions.conflict) ? (
+              <ForkPriorAnswers
                 disabled={disabled}
-                onPress={() => questions.onReply(request, true)}
+                environmentId={environmentId}
+                threadId={threadId}
+                request={request}
               />
             ) : null}
-            <UnsentAnswer text={attached ? "" : text} files={attached ? 0 : files} />
-            {question.forkTask ? (
-              <View className="w-44">
-                <TaskActions
-                  hasReply={!!text || files > 0}
-                  disabled={disabled || answer.draft?.attachmentsBlocked === true}
-                  sendTask={answer.submit}
-                />
-              </View>
-            ) : (
-              <AnswerButton
-                sending={sending}
-                answered={answer.ready}
-                ready={ready}
-                onPress={() => void answer.submit()}
-              />
-            )}
           </View>
-        )}
-      </Pressable>
+          {signIn ? null : (
+            <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
+              {takesReply(request) ? (
+                <ReplyButton
+                  topic={topic ?? ""}
+                  attached={attached}
+                  disabled={disabled}
+                  onPress={() => questions.onReply(request, true)}
+                />
+              ) : null}
+              <UnsentAnswer text={attached ? "" : text} files={attached ? 0 : files} />
+              {question.forkTask ? (
+                <View className="w-44">
+                  <TaskActions
+                    hasReply={!!text || files > 0}
+                    disabled={disabled || answer.draft?.attachmentsBlocked === true}
+                    sendTask={answer.submit}
+                  />
+                </View>
+              ) : (
+                <AnswerButton
+                  sending={sending}
+                  answered={answer.ready}
+                  ready={ready}
+                  onPress={() => void answer.submit()}
+                />
+              )}
+            </View>
+          )}
+        </Pressable>
+      )}
     </View>
   );
 }

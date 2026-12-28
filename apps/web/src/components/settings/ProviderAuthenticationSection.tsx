@@ -59,7 +59,8 @@ import {
 } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
-import { SettingsRow } from "./settingsLayout";
+import { SettingsRow as PlainSettingsRow } from "./settingsLayout"; // fork: inbox
+import { ForkSignInRow } from "../chat/ForkInboxSignIn"; // fork: inbox
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { readProviderAuthCallbackMode } from "./providerSignInRouting";
@@ -289,6 +290,7 @@ export function ProviderAuthenticationSection({
   const documentationUrl = needsExternalSetup ? provider.setup?.documentationUrl : undefined;
   const email = signedIn && !active ? provider.auth.email?.trim() : undefined;
 
+  const SettingsRow = inbox ? ForkSignInRow : PlainSettingsRow; // fork: inbox
   return (
     <SettingsRow
       title={gt`Account`}

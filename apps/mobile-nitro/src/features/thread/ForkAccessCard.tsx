@@ -1,0 +1,487 @@
+// fork: access-card. apps/mobile's ForkAccessCard: what an agent asked for with request_secret.
+import {
+  accessAnswer,
+  accessDeadlines,
+  accessDigits,
+  accessDone,
+  accessIcon,
+  accessNow,
+  accessView,
+  CODE_LENGTH,
+} from "@t3tools/client-runtime/fork-access-card";
+import {
+  configuredSecretSources,
+  secretRequestDisplay,
+  secretRequestFailureMessage,
+  type SecretRequestItem,
+  secretRequestReference,
+  type SecretRequestReply,
+  secretRequestValue,
+} from "@t3tools/client-runtime/secret-request";
+import {
+  isAtomCommandInterrupted,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
+import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ForkAccessAct } from "@t3tools/contracts/forkAccessCard";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import { withTextDirectionMark } from "@t3tools/shared/textDirection";
+import { msg } from "gt-i18n";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
+
+import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { openUrl } from "../../platform/native.ts";
+import { refreshInbox } from "../../state/forkInbox.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
+import { useDeadlinePassed, useThreadListNow } from "../../state/threadList.ts";
+import { threadEnvironment } from "../../state/threads.ts";
+import { Icon } from "../../ui/Icon.tsx";
+import { SecureTextField } from "../../ui/SecureTextField.tsx";
+import { useTheme } from "../../ui/theme.ts";
+import { confirmAlert } from "../../ui/uikit.ts";
+import {
+  AccessButton,
+  AccessFact,
+  AccessFrame,
+  AccessLabelled,
+  AccessLogo,
+  AccessQuietButton,
+  AccessShow,
+  AccessSnooze,
+  AccessWaiting,
+} from "./ForkAccessFrame.tsx";
+import { RequestOutcome } from "./RequestCards.tsx";
+
+type FillSecret = (value: string, consume: () => void) => boolean;
+const pendingRequests = new Map<string, Set<FillSecret>>();
+
+/** A key pasted into the composer answers the newest open card that asks for one value. */
+export function fillPendingSecretRequest(
+  environmentId: EnvironmentId,
+  threadId: string,
+  value: string,
+  /** Takes the key out of the draft; called only once the user confirms. */
+  consume: () => void,
+) {
+  const requests = pendingRequests.get(`${environmentId}\u0000${threadId}`);
+  return requests ? [...requests].reverse().some((fill) => fill(value, consume)) : false;
+}
+
+export function ForkAccessCard(props: {
+  readonly environmentId: EnvironmentId;
+  readonly projectedItem: OrchestrationV2ProjectedTurnItem;
+  /** An Inbox page, which has its own snooze and moves on once nothing is left to do here. */
+  readonly onPage?: () => void;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const { item, visibility } = props.projectedItem;
+  if (item.type !== "secret_request") return null;
+  const display = secretRequestDisplay(
+    item,
+    item.threadId === props.projectedItem.sourceThreadId ? visibility : "inherited",
+    m,
+  );
+  if (display.kind === "pending")
+    return <OpenCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
+  const saved = display.kind === "answered" && display.outcome === "saved";
+  if (display.kind === "pending-elsewhere" || !item.forkAccess)
+    return (
+      <RequestOutcome
+        icon={display.kind === "pending-elsewhere" ? "lock" : saved ? "checkmark" : "minus"}
+        label={`${withTextDirectionMark(item.label)}, ${display.label}`}
+      />
+    );
+  return (
+    <View
+      layout={{
+        minHeight: 48,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderWidth: 1,
+      }}
+      style={{ background: theme.card, cornerRadius: 16, borderColor: theme.border }}
+    >
+      <AccessLogo
+        icon={accessIcon(item.forkAccess.icon, `${item.label} ${item.url ?? ""}`)}
+        size={16}
+      />
+      <Text
+        fontSize={14}
+        fontWeight="medium"
+        color={theme.foreground}
+        numberOfLines={1}
+        layout={{ flex: 1 }}
+      >
+        {item.label}
+      </Text>
+      {saved ? <Icon name="checkmark" size={13} color={theme.done} /> : null}
+      <Text
+        fontSize={14}
+        color={saved ? theme.done : theme.muted}
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
+        {accessDone(item, saved ? m(msg("Done")) : display.label)}
+      </Text>
+    </View>
+  );
+}
+
+const NO_PROVIDERS: ServerSettings["secretProviders"] = {};
+const TYPED = "typed";
+const quiet = { reportFailure: false, reportDefect: false } as const;
+interface Field {
+  readonly clear: () => void;
+  readonly focus: () => void;
+}
+
+/** What is typed stays in the native fields and a ref, and never becomes React state. */
+function OpenCard({
+  environmentId,
+  item,
+  onPage,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+  readonly onPage: (() => void) | undefined;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const deadlines = accessDeadlines(item);
+  const passed = [useDeadlinePassed(deadlines[0]), useDeadlinePassed(deadlines[1])] as const;
+  const view = accessView(item, accessNow(deadlines, passed), m);
+  const values = useRef<Record<string, string>>({});
+  const fields = useRef<Record<string, Field | null>>({});
+  const [digits, setDigits] = useState("");
+  const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  // A tap can land while an answer is still on its way; this guard is synchronous.
+  const inFlight = useRef(false);
+  const config = serverEnvironment.configValueAtom(environmentId);
+  const supported = useAtomValue(
+    config,
+    (value) => hasFeatureFlag(value, "secretProviders") && value?.secretRequestReferences === true,
+  );
+  const providers = useAtomValue(
+    config,
+    (value) => value?.settings.secretProviders ?? NO_PROVIDERS,
+  );
+  const canRefer = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const sources =
+    supported && canRefer && view.inputs.length === 1 && !item.fields && !view.code
+      ? configuredSecretSources(providers, m)
+      : [];
+  const [sourceId, setSourceId] = useState(TYPED);
+  const reference = useRef("");
+  const source = sources.find((candidate) => candidate.id === sourceId);
+  const disabled = submitting || !canOperate;
+  const until = item.forkSnoozedUntil ?? null;
+  const now = useThreadListNow([{ snoozedUntil: until }]);
+  const snoozed = until !== null && Date.parse(until) > Date.parse(now);
+
+  const send = async (reply: SecretRequestReply | { readonly type: ForkAccessAct["act"] }) => {
+    const choices = Object.fromEntries(
+      view.rows.flatMap((row) => {
+        const pick = picks[row.key];
+        return row.options?.some(({ value }) => value === pick) ? [[row.key, pick!]] : [];
+      }),
+    );
+    const input = accessAnswer(item, reply, choices);
+    if (input === null || inFlight.current || !canOperate) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setFailure(null);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.answerSecretRequest,
+      { environmentId, input },
+      // The failure cause holds the request; keep it out of the console.
+      quiet,
+    );
+    inFlight.current = false;
+    setSubmitting(false);
+    // Six filled boxes would only be sent again, so a code starts over either way.
+    if (result._tag === "Success" || view.code) {
+      values.current = {};
+      reference.current = "";
+      setDigits("");
+      for (const field of Object.values(fields.current)) field?.clear();
+    }
+    if (result._tag === "Success") {
+      setPicks({});
+      refreshInbox(environmentId);
+      // A card that stays open shows what its agent does next, right here.
+      if (reply.type === "decline" || !item.forkAccess) onPage?.();
+    } else if (!isAtomCommandInterrupted(result))
+      setFailure(secretRequestFailureMessage(squashAtomCommandFailure(result), mNow));
+  };
+
+  const press = () => {
+    const { button } = view;
+    if (!button || disabled) return;
+    if (button.act !== "save") {
+      if (button.href) openUrl(button.href);
+      void send({ type: button.act });
+    } else if (source) {
+      if (secretRequestReference(source, reference.current) === undefined)
+        setFailure(source.invalidReferenceMessage);
+      else void send({ type: "reference", source, reference: reference.current });
+    } else {
+      const empty = view.inputs.find(
+        (input) => !input.optional && !secretRequestValue(values.current, input.key).trim(),
+      );
+      if (empty) fields.current[empty.key]?.focus();
+      else if (view.code && (values.current[""] ?? "").length < CODE_LENGTH)
+        fields.current[""]?.focus();
+      else void send({ type: "save", values: { ...values.current } });
+    }
+  };
+
+  // The native field can't be filled from here, so a pasted key is confirmed in an alert.
+  const fill = useEffectEvent((value: string, consume: () => void) => {
+    const [input] = view.inputs;
+    if (inFlight.current || source || view.code || view.inputs.length !== 1 || !input) return false;
+    void confirmAlert({
+      title: withTextDirectionMark(item.label),
+      message: view.line,
+      confirmTitle: view.button?.label ?? "",
+    }).then((confirmed) => {
+      if (!confirmed) return;
+      consume();
+      void send({ type: "save", values: { [input.key]: value } });
+    });
+    return true;
+  });
+  const requestKey = `${environmentId}\u0000${item.threadId}`;
+  // Registers the mounted request as a paste target for this thread.
+  useEffect(() => {
+    const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();
+    const take: FillSecret = (value, consume) => fill(value, consume);
+    pendingRequests.set(requestKey, requests.add(take));
+    return () => {
+      requests.delete(take);
+      if (!requests.size) pendingRequests.delete(requestKey);
+    };
+  }, [requestKey]);
+
+  const plainField = (ref: TextInputRef | null): Field | null =>
+    ref && { clear: () => ref.setText(""), focus: () => ref.focus() };
+
+  return (
+    <AccessFrame
+      icon={<AccessLogo icon={view.icon} size={32} />}
+      name={view.name}
+      line={view.line}
+      longLine={view.longLine}
+      where={view.where}
+      link={view.link}
+      error={failure ?? view.error}
+      start={
+        view.snooze && !onPage && item.forkRevision !== undefined ? (
+          <AccessSnooze
+            snoozed={snoozed}
+            disabled={disabled}
+            onSnooze={(snoozedUntil) =>
+              void runAtomCommand(
+                appAtomRegistry,
+                threadEnvironment.snoozeUserInput,
+                {
+                  environmentId,
+                  input: {
+                    threadId: item.threadId,
+                    requestId: RuntimeRequestId.make(item.id),
+                    revision: item.forkRevision!,
+                    snoozedUntil,
+                  },
+                },
+                quiet,
+              ).then(() => refreshInbox(environmentId))
+            }
+          />
+        ) : null
+      }
+      end={
+        <>
+          {view.vault ? (
+            <AccessQuietButton
+              label={m(msg("It’s in 1Password"))}
+              mark={<AccessLogo icon="1password" size={20} />}
+              disabled={disabled}
+              onPress={() => void send({ type: "vault" })}
+            />
+          ) : null}
+          <AccessQuietButton
+            label={m(msg({ context: "verb, refuses the secret request" })`Decline`)}
+            disabled={disabled}
+            onPress={() => void send({ type: "decline" })}
+          />
+          {view.button ? (
+            <AccessButton
+              label={view.button.label}
+              opens={view.button.opens}
+              disabled={disabled}
+              onPress={press}
+            />
+          ) : (
+            <AccessWaiting>{view.waiting ?? ""}</AccessWaiting>
+          )}
+        </>
+      }
+    >
+      {view.heading !== undefined ? (
+        <AccessShow heading={view.heading} number={view.number} expiresAt={view.expiresAt}>
+          {view.code && view.inputs.length > 0 ? (
+            <Digits
+              value={digits}
+              disabled={disabled}
+              onMount={(ref) => {
+                fields.current[""] = plainField(ref);
+              }}
+              onChange={(next) => {
+                setFailure(null);
+                setDigits(next);
+                values.current = { "": next };
+                if (next.length === CODE_LENGTH) press();
+              }}
+            />
+          ) : null}
+        </AccessShow>
+      ) : null}
+      {view.code
+        ? null
+        : view.inputs.map((input) => (
+            <AccessLabelled key={input.key} label={input.label}>
+              {input.secret && !source ? (
+                <SecureTextField
+                  placeholder={input.placeholder}
+                  editable={!disabled}
+                  onChangeText={(text) => {
+                    values.current[input.key] = text;
+                  }}
+                  onSubmit={press}
+                  onMount={(field) => {
+                    fields.current[input.key] = field && {
+                      clear: () => field.clear(),
+                      focus: () => field.focusField(),
+                    };
+                  }}
+                />
+              ) : (
+                <TextInput
+                  key={source?.id ?? "plain"}
+                  ref={(ref) => {
+                    fields.current[input.key] = plainField(ref);
+                  }}
+                  placeholder={source?.referencePlaceholder ?? input.placeholder}
+                  onBeforeTextChange={(edit) => (disabled ? edit.text : edit.proposedText)}
+                  onTextChanged={({ text }) => {
+                    if (source) reference.current = text;
+                    else values.current[input.key] = text;
+                  }}
+                  layout={{ height: 44 }}
+                />
+              )}
+            </AccessLabelled>
+          ))}
+      {sources.length > 0 ? (
+        <AccessFact
+          row={{
+            key: "source",
+            label: m(msg("From")),
+            value: "",
+            options: [
+              { value: TYPED, label: m(msg("Typed here")) },
+              ...sources.map(({ id: value, label }) => ({ value, label })),
+            ],
+          }}
+          picked={sourceId}
+          disabled={disabled}
+          onPick={(value) => {
+            setSourceId(value);
+            setFailure(null);
+          }}
+        />
+      ) : null}
+      {view.rows.map((row) => (
+        <AccessFact
+          key={row.key}
+          row={row}
+          picked={picks[row.key]}
+          disabled={disabled || view.button === undefined}
+          onPick={(value) => setPicks((current) => ({ ...current, [row.key]: value }))}
+        />
+      ))}
+      {canOperate ? null : (
+        <Text
+          fontSize={14}
+          color={theme.muted}
+          layout={{ paddingHorizontal: 16, paddingBottom: 12 }}
+        >
+          {m(msg("This connection cannot submit answers."))}
+        </Text>
+      )}
+    </AccessFrame>
+  );
+}
+
+const BOXES = Array.from({ length: CODE_LENGTH }, (_, index) => index);
+
+function Digits(props: {
+  readonly value: string;
+  readonly disabled: boolean;
+  readonly onMount: (ref: TextInputRef | null) => void;
+  readonly onChange: (digits: string) => void;
+}) {
+  const theme = useTheme();
+  const { value } = props;
+  return (
+    <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {BOXES.map((index) => (
+        <View
+          key={index}
+          layout={{
+            flex: 1,
+            height: 56,
+            alignItems: "center",
+            justifyContent: "center",
+            borderWidth: index === value.length ? 2 : 1,
+            marginLeft: index === CODE_LENGTH / 2 ? 8 : 0,
+          }}
+          style={{
+            background: index === value.length ? theme.card : theme.subtle,
+            borderColor: index === value.length ? theme.primary : theme.border,
+            cornerRadius: 12,
+          }}
+        >
+          <Text fontSize={24} fontWeight="medium" color={theme.foreground}>
+            {value[index] ?? ""}
+          </Text>
+        </View>
+      ))}
+      <TextInput
+        ref={props.onMount}
+        onBeforeTextChange={(edit) =>
+          props.disabled ? edit.text : accessDigits(edit.proposedText)
+        }
+        onTextChanged={({ text }) => {
+          if (text !== value) props.onChange(accessDigits(text));
+        }}
+        layout={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        style={{ opacity: 0.02 }}
+      />
+    </View>
+  );
+}

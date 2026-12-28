@@ -57,17 +57,16 @@ import type { HeaderMenu } from "../../ui/NavigationBar.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption, dismissKeyboard } from "../../ui/uikit.ts";
-import { SecretRequestCard } from "../thread/AgentRequestCards.tsx";
+import { ForkAccessCard } from "../thread/ForkAccessCard.tsx";
 import { CommaDraftCard } from "../thread/CommaDraftCard.tsx";
 import { useThreadContentInsets } from "../thread/embedWidth.ts";
-import { ForkInboxSignIn } from "../thread/ForkInboxSignIn.tsx";
-import { ForkPreparedAction } from "../thread/ForkPreparedAction.tsx";
+import { ForkAccessQuestion } from "../thread/ForkAccessQuestion.tsx";
 import { ForkPriorDrafts } from "../thread/ForkPriorDrafts.tsx";
 import { AnswerButton, QuestionBody } from "../thread/ForkQuestionCard.tsx";
 import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
 import { ForkPullRequestCard } from "./ForkPullRequestCard.tsx";
 import { InboxCalendar } from "./InboxCalendar.tsx";
-import { InboxCard, InboxCardTitle } from "./InboxCard.tsx";
+import { InboxCard } from "./InboxCard.tsx";
 import {
   InboxClosedCard,
   InboxDraftQuestion,
@@ -75,7 +74,7 @@ import {
   InboxEarlierVersions,
   InboxSettledDraftCard,
 } from "./InboxClosedCard.tsx";
-import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts.tsx";
+import { InboxFactLine, useInboxKinds } from "./InboxFacts.tsx";
 import { InboxOptionPicture, optionPicture } from "./InboxOptionPicture.tsx";
 import {
   InboxItemError,
@@ -535,13 +534,20 @@ function QuestionItem(
             props.onClosed();
           }}
         />
-      ) : task && single?.forkPreparedAction ? (
-        <ForkPreparedAction
+      ) : single && (single.forkSignInInstanceId || (task && single.forkPreparedAction)) ? (
+        <ForkAccessQuestion
           key="options"
           threadRef={threadRef}
           requestId={item.requestId}
           question={single}
-          page={{ disabled: !answerable, onDone: () => finish(true) }}
+          place={{
+            disabled: !answerable,
+            onDone: () => finish(true),
+            onDecline: () => {
+              inboxActions.dismiss(entry, item);
+              props.onClosed();
+            },
+          }}
         />
       ) : task && single ? (
         <InboxTaskCard
@@ -601,16 +607,6 @@ function QuestionItem(
                       borderColor: theme.inputBorder,
                       cornerRadius: 14,
                     }}
-                  />
-                </View>
-              ) : null}
-              {signIn ? (
-                <View layout={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
-                  <ForkInboxSignIn
-                    threadRef={threadRef}
-                    requestId={item.requestId}
-                    questionId={question.id}
-                    instanceId={signIn}
                   />
                 </View>
               ) : null}
@@ -727,16 +723,11 @@ function OtherItem(
           }}
         />
       ) : secret ? (
-        <SecretRequestCard
+        <ForkAccessCard
           key="card"
           environmentId={environmentId}
           projectedItem={projected(secret)}
-          forkPage={{
-            onAnswered: props.onClosed,
-            header: (
-              <InboxCardTitle icon={<InboxKindIcon category="access" />} title={secret.label} />
-            ),
-          }}
+          onPage={props.onClosed}
         />
       ) : (
         <InboxCard key="card">

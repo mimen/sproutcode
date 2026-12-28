@@ -11,14 +11,21 @@ import {
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { accessProduct } from "@t3tools/client-runtime/fork-access-card";
 import { useGT } from "gt-react";
-import { CheckIcon, CopyIcon, ServerIcon, SquareTerminalIcon, TerminalIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  SquareTerminalIcon,
+} from "lucide-react";
 import * as Atom from "effect/reactivity/Atom";
 import { isAtomCommandOutcomeUnknown } from "@t3tools/client-runtime/state/runtime";
 import { type ReactNode, useContext, useState } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
-import { randomUUID } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -26,23 +33,33 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  ACCESS_LINE,
+  AccessFrame,
+  AccessLogo,
+  AccessShow,
+  AccessWaiting,
+} from "./ForkAccessSurface";
+import type { AccessPlace } from "./ForkInboxSignIn";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 
 type Target = { threadRef: ScopedThreadRef; requestId: RuntimeRequestId; disabled: boolean };
 
-/** Makes the command the whole card, for a page that shows nothing else about the task. */
-type Page = {
-  readonly onDone: () => void;
-  readonly footer?: ReactNode;
+/** What the place that shows the card adds to it. */
+type Place = AccessPlace & {
+  /** The user finished it, here or by hand. */
+  readonly onDone?: (() => void) | undefined;
+  /** The page names the task above the card. */
+  readonly titled?: boolean;
 };
 
 export function ForkPreparedAction({
   question,
-  page,
+  place = {},
   ...target
-}: Target & { question: OrchestrationV2UserInputQuestion; page?: Page }) {
+}: Target & { question: OrchestrationV2UserInputQuestion; place?: Place }) {
   const { forkPreparedAction: action, forkRevision: revision } = question;
   if (
     !action ||
@@ -67,7 +84,7 @@ export function ForkPreparedAction({
       action={action}
       revision={revision}
       title={question.question}
-      page={page}
+      place={place}
     />
   );
 }
@@ -90,13 +107,13 @@ function ActionCard({
   action,
   revision,
   title,
-  page,
+  place,
 }: Target & {
   launchKey: string;
   action: Action;
   revision: number;
   title: string;
-  page: Page | undefined;
+  place: Place;
 }) {
   const gt = useGT();
   const { environmentId, threadId } = threadRef;
@@ -222,43 +239,6 @@ function ActionCard({
       onClick={cancel}
     >{gt`Cancel`}</Button>
   );
-  const note = (
-    <>
-      <span role="status" className={success ? "text-success" : "text-muted-foreground"}>
-        {status}
-      </span>
-      {expires !== null && !running && !success && (
-        <span className="text-muted-foreground">
-          {expired ? gt`Expired` : gt`Expires ${{ time: new Date(expires).toLocaleString() }}`}
-        </span>
-      )}
-    </>
-  );
-  const controls = (
-    <>
-      {terminalId && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setShow(true)}
-        >{gt`View terminal`}</Button>
-      )}
-      {running || busy
-        ? stop
-        : !success && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={disabled || !permitted || expired}
-              onClick={run}
-            >
-              {page && <SquareTerminalIcon />}
-              {phase === "idle" ? gt`Run in terminal` : gt`Retry`}
-            </Button>
-          )}
-    </>
-  );
   const dialog = terminalId && (
     <Dialog open={show} onOpenChange={setShow}>
       <DialogPopup className="max-w-3xl">
@@ -290,80 +270,141 @@ function ActionCard({
       </DialogPopup>
     </Dialog>
   );
-  if (page)
-    return (
-      <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-        <header className="flex min-h-11 items-center gap-2 px-4 pt-1">
-          <SquareTerminalIcon aria-hidden className="size-4 shrink-0" />
-          <h3 dir="auto" className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
-            {title}
-          </h3>
-        </header>
-        <dl className="flex flex-col gap-2.5 px-4 pt-1.5 pb-3.5 text-sm">
-          <Line label={gt({ context: "terminal command" })`Command`}>
-            <CommandLine command={action.command} />
-          </Line>
-          {action.verify && (
-            <Line label={gt`Verify with`}>
-              <CommandLine command={action.verify} />
-            </Line>
-          )}
-          <Line label={gt`Machine`}>
-            <span className="flex min-h-7 flex-wrap items-center gap-x-2">
-              <ServerIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-              {environment?.label || environmentId}
-              <code dir="ltr" className="text-xs text-muted-foreground wrap-anywhere">
-                {action.cwd}
-              </code>
-            </span>
-          </Line>
-        </dl>
-        <footer className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2">
-          {!success && (
-            <Button size="xs" variant="ghost-muted" disabled={disabled} onClick={page.onDone}>
-              <CheckIcon />
+  const product = accessProduct(`${title} ${action.command}`);
+  const waits = expires !== null && !running && !success && !expired;
+  // Trouble reads as an error. Everything else is what the terminal is doing.
+  const trouble =
+    phase === "failed" || phase === "unknown" || !permitted || (ended && !success)
+      ? status
+      : expired && !running && !success
+        ? gt`Expired`
+        : null;
+  return (
+    <AccessFrame
+      icon={<AccessLogo icon={product?.icon ?? "terminal"} className="size-8" />}
+      name={product?.name ?? gt`Terminal`}
+      line={place.titled ? gt`Sign in from the terminal` : title}
+      longLine
+      where={environment?.label || environmentId}
+      error={trouble}
+      start={waits ? null : place.start}
+      end={
+        <>
+          {terminalId ? (
+            <Button
+              type="button"
+              size="sm-touch"
+              variant="ghost-muted"
+              onClick={() => setShow(true)}
+            >
+              {gt`View terminal`}
+            </Button>
+          ) : null}
+          {place.onDecline && !success ? (
+            <Button
+              type="button"
+              size="sm-touch"
+              variant="ghost-muted"
+              disabled={disabled}
+              onClick={place.onDecline}
+            >
+              {gt`Decline`}
+            </Button>
+          ) : null}
+          {place.onDone && !success && !running && !busy ? (
+            <Button
+              type="button"
+              size="sm-touch"
+              variant="ghost-muted"
+              disabled={disabled}
+              onClick={place.onDone}
+            >
               {gt`Mark done`}
             </Button>
-          )}
-          {page.footer}
-          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 text-xs">
-            {note}
-            {controls}
-            {success && (
-              <Button size="sm" disabled={disabled} onClick={page.onDone}>
-                <CheckIcon />
+          ) : null}
+          {running || busy ? (
+            <>
+              <AccessWaiting>{status}</AccessWaiting>
+              {stop}
+            </>
+          ) : success ? (
+            <span className="ml-1">
+              <Button type="button" disabled={disabled} onClick={place.onDone}>
                 {gt`Mark done`}
               </Button>
-            )}
-          </span>
-        </footer>
-        {dialog}
-      </section>
-    );
+            </span>
+          ) : (
+            <span className="ml-1">
+              <Button type="button" disabled={disabled || !permitted || expired} onClick={run}>
+                {phase === "idle" ? gt`Run in terminal` : gt`Retry`}
+              </Button>
+            </span>
+          )}
+        </>
+      }
+      beneath={<CommandStrip action={action} />}
+    >
+      {success ? (
+        <p
+          role="status"
+          className={cn(
+            ACCESS_LINE,
+            "flex items-center gap-2 px-4 py-3 text-sm font-medium text-success-foreground",
+          )}
+        >
+          <CheckIcon aria-hidden className="size-4 shrink-0" />
+          {status}
+        </p>
+      ) : null}
+      {waits ? <AccessShow heading={gt`Run it before it expires`} expiresAt={expires} /> : null}
+      {dialog}
+    </AccessFrame>
+  );
+}
+
+/** The exact command, tucked under the card and open to read before it runs. */
+function CommandStrip({ action }: { action: Action }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const Chevron = open ? ChevronUpIcon : ChevronDownIcon;
   return (
     <div
       dir="ltr"
-      className="mx-3 my-2 max-h-[36dvh] overflow-y-auto rounded-lg border bg-background p-3 text-sm"
+      className="mx-2.5 -mt-3 rounded-b-2xl bg-foreground/[0.025] px-3 pt-3 pb-1 text-muted-foreground ring-1 ring-foreground/6 dark:bg-white/4 dark:ring-white/8"
     >
-      <div className="flex items-center gap-2 font-medium wrap-anywhere">
-        <TerminalIcon className="size-4 shrink-0" />
-        {environment?.label || environmentId} / {thread?.title || threadId}
-      </div>
-      <code className="block text-xs text-muted-foreground wrap-anywhere">{action.cwd}</code>
-      <pre className="my-2 rounded-md bg-muted px-2 py-1.5 text-xs whitespace-pre-wrap wrap-anywhere">
-        {action.command}
-      </pre>
-      {action.verify && (
-        <div className="text-xs text-muted-foreground">
-          {gt`Verify on success`}{" "}
-          <code className="text-foreground whitespace-pre-wrap wrap-anywhere">{action.verify}</code>
-        </div>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        {note}
-        <div className="ms-auto flex gap-2">{controls}</div>
-      </div>
-      {dialog}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? gt`Hide command` : gt`Show command`}
+        onClick={() => setOpen(!open)}
+        className="flex w-full cursor-pointer items-center gap-2 rounded pt-2 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <SquareTerminalIcon aria-hidden className="size-4 shrink-0" />
+        <code
+          className={cn(
+            "min-w-0 flex-1 text-xs",
+            open ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
+          )}
+        >
+          {action.command}
+        </code>
+        <Chevron aria-hidden className="size-3.5 shrink-0" />
+      </button>
+      {open ? (
+        <dl className="flex flex-col gap-1.5 pt-1 pb-2 text-sm">
+          <Line label={gt({ context: "terminal command" })`Command`}>
+            <CommandLine command={action.command} />
+          </Line>
+          {action.verify ? (
+            <Line label={gt`Verify with`}>
+              <CommandLine command={action.verify} />
+            </Line>
+          ) : null}
+          <Line label={gt`Folder`}>
+            <code className="block py-1.5 text-xs text-foreground wrap-anywhere">{action.cwd}</code>
+          </Line>
+        </dl>
+      ) : null}
     </div>
   );
 }

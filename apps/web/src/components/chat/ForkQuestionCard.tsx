@@ -3,7 +3,8 @@ import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, CornerDownRightIcon } from "lucide-react";
-import { use, useState, type MouseEvent, type ReactNode } from "react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ComponentProps, use, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
@@ -15,6 +16,7 @@ import { ForkInboxHistory } from "./ForkInboxHistory";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkInboxJumps } from "./ForkInboxJump";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
+import { ForkPreparedAction } from "./ForkPreparedAction";
 import { ForkQuestionSnooze } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { ForkPriorDrafts, ForkUnsentReply } from "./ForkPriorDrafts";
@@ -127,23 +129,84 @@ function ForkQuestionCard({
         item={item}
         onToggle={() => timeline.onToggleWorkEntry(item.id)}
       />
-      <div
-        data-fork-question={request.requestId}
-        data-attached={attached || undefined}
-        className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs"
-        onClick={attachFromClick}
-      >
-        <BackgroundThreadContext value={background || !attached}>
-          <QuestionBody
-            questions={questions}
+      {question.forkSignInInstanceId || question.forkPreparedAction ? (
+        <div data-fork-question={request.requestId}>
+          <ForkAccessQuestion
+            threadRef={threadRef}
             request={request}
             disabled={disabled}
-            context={explained ? context : undefined}
-            attached={attached}
+            place={{
+              start: (
+                <ForkQuestionSnooze
+                  size="sm"
+                  environmentId={threadRef.environmentId}
+                  threadId={threadRef.threadId}
+                  request={request}
+                />
+              ),
+              onDecline: request.dismissible
+                ? () => questions.onDismiss(request.requestId)
+                : undefined,
+              onDone: () =>
+                questions.onAnswer(request, {
+                  requestId: request.requestId,
+                  questionId: question.id,
+                  done: true,
+                }),
+            }}
           />
-        </BackgroundThreadContext>
-      </div>
+        </div>
+      ) : (
+        <div
+          data-fork-question={request.requestId}
+          data-attached={attached || undefined}
+          className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs"
+          onClick={attachFromClick}
+        >
+          <BackgroundThreadContext value={background || !attached}>
+            <QuestionBody
+              questions={questions}
+              request={request}
+              disabled={disabled}
+              context={explained ? context : undefined}
+              attached={attached}
+            />
+          </BackgroundThreadContext>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** A sign-in or a prepared command, which is a card of its own rather than a question in one. */
+export function ForkAccessQuestion({
+  threadRef,
+  request,
+  disabled,
+  place,
+}: {
+  threadRef: ScopedThreadRef;
+  request: PendingUserInput;
+  disabled: boolean;
+  place: ComponentProps<typeof ForkPreparedAction>["place"];
+}) {
+  const question = request.questions[0]!;
+  return question.forkSignInInstanceId ? (
+    <ForkInboxSignIn
+      threadRef={threadRef}
+      requestId={request.requestId}
+      questionId={question.id}
+      instanceId={question.forkSignInInstanceId}
+      place={{ ...place, disabled }}
+    />
+  ) : (
+    <ForkPreparedAction
+      threadRef={threadRef}
+      requestId={request.requestId}
+      question={question}
+      disabled={disabled}
+      {...(place ? { place } : {})}
+    />
   );
 }
 

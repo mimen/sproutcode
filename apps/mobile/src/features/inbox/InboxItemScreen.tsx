@@ -66,14 +66,13 @@ import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
-import { ForkInboxSignIn } from "../threads/ForkInboxSignIn";
-import { ForkPreparedAction } from "../threads/ForkPreparedAction";
+import { ForkAccessQuestion } from "../threads/ForkAccessQuestion";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
-import { SecretRequestCard } from "../threads/SecretRequestCard";
+import { ForkAccessCard } from "../threads/ForkAccessCard";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
-import { InboxFactLine, InboxKindIcon, useInboxKinds } from "./InboxFacts";
+import { InboxFactLine, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
   InboxDraftQuestion,
@@ -616,12 +615,19 @@ function QuestionItem(
             props.onClosed();
           }}
         />
-      ) : task && single?.forkPreparedAction ? (
-        <ForkPreparedAction
+      ) : single && (single.forkSignInInstanceId || (task && single.forkPreparedAction)) ? (
+        <ForkAccessQuestion
           threadRef={threadRef}
           requestId={item.requestId}
           question={single}
-          page={{ disabled: !answerable, onDone: () => question.finish(true) }}
+          place={{
+            disabled: !answerable,
+            onDone: () => question.finish(true),
+            onDecline: () => {
+              inboxActions.dismiss(entry, item);
+              props.onClosed();
+            },
+          }}
         />
       ) : task && single ? (
         <InboxTaskCard
@@ -658,18 +664,7 @@ function QuestionItem(
                   />
                 </View>
               ) : null}
-              {signIn ? (
-                <View className="px-4 pb-4 pt-2">
-                  <ForkInboxSignIn
-                    threadRef={threadRef}
-                    requestId={item.requestId}
-                    questionId={asked.id}
-                    instanceId={signIn}
-                  />
-                </View>
-              ) : single && !pictured ? (
-                <InboxAnswerRow question={question} />
-              ) : null}
+              {single && !pictured ? <InboxAnswerRow question={question} /> : null}
             </InboxQuestionCard>
           ))}
           {single === null ? (
@@ -792,22 +787,12 @@ function OtherItem(
           }}
         />
       ) : secret ? (
-        <SecretRequestCard
+        <ForkAccessCard
           threadId={secret.threadId}
           environmentId={environmentId}
           projectedItem={projected(secret)}
           iconColor={colors["--color-icon-subtle"]}
-          forkPage={{
-            onAnswered: props.onClosed,
-            header: (
-              <View className="flex-row items-center gap-2">
-                <InboxKindIcon category="access" />
-                <AppText textRole="body" className="min-w-0 flex-1 font-t3-medium">
-                  {secret.label}
-                </AppText>
-              </View>
-            ),
-          }}
+          onPage={props.onClosed}
         />
       ) : (
         <View className={`${QUESTION_CARD} flex-row items-center gap-3 px-4 py-3`}>

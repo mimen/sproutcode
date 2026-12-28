@@ -3628,12 +3628,10 @@ export function buildThreadFeed(
   const compactedRunIds = new Set<RunId>();
   for (let i = 0; i < visibleTurnItems.length; i += 1) {
     const item = visibleTurnItems[i]!.item;
+    const secretAnswer = Fork.forkSecretAnswerIn(item); // fork: secure-cards
+    if (secretAnswer) foldedAnswerRunIdByMessageId.set(secretAnswer, item.runId); // fork: secure-cards
     if (item.type === "user_input_request" && item.questionAnswer) {
       foldedAnswerRunIdByMessageId.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
-    } else if (item.type === "secret_request") {
-      // fork: secure-cards
-      const answerId = Fork.forkSecretAnswerOrigin(item);
-      if (answerId) foldedAnswerRunIdByMessageId.set(answerId, item.runId);
     } else if (item.type === "subagent" && item.origin === "app_owned" && item.runId !== null) {
       const children = delegatedChildrenByRun.get(item.runId);
       if (children !== undefined) children.add(item.subagentId);
