@@ -137,7 +137,11 @@ const cli = (...args) =>
   NodeChildProcess.execFileSync(process.execPath, [bin, ...args, "--base-dir", home], {
     env,
     encoding: "utf8",
-  }).trim();
+  })
+    .trim()
+    .split("\n")
+    .at(-1);
+// proof marks changed code by printing a line whenever it runs, so what was asked for comes last.
 const bearer = {
   authorization: `Bearer ${cli("auth", "session", "issue", "--token-only", "--label", "proof")}`,
 };

@@ -20,13 +20,13 @@ import { recordCommaDraft, type ProviderTurnForRun } from "./ForkCommaDraftRecor
 import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts";
 import { actOnInbox } from "./ForkInboxAct.ts";
 import { sendInboxTalk } from "./ForkInboxTalk.ts";
-import { recordSecretCard, snoozeSecretCard } from "./ForkSecretCards.ts";
+import { cardWake, recordSecretCard, snoozeSecretCard } from "./ForkSecretCards.ts";
 import { recordTitleCheck } from "./ForkTitleDrift.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
 export { isForkInboxAnswer } from "@t3tools/contracts/forkInbox";
-export { closeSecretCards, isStandingSecretCard, cardWake } from "./ForkSecretCards.ts";
+export { closeSecretCards, isStandingSecretCard } from "./ForkSecretCards.ts";
 export { inboxPromotion } from "./ForkInboxAct.ts";
 export { readInboxAnswer } from "./ForkInboxAnswer.ts";
 export { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts";
@@ -156,7 +156,7 @@ const record = Effect.fn("ForkOrchestrator.record")(function* (
   }
 });
 
-/** Runs the commands that only write events. */
+/** Runs the commands that only write events. An answered secure card also has a message to send. */
 export const recorder = (
   store: ProjectionStoreV2Shape,
   sessions: ProviderSessionManagerV2Shape,
@@ -169,6 +169,8 @@ export const recorder = (
   ) {
     const changes = yield* record(command, store, sessions, providerTurnForRun).pipe(mapError);
     for (const event of changes) yield* emit(event);
+    // Sent in the same commit, so a card never closes without its agent hearing of it.
+    return yield* cardWake(command, store, sessions).pipe(mapError);
   });
 
 /** `command` as the message's own sender gave it, for a promotion someone else may have asked for. */

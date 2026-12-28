@@ -24,11 +24,11 @@ const app = NodeChildProcess.spawn(
   process.execPath,
   [".agents/skills/verify/launch.mjs", String(port)],
   {
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
   },
 );
 let said = "";
-app.stdout.on("data", (chunk) => (said += chunk));
+for (const out of [app.stdout, app.stderr]) out.on("data", (chunk) => (said += chunk));
 const until = async (test, seconds) => {
   for (let i = 0; i < seconds * 5; i += 1) {
     if (await test()) return true;
@@ -40,7 +40,7 @@ let browser;
 try {
   if (!(await until(() => said.includes("ready on") || app.exitCode !== null, 60)))
     throw new Error("the app never started");
-  if (app.exitCode !== null) throw new Error(`the app didn't start: ${said.slice(-600)}`);
+  if (app.exitCode !== null) throw new Error(`the app didn't start: ${said.slice(-1500)}`);
   const threads = JSON.parse(/threads (\{.*\})/.exec(said)[1]);
   const home = /home (\S+)/.exec(said)[1];
   browser = await chromium.launch();

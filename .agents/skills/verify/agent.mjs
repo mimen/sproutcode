@@ -38,6 +38,7 @@ async function callT3Tool(server, name, args) {
   });
   const answers = new Map();
   NodeReadline.createInterface({ input: bridge.stdout }).on("line", (text) => {
+    if (!text.startsWith("{")) return;
     const message = JSON.parse(text);
     answers.get(message.id)?.(message);
   });

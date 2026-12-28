@@ -20552,11 +20552,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       default:
         // fork: inbox, comma-drafts, title-drift
         if (Fork.isForkRecordCommand(command)) {
-          yield* dispatchForkRecord(command, emit(events, command), mapDispatchError(command));
-          const asError = mapDispatchError(command); // fork: secure-cards. See cardWake.
-          const wake = yield* asError(Fork.cardWake(command, projectionStore, providerSessions));
-          if (wake) yield* dispatchMessage(wake.message, events, effects, wake.options);
-          if (wake) yield* asError(recordSubagentFollowup(wake.message, events, wake.runId));
+          const asError = mapDispatchError(command);
+          const wake = yield* dispatchForkRecord(command, emit(events, command), asError);
+          if (wake) yield* dispatchMessage(wake.message, events, effects, wake.options); // fork: secure-cards
+          if (wake) yield* asError(recordSubagentFollowup(wake.message, events, wake.runId)); // fork: secure-cards
           break;
         }
         return yield* dispatchUnsupported(command);
