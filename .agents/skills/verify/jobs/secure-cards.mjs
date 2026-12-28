@@ -146,6 +146,60 @@ try {
     (await words()).slice(-400),
   );
 
+  await callTool("t3_ask_user", {
+    questions: [
+      {
+        header: "Lanterns",
+        question: "Order forty lanterns?",
+        title: "Order the paper lanterns",
+        context: "They cost $80.",
+        options: [
+          { label: "Order", description: "Buy them" },
+          { label: "Wait", description: "Not yet" },
+        ],
+      },
+    ],
+  });
+  const requests = page.locator("[data-fork-requests-box]");
+  await page.mouse.move(600, 300);
+  await page.mouse.wheel(0, -8000);
+  await page.waitForTimeout(500);
+  await requests.getByText(/Enter label printer/i).click();
+  const inView = () =>
+    card("printer's sticker").evaluate((form) => {
+      const { top, bottom } = form.getBoundingClientRect();
+      const composer = [...document.querySelectorAll("[contenteditable=true]")].at(-1);
+      return top > 0 && bottom < composer.getBoundingClientRect().top;
+    });
+  right(
+    "its line under Requests scrolls to the card, which is answered in the chat",
+    (await until(() => inView().catch(() => false), 8)) &&
+      (await words()).includes("Answer it in the chat"),
+    (await words()).slice(-500),
+  );
+  await requests.getByText("Order the paper lanterns").click();
+  await page.waitForTimeout(1200);
+  await shot("both-open");
+  await page.keyboard.press("Alt+1");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  const question = () =>
+    stored(
+      "SELECT status AS found FROM orchestration_v2_projection_turn_items WHERE thread_id = ? AND type = 'user_input_request' ORDER BY ordinal DESC LIMIT 1",
+    );
+  const pending = () =>
+    stored(
+      "SELECT count(*) AS found FROM orchestration_v2_projection_turn_items WHERE thread_id = ? AND type = 'secret_request' AND json_extract(payload_json, '$.secretStatus') = 'pending'",
+    );
+  right(
+    "answering an ordinary request on the composer leaves both secure cards open",
+    (await until(() => question() === "completed", 20)) &&
+      pending() === 2 &&
+      (await page.locator('form[data-v2-item-type="secret_request"]').count()) === 2,
+    { question: question(), pending: pending() },
+  );
+  await page.waitForTimeout(1500);
+  await page.keyboard.press("Escape");
+
   const printer = card("printer's sticker");
   await printer.locator("input").fill(VALUES.printer);
   await printer.getByRole("button", { name: "Save securely" }).click();

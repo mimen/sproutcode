@@ -32,6 +32,9 @@ export function useForkInboxTargets(
         if (item?.type === "comma_draft" || item?.type === "user_input_request")
           targets.set(item.id, { index, time: row.createdAt ?? "" });
       }
+    // A secure card is a row of its own, which stays below the conversation while it is open.
+    if (row.kind === "event" && row.projectedItem.item.type === "secret_request")
+      targets.set(row.projectedItem.item.id, { index, time: row.createdAt });
     if (row.createdAt && row.id.startsWith("item:fork:inbox:"))
       targets.set(row.id, { index, time: row.createdAt });
   });
