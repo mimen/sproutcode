@@ -1,3 +1,4 @@
+import { splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -216,19 +217,18 @@ function Passage({
 /** What was picked, with the words that went out beside it, or what was typed in its place. */
 function Answer(props: { question: QuestionItem["questions"][number]; answer: string }) {
   const gt = useGT();
-  const [first = "", ...rest] = props.answer.split("\n\n");
-  const labels = props.question.options.map(({ label }) => label);
-  const isChoice =
-    labels.includes(first) ||
-    (props.question.multiSelect && first.split(", ").every((one) => labels.includes(one)));
-  const words = isChoice ? rest.join("\n\n") : props.answer;
+  const said = splitChoice(props.question, props.answer);
+  const values = props.question.options.map((option) => option.value ?? option.label);
+  const picked = said.filter((one) => values.includes(one));
+  const isChoice = picked.length > 0;
+  const words = said.slice(picked.length).join("\n\n");
   return (
     <div data-thread-find-text="true" className="mt-2 flex flex-col gap-1 text-sm">
       <p>
         <span className="text-muted-foreground">{isChoice ? gt`You chose` : gt`You answered`}</span>{" "}
         {isChoice && (
           <span dir="auto" className="font-medium wrap-anywhere">
-            {first}
+            {picked.join(", ")}
           </span>
         )}
       </p>
