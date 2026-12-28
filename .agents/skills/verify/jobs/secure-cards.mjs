@@ -5,6 +5,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
 
 const tools = process.env.PROOF_TOOLS ?? NodePath.join(NodeOS.homedir(), ".cache/proof/tools");
@@ -64,11 +65,26 @@ try {
       return (await box.innerText().catch(() => "")).trim() === "";
     }, 10);
   };
-  const answers = async () => (await words()).match(/TOOL (ANSWERED|REFUSED)/g)?.length ?? 0;
+  // Long conversations drop rows from the page, so what is finished or closed is read where it is kept.
+  const stored = (query) => {
+    const database = new NodeSqlite.DatabaseSync(
+      NodePath.join(home, "userdata", "statev2.sqlite"),
+      { readOnly: true },
+    );
+    try {
+      return database.prepare(query).get(threads.plain).found;
+    } finally {
+      database.close();
+    }
+  };
+  const turns = () =>
+    stored(
+      "SELECT count(*) AS found FROM orchestration_v2_projection_runs WHERE thread_id = ? AND status = 'completed'",
+    );
   const callTool = async (tool, input) => {
-    const before = await answers();
+    const before = turns();
     await say(`use ${tool} ${JSON.stringify(input)}`);
-    return await until(async () => (await answers()) > before, 30);
+    return await until(() => turns() > before, 30);
   };
   // The pictures go in public pull requests, so they never name the computer that took them.
   const shot = async (name) => {
@@ -205,14 +221,15 @@ try {
     await words(),
   );
   NodeFS.writeFileSync(NodePath.join(home, "archive"), threads.plain);
+  const lastCard = () =>
+    stored(
+      "SELECT json_extract(payload_json, '$.secretStatus') AS found FROM orchestration_v2_projection_turn_items WHERE thread_id = ? AND type = 'secret_request' ORDER BY ordinal DESC LIMIT 1",
+    );
   app.kill("SIGUSR2");
   right(
     "archiving the thread closes its card",
-    await until(
-      async () => /Safe code · Request ended/.test(await stale.locator("body").innerText()),
-      15,
-    ),
-    (await stale.locator("body").innerText()).slice(-300),
+    await until(() => lastCard() === "cancelled", 15),
+    lastCard(),
   );
 
   const found = [];
@@ -229,14 +246,14 @@ try {
   look(home);
   // The agent's own file holds the first, and the saved MCP server the second.
   const allowed = found.filter((path) => /secrets\/(files\/)?[^/]+$/.test(path));
-  const stored = await page.evaluate(() =>
+  const kept = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }]),
   );
   right(
     "neither value is in the database, a log, a transcript or the browser's storage",
     allowed.length > 0 &&
       allowed.length === found.length &&
-      !Object.values(VALUES).some((value) => stored.includes(value)),
+      !Object.values(VALUES).some((value) => kept.includes(value)),
     found,
   );
 } finally {

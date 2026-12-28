@@ -3495,6 +3495,8 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
       if (answers === "") break;
       // Ending a turn and starting one again costs steps that a waiting call never did.
       maxSteps += 4;
+      stopReason = "max_steps";
+      finalText = "";
       sample.sentSecretAnswers = sample.secretAnswers.length;
       messages.push({ role: "user", content: [text(answers)] });
       const woken = {
