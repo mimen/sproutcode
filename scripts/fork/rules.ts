@@ -22,6 +22,7 @@ import {
 } from "./edits.ts";
 import { BUILD_LABELS, FEATURES, forkReasons, rowLabels } from "./features.ts";
 import { lastRelease } from "./guard.ts";
+import { explained as answered } from "./update.ts";
 
 const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "../..");
 
@@ -70,6 +71,20 @@ function newEditProblems(edit: Edit, labels: ReadonlySet<string>): ReadonlyArray
       fix: "Add the feature there: what it does for the user, this label, and a test that fails when it is gone.",
     });
   return problems;
+}
+
+/** How many of upstream's own lines the fork changes in each file. Adding beside them counts for nothing. */
+function changedLines(edits: ReadonlyArray<Edit>): ReadonlyMap<string, number> {
+  const found = new Map<string, number>();
+  for (const { path, removed } of edits) {
+    if (!isCode(path) || isTest(path) || isGenerated(path)) continue;
+    // Two sides that change different imports settle by themselves.
+    const own = removed.filter(
+      (line) => isSignificant(line) && !/^\s*import\b|\bfrom "/.test(line),
+    );
+    if (own.length > 0) found.set(path, (found.get(path) ?? 0) + own.length);
+  }
+  return found;
 }
 
 /** Tests that read source on purpose, because reading it is what the feature does. */
@@ -174,9 +189,24 @@ export function ruleProblems(
   // An update moves every edit it touches, so scripts/fork/guard.ts judges those instead.
   if (base(before) !== newUpstream) return problems;
 
-  const known = new Set(forkEdits(cwd, newUpstream, before).map((edit) => edit.id));
-  for (const edit of forkEdits(cwd, newUpstream, "HEAD"))
+  const earlier = forkEdits(cwd, newUpstream, before);
+  const known = new Set(earlier.map((edit) => edit.id));
+  const current = forkEdits(cwd, newUpstream, "HEAD");
+  for (const edit of current)
     if (!known.has(edit.id)) problems.push(...newEditProblems(edit, labels));
+
+  // Half of what collides in an update is a line of upstream's that the fork changed.
+  const changedBefore = changedLines(earlier);
+  const answers = answered(cwd, before, "HEAD", "Upstream-Changed");
+  for (const [path, count] of changedLines(current)) {
+    const was = changedBefore.get(path) ?? 0;
+    if (count <= was || answers.has(path)) continue;
+    problems.push({
+      where: path,
+      problem: `changes ${count} of upstream's own lines, and it was ${was} in ${before}. Every one collides as soon as upstream touches it`,
+      fix: `Keep upstream's lines as they are: compute a value before them, wrap the result after them, or return early from a call into a fork file.\n    If there is no other way, say why in a commit message:\n      Upstream-Changed: ${path} <why, in a few words>`,
+    });
+  }
 
   const reasons = explained(cwd, before, "HEAD");
   const gone = lostEdits(cwd, {

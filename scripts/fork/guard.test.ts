@@ -360,6 +360,25 @@ describe("contributing a fork hook", () => {
     expect(problems(repo)).toMatchObject([{ problem: expect.stringContaining("7 lines") }]);
   });
 
+  it("asks why when the fork changes more of upstream's own lines, and only then", () => {
+    using repo = new Repo();
+    const changed = (line: string): Files => ({
+      "apps/a.ts": UPSTREAM["apps/a.ts"]!.replace(TRIM, line),
+    });
+    repo.setUp({}, {});
+    repo.commit(changed("  const title = nameOf(threadId); // fork: inbox"), "change a line");
+    expect(problems(repo)).toMatchObject([
+      { where: "apps/a.ts", problem: expect.stringContaining("changes 1 of upstream's own lines") },
+    ]);
+    repo.commit({}, "why\n\nUpstream-Changed: apps/a.ts the title has no other place to come from");
+    expect(problems(repo)).toEqual([]);
+
+    // Once it is released, the same line may change again without another answer.
+    repo.git("tag", "v1.0.0-nightly.20260102.11200");
+    repo.commit(changed("  const title = botName(threadId); // fork: inbox"), "another name");
+    expect(problems(repo).filter(({ problem }) => problem.includes("own lines"))).toEqual([]);
+  });
+
   it("requires a reason for a lost hook even without an upstream merge", () => {
     using repo = new Repo();
     repo.setUp(withLines("apps/a.ts", TRIM, "  announceBot(threadId); // fork: inbox"), {});

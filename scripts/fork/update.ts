@@ -32,7 +32,7 @@ export function explained(
   cwd: string,
   before: string,
   after: string,
-  key: "Upstream-Dropped" | "Rule-Checked",
+  key: "Upstream-Dropped" | "Rule-Checked" | "Upstream-Changed",
 ): ReadonlySet<string> {
   const messages = git(cwd, "log", "--format=%B", `${before}..${after}`);
   return new Set(
