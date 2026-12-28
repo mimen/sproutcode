@@ -30,7 +30,7 @@ import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { normalizeForkEscapedNewlines, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { msg } from "gt-i18n";
 import { type ReactNode, useEffect, useState } from "react";
 import { useRoute } from "nitro-ui-navigation";
@@ -390,7 +390,7 @@ function QuestionItem(
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
-      : single.forkContext
+      : normalizeForkEscapedNewlines(single.forkContext)
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
@@ -670,7 +670,8 @@ function OtherItem(
   const draftKey = messageDraftKey(entry, about);
   const talk = useInboxTalk({ entry, item: draft, detail, bots, nowMs, draftKey });
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
-  const context = asks?.forkContext ?? draft?.forkContext ?? secret?.reason;
+  const rawContext = asks?.forkContext ?? draft?.forkContext ?? secret?.reason;
+  const context = rawContext ? normalizeForkEscapedNewlines(rawContext) : undefined;
   return (
     <Framed
       {...props}
@@ -788,7 +789,7 @@ function SettledDraft(
         <MessageMarkdown
           key="context"
           threadRef={{ environmentId, threadId }}
-          text={item.forkContext}
+          text={normalizeForkEscapedNewlines(item.forkContext)}
           workspaceRoot={workspaceRoot}
         />
       ) : null}
@@ -839,7 +840,7 @@ function ClosedQuestion(
         <MessageMarkdown
           key="context"
           threadRef={{ environmentId, threadId }}
-          text={question.forkContext}
+          text={normalizeForkEscapedNewlines(question.forkContext)}
           workspaceRoot={workspaceRoot}
         />
       ) : null}

@@ -38,7 +38,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
-import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { normalizeForkEscapedNewlines, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
@@ -502,7 +502,7 @@ function QuestionItem(
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
-      : single.forkContext
+      : normalizeForkEscapedNewlines(single.forkContext)
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);

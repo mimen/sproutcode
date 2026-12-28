@@ -1,4 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { BanIcon } from "lucide-react";
@@ -216,7 +217,7 @@ function ForkQuestionMarkdown({
         />
         {fork.question.forkContext && !fork.readingContext && skipsChat(fork.question) && (
           <ChatMarkdown
-            text={fork.question.forkContext}
+            text={normalizeForkEscapedNewlines(fork.question.forkContext)}
             cwd={cwd}
             threadRef={threadRef}
             className="text-xs text-muted-foreground"
@@ -228,7 +229,9 @@ function ForkQuestionMarkdown({
   return (
     <ForkRequestContext
       question={text}
-      text={fork.question.forkContext ?? text}
+      text={
+        fork.question.forkContext ? normalizeForkEscapedNewlines(fork.question.forkContext) : text
+      }
       expandable={!!fork.question.forkContext}
       cwd={cwd}
       threadRef={threadRef}

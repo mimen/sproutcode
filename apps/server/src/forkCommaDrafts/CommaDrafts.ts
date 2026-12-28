@@ -10,7 +10,10 @@ import {
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
-import { ForkReplyConversationId } from "@t3tools/contracts/forkInboxFacts";
+import {
+  ForkReplyConversationId,
+  normalizeForkEscapedNewlines,
+} from "@t3tools/contracts/forkInboxFacts";
 import {
   type ForkCommaDraftHistoryInput,
   ForkCommaDraftHistoryResult,
@@ -506,7 +509,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
             ...cardFields(prepared, input.text, appOrigin, "open"),
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
-            ...(input.context ? { forkContext: input.context } : {}),
+            ...(input.context ? { forkContext: normalizeForkEscapedNewlines(input.context) } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
             ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
@@ -581,7 +584,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           yield* replaceOpenCards(conversationId, threadId);
           yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
             ...fields,
-            ...(input.context ? { forkContext: input.context } : {}),
+            ...(input.context ? { forkContext: normalizeForkEscapedNewlines(input.context) } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
             ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });

@@ -16,6 +16,7 @@ import {
   type ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 import { type ReactNode, use, useState } from "react";
@@ -200,7 +201,9 @@ function QuestionCard({
   const stopped = request.responseCapability === "not_resumable";
   const disabled = !questions.canOperate || sending || stopped;
   const topic = forkInboxLabel(request);
-  const context = question.forkContext;
+  const context = question.forkContext
+    ? normalizeForkEscapedNewlines(question.forkContext)
+    : undefined;
   const signIn = question.forkSignInInstanceId;
   const text = answer.draft?.customAnswer?.trim() ?? "";
   const conflicted = attached && questions.conflict !== null;

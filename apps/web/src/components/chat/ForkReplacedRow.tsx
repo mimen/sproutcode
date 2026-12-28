@@ -1,3 +1,4 @@
+import { normalizeForkEscapedNewlines } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { HistoryIcon } from "lucide-react";
@@ -42,9 +43,13 @@ export function ForkReplacedRow({
         <span className="shrink-0 text-xs">{gt`Replaced`}</span>
       </div>
       {!isShort && question.forkContext && (
-        <ForkFoldedContext id={id} text={question.forkContext} isFoldable>
+        <ForkFoldedContext
+          id={id}
+          text={normalizeForkEscapedNewlines(question.forkContext)}
+          isFoldable
+        >
           <ChatMarkdown
-            text={question.forkContext}
+            text={normalizeForkEscapedNewlines(question.forkContext)}
             cwd={cwd ?? workspaceRoot}
             threadRef={threadRef ?? undefined}
             lineBreaks

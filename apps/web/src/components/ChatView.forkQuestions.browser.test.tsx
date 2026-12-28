@@ -110,7 +110,16 @@ it("the questions button sends /q on an interrupted thread instead of resuming i
 const openRequest = (topic: string) =>
   page.getByRole("button", { name: `Show ${topic} in the chat`, exact: true });
 
-function threadAsking(name: string, version: number, answer?: string) {
+function threadAsking(
+  name: string,
+  version: number,
+  answer?: string,
+  overrides?: {
+    readonly header?: string;
+    readonly question?: string;
+    readonly forkContext?: string;
+  },
+) {
   const thread = threadWithHistory(name, 1);
   const { messageId: _, ...base } = thread.items[0] as Extract<
     (typeof thread.items)[number],
@@ -119,11 +128,11 @@ function threadAsking(name: string, version: number, answer?: string) {
   const requestId = RuntimeRequestId.make(`fork:inbox:${name}:0`);
   const question = {
     id: `decision-${version}`,
-    header: "Fee",
-    question: `Fee, version ${version}?`,
+    header: overrides?.header ?? "Fee",
+    question: overrides?.question ?? `Fee, version ${version}?`,
     options: [{ label: "Fifteen", description: "Low" }],
     forkRevision: version,
-    forkContext: "The fee is open.\n\nThe budget holds twenty.",
+    forkContext: overrides?.forkContext ?? "The fee is open.\n\nThe budget holds twenty.",
   };
   return {
     ...thread,
@@ -1095,4 +1104,35 @@ it("an answered update is read once it opens, and keeps its place until somethin
   await vi.waitFor(() =>
     expect(titles()).toEqual(["The doors open late", "The rig is up", "The recap is cut"]),
   );
+});
+
+it("renders double-escaped newlines in question context as real breaks and list items", async () => {
+  const name = "question-escaped-newlines";
+  const baseThread = threadAsking(name, 1, undefined, {
+    header: "SproutCode release CI isolation",
+    question: "How should we keep SproutCode branch checks from blocking main releases?",
+    forkContext:
+      "Right now `fork-release.yml` runs `Check` on label `i9-linux`, while `fork-check.yml` runs branch checks on label `fork-check`, which BOTH `desktop-wsl` and `i9` carry. Any branch push can take the i9 runner for 10 to 30 minutes and block `main` releases (run `52175900630` waited 37.6 minutes behind `burn-cfd646c8-patrol`).\\n\\nOptions to stop branch checks from blocking `main` releases:\\n- **Dedicate i9 runner to releases (no workflow edit, 1-minute config change).** Remove the `fork-check` label from `milads-i9-linux-sproutcode` (so `i9` handles only `Fork release` and `sync/upstream`, while `desktop-wsl` handles branch `Fork check` runs), OR add a second `fq`-wrapped step.\\n- **Route both workflows through `fq` (`--landing` for releases).** Make the runner call `fq run --landing --wait` for `fork-release` and `fq run --wait` for `fork-check`.\\n- **Add `cloud-burst` as a GitHub runner too.** Once the Tailscale key is in `Sol`, `fq burst` can run both `fq` jobs and branch CI on 16 dedicated AMD vCPUs / 64 GB RAM (keep `\\n` literal in code).\\n\\n**Recommendation:** Remove `fork-check` from the i9 runner right now (zero SproutCode PR needed, instant release isolation).",
+  });
+  const thread = {
+    ...baseThread,
+    items: baseThread.items.filter((item) => item.type !== "assistant_message"),
+  };
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  const heading = page.getByRole("heading", { name: "SproutCode release CI isolation" });
+  await expect.element(heading, { timeout: 5_000 }).toBeVisible();
+  const card = heading.element().parentElement?.parentElement ?? document.body;
+  const listItems = Array.from(card.querySelectorAll("li"));
+  expect(listItems.length).toBeGreaterThanOrEqual(3);
+  expect(listItems.some((item) => item.textContent?.includes("Dedicate i9 runner"))).toBe(true);
+  expect(card.textContent).not.toContain("patrol).\\n\\nOptions");
+  expect(card.textContent).toContain("keep \\n literal in code");
 });
