@@ -461,13 +461,11 @@ export function InboxNitroBatchEntryRow(props: {
             color={theme.foreground}
             numberOfLines={1}
           >
-            {batchKind === "pr" && pr
-              ? `${pr.repository}#${pr.number} · ${entry.title}`
-              : entry.title}
+            {entry.title}
           </Text>
           <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text fontSize={14} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
-              {bot}
+              {batchKind === "pr" && pr ? `${pr.repository}#${pr.number} · ${bot}` : bot}
             </Text>
             {gate ? (
               <Text fontSize={13} color={gate.ok ? theme.online : theme.muted} numberOfLines={1}>

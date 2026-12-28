@@ -238,28 +238,23 @@ export function InboxBatchEntryRow(props: {
           )}
         </span>
         <span className="min-w-0 flex-1">
-          {batchKind === "pr" && pr ? (
-            <span className="flex items-center gap-1.5">
-              <code className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-2xs text-muted-foreground">
+          <span dir="auto" className="line-clamp-1 block font-medium wrap-anywhere">
+            {entry.title}
+          </span>
+          <span className="mt-0.5 flex h-4 items-center gap-2 text-xs text-muted-foreground">
+            {batchKind === "pr" && pr ? (
+              <code className="min-w-0 truncate rounded bg-muted px-1 py-0.5 font-mono text-2xs text-muted-foreground">
                 {`${pr.repository}#${pr.number}`}
               </code>
-              <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
-                {entry.title}
+            ) : (
+              <span className="min-w-0 flex-1">
+                <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
               </span>
-            </span>
-          ) : (
-            <span dir="auto" className="line-clamp-1 block font-medium wrap-anywhere">
-              {entry.title}
-            </span>
-          )}
-          <span className="mt-0.5 flex h-4 items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1">
-              <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
-            </span>
+            )}
             {gate && (
               <span
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1",
+                  "ms-auto inline-flex shrink-0 items-center gap-1",
                   gate.ok ? "text-success-foreground" : "text-muted-foreground",
                 )}
               >

@@ -417,22 +417,16 @@ export function InboxBatchEntryItemRow(props: {
         <View className="flex-row items-center gap-2">
           <InboxKindIcon category={entry.category} via={entry.via} />
           <View className="min-w-0 flex-1">
-            {batchKind === "pr" && pr ? (
-              <AppText numberOfLines={1} textRole="body" className="font-t3-medium text-foreground">
-                {`${pr.repository}#${pr.number} · ${entry.title}`}
-              </AppText>
-            ) : (
-              <AppText numberOfLines={1} textRole="body" className="font-t3-medium text-foreground">
-                {entry.title}
-              </AppText>
-            )}
+            <AppText numberOfLines={1} textRole="body" className="font-t3-medium text-foreground">
+              {entry.title}
+            </AppText>
             <View className="flex-row items-center gap-2">
               <AppText
                 numberOfLines={1}
                 textRole="footnote"
                 className="min-w-0 flex-1 text-foreground-muted"
               >
-                {bot}
+                {batchKind === "pr" && pr ? `${pr.repository}#${pr.number} · ${bot}` : bot}
               </AppText>
               {gate ? (
                 <AppText
