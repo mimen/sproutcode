@@ -11,6 +11,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 const SENT: ForkInboxOutcome = { type: "sent" };
+const sends = { explain: (_job: string, _label: string, why: string) => why, giveBack: () => {} };
 
 it("sends each answer once, takes back the last, and returns what did not go out", async () => {
   const sent: string[] = [];
@@ -79,6 +80,7 @@ function phone() {
         },
         reachable: () => network.up,
         replay: dispatch,
+        sends,
         stillOpen: (closes) => closes.some((id) => network.open.has(id)),
         retryMs: 5_000,
       },
@@ -238,6 +240,7 @@ it("does not persist refused messages to disk or auto-replay them on relaunch", 
     holding: {
       reachable: () => true,
       replay: async () => SENT,
+      sends,
       stillOpen: () => true,
       save: async (entries) => {
         saved.push(entries);
@@ -282,6 +285,7 @@ it("keeps what is still being prepared or was refused through a restart, in the 
         },
         reachable: () => true,
         replay: dispatch,
+        sends,
         stillOpen: () => true,
         keepsRefused: true,
       },
@@ -363,6 +367,7 @@ it("stops repeating what the server keeps failing on, but never what is out of r
       save: async () => {},
       reachable: () => up,
       replay: attempt,
+      sends,
       stillOpen: () => true,
       unclearAttempts: 2,
       retryMs: 1_000,

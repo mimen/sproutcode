@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxUnsent } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { forkInboxReturned, forkInboxUnsent } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxAgo } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   arrangeForkInbox,
@@ -16,7 +16,6 @@ import {
   forkInboxLines,
   forkInboxTalkId,
   type ForkInboxUpdateEntry,
-  forkInboxVersionId,
   holdForkInboxLines,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
@@ -126,11 +125,11 @@ export function InboxEntryLine(props: {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const unsent = useAtomValue(
+  const returned = useAtomValue(
     inboxSession.stateAtom,
     (state) =>
-      state.errors.has(forkInboxVersionId(entry)) ||
-      forkInboxUnsent(state).has(forkInboxTalkId(entry)),
+      forkInboxReturned(state, entry) ??
+      (forkInboxUnsent(state).has(forkInboxTalkId(entry)) ? "unsent" : null),
   );
   return (
     <InboxLine
@@ -148,8 +147,10 @@ export function InboxEntryLine(props: {
       end={
         props.closed ? (
           <CircleCheckIcon className="size-3.5 text-success-foreground" />
-        ) : unsent ? (
-          <span className="text-destructive-foreground">{gt`Not sent`}</span>
+        ) : returned ? (
+          <span className="text-destructive-foreground">
+            {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+          </span>
         ) : props.working || entry.talk?.waitingSince ? (
           <Spinner size="sm" tone="muted" />
         ) : entry.talk?.news ? (

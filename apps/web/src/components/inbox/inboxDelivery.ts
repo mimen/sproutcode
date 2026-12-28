@@ -1,6 +1,7 @@
 import {
   type ForkInboxClient,
   forkInboxJobMachines,
+  forkInboxSends,
   replayForkInboxJob,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { forkInboxBriefingId } from "@t3tools/client-runtime/state/fork-inbox-briefings";
@@ -26,7 +27,9 @@ import {
 import { environmentSummaries } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
+import { commaDraftKey, editCommaDraft, useCommaDraftEdits } from "../chat/commaDraftEdits";
 import { settleSentAnswer } from "../chat/forkQuestionDrafts";
+import { toastManager } from "../ui/toast";
 import { connectInboxSession, inboxSession } from "./inboxSession";
 import { leaveInboxUnsent, takeInboxUnsent } from "./inboxUnsent";
 
@@ -85,7 +88,32 @@ function install() {
       const connected = appAtomRegistry.get(connectedAtom).split(",");
       return forkInboxJobMachines(job).every((id) => connected.includes(id));
     },
-    replay: (job, submission) => replayForkInboxJob(client, job, submission),
+    replay: (job, submission, sendBy) => replayForkInboxJob(client, job, submission, sendBy),
+    sends: forkInboxSends(
+      {
+        get messages() {
+          return messages;
+        },
+        notify: ({ type, title, description }) =>
+          void toastManager.add({ type, title, ...(description ? { description } : {}) }),
+      },
+      (job) => {
+        if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;
+        const { action, expected, written } = job;
+        const draft = {
+          environmentId: job.environmentId,
+          threadId: job.threadId,
+          turnItemId: job.turnItemId,
+          version: expected,
+          ...written,
+        };
+        if (useCommaDraftEdits.getState().edits.has(commaDraftKey(draft))) return;
+        editCommaDraft(draft, {
+          text: action.text,
+          ...(action.subject === undefined ? {} : { subject: action.subject }),
+        });
+      },
+    ),
     stillOpen: (closes) => {
       const { entries, briefings } = appAtomRegistry.get(forkInboxDataAtom);
       return (
@@ -96,7 +124,7 @@ function install() {
   });
   appAtomRegistry.subscribe(connectedAtom, () => inboxSession.resume());
   window.addEventListener("pagehide", () => {
-    inboxSession.flush();
+    inboxSession.flush(true);
     leaveInboxUnsent();
   });
   const takeOver = () => {

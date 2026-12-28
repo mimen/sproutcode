@@ -55,6 +55,7 @@ import {
   commaDraftMovedLine,
   FORK_BOT_DISMISS_TEXT,
 } from "./forkBots.ts";
+import type { ForkCommaDraftCommand } from "./forkCommaDraftCommand.ts";
 import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
@@ -65,6 +66,7 @@ import {
   forkInboxVersionId,
 } from "./forkInboxList.ts";
 import type {
+  ForkInboxHolding,
   ForkInboxMessage,
   ForkInboxOutcome,
   ForkInboxSession,
@@ -132,6 +134,11 @@ export type ForkInboxJob =
       readonly expected: NonNullable<ForkCommaDraftActInput["expected"]>;
       readonly action: ForkCommaDraftAction;
       readonly recipientName: string;
+      /** The draft as it was on screen, for the user's words to go back into it. */
+      readonly written?: Pick<
+        ForkInboxDraftItem,
+        "text" | "subject" | "recipientAddress" | "platform"
+      >;
     })
   | (Target & { readonly type: "decline"; readonly turnItemId: TurnItemId })
   | MessageJob
@@ -174,7 +181,7 @@ export interface ForkInboxClient {
   readonly snoozeItem: Run<
     ThreadCommandInput & { readonly itemId: string; readonly snoozedUntil: string | null }
   >;
-  readonly actOnDraft: Run<ForkCommaDraftActInput, ForkCommaDraftActResult>;
+  readonly actOnDraft: Run<ForkCommaDraftCommand, ForkCommaDraftActResult>;
   readonly answerSecret: Run<SecretRequestAnswerInput>;
   /** An edit to a draft that Comma does not have yet, in an app that keeps one. */
   readonly readDraftEdit?:
@@ -243,6 +250,7 @@ function forkInboxOutcomeOf(
 async function runForkInboxJob(
   client: ForkInboxClient,
   job: ForkInboxJob,
+  sendBy?: number,
 ): Promise<ForkInboxOutcome> {
   const m = client.messages;
   const explain = (failure: unknown) =>
@@ -301,6 +309,7 @@ async function runForkInboxJob(
           turnItemId: job.turnItemId,
           expected: job.expected,
           action: job.action,
+          ...(sendBy === undefined ? {} : { sendBy }),
         },
       });
       if (result._tag !== "Success")
@@ -352,17 +361,42 @@ export async function replayForkInboxJob(
   client: ForkInboxClient,
   job: ForkInboxJob,
   submission: { readonly label: string; readonly closes: readonly string[] },
+  sendBy?: number,
 ) {
-  const outcome = await runForkInboxJob(client, job).catch((cause: unknown): ForkInboxOutcome => ({
-    type: "unknown",
-    error: thrownErrorMessage(cause, client.messages) ?? null,
-  }));
+  const outcome = await runForkInboxJob(client, job, sendBy).catch(
+    (cause: unknown): ForkInboxOutcome => ({
+      type: "unknown",
+      error: thrownErrorMessage(cause, client.messages) ?? null,
+    }),
+  );
   if (outcome.type === "sent") client.onSent?.(job, submission.closes);
   if (outcome.type === "sent" || outcome.type === "refused")
     for (const environmentId of new Set(forkInboxJobMachines(job)))
       await client.refresh(environmentId);
   return outcome;
 }
+
+/** Tells the user that a message to a person did not go out, or that nobody can tell. */
+export const forkInboxSends = (
+  client: Pick<ForkInboxClient, "messages" | "notify">,
+  giveBack: ForkInboxHolding<ForkInboxJob>["sends"]["giveBack"],
+): ForkInboxHolding<ForkInboxJob>["sends"] => ({
+  giveBack,
+  explain: (_job, title, reason) => {
+    const m = client.messages;
+    if (reason === "unconfirmed") {
+      client.notify({
+        type: "error",
+        title: m(msg("Couldn't confirm this was sent")),
+        description: title,
+      });
+      return m(msg("Couldn't confirm this was sent. Check in Comma before you send it again."));
+    }
+    const why = m(msg("It could not go out within a minute of Send. Press Send to try again."));
+    client.notify({ type: "error", title: m(msg`Not sent: ${{ title }}`), description: why });
+    return `${m(msg("Not sent"))}. ${why}`;
+  },
+});
 
 /** Something ready to send, or what makes it ready, which can still find a reason not to. */
 type Ready<T> = T | (() => Promise<T | { readonly error: string }>);
@@ -470,7 +504,7 @@ export function createForkInboxActions(
       onLeave: options.onLeave,
       submitted: options.submitted,
       job,
-      dispatch: async () => {
+      dispatch: async (sendBy) => {
         let outcome: ForkInboxOutcome;
         try {
           const first = preparing;
@@ -478,7 +512,8 @@ export function createForkInboxActions(
           const job =
             prepared ?? (await (first ?? (typeof ready === "function" ? ready() : ready)));
           if (!("error" in job)) prepared = job;
-          outcome = "error" in job ? refused(job.error) : await runForkInboxJob(client, job);
+          outcome =
+            "error" in job ? refused(job.error) : await runForkInboxJob(client, job, sendBy);
           if (outcome.type === "sent" && !("error" in job)) {
             options.onSent?.();
             client.onSent?.(job, subject.closes);
@@ -528,7 +563,12 @@ export function createForkInboxActions(
     submit({ label: entry.title, closes }, kind, ready, {
       ...options,
       settled: async (outcome) => {
-        if (client.holds && (outcome.type === "unreached" || outcome.type === "unknown")) return;
+        if (client.holds && (outcome.type === "unreached" || outcome.type === "unknown")) {
+          // Not repeated, so only the list can still tell whether it went out.
+          if (kind === "send" && outcome.type === "unknown")
+            void client.refresh(entry.environmentId);
+          return;
+        }
         if (outcome.type === "sent" && !options?.staysOpen)
           await confirm(entry, options?.message !== undefined);
         else await client.refresh(entry.environmentId);
@@ -623,6 +663,16 @@ export function createForkInboxActions(
     expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
     action,
     recipientName: item.recipientName,
+    ...(action.type === "send"
+      ? {
+          written: {
+            text: item.text,
+            recipientAddress: item.recipientAddress,
+            platform: item.platform,
+            ...(item.subject === undefined ? {} : { subject: item.subject }),
+          },
+        }
+      : {}),
   });
 
   /**

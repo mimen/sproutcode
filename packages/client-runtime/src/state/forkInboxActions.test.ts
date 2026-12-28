@@ -20,6 +20,7 @@ import {
   createForkInboxActions,
   type ForkInboxClient,
   type ForkInboxJob,
+  forkInboxSends,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import {
@@ -28,7 +29,8 @@ import {
   forkInboxBriefingReply,
   forkInboxBriefingSubject,
 } from "./forkInboxBriefings.ts";
-import { forkInboxHeld, forkInboxUnsent } from "./forkInboxAtoms.ts";
+import { commaDraftEdits } from "./forkBots.ts";
+import { forkInboxHeld, forkInboxReturned, forkInboxUnsent } from "./forkInboxAtoms.ts";
 import { type ForkInboxEntry, forkInboxVersionId, splitForkInbox } from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { forkInboxPullRequestTarget, forkPullRequestCard } from "./forkInboxPullRequest.ts";
@@ -108,6 +110,7 @@ function app(holds: boolean, more: Partial<ForkInboxClient> = {}) {
             replay: (job: ForkInboxJob) =>
               replayForkInboxJob(client, job, { label: "", closes: [] }),
             stillOpen: () => true,
+            sends: forkInboxSends(client, () => {}),
             retryMs: 1_000,
           },
         }
@@ -708,4 +711,166 @@ it("undoes a reply before it leaves, and brings back one that was refused with i
   ]);
   expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
   expect(session.undoLatest()).toBe(false);
+});
+
+/** An app with a disk and a connection, and a server that only counts the messages it was handed. */
+function mail() {
+  const sent: unknown[] = [];
+  const wire = { result: AsyncResult.success({ outcome: "sent" }) as unknown };
+  let disk: string | null = null;
+  const item = {
+    type: "comma_draft",
+    id: TurnItemId.make("d"),
+    threadId,
+    draftId: "c1",
+    draftUpdatedAt: 1,
+    recipientName: "Erin",
+    recipientAddress: "erin@example.com",
+    platform: "gmail",
+    subject: "Dates",
+    text: "Hi Erin",
+  } as never;
+  const start = (connectionState: "connected" | "offline") => {
+    const registry = AtomRegistry.make();
+    const machines = Atom.make([{ environmentId, connectionState }] as never[]);
+    let alive = true;
+    const phone = createForkInboxPhone({
+      registry,
+      machinesAtom: machines,
+      list: {
+        inboxAtom: Atom.make({ entries: [entry], updates: [], briefings: [] }),
+        refresh: async () => {},
+      } as never,
+      commands: {
+        newId: () => "id",
+        messages: mSource,
+        actOnDraft: async (value: { readonly input: unknown }) => {
+          if (!alive) return new Promise(() => {});
+          sent.push(value.input);
+          return wire.result;
+        },
+      } as never,
+      read: async () => disk,
+      write: async (saved) => {
+        if (alive) disk = saved;
+      },
+    });
+    phone.install(() => () => {});
+    const state = () => registry.get(phone.session.stateAtom);
+    return {
+      session: phone.session,
+      send: () =>
+        phone.actions.sendDraft(entry, item, { type: "send", text: "My words", seenMovedAt: null }),
+      discard: () => phone.actions.dismiss(entry, item),
+      connect: () =>
+        registry.set(machines, [{ environmentId, connectionState: "connected" }] as never[]),
+      /** What the user sees of the draft: whether it is listed, what its row says, and its text. */
+      seen: () => ({
+        listed: !state().closed.has(forkInboxVersionId(entry)),
+        row: forkInboxReturned(state(), entry),
+        text: registry.get(commaDraftEdits(environmentId, item))?.text,
+      }),
+      quit: async () => {
+        phone.session.flush(true);
+        await vi.advanceTimersByTimeAsync(0);
+        // Its timers run on, since clearing them would also turn back the clock.
+        alive = false;
+      },
+    };
+  };
+  return { sent, wire, start };
+}
+const RETURNED = { listed: true, row: "unsent", text: "My words" };
+
+it("never sends a message to a person at a start more than a minute after the press", async () => {
+  const { sent, start } = mail();
+  const first = start("connected");
+  first.send();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await first.quit();
+  await vi.advanceTimersByTimeAsync(58_001);
+  const second = start("connected");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(second.seen()).toEqual(RETURNED);
+  // Another restart keeps both the mark and the words, and the time is still that of the press.
+  await second.quit();
+  const third = start("connected");
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(third.seen()).toEqual(RETURNED);
+  expect(sent).toEqual([]);
+  third.send();
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(sent).toMatchObject([{ action: { type: "send", text: "My words" } }]);
+  expect(third.seen().row).toBeNull();
+});
+
+it("sends it at a start within the minute, once", async () => {
+  const { sent, start } = mail();
+  const first = start("connected");
+  first.send();
+  await first.quit();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(sent).toEqual([]);
+  start("connected");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sent).toHaveLength(1);
+});
+
+it("gives a message back when its minute ends without a connection, and sends it once within it", async () => {
+  const late = mail();
+  const app = late.start("offline");
+  app.send();
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(app.seen().listed).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_002);
+  expect(app.seen()).toEqual(RETURNED);
+  app.connect();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(late.sent).toEqual([]);
+
+  const early = mail();
+  const other = early.start("offline");
+  other.send();
+  await vi.advanceTimersByTimeAsync(50_000);
+  other.connect();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(early.sent).toHaveLength(1);
+});
+
+it("never sends a message again when nobody can tell whether it went out", async () => {
+  const { sent, wire, start } = mail();
+  wire.result = lost(true);
+  const app = start("connected");
+  app.send();
+  await vi.advanceTimersByTimeAsync(6_000);
+  const unconfirmed = { ...RETURNED, row: "unconfirmed" };
+  expect(app.seen()).toEqual(unconfirmed);
+  app.session.resume();
+  await app.quit();
+  const next = start("connected");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(next.seen()).toEqual(unconfirmed);
+  expect(sent).toHaveLength(1);
+
+  // The app closed before any reply came.
+  const cut = mail();
+  cut.wire.result = new Promise(() => {});
+  const closing = cut.start("connected");
+  closing.send();
+  await vi.advanceTimersByTimeAsync(6_000);
+  await closing.quit();
+  const after = cut.start("connected");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(after.seen()).toEqual(unconfirmed);
+  expect(cut.sent).toHaveLength(1);
+});
+
+it("still discards a draft whenever the connection is back", async () => {
+  const { sent, start } = mail();
+  const app = start("offline");
+  app.discard();
+  await vi.advanceTimersByTimeAsync(600_000);
+  app.connect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toMatchObject([{ action: { type: "discard" } }]);
 });

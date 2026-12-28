@@ -10,9 +10,16 @@ import type { ForkInboxEntry } from "./forkInboxList.ts";
 /** How long an answer waits before it leaves, so it can be taken back. */
 const FORK_INBOX_UNDO_WINDOW_MS = 6_000;
 
+/**
+ * How long after the press a message to a person may still leave. An answer to an agent can wait for
+ * a connection, but nobody expects their own email to go out the next morning.
+ */
+const FORK_INBOX_SEND_LIMIT_MS = 60_000;
+
 export type ForkInboxSubmissionKind =
   | "answer"
   | "dismiss"
+  /** Goes to a person. It leaves within a minute of the press or not at all, and is never repeated. */
   | "send"
   | "reply"
   | "thread"
@@ -86,8 +93,8 @@ export interface ForkInboxSubmission<Job> {
   readonly submitted?: ForkInboxSubmitted | undefined;
   /** It can no longer be undone, and is kept here from now on rather than where it was typed. */
   readonly onLeave?: (() => void) | undefined;
-  /** Resolves once the list was read again after the attempt. */
-  readonly dispatch: () => Promise<ForkInboxOutcome>;
+  /** Resolves once the list was read again after the attempt. Past `sendBy`, it must not leave. */
+  readonly dispatch: (sendBy?: number) => Promise<ForkInboxOutcome>;
   /**
    * The same submission as data, so it outlives the app. Without it, it lives in memory only. A
    * promise stands for one still being prepared, null for one that cannot be sent.
@@ -108,6 +115,10 @@ export interface ForkInboxSavedSubmission<Job> {
   readonly attempted: boolean;
   /** Words the server refused, and why. They wait for the user, never for a connection. */
   readonly refused?: string | undefined;
+  /** When the user pressed Send. A `send` without it is too old to go out. */
+  readonly pressedAt?: number | undefined;
+  /** With `refused`: it may have gone out all the same. */
+  readonly unconfirmed?: true | undefined;
 }
 
 export interface ForkInboxSessionState {
@@ -117,6 +128,8 @@ export interface ForkInboxSessionState {
   readonly submitted: ReadonlyMap<string, ForkInboxSubmitted>;
   /** Why an entry came back, by version. */
   readonly errors: ReadonlyMap<string, string>;
+  /** Those of them that may have gone out all the same. */
+  readonly unconfirmed: ReadonlySet<string>;
   /** What can still be taken back, oldest first. */
   readonly pending: readonly ForkInboxPending[];
   /** The entry an undo brought back, for the page to open again. */
@@ -139,6 +152,7 @@ interface Waiting<Job> {
   /** An attempt got no reply, so the server may have it. */
   uncertain?: boolean;
   unclear?: number;
+  pressedAt: number | undefined;
 }
 
 /** Words that leave at once are answered, not taken back: stopping the bot is their undo. */
@@ -160,7 +174,15 @@ export interface ForkInboxHolding<Job> {
   readonly replay: (
     job: Job,
     submission: { readonly label: string; readonly closes: readonly string[] },
+    sendBy?: number,
   ) => Promise<ForkInboxOutcome>;
+  /** What becomes of a message to a person that did not go out, or that nobody can vouch for. */
+  readonly sends: {
+    /** Tells the user why it is back. */
+    readonly explain: (job: Job, label: string, why: "late" | "unconfirmed") => string;
+    /** Puts the user's words back where they were typed, unless newer ones are there. */
+    readonly giveBack: (job: Job) => void;
+  };
   /** Whether any version it closed is still open in the list as last read. */
   readonly stillOpen: (closes: readonly string[]) => boolean;
   /** Also stores words the server refused, so they come back as not sent after a restart. */
@@ -177,6 +199,7 @@ const EMPTY: ForkInboxSessionState = {
   closed: new Set(),
   submitted: new Map(),
   errors: new Map(),
+  unconfirmed: new Set(),
   pending: [],
   returned: null,
   outgoing: [],
@@ -221,7 +244,7 @@ export function createForkInboxSession<Job = never>(options: {
   const publish = () => {
     update((state) => ({
       pending: Array.from(waiting).flatMap(([id, { submission, phase, attempted }]) =>
-        phase === "sending" || attempted || !undoes(submission)
+        phase === "sending" || phase === "failed" || attempted || !undoes(submission)
           ? []
           : [
               {
@@ -253,8 +276,9 @@ export function createForkInboxSession<Job = never>(options: {
     }));
     if (!holding) return;
     const saved = Array.from(waiting).flatMap(
-      ([id, { submission, job, attempted, phase, error }]) =>
-        job === undefined || (phase === "failed" && !holding.keepsRefused)
+      ([id, { submission, job, attempted, phase, error, uncertain, pressedAt }]) =>
+        job === undefined ||
+        (phase === "failed" && !holding.keepsRefused && submission.kind !== "send")
           ? []
           : [
               {
@@ -267,7 +291,9 @@ export function createForkInboxSession<Job = never>(options: {
                 ...(submission.submitted ? { submitted: submission.submitted } : {}),
                 job,
                 attempted,
+                ...(submission.kind === "send" ? { pressedAt } : {}),
                 ...(phase === "failed" ? { refused: error ?? "" } : {}),
+                ...(phase === "failed" && uncertain ? { unconfirmed: true as const } : {}),
               },
             ],
     );
@@ -288,6 +314,7 @@ export function createForkInboxSession<Job = never>(options: {
         closed: new Set([...state.closed].filter((id) => !closes.includes(id))),
         submitted: new Map([...state.submitted].filter(([id]) => !closes.includes(id))),
         errors,
+        unconfirmed: new Set([...state.unconfirmed].filter((id) => !closes.includes(id))),
         // A failure waits in the list. The user may be reading the next entry by now.
         returned: error === null ? (undoTo ?? null) : state.returned,
       };
@@ -311,9 +338,30 @@ export function createForkInboxSession<Job = never>(options: {
     }));
   };
 
+  const sendBy = ({ pressedAt = 0 }: Waiting<Job>) => pressedAt + FORK_INBOX_SEND_LIMIT_MS;
+  /** By the clock, since timers stop while a computer sleeps. One set back proves nothing. */
+  const isLate = (entry: Waiting<Job>) =>
+    entry.submission.kind === "send" &&
+    (Date.now() > sendBy(entry) || Date.now() < (entry.pressedAt ?? 0));
+
+  /** Back in the list with the user's words, and kept until the user does something with it. */
+  const returnSend = (id: string, entry: Waiting<Job>, job: Job, error: string) => {
+    const { closes } = entry.submission;
+    entry.phase = "failed";
+    entry.error = error;
+    holding?.sends.giveBack(job);
+    publish();
+    reopen(closes, error);
+    if (entry.uncertain)
+      update((state) => ({ unconfirmed: new Set([...state.unconfirmed, ...closes]) }));
+  };
+
   /** Out of reach, a returning connection resumes it. An attempt that failed also has to try again. */
-  const hold = (entry: Waiting<Job>, failed: boolean) => {
+  const hold = (id: string, entry: Waiting<Job>, failed: boolean) => {
     entry.phase = "held";
+    // It comes back when its time is up, not when the connection does.
+    if (entry.submission.kind === "send")
+      entry.timer = setTimeout(() => void send(id), Math.max(0, sendBy(entry) - Date.now()) + 1);
     publish();
     if (!failed || retry !== null || !holding) return;
     retry = setTimeout(() => {
@@ -338,7 +386,11 @@ export function createForkInboxSession<Job = never>(options: {
     // What could not be prepared stays where it was typed.
     if (entry.phase === "window" && (job !== undefined || !entry.preparing)) submission.onLeave?.();
     const kept = holding !== undefined && job !== undefined;
-    if (kept && !holding.reachable(job)) return hold(entry, false);
+    const isSend = kept && submission.kind === "send";
+    const returnLate = () =>
+      returnSend(id, entry, job!, holding!.sends.explain(job!, submission.label, "late"));
+    if (isSend && isLate(entry)) return returnLate();
+    if (kept && !holding.reachable(job)) return hold(id, entry, false);
     const repeated = entry.attempted;
     entry.phase = "sending";
     entry.attempted = true;
@@ -346,14 +398,28 @@ export function createForkInboxSession<Job = never>(options: {
     // The mark that it may have left has to outlive the app before it leaves. Where it cannot be
     // stored, sending now still beats losing it.
     if (kept) await stored.catch(() => undefined);
-    const outcome = await submission.dispatch();
+    if (isSend && isLate(entry)) {
+      entry.attempted = repeated;
+      return returnLate();
+    }
+    const outcome = await submission.dispatch(isSend ? sendBy(entry) : undefined);
     entry.uncertain ||= outcome.type === "unknown";
     if (outcome.type === "sent") return finish(id, entry);
+    // Sent again, the person could get it twice.
+    if (isSend && outcome.type === "unknown")
+      return returnSend(
+        id,
+        entry,
+        job,
+        holding.sends.explain(job, submission.label, "unconfirmed"),
+      );
+    if (isSend && outcome.type === "refused" && outcome.error !== null)
+      return returnSend(id, entry, job, outcome.error);
     if (outcome.type === "unknown") entry.unclear = (entry.unclear ?? 0) + 1;
     const givesUp = (entry.unclear ?? 0) >= (holding?.unclearAttempts ?? Infinity);
     if (kept && outcome.type !== "refused" && !(givesUp && holding.reachable(job))) {
       if (outcome.type === "unreached") entry.attempted = repeated;
-      return hold(entry, true);
+      return hold(id, entry, true);
     }
     if (submission.message) {
       entry.phase = "failed";
@@ -386,6 +452,14 @@ export function createForkInboxSession<Job = never>(options: {
     stateAtom,
     submit(submission: ForkInboxSubmission<Job>) {
       const id = `${stamp}-${++nextId}`;
+      // Whatever the user does with it now, a send of it that came back is over.
+      for (const [old, entry] of waiting)
+        if (
+          entry.phase === "failed" &&
+          entry.submission.kind === "send" &&
+          entry.submission.closes.some((closed) => submission.closes.includes(closed))
+        )
+          waiting.delete(old);
       update((state) => {
         const errors = new Map(state.errors);
         for (const closed of submission.closes) errors.delete(closed);
@@ -393,6 +467,9 @@ export function createForkInboxSession<Job = never>(options: {
           closed: new Set([...state.closed, ...submission.closes]),
           submitted: withSubmitted(state.submitted, [submission]),
           errors,
+          unconfirmed: new Set(
+            [...state.unconfirmed].filter((closed) => !submission.closes.includes(closed)),
+          ),
           returned: null,
         };
       });
@@ -414,6 +491,7 @@ export function createForkInboxSession<Job = never>(options: {
         timer: undoes(submission) ? setTimeout(() => void send(id), windowMs) : null,
         phase: "window",
         attempted: false,
+        pressedAt: Date.now(),
       };
       waiting.set(id, entry);
       publish();
@@ -454,8 +532,13 @@ export function createForkInboxSession<Job = never>(options: {
       takeBack(...found);
       return true;
     },
-    flush() {
-      for (const [id, { phase }] of waiting) if (phase === "window") void send(id);
+    /**
+     * Sends what waits out its undo window. With `ending`, the app may be gone before a reply, which
+     * would leave a message to a person unconfirmed, so that one waits for the next start instead.
+     */
+    flush(ending = false) {
+      for (const [id, { phase, submission }] of waiting)
+        if (phase === "window" && !(ending && submission.kind === "send")) void send(id);
     },
     resume,
     /** Takes in what an earlier run of the app left behind, and sends what it can. */
@@ -463,22 +546,41 @@ export function createForkInboxSession<Job = never>(options: {
       if (!holding || saved.length === 0) return;
       const made = [...waiting];
       waiting.clear();
-      for (const { id, job, attempted, refused, ...submission } of saved)
+      for (const saving of saved) {
+        const { id, job, attempted, refused, pressedAt, unconfirmed, ...submission } = saving;
         waiting.set(id, {
-          submission: { ...submission, job, dispatch: () => holding.replay(job, submission) },
+          submission: {
+            ...submission,
+            job,
+            dispatch: (sendBy) => holding.replay(job, submission, sendBy),
+          },
           job,
           preparing: null,
           timer: null,
           phase: refused === undefined ? "held" : "failed",
           attempted,
+          pressedAt,
           ...(refused ? { error: refused } : {}),
+          ...(unconfirmed ? { uncertain: true } : {}),
         });
+      }
       for (const [id, entry] of made) waiting.set(id, entry);
       update((state) => ({
         closed: new Set([...state.closed, ...saved.flatMap(({ closes }) => closes)]),
         submitted: withSubmitted(state.submitted, saved),
       }));
       publish();
+      for (const [id, entry] of waiting) {
+        const { submission, job, phase, attempted } = entry;
+        if (submission.kind !== "send" || job === undefined || made.some(([old]) => old === id))
+          continue;
+        if (phase === "failed") returnSend(id, entry, job, entry.error ?? "");
+        else if (attempted) {
+          // The app closed on it before the reply came.
+          entry.uncertain = true;
+          returnSend(id, entry, job, holding.sends.explain(job, submission.label, "unconfirmed"));
+        }
+      }
       resume();
     },
   };

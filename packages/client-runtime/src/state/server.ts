@@ -94,6 +94,7 @@ import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
+import { createForkCommaDraftCommands } from "./forkCommaDraftCommand.ts"; // fork: comma-drafts
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
   EMPTY_SERVER_LIFECYCLE_STATE,
@@ -2273,34 +2274,7 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,
     }),
-    // fork: comma-drafts
-    getCommaDraftHistory: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:fork-comma-drafts:history",
-      tag: WS_METHODS.forkCommaDraftHistory,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) =>
-          JSON.stringify([
-            environmentId,
-            input.threadId,
-            input.turnItemId,
-            input.expected.draftId,
-            input.expected.draftUpdatedAt,
-            input.cursor,
-          ]),
-      },
-    }),
-    // fork: comma-drafts
-    actOnCommaDraft: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:fork-comma-drafts:act",
-      tag: WS_METHODS.forkCommaDraftAct,
-      concurrency: {
-        // Save, send and discard must never receive another action's result.
-        mode: "serial",
-        key: ({ environmentId, input }) =>
-          JSON.stringify([environmentId, input.threadId, input.turnItemId]),
-      },
-    }),
+    ...createForkCommaDraftCommands(runtime), // fork: comma-drafts
     // The host leaves out expired links by its own clock, so an open list only has to ask again.
     guestShares: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:guest-share:list",

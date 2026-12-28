@@ -9,7 +9,10 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { saveInboxUnsent } from "./inboxUnsent";
 
 /** What sending needs of the rest of the app, which reads this session itself. */
-type Delivery = Pick<ForkInboxHolding<ForkInboxJob>, "reachable" | "replay" | "stillOpen">;
+type Delivery = Pick<
+  ForkInboxHolding<ForkInboxJob>,
+  "reachable" | "replay" | "stillOpen" | "sends"
+>;
 let delivery: Delivery | null = null;
 export const connectInboxSession = (next: Delivery) => {
   delivery = next;
@@ -27,8 +30,13 @@ export const inboxSession = createForkInboxSession<ForkInboxJob>({
     unclearAttempts: 2,
     retryMs: 3_000,
     reachable: (job) => delivery?.reachable(job) ?? true,
-    replay: (job, submission) =>
-      delivery?.replay(job, submission) ?? Promise.resolve({ type: "unreached", error: null }),
+    replay: (job, submission, sendBy) =>
+      delivery?.replay(job, submission, sendBy) ??
+      Promise.resolve({ type: "unreached", error: null }),
+    sends: {
+      explain: (job, label, why) => delivery?.sends.explain(job, label, why) ?? "",
+      giveBack: (job) => delivery?.sends.giveBack(job),
+    },
     stillOpen: (closes) => delivery?.stillOpen(closes) ?? true,
   },
 });

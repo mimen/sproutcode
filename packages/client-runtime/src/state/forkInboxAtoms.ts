@@ -255,6 +255,15 @@ export const forkInboxUnsent = ({
 }: Pick<ForkInboxSessionState, "outgoing">): ReadonlySet<string> =>
   new Set(outgoing.flatMap(({ about, phase }) => (phase === "failed" ? [about] : [])));
 
+/** What to say on the row of an entry that came back, or null for one that did not. */
+export const forkInboxReturned = (
+  state: Pick<ForkInboxSessionState, "errors" | "unconfirmed">,
+  entry: Parameters<typeof forkInboxVersionId>[0],
+): "unsent" | "unconfirmed" | null => {
+  const id = forkInboxVersionId(entry);
+  return state.unconfirmed.has(id) ? "unconfirmed" : state.errors.has(id) ? "unsent" : null;
+};
+
 /** What this client's own unsent words say about where items belong. */
 export const forkInboxHeld = ({
   outgoing,
