@@ -11,8 +11,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
+import { inboxSession } from "~/components/inbox/inboxSession";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshForkInbox } from "~/state/forkInbox";
 import {
   ENVIRONMENT_ID,
@@ -24,6 +26,7 @@ import {
   updateFakeThread,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
 import { render } from "../../test/render";
 
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -420,4 +423,101 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
     await expect.element(page.getByText(label)).toBeVisible();
     expect(logos(), String(label)).toBe(1);
   }
+});
+
+it("the second click of a double click on an answer never sends the draft that opens next", async () => {
+  const thread = threadWithHistory("double-click", 1);
+  const { messageId: _message, ...item } = thread.items[0] as Record<string, unknown>;
+  const about = { threadId: thread.id, botId: "bot", createdAt: "2026-01-01T00:00:00.000Z" };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [
+        {
+          ...about,
+          key: "question",
+          title: "Hold the rooftop",
+          type: "question",
+          version: "1",
+          category: "decision",
+          due: "2020-01-01",
+        },
+        { ...about, key: "draft", title: "Reply to Erin", type: "draft", category: "message" },
+      ],
+      updates: [],
+      more: 0,
+    } as never),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
+    Effect.succeed({
+      responseCapability: "message",
+      item:
+        key === "draft"
+          ? {
+              ...item,
+              id: "draft",
+              type: "comma_draft",
+              conversationId: "conversation",
+              draftId: "draft",
+              draftUpdatedAt: 1,
+              platform: "gmail",
+              recipientName: "Erin",
+              recipientAddress: "erin@example.com",
+              text: "See you Friday.",
+              attachments: [],
+              url: "https://example.com",
+              draftStatus: "open",
+            }
+          : {
+              ...item,
+              id: "question",
+              type: "user_input_request",
+              requestId: "question",
+              status: "waiting",
+              completedAt: null,
+              responseMode: "message",
+              questions: [
+                {
+                  id: "hold",
+                  header: "Hold",
+                  question: "Should I hold it?",
+                  forkRevision: 1,
+                  options: [
+                    { label: "Hold it", description: "I'll ask the venue." },
+                    { label: "Not now", description: "I'll release it." },
+                  ],
+                },
+              ],
+            },
+    } as never),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1280, 800);
+  await using _app = await openApp("/bots/questions");
+  const send = page.getByRole("button", { name: /^Send to Erin/ });
+  // Looked up by hand: a locator that finds nothing takes longer to say so than the guard lasts.
+  const clickSend = () => {
+    const button = Array.from(document.querySelectorAll("button")).find((element) =>
+      element.textContent?.startsWith("Send to Erin"),
+    );
+    if (!button) throw new Error("The draft is not open yet.");
+    button.click();
+  };
+  const waiting = () => appAtomRegistry.get(inboxSession.stateAtom).pending.map(({ kind }) => kind);
+
+  // Read once, the draft is there the moment the answer leaves.
+  await page.getByRole("button", { name: /^Reply to Erin/ }).click();
+  await expect.element(send).toBeVisible();
+  await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
+  await page.getByRole("button", { name: /^Hold it/ }).click();
+  const answer = page.getByRole("button", { name: "Answer", exact: true });
+  await expect.element(answer).toBeEnabled();
+
+  (answer.element() as HTMLElement).click();
+  await vi.waitFor(clickSend, { interval: 10 });
+  expect(waiting()).toEqual(["answer"]);
+  // It is only held off for a moment.
+  await vi.waitFor(() => {
+    clickSend();
+    expect(waiting()).toEqual(["answer", "send"]);
+  });
 });

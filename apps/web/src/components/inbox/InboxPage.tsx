@@ -70,6 +70,7 @@ import { InboxListPane } from "./InboxListPane";
 import { InboxListTop } from "./InboxListTop";
 import { InboxReaderBlank, InboxReaderColumn } from "./InboxReader";
 import { InboxListBack, InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
+import { spendInboxClicks } from "./inboxClicks";
 import { useInboxDelivery } from "./inboxDelivery";
 import { inboxSession } from "./inboxSession";
 import { UndoStatus } from "./InboxUndo";
@@ -202,6 +203,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   /** The next one down opens, a request or a report, and after the last one what is above it. */
   const afterClosing = (closed: ForkInboxStop) => {
+    spendInboxClicks();
     const from = selection?.type === "entry" ? selection.from : undefined;
     if (from) return showReport(from);
     if (narrow) return show(undefined);
