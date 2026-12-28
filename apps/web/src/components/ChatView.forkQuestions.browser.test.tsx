@@ -508,6 +508,9 @@ it("the second click of a double click on an answer never sends the draft that o
     expect(held).toHaveLength(1);
     return held[0]!;
   };
+  // The app keeps the list an earlier test read.
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
   await page.getByRole("button", { name: /^Hold it/ }).click();
   const answer = page.getByRole("button", { name: "Answer", exact: true });
   await expect.element(answer).toBeEnabled();
