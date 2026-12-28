@@ -11,7 +11,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
-import { INBOX_SETTLE_MS } from "~/components/inbox/inboxClicks";
+import { INBOX_SETTLE_MS, isInboxSettling } from "~/components/inbox/inboxClicks";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
@@ -256,6 +256,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    forkSendOnPick: false,
   });
   const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
   await router.load();
@@ -270,6 +271,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
     document.querySelector(`[data-fork-request$=":${topic}"]`)?.textContent ?? "";
   const choice = page.getByRole("button", { name: /Fifteen/ });
   const send = page.getByRole("button", { name: "Submit message" });
+  const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
 
   await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
   await expect.element(choice).not.toBeInTheDocument();
@@ -293,6 +295,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   expect(sent()).toEqual([]);
   expect(stored()).toContain(`"requestId":"${asks[0]!.item.requestId}"`);
 
+  await settled();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(openRequest("Fee")).toBeVisible();
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
@@ -311,6 +314,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
     ]),
   );
 
+  await settled();
   // Typed words are not an answer: the agent gets them, and the question stays open.
   await userEvent.click(editor);
   await userEvent.keyboard("Is the roof covered{Enter}");
@@ -351,6 +355,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
     news: "replied",
   });
   await expect.element(page.getByText("Only the stage is.")).toBeInTheDocument();
+  await settled();
   await userEvent.click(page.getByRole("button", { name: /^Open the first of 1/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
 });

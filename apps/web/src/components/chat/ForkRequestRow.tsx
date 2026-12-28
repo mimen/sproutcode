@@ -292,7 +292,7 @@ function Talk(props: {
 
 /** What can be done with an open request besides answering it. */
 export function ForkRequestActions(props: {
-  questions: Pick<ForkQuestions, "threadRef" | "answers">;
+  questions: Pick<ForkQuestions, "threadRef" | "dismiss">;
   request: PendingUserInput;
 }) {
   const gt = useGT();
@@ -327,7 +327,7 @@ export function ForkRequestActions(props: {
             {gt`Copy ID`}
           </MenuItem>
           {request.dismissible && (
-            <MenuItem onClick={() => questions.answers.dismiss(request.requestId)}>
+            <MenuItem onClick={() => questions.dismiss(request.requestId)}>
               <BanIcon />
               {gt`Dismiss`}
             </MenuItem>

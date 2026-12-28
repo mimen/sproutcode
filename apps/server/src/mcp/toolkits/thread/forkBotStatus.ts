@@ -1,5 +1,5 @@
 import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
-import { withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { keptConfirm, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { ForkBotUpdateInputs } from "@t3tools/contracts/forkUpdates";
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
@@ -22,7 +22,7 @@ import { checkedForkBriefings } from "./forkBriefings.ts";
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
-    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap.",
+    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap. Set `confirm` on every `decide`.",
     "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
     "Use `do` only for personal commitments: pass commitment {itemId,quote} from t3_list_requests and copy its title word for word as summary (first 120 characters). Give context with steps and what counts as done, `facts` (phone, address, hours) and the `outcome` to ask for. Omit credentials and private links. Any reply closes it and hands work back. Check what the user actually did or authorized and handle the rest within your permissions.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, request_secret, or a do item with manualAuth:true for sign-in outside T3.",
@@ -126,11 +126,12 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
             ? { preserveItems: true }
             : {
                 // Phones from before the shared list keep to what they showed. See `ForkBotItem.quiet`.
-                items: input.items.map((item) =>
-                  item.kind === "decide"
-                    ? { ...item, quiet: true as const }
-                    : { ...item, context: withForkFacts(item.context, item.facts, 2_000) },
-                ),
+                items: input.items.map((item) => {
+                  if (item.kind === "do")
+                    return { ...item, context: withForkFacts(item.context, item.facts, 2_000) };
+                  const before = botReport?.items?.find(({ id }) => id === item.id);
+                  return { ...keptConfirm(before, item), ...item, quiet: true as const };
+                }),
                 ...(input.clearItems ? { clearItems: true } : {}),
               }),
         })

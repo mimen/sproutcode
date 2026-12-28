@@ -1,4 +1,5 @@
 import {
+  normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
   setPendingUserInputCustomAnswer,
@@ -198,6 +199,18 @@ export function writeReply(
   if (question.allowCustomAnswer !== false)
     changeDraft(threadRef, requestId, question, (draft) => ({ ...draft, customAnswer: text }));
 }
+
+export const readPicked = (
+  { environmentId, threadId }: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  question: PendingUserInputQuestion,
+) =>
+  normalizeSelectedOptionValues(
+    question,
+    usePendingUserInputAnswers.getState()[userInputDraftKey(environmentId, threadId, requestId)]?.[
+      question.id
+    ]?.selectedOptionValues,
+  );
 
 export function pickOption(
   threadRef: ScopedThreadRef,
