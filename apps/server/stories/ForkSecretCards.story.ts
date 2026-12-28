@@ -433,3 +433,18 @@ it.effect(
       );
     }),
 );
+
+it.effect("a press that waited for no turn when the server stopped still reaches the agent", () =>
+  Story.make({ name: "fork-access-stop", continueThreadsAfterServerUpdate: true, forkBots: true })(
+    Story.runningTurn(threadId, "Print the labels"),
+    Story.when(ask(printer, { label: "Printer key", access: { enter: "none" } })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(Thread.send(threadId, "And the envelopes")),
+    Story.call(Provider.startTurn, { threadId }),
+    Story.when(press),
+    Story.reconcile("shutdown", { abortInFlightCalls: true }),
+    Story.reconcile("startup"),
+    Story.turnStarts(threadId, /Access pressed/),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ),
+);

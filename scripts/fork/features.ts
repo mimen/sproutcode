@@ -202,7 +202,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "inbox",
     does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
-    jobs: ["ForkInboxExpiryReactor", "ForkInboxTalkReactor", "ForkInboxWakeReactor"],
+    jobs: [
+      "ForkInboxExpiryReactor",
+      "ForkInboxTalkReactor",
+      "ForkInboxWakeReactor",
+      "ForkQueuedAnswerReactor",
+    ],
     tests: [
       `${v2}/ThreadManagementService.test.ts`,
       "apps/server/stories/ForkInbox.story.ts",

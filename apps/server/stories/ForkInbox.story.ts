@@ -1795,3 +1795,51 @@ it.effect.each(["into a running turn", "to an idle thread"] as const)(
     );
   },
 );
+
+it.effect("sends an answer that waited for no turn when the server stopped", () => {
+  const askId = CommandId.make("before-stop");
+  return Story.make({
+    name: "fork-inbox-stop",
+    continueThreadsAfterServerUpdate: true,
+    forkBots: true,
+  })(
+    Story.runningTurn(threadId, "Prepare the mix"),
+    Story.when(command(askId, { type: "ask", questions: [question] })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    // A message whose turn never began keeps the answer in the queue, with nothing at work.
+    Story.when(Thread.send(threadId, "And the cover")),
+    Story.call(Provider.startTurn, { threadId }),
+    Story.when(
+      Thread.respond(threadId, forkInboxRequestId(askId, 0), {
+        answers: { "decision-1": "The second mix" },
+      }),
+    ),
+    Story.reconcile("shutdown", { abortInFlightCalls: true }),
+    // The user reviews their own message. Nobody reviews an answer.
+    Story.runs(threadId, ["completed", "queued:held", "queued"]),
+    Story.reconcile("startup"),
+    Story.turnStarts(threadId, /The second mix/),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.runs(threadId, ["completed", "queued:held", "completed"]),
+  );
+});
+
+it.effect("keeps an answer in sight when threads do not go on after a restart", () => {
+  const askId = CommandId.make("before-stop");
+  return Story.make({ name: "fork-inbox-stay", continueThreadsAfterServerUpdate: false })(
+    Story.runningTurn(threadId, "Prepare the mix"),
+    Story.when(command(askId, { type: "ask", questions: [question] })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(
+      Thread.respond(threadId, forkInboxRequestId(askId, 0), {
+        answers: { "decision-1": "The second mix" },
+      }),
+    ),
+    Story.call(Provider.startTurn, { threadId }),
+    Story.reconcile("startup", { abortInFlightCalls: true }),
+    Story.runs(threadId, ["completed", "queued:held"]),
+    Story.when(Thread.resumeQueue(threadId)),
+    Story.turnStarts(threadId, /The second mix/),
+    Story.emit(Provider.turnCompleted(threadId)),
+  );
+});

@@ -7,6 +7,7 @@ import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
+import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
 import * as ForkAccessCardReactor from "./orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts";
 import * as ForkBotInboxReactor from "./orchestration-v2/ForkBotInboxReactor.ts";
@@ -22,6 +23,7 @@ import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.t
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts";
 import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.ts";
 import * as ForkOneShotSettleReactor from "./orchestration-v2/ForkOneShotSettleReactor.ts";
+import * as ForkQueuedAnswerReactor from "./orchestration-v2/ForkQueuedAnswerReactor.ts";
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts";
 import * as ForkTitleDriftReactor from "./orchestration-v2/ForkTitleDriftReactor.ts";
 import * as ForkUpdateContents from "./orchestration-v2/ForkUpdateContents.ts";
@@ -77,6 +79,11 @@ const jobs = Layer.mergeAll(
   ),
   started(ForkInboxPullRequestReactor.ForkInboxPullRequestReactor).pipe(
     Layer.provide(ForkInboxPullRequestReactor.layer),
+  ),
+  started(ForkQueuedAnswerReactor.ForkQueuedAnswerReactor).pipe(
+    Layer.provide(ForkQueuedAnswerReactor.layer),
+    // The one the server runs its work from: a layer is built once.
+    Layer.provide(EffectOutbox.layer),
   ),
   started(ForkNewThreadReactor.ForkNewThreadReactor).pipe(
     Layer.provide(ForkNewThreadReactor.layer),

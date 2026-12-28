@@ -13,6 +13,8 @@ import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryRea
 import * as ForkCrashResumeReactor from "../../src/orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkReactor.ts";
 import * as ForkAccessCardReactor from "../../src/orchestration-v2/ForkAccessCardReactor.ts";
+import * as ForkQueuedAnswerReactor from "../../src/orchestration-v2/ForkQueuedAnswerReactor.ts";
+import type * as EffectOutbox from "../../src/orchestration-v2/EffectOutbox.ts";
 import * as ForkOneShotSettleReactor from "../../src/orchestration-v2/ForkOneShotSettleReactor.ts";
 import * as ForkTitleDriftReactor from "../../src/orchestration-v2/ForkTitleDriftReactor.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
@@ -25,6 +27,7 @@ import * as TextGeneration from "../../src/textGeneration/TextGeneration.ts";
 import * as ForkHarnessSettings from "../forkHarnessSettings.ts";
 
 type Services =
+  | EffectOutbox.EffectOutboxV2
   | Orchestrator.OrchestratorV2
   | ProjectionStore.ProjectionStoreV2
   | ThreadManagementService.ThreadManagementService
@@ -90,6 +93,8 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
       yield* titles.start();
       const accessCards = yield* ForkAccessCardReactor.ForkAccessCardReactor;
       yield* accessCards.start();
+      const queuedAnswers = yield* ForkQueuedAnswerReactor.ForkQueuedAnswerReactor;
+      yield* queuedAnswers.start();
       current = {
         scope,
         drain: Effect.all(
@@ -100,6 +105,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
             oneShots.drain,
             titles.drain,
             accessCards.drain,
+            queuedAnswers.drain,
           ],
           {
             discard: true,
@@ -114,6 +120,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
             ForkInboxTalkReactor.layer,
             ForkOneShotSettleReactor.layer,
             ForkAccessCardReactor.layer,
+            ForkQueuedAnswerReactor.layer,
             ForkTitleDriftReactor.layer.pipe(
               Layer.provide([
                 Layer.succeed(TextGeneration.TextGeneration, {

@@ -309,7 +309,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/config.ts` | live-turn-guard: optional `disableProviders` and `noRestartContinuation` flags on `ServerConfig` |
 | `apps/server/src/cli/serverFlags.ts` | live-turn-guard: exposes `--disable-providers` and `--no-restart-continuation` flags |
 | `apps/server/src/cli/config.ts` | live-turn-guard: resolves `--disable-providers` / `T3CODE_DISABLE_PROVIDERS` and `--no-restart-continuation` / `T3CODE_NO_RESTART_CONTINUATION` |
-| `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` | live-turn-guard: disables startup/shutdown restart continuations when guarded; bots: a restart does not hold the queue of a bot waiting for a subscription; inbox: retry cut Inbox answers instead of holding them for thread queue review; secure-cards: a restart leaves open cards alone |
+| `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` | live-turn-guard: disables startup/shutdown restart continuations when guarded; bots: a restart does not hold the queue of a bot waiting for a subscription; inbox: retry cut Inbox answers instead of holding them for thread queue review, and leave queued ones to `ForkQueuedAnswerReactor`; secure-cards: a restart leaves open cards alone |
 | `apps/server/src/orchestration-v2/RestartContinuation.ts` | live-turn-guard: skips `continueRestartedRun` when guarded |
 | `apps/server/src/orchestration-v2/ProviderAdapterRegistry.ts` | live-turn-guard: blocks non-replay provider `openSession` calls when `--disable-providers` is set |
 | `apps/web/src/components/sidebar/SidebarDraftBlock.tsx` | no-project-label: no icon for a draft without a project |
