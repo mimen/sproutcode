@@ -34,7 +34,7 @@ If a hook needs more than six significant lines in one edit, move the branching 
 
 Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
 
-Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where both sides only added lines or changed different imports, it settles the file and stages it. Where we added a line and upstream changed the one beside it, it puts both in place, says READ and leaves the file open: check that our line still fits, then stage it. It never picks one of two versions of a line and leaves files alone that someone has already worked on. In every file, still read what else upstream changed: new code there may need the fork's rule too.
+Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where both sides only added lines or changed different imports, it settles the file and stages it. Where we added a line and upstream changed the one beside it, it puts both in place, says READ and leaves the file open: check that our line still fits, then stage it. It never picks one of two versions of a line and leaves files alone that someone has already worked on. In every file, still read what else upstream changed: new code there may need the fork's rule too. When you settle a conflict by hand because we had changed upstream's line, leave upstream's line as it is and attach ours beside it, if that takes only a few lines. Then the same spot does not collide again.
 
 ## Upstream files
 
