@@ -12,8 +12,12 @@ import {
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
+  forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import {
+  forkInboxBriefingOpen,
+  nextForkReportRequest,
+} from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react";
@@ -27,7 +31,13 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { INBOX_LANE, MessageReply } from "./InboxItem";
-import { InboxOpenRequests, InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
+import { spendInboxClicks } from "./inboxClicks";
+import {
+  InboxOpenRequests,
+  InboxReportRequests,
+  InboxRequestReply,
+  goesOnReplyBox,
+} from "./InboxReportRequests";
 import { InboxFoldLine, InboxHeading, InboxLine, walkInboxLines } from "./InboxList";
 import { InboxReaderTop, InboxReaderUndo, InboxSourceCrumbs } from "./InboxReader";
 import { InboxSource } from "./InboxSource";
@@ -183,6 +193,16 @@ export function InboxReport(props: {
   const past = gt`Past reports`;
   const [replyId, setReplyId] = useState<string | null>(null);
   const requests = useForkReportRequests(briefing);
+  // One that was undone is back on the box, as it was.
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => state.returned);
+  const [seenReturn, setSeenReturn] = useState(returned);
+  if (returned !== seenReturn) {
+    setSeenReturn(returned);
+    const back = requests.find(
+      (request) => "entry" in request && forkInboxVersionId(request.entry) === returned,
+    );
+    if (back) setReplyId(back.id);
+  }
   const replyTo = requests.find((request) => request.state === "open" && request.id === replyId);
   const section = useRef<HTMLElement>(null);
   const showRequests = () => {
@@ -272,6 +292,10 @@ export function InboxReport(props: {
             bot={bot}
             actions={props.actions}
             onShow={showRequests}
+            onClosed={() => {
+              spendInboxClicks(window, true);
+              setReplyId(nextForkReportRequest(requests, replyTo.id, goesOnReplyBox));
+            }}
             onClear={() => setReplyId(null)}
           />
         ) : (

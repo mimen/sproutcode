@@ -1,8 +1,10 @@
 import {
   buildPendingUserInputAnswers,
-  setPendingUserInputCustomAnswer,
-  togglePendingUserInputOptionSelection,
+  normalizeSelectedOptionValues,
+  type PendingUserInputDraftAnswer,
+  resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
+import { choiceWithWords, sendsOnPick } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -13,21 +15,27 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
+import { useState } from "react";
 
 import { usePendingUserInputAnswers } from "../../questionAttachments";
 import type { PendingUserInput } from "../../session-logic";
 import { inboxThreadRef } from "../../state/forkInbox";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
+import { getClientSettings } from "../../hooks/useSettings";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
+import { pickOption, requestHoldsText, writeReply } from "../chat/forkQuestionDrafts";
+import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { sendsChoice } from "../chat/useForkThreadAnswers";
+import { isInboxSettling } from "./inboxClicks";
 import { useInboxOutcomes } from "./inboxSession";
 import { useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useThreadCwd } from "./useThreadCwd";
 
-const NO_DRAFTS = {};
+const NO_DRAFTS: Record<string, PendingUserInputDraftAnswer> = {};
+type Question = PendingUserInput["questions"][number];
 
 /**
  * What answers an open question, wherever its card is: on its own page, in a report, and in the
@@ -38,17 +46,13 @@ export function useInboxQuestion(input: {
   item: ForkInboxQuestionItem;
   detail: ForkInboxItemResult;
   actions: InboxActions;
-  /** It left the list by the user's hand. */
+  /** It was answered or written about, and leaves the list. */
   onClosed: (entry: ForkInboxEntry) => void;
-  /** The user wrote about it, which leaves it open. */
-  onSaid?: ((entry: ForkInboxEntry) => void) | undefined;
 }) {
   const { entry, item, detail, actions, onClosed } = input;
   const gt = useGT();
   const threadRef = inboxThreadRef(entry);
   const { environmentId, threadId } = threadRef;
-  const single = item.questions.length === 1 ? item.questions[0]! : null;
-  const facts = single?.forkFacts;
   const { requestId } = item;
 
   const draftKey = userInputDraftKey(environmentId, threadId, requestId);
@@ -75,6 +79,8 @@ export function useInboxQuestion(input: {
     // Dismissing sits with the page's own actions.
     dismissible: false,
   };
+  const single = request.questions.length === 1 ? request.questions[0]! : null;
+  const facts = single?.forkFacts;
   const exchange = useInboxExchange(entry, item);
   const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
@@ -84,35 +90,42 @@ export function useInboxQuestion(input: {
   const talks = detail.talks === true && item.responseMode === "message" && single !== null;
   const run = detail.talkRun;
 
-  const setDraft = (
-    id: string,
-    next: Parameters<typeof togglePendingUserInputOptionSelection>[1],
-  ) =>
-    usePendingUserInputAnswers.setState((state) => ({
-      [draftKey]: { ...state[draftKey], [id]: next ?? {} },
-    }));
-  const select = (question: OrchestrationV2UserInputQuestion, value: string) => {
-    setDraft(
-      question.id,
-      togglePendingUserInputOptionSelection(question, drafts[question.id], value),
-    );
-    return true;
-  };
-  const type = (question: OrchestrationV2UserInputQuestion, value: string) =>
-    setDraft(question.id, setPendingUserInputCustomAnswer(question, drafts[question.id], value));
+  const type = (question: Question, value: string) =>
+    writeReply(threadRef, requestId, question, value);
 
-  const answers = buildPendingUserInputAnswers(
-    item.questions,
-    Object.fromEntries(
-      item.questions.map(({ id }) => [
-        id,
-        // Words drawn as said are not part of an answer picked beside them.
-        box.hidden
-          ? { ...drafts[id], customAnswer: "" }
-          : { ...drafts[id], attachmentCount: files.counts[id] ?? 0 },
-      ]),
-    ),
+  /** What is there for one question. Words drawn as said are no part of an answer beside them. */
+  const given = (question: Question) => {
+    const words = box.hidden ? "" : (drafts[question.id]?.customAnswer?.trim() ?? "");
+    const fileCount = box.hidden ? 0 : (files.counts[question.id] ?? 0);
+    const picked = normalizeSelectedOptionValues(
+      question,
+      stored[question.id]?.selectedOptionValues,
+    );
+    return { picked, words, fileCount, holdsWords: words !== "" || fileCount > 0 };
+  };
+  /** Words go beside a choice. Beside one that has to go out as it stands, they go alone. */
+  const goesTogether = (question: Question) => {
+    const { picked, words } = given(question);
+    return picked.length > 0 && words !== "" && sendsChoice(question);
+  };
+  const choiceOf = (question: Question) => ({
+    ...drafts[question.id],
+    attachmentCount: given(question).fileCount,
+    ...(box.hidden || goesTogether(question) ? { customAnswer: "" } : {}),
+  });
+  const built = buildPendingUserInputAnswers(
+    request.questions,
+    Object.fromEntries(request.questions.map((question) => [question.id, choiceOf(question)])),
   );
+  const answers = built && {
+    ...built,
+    ...Object.fromEntries(
+      request.questions.filter(goesTogether).map((question) => {
+        const { picked, words } = given(question);
+        return [question.id, choiceWithWords(picked, words)];
+      }),
+    ),
+  };
   const ready = answerable && answers !== null && !files.blocked;
   const send = (values: NonNullable<typeof answers>) => {
     actions.answer(entry, requestId, () => files.prepare(draftKey, stored, values), values);
@@ -140,31 +153,79 @@ export function useInboxQuestion(input: {
         if (now === words) type(single, "");
       },
     );
-    if (input.onSaid) input.onSaid(entry);
-    else onClosed(entry);
+    onClosed(entry);
   };
-  const typed = box.hidden ? "" : single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
-  const typedFiles = box.hidden ? 0 : single ? (files.counts[single.id] ?? 0) : 0;
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
     if (!single || !answerable || files.blocked) return;
-    const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
+    const words = [outcome.trim(), given(single).words].filter(Boolean).join("\n\n");
     send({
       [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
     });
+  };
+
+  // A provider's form asks several things at once, one after the other in the same place.
+  const [step, setStep] = useState(0);
+  const { questions } = request;
+  const shown = questions[Math.min(step, questions.length - 1)]!;
+  const isAnswered = (question: Question) =>
+    resolvePendingUserInputAnswer(question, choiceOf(question)) !== null;
+  /** The question after it, and at the end one that was passed over. */
+  const next =
+    questions[step + 1] ?? questions.find((other) => other !== shown && !isAnswered(other));
+  const goTo = (question: Question) => setStep(questions.indexOf(question));
+  const canSubmit =
+    !files.blocked &&
+    (given(shown).holdsWords ||
+      (answerable && (given(shown).picked.length > 0 || (!talks && isAnswered(shown)))));
+  const isWholeAnswer = () =>
+    single !== null &&
+    answerable &&
+    !files.blocked &&
+    sendsOnPick(single, {
+      holdsWords: given(shown).holdsWords || (!box.hidden && requestHoldsText(threadRef, request)),
+      onCard: isAnsweredOnCard(single),
+    });
+  /** The arrow: a choice, with the words beside it, or the words alone. */
+  const submit = () => {
+    // The question before may have been answered by the first of two presses.
+    if (isInboxSettling(window) || !canSubmit) return;
+    if (next) return goTo(next);
+    const { picked, holdsWords } = given(shown);
+    const chooses = answerable && picked.length > 0 && sendsChoice(shown);
+    if (talks && holdsWords && !chooses) say();
+    else if (ready) send(answers);
   };
   return {
     threadRef,
     cwd,
     single,
+    /** Its question and options are on the reply box, not on a card. */
+    onReplyBox: single === null || !isAnsweredOnCard(single),
+    /** The one on the reply box, of the several a form can ask. */
+    shown,
+    words: given(shown).words,
+    picked: given(shown).picked,
+    canSubmit,
+    step: questions.length > 1 ? { at: step + 1, of: questions.length } : null,
+    onStep: (by: 1 | -1) => setStep((step + by + questions.length) % questions.length),
+    onPick: (_: PendingUserInput, id: string, value: string) => {
+      if (id !== shown.id || isInboxSettling(window)) return false;
+      pickOption(threadRef, requestId, shown, value);
+      return next !== undefined || (getClientSettings().forkSendOnPick && isWholeAnswer());
+    },
+    /** A moment after the pick, unless something was typed in between. */
+    onSendPicked: () => {
+      if (next) goTo(next);
+      else if (isWholeAnswer()) submit();
+    },
+    submit,
     facts,
     request,
     draftKey,
     drafts,
     files,
     outcome,
-    typed,
-    typedFiles,
     supportsAttachments,
     canOperate,
     answerable,
@@ -175,11 +236,7 @@ export function useInboxQuestion(input: {
     before: forkInboxBefore(item),
     talks,
     say,
-    answers,
-    ready,
-    select,
     type,
-    send,
     finish,
   };
 }
