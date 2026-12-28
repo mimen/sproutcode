@@ -180,6 +180,7 @@ try {
   await requests.getByText("Order the paper lanterns").click();
   await page.waitForTimeout(1200);
   await shot("both-open");
+  // A choice that pays waits for Send. Then the next request opens, which is a secure card.
   await page.keyboard.press("Alt+1");
   await page.getByRole("button", { name: "Submit message" }).click();
   const question = () =>
@@ -194,9 +195,11 @@ try {
     "answering an ordinary request on the composer leaves both secure cards open",
     (await until(() => question() === "completed", 20)) &&
       pending() === 2 &&
+      (await words()).includes("Answer it in the chat") &&
       (await page.locator('form[data-v2-item-type="secret_request"]').count()) === 2,
     { question: question(), pending: pending() },
   );
+  await shot("question-answered");
   await page.waitForTimeout(1500);
   await page.keyboard.press("Escape");
 
