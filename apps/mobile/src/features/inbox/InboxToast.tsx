@@ -15,7 +15,8 @@ const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
 /** The last answer with its Undo, or else what the Inbox last had to say. */
 export function InboxToast(props: {
-  readonly bottom: number;
+  /** Left out where it takes its place among other things, as above a thread's composer. */
+  readonly bottom?: number;
   /** The report that is open. A question answered in it comes back in it. */
   readonly reading?: ForkInboxBriefingEntry | undefined;
   /** Sits over it, wherever it ends. */
@@ -53,7 +54,11 @@ export function InboxToast(props: {
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }}
+      style={
+        props.bottom === undefined
+          ? { paddingHorizontal: 26, paddingBottom: 8, gap: 8 }
+          : { position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }
+      }
     >
       {props.above}
       {undoes ? (

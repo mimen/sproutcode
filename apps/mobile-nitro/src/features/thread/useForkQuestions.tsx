@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
+import { forkThreadAnswers } from "@t3tools/client-runtime/state/fork-thread-answers";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   forkInboxLabel,
@@ -28,6 +29,7 @@ import {
 } from "../../state/composerAttachments.ts";
 import { answerFiles, inboxAnswers, supportsAnswerFiles } from "../../state/forkAnswerFiles.ts";
 import { refreshInbox } from "../../state/forkInbox.ts";
+import { inboxSession } from "../../state/forkInboxList.ts";
 import {
   adoptSavedReply,
   carryReply,
@@ -88,6 +90,8 @@ export function useForkQuestions(input: {
   const sent = useAtomValue(questionReplies.sentAtom);
   const ready = useAtomValue(questionReplies.readyAtom);
   const responding = useAtomValue(respondingRequestsAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const answers = useMemo(() => forkThreadAnswers(session, ref), [session, ref]);
   const canOperate = useEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope);
   const canActOnDrafts = useAtomValue(
     serverEnvironment.actOnCommaDraft.permissionAtom(ref.environmentId),
@@ -114,10 +118,11 @@ export function useForkQuestions(input: {
         reply,
         sent,
         responding: (requestId) => responding[requestId] === true,
+        answered: answers.isDone,
         composerTaken: (requests?.approvals.length ?? 0) > 0 || editingQueued,
         nowMs,
       }),
-    [ref, userInputs, reply, sent, responding, requests, editingQueued, nowMs],
+    [ref, userInputs, reply, sent, responding, answers, requests, editingQueued, nowMs],
   );
   const { attached } = open;
   const latest = useRef(open);
@@ -200,6 +205,16 @@ export function useForkQuestions(input: {
   useLayoutEffect(() => {
     if (questionsKey !== null) actions.sync();
   }, [questionsKey, actions]);
+  const returned = answers.returnedOf(open.awake);
+  // An undo from before this thread opened must not move its composer.
+  const reopened = useRef(returned);
+  // Undo is pressed on a toast that knows no composer. What it brought back is answered here again.
+  useLayoutEffect(() => {
+    if (returned === reopened.current) return;
+    reopened.current = returned;
+    const request = latest.current.awake.find(({ requestId }) => requestId === returned);
+    if (request) questionReplies.attach(ref, request);
+  }, [returned, ref]);
   const draftKey =
     attached && !editingQueued
       ? replyDraftKey(ref, { requestId: attached.requestId, questionId: attached.questions[0]!.id })
@@ -221,6 +236,8 @@ export function useForkQuestions(input: {
       ref,
       ...open,
       ...actions,
+      isHeld: answers.isHeld,
+      errorOf: answers.errorOf,
       conflict,
       nowMs,
       draftKey,
@@ -286,6 +303,7 @@ export function useForkQuestions(input: {
     };
   }, [
     actions,
+    answers,
     attached,
     canActOnDrafts,
     canOperate,
@@ -302,7 +320,10 @@ export function useForkQuestions(input: {
 export type ForkQuestions = ReturnType<typeof useForkQuestions>;
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
 
-/** Sends the answer as it is now, whichever of its card and the composer asked. */
+/**
+ * Sends the answer as it is now, whichever of its card and the composer asked. What was typed stays
+ * stored until the server has it.
+ */
 export async function sendQuestionAnswer(
   ref: ScopedThreadRef,
   request: ThreadPendingUserInput,
@@ -314,10 +335,6 @@ export async function sendQuestionAnswer(
   const result = await files
     .send(drafts[question.id], readDraftAttachments(files.key), action)
     .catch(() => mNow(msg("Could not send the answer")));
-  if (result === null) {
-    questionReplies.settleSent(ref, request.requestId);
-    questionReplies.discard(ref, request.requestId);
-  }
   // An answer already on its way reports nothing.
   return result === undefined ? "" : result;
 }

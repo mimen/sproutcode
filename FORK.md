@@ -125,8 +125,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own, but not an open question, which only the composer shows; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
-| `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
-| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
+| `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts`; only a provider's form is sent from here, a question goes through the Inbox's session |
+| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer, and a form that takes the composer's place waits until typing stops; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
 | `apps/mobile/src/features/threads/floating-working-control.tsx` | inbox: an arrow on the pill that goes to a question off screen |
 | `apps/mobile/src/features/threads/floating-working-status.ts` | inbox: an arrow on the pill that goes to a question off screen |
 | `apps/mobile/src/features/threads/PendingUserInputCard.tsx` | inbox: render the decision context; inbox: option pictures |
@@ -188,7 +188,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/auth/PairingRouteSurface.tsx` | pairing-hash: submits a pairing token that arrives by hashchange (dada3d110b) |
 | `apps/web/src/routes/_chat.index.tsx` | bots: a launch onto the index opens the Chief of staff thread before any draft starts |
 | `apps/web/src/state/shell.ts` | bots: `catalogIsComplete` exported, so the launch to the Chief of staff waits for a complete catalog |
-| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx` | inbox: questions are cards in the conversation, answered from `ForkReplyComposer`; the pill above the composer goes to one off screen; settle-command: runs `/settle` |
+| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx` | inbox: questions are cards in the conversation, answered from `ForkReplyComposer`; the pill above the composer goes to one off screen, and `ForkThreadInbox` there undoes an answer; settle-command: runs `/settle` |
 | `apps/web/src/components/Sidebar.tsx` | bots: `forkSections` takes bots the user has not messaged out of the lists and puts a Needs you section on top, Bot menu dispatch; bots: a bot the user messages joins the thread lists as an ordinary row until its chat is settled. Inbox: keep the global links and request count under search; no-project-label: no-project threads get no display name, and their title joins the time's line; flat-settled: omit group outlines in Settled |
 | `apps/web/src/components/Icons.tsx` | comma-drafts: iMessage and Gmail service marks for draft cards |
 | `vite.config.ts` | mock-allowlist: fork tests written before upstream banned mocks are exempt via `scripts/fork/legacy-mock-soup-allowlist.json`; port them to Story and shrink that list |

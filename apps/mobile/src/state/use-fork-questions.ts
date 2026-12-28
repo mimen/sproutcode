@@ -10,6 +10,7 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { forkThreadAnswers } from "@t3tools/client-runtime/state/fork-thread-answers";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
@@ -18,6 +19,7 @@ import {
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
@@ -41,8 +43,11 @@ import {
   replyDraftKey,
   setDictationReader,
 } from "./fork-question-replies";
+import { letGoOfPick } from "./fork-answer-drafts";
+import { prepareAnswer } from "./fork-answer-files";
+import { answerInThread, dismissInThread, inboxSession } from "./fork-inbox-list";
 import { useQueuedRunEdit } from "./queued-run-edit";
-import { useEnvironmentScope } from "./session";
+import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
 import { setComposerDraftText } from "./use-composer-drafts";
 import {
@@ -68,8 +73,6 @@ const noItemsAtom = Atom.make(noCards);
 export const questionJumpAtom = Atom.family((_threadKey: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
 );
-/** Answers on their way, whether the card or the composer sent them. */
-const respondingAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
 
 /** Open secrets and drafts, which have their own cards in the conversation. */
 function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
@@ -100,7 +103,8 @@ export function useForkQuestions(
   const reply = useAtomValue(questionReplies.replyAtom(threadKey));
   const sent = useAtomValue(questionReplies.sentAtom);
   const ready = useAtomValue(questionReplies.readyAtom);
-  const responding = useAtomValue(respondingAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const typing = useAtomValue(questionReplies.typingAtom(threadKey));
   const structure = useQuietThreadStructure(ref);
   const editingQueued = useQueuedRunEdit(threadKey) !== null;
   const cards = useAtomValue(
@@ -118,13 +122,14 @@ export function useForkQuestions(
       })),
     ]),
   );
+  const shownRef = ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId };
+  const answers = forkThreadAnswers(session, shownRef);
   const open = openThreadQuestions({
-    ref: ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId },
+    ref: shownRef,
     requests: userInputs,
     reply: ref ? reply : NO_QUESTION_REPLY,
     sent,
-    responding: (requestId) =>
-      ref !== null && responding.has(userInputDraftKey(ref.environmentId, ref.threadId, requestId)),
+    answered: answers.isDone,
     composerTaken: (requests?.approvals.length ?? 0) > 0 || editingQueued,
     nowMs,
   });
@@ -165,6 +170,19 @@ export function useForkQuestions(
   useLayoutEffect(() => {
     if (questionsKey !== null) sync();
   }, [questionsKey, sync]);
+  const returned = answers.returnedOf(open.awake);
+  // An undo from before this thread opened must not move its composer.
+  const reopened = useRef(returned);
+  const reopen = useStableCallback((requestId: RuntimeRequestId) => {
+    const request = open.awake.find((one) => one.requestId === requestId);
+    if (ref && request) questionReplies.attach(ref, request);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Undo is pressed on a line that knows no composer, and what it brought back is answered here again
+  useLayoutEffect(() => {
+    if (returned === reopened.current) return;
+    reopened.current = returned;
+    if (returned !== null) reopen(returned);
+  }, [returned, reopen, reopened]);
   const draftKey =
     ref && attached && !editingQueued
       ? replyDraftKey(ref, { requestId: attached.requestId, questionId: attached.questions[0]!.id })
@@ -206,6 +224,10 @@ export function useForkQuestions(
     canOperate,
     ...inbox,
     ...open,
+    isHeld: answers.isHeld,
+    errorOf: answers.errorOf,
+    /** Someone is in the middle of a word, so a form that takes the composer's place waits. */
+    typing,
     nowMs,
     draftKey,
     conflict:
@@ -293,11 +315,15 @@ export function useForkQuestions(
 export type ForkQuestions = ReturnType<typeof useForkQuestions>;
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
 
+const canAnswer = (ref: ScopedThreadRef) =>
+  readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope);
+
 /** One question's answer, for its card and for the composer replying to it. */
 export function useForkQuestionAnswer(
   questions: ForkQuestions | null,
   request: ThreadPendingUserInput | null,
 ) {
+  const gt = useGT();
   const thread = questions?.thread ?? null;
   const state = useThreadRequestsForInbox(
     thread,
@@ -312,9 +338,16 @@ export function useForkQuestionAnswer(
     ready: state.activePendingUserInputAnswers !== null && !draft?.attachmentsBlocked,
     snoozing: request !== null && state.respondingUserInputId === request.requestId,
     snooze: state.inboxBar.onLater,
-    dismiss: state.onDismissUserInput,
+    error: request && questions ? questions.errorOf(request) : null,
+    dismiss: async () => {
+      if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
+        dismissInThread(questions.ref, request);
+    },
     select: (value: string) => {
       if (!questions?.ref || !request || !question) return;
+      const { environmentId, threadId } = questions.ref;
+      const requestKey = userInputDraftKey(environmentId, threadId, request.requestId);
+      if (letGoOfPick(requestKey, question, value)) return;
       const reply = { requestId: request.requestId, questionId: question.id };
       // The composer may hold a message, which stays; a reply to this one it cannot show is kept too.
       if (!questions.attach(request) && holdsReply(questions.ref, reply)) {
@@ -324,25 +357,23 @@ export function useForkQuestionAnswer(
       state.onSelectUserInputOption(request.requestId, question, value);
       setComposerDraftText(replyDraftKey(questions.ref, reply), "");
     },
-    submit: async (taskDone?: boolean) => {
-      if (!questions?.ref || !request) return false;
-      const { ref } = questions;
-      const key = userInputDraftKey(ref.environmentId, ref.threadId, request.requestId);
-      if (appAtomRegistry.get(respondingAtom).has(key)) return false;
-      appAtomRegistry.update(respondingAtom, (keys) => new Set(keys).add(key));
-      const result = await state
-        .onSubmitUserInput(taskDone)
-        .then((answered) => {
-          if (answered?._tag === "Success") questionReplies.settleSent(ref, request.requestId);
-          return answered;
-        })
-        .finally(() =>
-          appAtomRegistry.update(
-            respondingAtom,
-            (keys) => new Set([...keys].filter((other) => other !== key)),
-          ),
+    /** False when nothing was sent. */
+    submit: (taskDone?: boolean) => {
+      if (!questions?.ref || !request || !canAnswer(questions.ref)) return false;
+      if (request.responseCapability === "not_resumable" || questions.done.has(request.requestId))
+        return false;
+      const answers = state.readAnswers(state.activePendingUserInputDrafts, taskDone);
+      if (!answers) return false;
+      const prepared = prepareAnswer(questions.ref, request, answers, thread?.modelSelection);
+      if (!prepared) {
+        Dialog.alert(
+          gt`Attachments are not ready`,
+          gt`Wait for uploads to finish, or retry failed uploads.`,
         );
-      return result?._tag === "Success";
+        return false;
+      }
+      answerInThread(questions.ref, request, prepared);
+      return true;
     },
   };
 }

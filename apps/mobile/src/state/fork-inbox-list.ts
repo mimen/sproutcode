@@ -108,6 +108,8 @@ export const {
   noticeAtom: inboxNoticeAtom,
   threadCountsAtom: inboxThreadCountsAtom,
   undo: undoInboxAnswer,
+  answerInThread,
+  dismissInThread,
 } = phone;
 
 export function installForkInboxDelivery(): () => void {

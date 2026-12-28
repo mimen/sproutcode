@@ -158,6 +158,7 @@ function QuestionCard({
   const answer = useForkQuestionAnswer(questions, request);
   const attached = questions.attached?.requestId === request.requestId;
   const sending = questions.sending.has(request.requestId);
+  const sent = !sending ? null : questions.isHeld(request.requestId) ? "held" : "answered";
   const stopped = request.responseCapability === "not_resumable";
   const disabled = !questions.canOperate || sending || stopped || answer.snoozing;
   const ready = !disabled && answer.ready && !(attached && questions.conflict !== null);
@@ -174,6 +175,16 @@ function QuestionCard({
       workspaceRoot={workspaceRoot}
     />
   );
+  const problem =
+    answer.error && !sending ? (
+      <AppText
+        accessibilityLiveRegion="polite"
+        textRole="footnote"
+        className="text-danger-foreground"
+      >
+        {answer.error}
+      </AppText>
+    ) : null;
   return (
     <View className="gap-2 pb-5">
       {context && !explained ? (
@@ -208,9 +219,10 @@ function QuestionCard({
                 />
               ) : null,
               onDecline: request.dismissible ? answer.dismiss : undefined,
-              onDone: question.forkTask ? () => void answer.submit(true) : undefined,
+              onDone: question.forkTask ? () => answer.submit(true) : undefined,
             }}
           />
+          {problem}
         </View>
       ) : (
         <Pressable
@@ -243,6 +255,7 @@ function QuestionCard({
             }
           />
           <View className="gap-2 px-4 pb-2">
+            {problem}
             {context && explained ? <QuestionContext>{markdown(context)}</QuestionContext> : null}
             {(question.forkRevision ?? 0) > 1 && !(attached && questions.conflict) ? (
               <ForkPriorAnswers
@@ -263,7 +276,10 @@ function QuestionCard({
                   onPress={() => questions.onReply(request, true)}
                 />
               ) : null}
-              <UnsentAnswer text={attached ? "" : text} files={attached ? 0 : files} />
+              <UnsentAnswer
+                text={attached || sending ? "" : text}
+                files={attached || sending ? 0 : files}
+              />
               {question.forkTask ? (
                 <View className="w-44">
                   <TaskActions
@@ -275,9 +291,10 @@ function QuestionCard({
               ) : (
                 <AnswerButton
                   sending={sending}
+                  sent={sent}
                   answered={answer.ready}
                   ready={ready}
-                  onPress={() => void answer.submit()}
+                  onPress={() => answer.submit()}
                 />
               )}
             </View>
@@ -386,6 +403,8 @@ export function QuestionMarkdown(props: {
 
 export function AnswerButton(props: {
   readonly sending: boolean;
+  /** Where an answer given in the conversation is, which stays on screen while it leaves. */
+  readonly sent?: "answered" | "held" | null;
   /** Something was picked or typed. */
   readonly answered: boolean;
   readonly ready: boolean;
@@ -400,9 +419,13 @@ export function AnswerButton(props: {
       <Button
         size="compact"
         label={
-          props.sending
-            ? gt`Submitting...`
-            : gt({ context: "verb, sends the answer to a question" })`Answer`
+          props.sent
+            ? props.sent === "held"
+              ? gt`Waiting to send`
+              : gt`Answered`
+            : props.sending
+              ? gt`Submitting...`
+              : gt({ context: "verb, sends the answer to a question" })`Answer`
         }
         tone={props.answered ? "primary" : "secondary"}
         disabled={!props.ready}
@@ -604,7 +627,7 @@ function TaskActions({
 }: {
   readonly hasReply: boolean;
   readonly disabled: boolean;
-  readonly sendTask: (done: boolean) => Promise<unknown>;
+  readonly sendTask: (done: boolean) => unknown;
 }) {
   const gt = useGT();
   return !hasReply ? (
