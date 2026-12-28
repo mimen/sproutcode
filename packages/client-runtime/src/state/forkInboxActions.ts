@@ -483,6 +483,8 @@ export function createForkInboxActions(
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
       readonly onLeave?: (() => void) | undefined;
+      /** The same words without what is still being prepared. */
+      readonly words?: ForkInboxJob | null;
       readonly staysOpen?: boolean;
       readonly submitted?: ForkInboxSubmitted | undefined;
       readonly onSent?: (() => void) | undefined;
@@ -507,6 +509,14 @@ export function createForkInboxActions(
       undoTo: options.undoTo,
       onLeave: options.onLeave,
       submitted: options.submitted,
+      ...(preparing && options.words
+        ? {
+            unready: {
+              job: options.words,
+              reason: m(msg("The app closed before the files were ready. Add them again.")),
+            },
+          }
+        : {}),
       job,
       dispatch: async (sendBy) => {
         let outcome: ForkInboxOutcome;
@@ -560,7 +570,7 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave"
+      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "words"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -641,13 +651,22 @@ export function createForkInboxActions(
     return "error" in job ? job.error : failureOf(await runForkInboxJob(client, job));
   };
 
-  /** Takes back what the server has already, on every machine that has it. */
+  /**
+   * Takes back what the server has already, on every machine that has it. One that fails does not
+   * keep the others from it.
+   */
   const takeBack = async (
+    updates: readonly ForkInboxUpdateEntry[],
     changes: readonly (Target & { readonly change: ForkInboxAct["change"] })[],
   ) => {
+    // A repeat that arrives after this would do again what the user just took back.
+    await session.drop(...updates.map(forkInboxUpdateId));
     let error: string | null = null;
     for (const { environmentId, threadId, change } of changes) {
-      error ??= failure(await client.actOnInbox({ environmentId, input: { threadId, change } }));
+      const failed = failure(
+        await client.actOnInbox({ environmentId, input: { threadId, change } }),
+      );
+      error ??= failed;
       await client.refresh(environmentId);
     }
     if (error !== null)
@@ -769,6 +788,15 @@ export function createForkInboxActions(
     };
   };
 
+  /** What was typed, on its own, or null where there is nothing but files. */
+  const wordsOf = (
+    text: string,
+    jobOf: (reply: ForkInboxPreparedReply) => ForkInboxJob | { readonly error: string },
+  ) => {
+    const job = text.trim() ? jobOf({ text, attachments: [] }) : null;
+    return job && !("error" in job) ? job : null;
+  };
+
   const actions = {
     /**
      * Sends the user's words about an item to its bot. The item stays open, and is with the bot
@@ -792,31 +820,28 @@ export function createForkInboxActions(
         ...(times ? { times } : {}),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
-      submitEntry(
-        entry,
-        "reply",
-        map(ready, (prepared) => {
-          const job = message(
-            entry,
-            forkInboxReply(entry.title, prepared.text),
-            prepared.attachments,
-            messageId,
-          );
-          return "error" in job ? job : { ...job, talk: { ...talk, text: prepared.text } };
-        }),
-        {
-          message: {
-            about: forkInboxEntryId({ ...entry, key: item.forkTalk?.id ?? entry.key }),
-            messageId,
-            text: text.trim(),
-            // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
-            at: new Date().toISOString(),
-            ...(attachments?.length ? { attachments } : {}),
-          },
-          onLeave,
-          undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
+      const jobOf = (prepared: ForkInboxPreparedReply) => {
+        const job = message(
+          entry,
+          forkInboxReply(entry.title, prepared.text),
+          prepared.attachments,
+          messageId,
+        );
+        return "error" in job ? job : { ...job, talk: { ...talk, text: prepared.text } };
+      };
+      submitEntry(entry, "reply", map(ready, jobOf), {
+        words: wordsOf(text, jobOf),
+        message: {
+          about: forkInboxEntryId({ ...entry, key: item.forkTalk?.id ?? entry.key }),
+          messageId,
+          text: text.trim(),
+          // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
+          at: new Date().toISOString(),
+          ...(attachments?.length ? { attachments } : {}),
         },
-      );
+        onLeave,
+        undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
+      });
       // Where it can be undone, that already says what became of it.
       if (client.undoesReplies) return;
       const bot = client.readThread(refOf(entry))?.title?.trim();
@@ -1293,9 +1318,10 @@ export function createForkInboxActions(
     async unlower(update: ForkInboxUpdateEntry) {
       return (
         session.undo(forkInboxUpdateId(update)) ||
-        (await takeBack([
-          { ...update, change: { type: "lower", updateId: update.id, undo: true } },
-        ]))
+        (await takeBack(
+          [update],
+          [{ ...update, change: { type: "lower", updateId: update.id, undo: true } }],
+        ))
       );
     },
 
@@ -1303,6 +1329,7 @@ export function createForkInboxActions(
     async restoreUpdates(updates: readonly ForkInboxUpdateEntry[]) {
       if (session.undo(...updates.map(forkInboxUpdateId))) return true;
       return await takeBack(
+        updates,
         [...Map.groupBy(updates, (update) => `${update.environmentId}\n${update.threadId}`)].map(
           ([, batch]) => ({
             ...batch[0]!,
@@ -1326,54 +1353,41 @@ export function createForkInboxActions(
       const item = forkInboxUpdateItem(update);
       const messageId = MessageId.make(client.newId());
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
-      submitEntry(
-        item,
-        "reply",
-        map(ready, (prepared) => {
-          const job = message(
-            item,
-            forkInboxReply(update.text, prepared.text),
-            prepared.attachments,
-            messageId,
-          );
-          const requestId = RuntimeRequestId.make(forkUpdateKey(update));
-          return "error" in job ? job : { ...job, talk: { requestId, text: prepared.text } };
-        }),
-        {
-          message: {
-            about: forkInboxUpdateTalkId(update),
-            messageId,
-            text: text.trim(),
-            // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
-            at: new Date().toISOString(),
-            ...(attachments?.length ? { attachments } : {}),
-          },
-          onLeave,
-          undoTo: client.undoesReplies ? forkInboxUpdateId(update) : undefined,
+      const requestId = RuntimeRequestId.make(forkUpdateKey(update));
+      const jobOf = (prepared: ForkInboxPreparedReply) => {
+        const job = message(
+          item,
+          forkInboxReply(update.text, prepared.text),
+          prepared.attachments,
+          messageId,
+        );
+        return "error" in job ? job : { ...job, talk: { requestId, text: prepared.text } };
+      };
+      submitEntry(item, "reply", map(ready, jobOf), {
+        words: wordsOf(text, jobOf),
+        message: {
+          about: forkInboxUpdateTalkId(update),
+          messageId,
+          text: text.trim(),
+          // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
+          at: new Date().toISOString(),
+          ...(attachments?.length ? { attachments } : {}),
         },
-      );
+        onLeave,
+        undoTo: client.undoesReplies ? forkInboxUpdateId(update) : undefined,
+      });
     },
 
     /** Takes a rating back, sent or not. The update is unread again once this resolves true. */
     async unrate(update: ForkInboxUpdateEntry) {
       const id = forkInboxUpdateId(update);
       if (session.undo(id) && !rated.has(id)) return true;
-      const { environmentId, threadId } = update;
-      const error = failure(
-        await client.actOnInbox({
-          environmentId,
-          input: { threadId, change: { type: "rate", updateId: update.id, rating: null } },
-        }),
+      const undone = await takeBack(
+        [update],
+        [{ ...update, change: { type: "rate", updateId: update.id, rating: null } }],
       );
-      await client.refresh(environmentId);
-      if (error === null) rated.delete(id);
-      else
-        client.notify({
-          type: "error",
-          title: m(msg("Could not take it back")),
-          description: error,
-        });
-      return error === null;
+      if (undone) rated.delete(id);
+      return undone;
     },
     finishBriefing(briefing: ForkInboxBriefingEntry) {
       const { environmentId, threadId, id } = briefing;

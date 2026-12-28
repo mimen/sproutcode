@@ -118,8 +118,9 @@ export function createForkInboxPhone(input: {
         });
       }),
       stillOpen: (closes) => {
-        const { entries, briefings } = registry.get(list.inboxAtom);
+        const { entries, updates, briefings } = registry.get(list.inboxAtom);
         return (
+          updates.some((update) => closes.includes(forkInboxUpdateId(update))) ||
           entries.some((entry) => closes.includes(forkInboxVersionId(entry))) ||
           briefings.some((briefing) => closes.includes(forkInboxBriefingId(briefing)))
         );
