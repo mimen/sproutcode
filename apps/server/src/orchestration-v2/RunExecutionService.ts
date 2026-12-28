@@ -52,7 +52,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ForkBots from "./ForkBots.ts"; // fork: bots
 import { forkTurnInstructions } from "./ForkCollabReactor.ts"; // fork: collab
 import { withForkFinalRunRetry } from "./forkFinalizationRetry.ts"; // fork: live-turn-guard
-import { forkServedTurn } from "./forkDelegateQuotaRevalidate.ts"; // fork: live-turn-guard
+import { forkLaunchFinisher } from "./forkDelegateQuotaRevalidate.ts"; // fork: live-turn-guard
 import * as CheckpointService from "./CheckpointService.ts";
 import { ThreadViewers } from "./ThreadViewers.ts";
 import { makeTurnUsageCheckpoints } from "./turnUsageCheckpoints.ts";
@@ -1459,6 +1459,12 @@ export const layer: Layer.Layer<
         const latestTurnItemOrdinal = yield* Ref.make(input.providerTurnOrdinal * 100);
         const latestProviderThread = yield* Ref.make(input.providerThread);
         const latestRootProviderTurn = yield* Ref.make<OrchestrationV2ProviderTurn | null>(null);
+        // fork: live-turn-guard
+        const finishServedLaunch = forkLaunchFinisher(
+          launches.finish,
+          input,
+          latestRootProviderTurn,
+        );
         // Later root turns in one attempt are provider continuations, such as Codex goal turns.
         let firstRootProviderTurnId: ProviderTurnId | undefined;
         const analyticsContext = {
@@ -2539,12 +2545,7 @@ export const layer: Layer.Layer<
           }
           if (event.type === "turn.terminal") {
             yield* Ref.set(rootTerminalSeen, true);
-            const rootTurn = yield* Ref.get(latestRootProviderTurn); // fork: live-turn-guard
-            yield* launches.finish(
-              input.attempt.id,
-              event.status === "completed",
-              forkServedTurn(input.run, event.providerTurnId, rootTurn),
-            );
+            yield* finishServedLaunch(event); // fork: live-turn-guard
             yield* finalizeRootRun(
               event,
               (yield* Ref.get(terminalObservedAt)) ?? DateTime.makeUnsafe(now),
@@ -2644,12 +2645,7 @@ export const layer: Layer.Layer<
               (cause) =>
                 Effect.gen(function* () {
                   const terminal = yield* Ref.get(terminalEvent);
-                  const rootTurn = yield* Ref.get(latestRootProviderTurn); // fork: live-turn-guard
-                  yield* launches.finish(
-                    input.attempt.id,
-                    terminal?.status === "completed",
-                    forkServedTurn(input.run, terminal?.providerTurnId, rootTurn),
-                  );
+                  yield* finishServedLaunch(terminal); // fork: live-turn-guard
                   const failureObservedAt = yield* DateTime.now;
                   const completedAt = (yield* Ref.get(terminalObservedAt)) ?? failureObservedAt;
                   const routing = yield* Ref.get(eventRouting);

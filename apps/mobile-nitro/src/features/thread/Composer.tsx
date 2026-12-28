@@ -1,9 +1,3 @@
-import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
-import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
-import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
-import { FORK_REPLY_SENDS_NOW, noteComposerTyping } from "./forkComposerSends.ts"; // fork: inbox
-import { type ForkComposerReply, useForkComposerSends } from "./forkComposerSends.ts"; // fork: inbox, questions-button
-import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -221,6 +215,12 @@ import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { useThreadContentInsets } from "./embedWidth.ts";
 import { PendingUserInputCard, StopOverlay } from "./RequestCards.tsx";
 import { useBarLineBeside } from "../../ui/bottomInsets.ts";
+import { useForkBotMentions } from "../../state/forkBots.ts"; // fork: bots
+import { reportComposerView } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { useForkReplyReady } from "./useForkQuestions.tsx"; // fork: inbox
+import { FORK_REPLY_SENDS_NOW, noteComposerTyping } from "./forkComposerSends.ts"; // fork: inbox
+import { type ForkComposerReply, useForkComposerSends } from "./forkComposerSends.ts"; // fork: inbox, questions-button
+import { questionReplies } from "../../state/forkQuestionReplies.ts"; // fork: inbox
 
 // apps/mobile's composer: a 44 pt row in a pill (48 pt on phone, 62 pt / r31 on iPad split).
 const BUTTON = 44;

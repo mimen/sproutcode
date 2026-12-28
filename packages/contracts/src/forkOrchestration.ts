@@ -33,12 +33,13 @@ import {
   ForkInboxWork,
   ForkPreparedAction,
 } from "./forkInbox.ts";
-import { ForkBotUpdateInputs, ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
+import { ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
 import { OrchestrationV2MessageSender } from "./forkMessageSender.ts";
 import { ForkSecretCardCommand, ForkSecretCardFields } from "./forkSecretCards.ts";
 import { ForkTitleCheck, ForkTitleCheckCommand } from "./forkTitleDrift.ts";
 import { ForkTodayInput } from "./forkToday.ts";
+import { ForkBotUpdateSent } from "./forkUpdates.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export { forkHerePrompt, isForkHereCommand } from "./forkBots.ts";
@@ -133,7 +134,7 @@ export const ClientCommands = [
     status: Schema.String,
     due: Schema.Boolean,
     items: Schema.optional(ForkBotReportInputItems),
-    updates: Schema.optional(ForkBotUpdateInputs),
+    updates: Schema.optional(Schema.Array(ForkBotUpdateSent).check(Schema.isMaxLength(3))),
     briefings: Schema.optional(Schema.Array(ForkBriefingIssue)),
     today: Schema.optional(Schema.NullOr(ForkTodayInput)),
     preserveItems: Schema.optional(Schema.Boolean),

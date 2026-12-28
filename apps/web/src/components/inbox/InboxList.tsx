@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxReturned, forkInboxUnsent } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  forkInboxReturned,
+  forkInboxUnsent,
+  forkInboxUpdateId,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxAgo } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   arrangeForkInbox,
@@ -12,26 +16,32 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxLine,
   forkInboxLines,
   forkInboxTalkId,
   type ForkInboxUpdateEntry,
-  holdForkInboxLines,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT, useLocale, useMessages } from "gt-react";
+import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CircleCheckIcon,
-  MessageSquareIcon,
-} from "lucide-react";
+  FORK_GOOD_TO_KNOW,
+  forkInboxStream,
+  type ForkInboxStreamLine,
+  holdForkInboxStream,
+} from "@t3tools/client-runtime/state/fork-inbox-stream";
+import {
+  type ForkInboxPlaced,
+  forkInboxUpdateTalkId,
+} from "@t3tools/client-runtime/state/fork-inbox-updates";
+import { useGT, useLocale, useMessages } from "gt-react";
+import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
 
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { ProjectFavicon } from "../ProjectFavicon";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
+import { formatShortTimestamp } from "../../timestampFormat";
 import { Spinner } from "../ui/spinner";
 import { inboxSession } from "./inboxSession";
 import { InboxNews } from "./InboxTalk";
@@ -40,7 +50,7 @@ import { InboxLines } from "./InboxLines";
 import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
 type Bots = ReturnType<typeof useInboxBots>;
-type Line = ForkInboxLine<ForkInboxEntry>;
+type Line = ForkInboxStreamLine<ForkInboxEntry>;
 
 const LINE = "flex w-full items-start gap-2.5 rounded-lg px-2.5 text-start";
 const FOCUS =
@@ -56,6 +66,8 @@ export function InboxLine(props: {
   source?: ReactNode;
   selected?: boolean;
   closed?: boolean;
+  /** News asks nothing, so it is not as strong as a request. */
+  quiet?: boolean;
   end?: ReactNode;
   below?: ReactNode;
   onClick: () => void;
@@ -83,7 +95,13 @@ export function InboxLine(props: {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-start gap-2">
-          <span dir="auto" className="line-clamp-2 min-w-0 flex-1 font-medium wrap-anywhere">
+          <span
+            dir="auto"
+            className={cn(
+              "line-clamp-2 min-w-0 flex-1 wrap-anywhere",
+              !props.quiet && "font-medium",
+            )}
+          >
             {props.title}
           </span>
           {props.end && (
@@ -172,6 +190,76 @@ export function InboxEntryLine(props: {
   );
 }
 
+/** An update: whose it is, what happened, and when. */
+export function InboxUpdateLine(props: {
+  update: ForkInboxUpdateEntry;
+  bots: Bots;
+  nowMs: number;
+  selected: boolean;
+  closed?: boolean | undefined;
+  /** Under the request it belongs to. */
+  beside?: boolean | undefined;
+  /** Its bot has it, or is about to. */
+  working?: boolean;
+  onSelect: (update: ForkInboxUpdateEntry) => void;
+  onContextMenu?:
+    | ((update: ForkInboxUpdateEntry, event: MouseEvent<HTMLButtonElement>) => void)
+    | undefined;
+}) {
+  const { update, nowMs } = props;
+  const gt = useGT();
+  const locale = useLocale();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const unsent = useAtomValue(
+    inboxSession.stateAtom,
+    (state) =>
+      state.errors.has(forkInboxUpdateId(update)) ||
+      forkInboxUnsent(state).has(forkInboxUpdateTalkId(update)),
+  );
+  const isToday = new Date(update.at).toDateString() === new Date(nowMs).toDateString();
+  const line = (
+    <InboxLine
+      quiet={!update.talk?.news}
+      icon={<InboxSourceIcon source={forkInboxBotKey(update)} bots={props.bots} />}
+      title={update.text}
+      selected={props.selected}
+      closed={props.closed === true}
+      end={
+        props.closed ? (
+          <CircleCheckIcon className="size-3.5 text-success-foreground" />
+        ) : unsent ? (
+          <span className="text-destructive-foreground">{gt`Not sent`}</span>
+        ) : props.working ? (
+          <Spinner size="sm" tone="muted" />
+        ) : (
+          <time dateTime={update.at} className="text-muted-foreground tabular-nums">
+            {isToday
+              ? formatShortTimestamp(update.at, timestampFormat)
+              : forkInboxBriefingDate(update.at, { nowMs, locale })}
+          </time>
+        )
+      }
+      source={update.talk?.news && !props.closed ? <InboxNews news={update.talk.news} /> : null}
+      onClick={() => props.onSelect(update)}
+      onContextMenu={
+        props.closed || !props.onContextMenu
+          ? undefined
+          : (event) => props.onContextMenu!(update, event)
+      }
+    />
+  );
+  if (!props.beside) return line;
+  return (
+    <div className="relative ps-6.5">
+      <span
+        aria-hidden
+        className="absolute start-[1.0625rem] -top-1.5 h-5.5 w-3 rounded-es-md border-s border-b border-foreground/20"
+      />
+      {line}
+    </div>
+  );
+}
+
 export function InboxHeading(props: {
   label: string;
   count: number;
@@ -227,6 +315,20 @@ export function walkInboxLines(event: KeyboardEvent<HTMLElement>) {
   next.focus();
 }
 
+/** The updates a search leaves, by headline or bot. */
+export const searchInboxUpdates = (
+  updates: readonly ForkInboxUpdateEntry[],
+  bots: Bots,
+  search: string,
+) => {
+  const words = search.toLowerCase();
+  return words === ""
+    ? updates
+    : updates.filter((update) =>
+        `${update.text}\n${bots.name(forkInboxBotKey(update))}`.toLowerCase().includes(words),
+      );
+};
+
 /** The open entries the list shows with these filters, before they are grouped. */
 export const filterInbox = (open: readonly ForkInboxEntry[], bots: Bots, search: string) =>
   open.filter(
@@ -247,10 +349,9 @@ export function InboxList(props: {
   /** The item on screen, when its bot settled it there. */
   settled: ForkInboxEntry | null;
   onSelect: (entry: ForkInboxEntry) => void;
-  updates: readonly ForkInboxUpdateEntry[];
-  updatesOpen: boolean;
-  /** Without an update, opens all of them. */
-  onUpdates: (update: ForkInboxUpdateEntry | null) => void;
+  /** Where each update goes, for what the filter and the search leave. */
+  placed: ForkInboxPlaced;
+  onUpdate: (update: ForkInboxUpdateEntry) => void;
   onEntryContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
@@ -275,7 +376,7 @@ export function InboxList(props: {
     bots,
     search,
   );
-  const fresh = forkInboxLines(
+  const requests = forkInboxLines(
     arrangeForkInbox(visible, { group: grouping, sort, places, nowMs }),
     {
       nowMs,
@@ -286,64 +387,39 @@ export function InboxList(props: {
       fold: search === "" && props.filters.length === 0 && grouping !== "bot" && sort === "due",
     },
   );
+  const { placed } = props;
+  const fresh = forkInboxStream(requests, placed, { byDue: grouping === "priority" });
   // A view the user just changed is drawn at once; anything else waits for the pointer to leave.
   const view = JSON.stringify([grouping, sort, props.filters, search, [...unfolded]]);
   const holds = resting && held.view === view;
-  const lines = holds ? holdForkInboxLines(held.lines, inbox.open) : fresh;
+  const lines = holds
+    ? holdForkInboxStream(held.lines, inbox.open, [
+        ...placed.goodToKnow,
+        // Read, it only moves on to the quiet ones. That is not the same as dealt with.
+        ...placed.quiet.filter(({ lowered }) => !lowered),
+        ...[...placed.today, ...placed.later].flatMap(({ updates }) => updates),
+      ])
+    : fresh;
   if (!holds && (held.view !== view || !sameLines(held.lines, fresh)))
     setHeld({ view, lines: fresh });
 
   const groupLabel = (key: string) => {
+    if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
     if (grouping === "kind") return kinds(key).many;
     if (grouping === "bot") return bots.name(key);
     if (grouping === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
   const groupIcon = (key: string) => {
+    if (key === FORK_GOOD_TO_KNOW) return null;
     if (grouping === "kind") return <InboxKindIcon category={key} className="size-3.5" />;
     if (grouping === "bot") return <InboxSourceIcon source={key} bots={bots} />;
     const project = grouping === "project" ? places.project(key) : null;
     return project && <ProjectFavicon project={project} className="size-3.5" />;
   };
-  const [first, ...more] = props.updates;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {first && search === "" && (
-        <div className="shrink-0 border-b border-border/60 px-2 pb-1.5" onKeyDown={walkInboxLines}>
-          <InboxLine
-            icon={<MessageSquareIcon className="size-4" />}
-            title={first.text}
-            source={<InboxSource source={forkInboxBotKey(first)} bots={bots} />}
-            selected={props.updatesOpen && more.length === 0}
-            onClick={() => props.onUpdates(first)}
-            onContextMenu={
-              props.onUpdateContextMenu
-                ? (event) => props.onUpdateContextMenu!(first, event)
-                : undefined
-            }
-          />
-          {more.length > 0 && (
-            <button
-              type="button"
-              data-inbox-line
-              aria-current={props.updatesOpen || undefined}
-              onClick={() => props.onUpdates(null)}
-              className={cn(
-                LINE,
-                FOCUS,
-                "h-8 items-center text-sm",
-                props.updatesOpen ? "bg-accent" : "hover:bg-accent/50",
-              )}
-            >
-              <MessageSquareIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{gt`More updates`}</span>
-              <span className="text-xs text-muted-foreground tabular-nums">{more.length}</span>
-              <ChevronRightIcon className="size-3 text-muted-foreground" />
-            </button>
-          )}
-        </div>
-      )}
       <div
         data-testid="inbox-list"
         className="min-h-0 flex-1"
@@ -381,6 +457,17 @@ export function InboxList(props: {
                   })
                 }
               />
+            ) : line.type === "update" ? (
+              <InboxUpdateLine
+                update={line.update}
+                bots={bots}
+                nowMs={nowMs}
+                selected={line.id === props.selected}
+                closed={line.closed}
+                beside={line.beside}
+                onSelect={props.onUpdate}
+                onContextMenu={props.onUpdateContextMenu}
+              />
             ) : (
               <InboxEntryLine
                 entry={line.entry}
@@ -410,6 +497,12 @@ const sameLines = (left: readonly Line[], right: readonly Line[]) =>
       (line.type !== "entry" ||
         (line.entry === (other as typeof line).entry &&
           line.closed === (other as typeof line).closed)) &&
-      (line.type === "entry" || line.count === (other as typeof line).count)
+      (line.type !== "update" ||
+        (line.update === (other as typeof line).update &&
+          line.beside === (other as typeof line).beside &&
+          line.closed === (other as typeof line).closed)) &&
+      (line.type === "entry" ||
+        line.type === "update" ||
+        line.count === (other as typeof line).count)
     );
   });

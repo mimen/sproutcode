@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
+import type { ForkInboxTalk, ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -12,6 +12,10 @@ import type { ForkInboxDraftItem, ForkInboxQuestionItem } from "./forkInboxText.
 /** Fork: what was said about an Inbox item, and what of it changed since, the same on every client. */
 
 export type ForkInboxTalkItem = ForkInboxQuestionItem | ForkInboxDraftItem;
+/** Anything with an exchange about it. An update never changes in one, so its words are all there is. */
+export type ForkInboxTalked =
+  | ForkInboxTalkItem
+  | { readonly type: "update"; readonly forkTalk?: ForkInboxTalk | undefined };
 
 interface Pictures {
   /** The one picture that was replaced by `after`. */
@@ -57,13 +61,13 @@ function picturesOf(question: OrchestrationV2UserInputQuestion | undefined): rea
   ];
 }
 
-const versionsOf = (item: ForkInboxTalkItem) =>
-  item.type === "comma_draft"
-    ? []
-    : [...(item.forkPriorQuestions ?? []), ...item.questions.slice(0, 1)];
+const versionsOf = (item: ForkInboxTalked) =>
+  item.type === "user_input_request"
+    ? [...(item.forkPriorQuestions ?? []), ...item.questions.slice(0, 1)]
+    : [];
 
 function picturesOfWord(
-  item: ForkInboxTalkItem,
+  item: ForkInboxTalked,
   word: ForkInboxTalkMessage,
   before: ForkInboxTalkMessage | undefined,
 ): Pictures {
@@ -78,7 +82,7 @@ function picturesOfWord(
 }
 
 export function forkInboxExchange(
-  item: ForkInboxTalkItem | null,
+  item: ForkInboxTalked | null,
   outgoing: readonly ForkInboxOutgoing[],
 ): ForkInboxExchange {
   const talk = item?.forkTalk;

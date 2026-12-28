@@ -13,6 +13,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
+import { skipsChat } from "./forkRequestPlace";
 import { ForkDecisionOption, ForkRequestContext, ForkRequestHeader } from "./ForkDecisionPrompt";
 
 // Upstream's question panel draws these pieces under its own names. Each one looks here for the
@@ -28,6 +29,8 @@ interface ForkQuestion {
   readonly inline: boolean;
   /** The page around the card already shows the decision's context. */
   readonly readingContext: boolean;
+  /** On the composer, under a heading of its own. */
+  readonly bare: boolean;
   readonly phone: boolean;
 }
 
@@ -47,15 +50,18 @@ interface QuestionPanelProps {
 export interface ForkQuestionPlace {
   readonly forkInline?: boolean | undefined;
   readonly forkReadingContext?: boolean | undefined;
+  readonly forkBare?: boolean | undefined;
 }
 
 /** Upstream's panel, told which question it shows and where. */
 export function ForkQuestionPanel<Props extends QuestionPanelProps>({
   panel: Panel,
   props,
-  forkInline = false,
-  forkReadingContext = false,
-}: ForkQuestionPlace & { readonly panel: ComponentType<Props>; readonly props: Props }) {
+}: {
+  readonly panel: ComponentType<Props>;
+  readonly props: Props & ForkQuestionPlace;
+}) {
+  const { forkInline = false, forkReadingContext = false, forkBare = false } = props;
   const phone = useMediaQuery("(max-width: 767px)");
   const prompt = props.pendingUserInputs[0];
   const question =
@@ -82,12 +88,15 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         onDismiss: props.onDismiss,
         inline: forkInline,
         readingContext: forkReadingContext,
+        bare: forkBare,
         phone,
       }}
     >
       <Panel
         {...props}
-        onToggleOption={forkInline || question.forkRevision ? selectOnly : onToggleOption}
+        onToggleOption={
+          forkInline || (question.forkRevision && !forkBare) ? selectOnly : onToggleOption
+        }
       />
     </ForkQuestionContext>
   );
@@ -103,6 +112,7 @@ function ForkQuestionTrigger({
   readonly "data-pending-user-input-toggle": "collapsed" | "expanded";
 }) {
   const fork = use(ForkQuestionContext);
+  if (fork?.bare) return null;
   if (
     fork &&
     (fork.inline ||
@@ -195,6 +205,26 @@ function ForkQuestionMarkdown({
       <ChatMarkdown {...props} text={text} className={className} cwd={cwd} threadRef={threadRef} />
     );
   if (fork.readingContext) return null;
+  if (fork.bare)
+    return (
+      <>
+        <ChatMarkdown
+          {...props}
+          text={text}
+          className={cn(className, "font-medium text-foreground")}
+          cwd={cwd}
+          threadRef={threadRef}
+        />
+        {fork.question.forkContext && skipsChat(fork.question) && (
+          <ChatMarkdown
+            text={fork.question.forkContext}
+            cwd={cwd}
+            threadRef={threadRef}
+            className="text-xs text-muted-foreground"
+          />
+        )}
+      </>
+    );
   return (
     <ForkRequestContext
       question={text}

@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { packForkUpdateContents } from "../../orchestration-v2/forkUpdateContentsTable.ts";
 import type * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTasks from "../../scheduledTasks/ScheduledTaskService.ts";
 
@@ -177,6 +178,9 @@ export const forkBotHandoffServices = Effect.gen(function* () {
       });
     }
     const schedules = yield* readEnabledNonWebhookSchedules(sqlOpt, schedulerOpt, thread.id);
+    const updateContents = Option.isSome(sqlOpt)
+      ? yield* packForkUpdateContents(sqlOpt.value, thread.id, thread.botReport)
+      : [];
     const packed: ForkBotHandoff = {
       botId,
       ...(thread.botReport === undefined ? {} : { botReport: thread.botReport }),
@@ -186,6 +190,7 @@ export const forkBotHandoffServices = Effect.gen(function* () {
         : {}),
       ...(pendingRequests.length > 0 ? { pendingRequests } : {}),
       ...(schedules.length > 0 ? { schedules } : {}),
+      ...(updateContents.length > 0 ? { updateContents } : {}),
     };
     return packed;
   });

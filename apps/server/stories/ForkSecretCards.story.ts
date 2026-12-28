@@ -367,3 +367,17 @@ it.effect("a card answered just after its turn ended is let go once the turn it 
     usableAgain,
   ),
 );
+
+const continuing = Story.make({
+  name: "fork-secret-cards-on",
+  continueThreadsAfterServerUpdate: true,
+});
+it.effect("a turn cut by a restart goes on while its card stays open", () =>
+  continuing(
+    Story.runningTurn(threadId, "Print the labels"),
+    Story.when(ask(printer, { label: "Printer key" })),
+    Story.reconcile("startup"),
+    Story.turnStarts(threadId),
+    Story.projection(threadId, (p) => assert.deepEqual(statuses(p), ["pending"])),
+  ),
+);

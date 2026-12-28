@@ -43,7 +43,7 @@ import {
   resolveThreadWorkingStartedAt,
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadIssueLink } from "@t3tools/contracts/issue";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
@@ -3003,7 +3003,7 @@ export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
   readonly drift?: ForkTitle.ForkDriftRow | null; // fork: title-drift
-  readonly owners?: readonly ThreadId[]; // fork: owner-item
+  readonly owners?: ComponentProps<typeof ForkThreadOwners>["ownerIds"]; // fork: owner-item
   readonly ownersInteractive?: boolean; // fork: owner-item
   readonly title: string;
   readonly titleClassName: string;

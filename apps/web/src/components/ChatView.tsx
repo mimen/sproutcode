@@ -3463,7 +3463,9 @@ export default function ChatView(props: ChatViewProps) {
         routeKind !== "draft" &&
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
+      "inbox.openRequest": () => forkQuestions.openFirst(), // fork: inbox
       "thread.stop": ({ event }) => {
+        if (event.key === "Escape" && forkQuestions.leave()) return; // fork: inbox
         if (!canInterruptRunningThread) return false;
         // Leave Escape to dictation while it runs.
         if (
@@ -4556,11 +4558,6 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                // fork: inbox, settle-command
-                                forkQuestions={forkQuestions}
-                                isServerThread={isServerThread}
-                                onForkTask={onAdvanceActivePendingUserInputStable}
-                                onSettleThread={settleThreadCommand}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
@@ -4734,6 +4731,11 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.canMoveEditToStash
                                 }
                                 onMoveEditingQueuedMessageToStash={queuedRunEdit.removeEditedRun}
+                                // fork: inbox, settle-command
+                                forkQuestions={forkQuestions}
+                                isServerThread={isServerThread}
+                                onForkTask={onAdvanceActivePendingUserInputStable}
+                                onSettleThread={settleThreadCommand}
                               />
                             )}
                           </div>

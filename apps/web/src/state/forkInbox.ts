@@ -12,6 +12,7 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
   forkInboxKeyThread,
+  type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
@@ -23,6 +24,7 @@ import {
   deriveProjectGroupLabel,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { forkInboxUpdateItem } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
@@ -77,6 +79,35 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
   );
 }
 
+/** An update's body, detail and exchange, read again when its story or its bot moves on. */
+export function useForkInboxUpdate(
+  update: ForkInboxUpdateEntry,
+  /** What opens after it, read ahead. */
+  next: ForkInboxUpdateEntry | null,
+) {
+  const item = forkInboxUpdateItem(update);
+  const stage = [
+    forkInboxEntryId(item),
+    update.id,
+    item.talk?.waitingSince,
+    item.talk?.news,
+  ].join();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server for the update on screen, for as long as its bot has it
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage says when the update moved, and a new object for the same one must not restart the watch
+    () => atoms.watchItem(appAtomRegistry, item),
+    [stage],
+  );
+  const ahead = next && forkInboxUpdateItem(next);
+  const aheadId = ahead && forkInboxEntryId(ahead);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- warms the query cache for the next update, so it is there on the key press
+  useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each update, not for each new object for it
+    if (ahead) atoms.warmItem(appAtomRegistry, ahead);
+  }, [aheadId]);
+  return useEnvironmentQuery(atoms.itemAtom(item));
+}
+
 /** A report's questions as they stand, read while the report is on screen. */
 export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
   const { open, bots, snoozed, waiting } = useForkInbox();
@@ -107,11 +138,16 @@ export const useForkInboxHistory = () => useAtomValue(atoms.historyAtom);
 export const refreshForkInbox = (environmentId: EnvironmentId) =>
   atoms.refresh(appAtomRegistry, environmentId);
 
-/** An entry as the list last read has it. */
-export const readForkInboxRow = (entry: Parameters<typeof forkInboxEntryId>[0]) =>
-  appAtomRegistry
-    .get(atoms.inboxAtom)
-    .entries.find((row) => forkInboxEntryId(row) === forkInboxEntryId(entry)) ?? null;
+/** A request or an update as the list last read has it. */
+export const readForkInboxRow = (entry: Parameters<typeof forkInboxEntryId>[0]) => {
+  const { entries, updates } = appAtomRegistry.get(atoms.inboxAtom);
+  const id = forkInboxEntryId(entry);
+  return (
+    entries.find((row) => forkInboxEntryId(row) === id) ??
+    updates.map(forkInboxUpdateItem).find((item) => forkInboxEntryId(item) === id) ??
+    null
+  );
+};
 
 /** An entry's content, for something done to it from the list. */
 export const readForkInboxItem = (entry: ForkInboxEntry) => atoms.readItem(appAtomRegistry, entry);

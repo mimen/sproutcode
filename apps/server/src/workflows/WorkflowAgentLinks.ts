@@ -94,7 +94,7 @@ export const make = Effect.gen(function* () {
       ),
     );
   // fork: live-turn-guard
-  const callOrGone = forkMakeLinkedCallOrGone(callPeer, retried, refused);
+  const tryCall = forkMakeLinkedCallOrGone(callPeer, retried, refused);
 
   const listed = Effect.fn("WorkflowAgentLinks.listed")(function* (
     environment: string,
@@ -312,11 +312,13 @@ export const make = Effect.gen(function* () {
     );
     while (true) {
       // fork: live-turn-guard
-      const waitedOpt = yield* callOrGone
-        .waitTurn(environment, turn, Duration.toMillis(WAIT_PIECE))
-        .pipe(withProgress);
-      if (Option.isNone(waitedOpt)) return forkStoppedDeletedThread(turn.threadId);
-      const waited = waitedOpt.value;
+      const wait = yield* tryCall(environment, "t3_thread_wait", OrchestratorMcpThreadWaitResult, {
+        threadId: turn.threadId,
+        runId: turn.turnId,
+        timeoutMs: Duration.toMillis(WAIT_PIECE),
+      }).pipe(withProgress);
+      if (Option.isNone(wait)) return forkStoppedDeletedThread(turn.threadId); // fork: live-turn-guard
+      const waited = wait.value;
       if (waited.timedOut) {
         reached = true;
         continue;
@@ -325,9 +327,14 @@ export const make = Effect.gen(function* () {
       const turnId = waited.runId ?? turn.turnId;
       // The newest activity carries a turn's error, so a failed turn needs no second read.
       // fork: live-turn-guard
-      const readOpt = yield* callOrGone.readActivity(environment, turn.threadId).pipe(withProgress);
-      if (Option.isNone(readOpt)) return forkStoppedDeletedThread(turn.threadId);
-      const read = readOpt.value;
+      const view = yield* tryCall(environment, "t3_thread_read", OrchestratorMcpThreadReadResult, {
+        threadId: turn.threadId,
+        view: "activity",
+        limit: 10,
+        runLimit: 50,
+      }).pipe(withProgress);
+      if (Option.isNone(view)) return forkStoppedDeletedThread(turn.threadId); // fork: live-turn-guard
+      const read = view.value;
       // The read lists only the newest runs; an older turn's status is the one the wait gave.
       const status = read.recentRuns.find((run) => run.runId === turnId)?.status ?? waited.status;
       if (status === "completed") {

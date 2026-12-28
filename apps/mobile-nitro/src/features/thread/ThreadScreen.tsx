@@ -68,12 +68,6 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
-import { forkHeaderLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: bots, title-drift
-import { type ForkQuestions, useForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
-import { useForkComposerReply } from "./useForkComposerReply.tsx"; // fork: inbox
-import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
-import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
-import { ForkTimeline, markForkQuestions, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
 import { formatModelSlugName } from "@t3tools/shared/model";
@@ -235,6 +229,12 @@ import {
   worktreeSetupHandedOff,
 } from "./WorktreeSetupCard.tsx";
 import { resolveWorktreeSetupAnchorIndex } from "./worktreeSetupState.ts";
+import { forkHeaderLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: bots, title-drift
+import type { ForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
+import { useForkThreadRequests } from "./useForkComposerReply.tsx"; // fork: inbox
+import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
+import { ForkThreadInbox } from "./ForkThreadInbox.tsx"; // fork: inbox
+import { ForkTimeline, markForkQuestions, useForkTimeline } from "./forkTimeline.tsx"; // fork: inbox
 
 // UIKit reuses a cell only for items of its type. One type per entry kind hands a scrolled-in
 // message a cell that already holds a message tree, so React updates it instead of rebuilding
@@ -516,9 +516,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const approval = requests?.approvals[0] ?? null;
-  const questions = useForkQuestions({ ref: threadRef, requests }); // fork: inbox
-  const reply = useForkComposerReply(questions);
-  const userInput = approval === null ? (questions.forms[0] ?? null) : null;
+  const { questions, reply, userInput } = useForkThreadRequests(
+    { ref: threadRef, requests },
+    approval !== null,
+  ); // fork: inbox
   const runControls = useThreadRunControls(threadRef);
   const guestShare = useThreadGuestShare(threadRef);
 
@@ -1252,12 +1253,18 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
 
   const title = shell?.title ?? params.title;
   // A running git action shows here, like apps/mobile's progress toast.
-  const subtitle =
+  const baseSubtitle = // fork: bots
     gitMenu.busy ??
     (syncingMessages
       ? m(msg("Syncing messages…"))
-      : ((shell ? forkHeaderLine(shell, m) : null) ?? // fork: bots, title-drift
-        (environmentLabel !== undefined ? `${projectTitle} · ${environmentLabel}` : projectTitle)));
+      : environmentLabel !== undefined
+        ? `${projectTitle} · ${environmentLabel}`
+        : projectTitle);
+  // fork: bots, title-drift
+  const subtitle =
+    gitMenu.busy == null && !syncingMessages && shell
+      ? (forkHeaderLine(shell, m) ?? baseSubtitle)
+      : baseSubtitle;
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")
       ? iosThreadMenuTitle(
@@ -2226,7 +2233,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     [canQuote, canQuoteBase, cwd, environmentId, foldExpansion, openAgents, threadId, threadRef],
   );
 
-  const timeline = useMemo(
+  const timelineList = useMemo(
+    // fork: inbox
     () => (
       <List
         dataSource={rows}
@@ -2250,6 +2258,13 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     [rows, jumpAnchor, openAnchorKey, contentSidesLeft, contentSidesRight],
   );
 
+  // fork: inbox
+  const timeline = (
+    <ForkTimeline actions={actions} fork={fork}>
+      {timelineList}
+    </ForkTimeline>
+  );
+
   const showEmptyPlaceholder =
     projection !== null &&
     items.length === 0 &&
@@ -2263,10 +2278,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
 
   return (
     <TimelineContext.Provider value={actions}>
-      {/* fork: inbox */}
-      <ForkTimeline actions={actions} fork={fork}>
-        {timeline}
-      </ForkTimeline>
+      {timeline}
       {loadError !== null && pendingEntry === null ? (
         <ThreadPlaceholder
           title={m(msg("Could not load conversation"))}

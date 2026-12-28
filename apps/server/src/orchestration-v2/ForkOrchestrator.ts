@@ -22,6 +22,7 @@ import { actOnInbox } from "./ForkInboxAct.ts";
 import { sendInboxTalk } from "./ForkInboxTalk.ts";
 import { cardWake, recordSecretCard, snoozeSecretCard } from "./ForkSecretCards.ts";
 import { recordTitleCheck } from "./ForkTitleDrift.ts";
+import { isForkUpdateKey, sendUpdateTalk } from "./ForkUpdateTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
@@ -94,8 +95,11 @@ export const messageChanges = Effect.fn("ForkOrchestrator.messageChanges")(funct
   store: ProjectionStoreV2Shape,
 ) {
   const reply = command.forkBotResolutions ? [yield* settleBotReply(command, thread)] : [];
-  const talk = command.forkInboxTalk
-    ? yield* sendInboxTalk(command, command.forkInboxTalk, store)
+  const { forkInboxTalk: send } = command;
+  const talk = send
+    ? yield* isForkUpdateKey(send.requestId)
+        ? sendUpdateTalk(command, send, thread)
+        : sendInboxTalk(command, send, store)
     : undefined;
   const changes: ReadonlyArray<NewEvent> = [...reply, ...(talk?.events ?? [])];
   return { talk, changes };

@@ -5,7 +5,6 @@ import { create } from "zustand";
 import { useForkInbox } from "../../state/forkInbox";
 import type { ChatCanvasContext } from "./ChatCanvasContext";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
-import type { useForkQuestions } from "./useForkQuestions";
 
 type Canvas = NonNullable<ContextType<typeof ChatCanvasContext>>;
 
@@ -38,7 +37,10 @@ export const useForkRequestsBoxShown = (threadRef: ScopedThreadRef) =>
 export function useForkThreadInbox({
   threadRef,
   isOver,
-}: Pick<ReturnType<typeof useForkQuestions>, "threadRef" | "isOver">) {
+}: {
+  readonly threadRef: ScopedThreadRef | null;
+  readonly isOver: (key: string) => boolean;
+}) {
   const { open, snoozed, nowMs } = useForkInbox();
   const belongs = (entry: { environmentId: string; threadId: string; key: string }) =>
     entry.environmentId === threadRef?.environmentId &&

@@ -1,7 +1,6 @@
-import { keepUnsentReplies } from "./components/chat/forkQuestionDrafts"; // fork: inbox
+import { keepUnsentReplies, setSpokenAnswer } from "./components/chat/forkQuestionDrafts"; // fork: inbox
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  setPendingUserInputCustomAnswer,
   type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
 } from "@t3tools/client-runtime/state/pending-user-input";
@@ -133,7 +132,8 @@ function writeStoredPendingUserInputCustomAnswer(
     ...existing,
     [requestKey]: {
       ...existing[requestKey],
-      [question.id]: setPendingUserInputCustomAnswer(
+      [question.id]: setSpokenAnswer(
+        requestId, // fork: inbox
         question,
         existing[requestKey]?.[question.id],
         customAnswer,

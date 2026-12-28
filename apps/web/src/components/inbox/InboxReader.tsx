@@ -78,7 +78,10 @@ function ProjectCrumb({ source, titled }: { source: string; titled: boolean }) {
 
 /** Where an item comes from: its bot, or its project and thread. Each part opens what it names. */
 export function InboxSourceCrumbs(props: {
-  entry: ForkInboxEntry | ForkInboxHistoryEntry | ForkInboxBriefingEntry;
+  entry: Pick<
+    ForkInboxEntry | ForkInboxHistoryEntry | ForkInboxBriefingEntry,
+    "environmentId" | "threadId" | "botId"
+  >;
   bots: Bots;
   /** Nothing follows, so an arrow says that this leads somewhere. */
   last: boolean;
@@ -208,7 +211,7 @@ export function InboxReaderUndo(props: { reading?: ForkInboxBriefingEntry | null
   if (place === "inside") return null;
   return (
     <div className="pb-2 empty:hidden">
-      <UndoStatus reading={props.reading ?? null} />
+      <UndoStatus keys reading={props.reading ?? null} />
     </div>
   );
 }

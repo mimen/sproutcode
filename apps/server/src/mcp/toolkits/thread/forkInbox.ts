@@ -26,6 +26,7 @@ import {
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
+import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -66,7 +67,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context and recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
+      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context and recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. Set confirm on every question. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -106,6 +107,16 @@ export const inboxTools = [
         Schema.Array(Schema.Struct({ text: Schema.String, sentAt: Schema.String })),
       ),
       updateRatings: Schema.optional(Schema.Array(RatedUpdateForBots)),
+      updates: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            text: Schema.String,
+            story: Schema.optional(Schema.String),
+            requestId: Schema.optional(Schema.String),
+            unanswered: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
       answered: Schema.optional(
         Schema.Struct({
           revision: Schema.Number,
@@ -169,7 +180,7 @@ export const inboxTools = [
     ...common,
     parameters: ForkInboxUpdate,
     description:
-      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft id, or a request_secret card's: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
+      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft or update: id, or a request_secret card's: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
     success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
   })
     .annotate(Tool.Destructive, false)
@@ -333,9 +344,11 @@ export const inboxHandlers = {
           input.requestId || !projection.thread.botId
             ? []
             : yield* (yield* ForkUpdateRatings).recent;
+        const updates = input.requestId ? [] : recentUpdates(projection.thread.botReport);
         return {
           ...available,
           ...(secrets.length ? { secrets } : {}),
+          ...(updates.length ? { updates } : {}),
           ...(drafts.length ? { drafts } : {}),
           ...(recentMessages.length ? { recentMessages } : {}),
           ...(updateRatings.length ? { updateRatings } : {}),

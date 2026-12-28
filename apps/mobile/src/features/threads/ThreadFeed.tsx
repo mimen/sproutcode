@@ -91,7 +91,7 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
-import { useForkFeedJump } from "./forkFeedJump"; // fork: inbox
+import { expandForkFeedJump, useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { ForkAccessCard as SecretRequestCard } from "./ForkAccessCard"; // fork: access-card
@@ -2349,7 +2349,8 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   return <FilePreviewGallery value={gallery}>{content}</FilePreviewGallery>;
 });
 
-function renderFeedEntry(
+function renderBaseFeedEntry(
+  // fork: inbox, comma-drafts
   info: { item: GroupedThreadFeedRow; index: number },
   props: Pick<
     ThreadFeedProps,
@@ -4834,24 +4835,13 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
   const jumpIndex = jumpReady
     ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
     : null;
-  // fork: inbox. Expand the row before the native list measures the search destination.
-  if (jumpIndex !== null && jumpIndex >= 0) {
-    const entry = presentedFeed[jumpIndex];
-    const activity = entry?.type === "activity-group" ? entry.activities[0] : undefined;
-    const item = activity?.projectedItem.item;
-    if (
-      activity &&
-      !expandedWorkRows[activity.id] &&
-      (jumpToMessageId?.startsWith("item:fork:inbox:") ||
-        item?.type === "command_execution" ||
-        item?.type === "file_change")
-    ) {
-      setInteractionState((current) => ({
-        ...current,
-        expandedWorkRows: { ...current.expandedWorkRows, [activity.id]: true },
-      }));
-    }
-  }
+  // fork: inbox
+  expandForkFeedJump(
+    jumpIndex === null ? undefined : presentedFeed[jumpIndex],
+    jumpToMessageId,
+    expandedWorkRows,
+    setInteractionState,
+  );
   const landJump = useEffectEvent((index: number) => {
     const list = listRef.current;
     if (!list) return;
@@ -5484,6 +5474,8 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
+  const renderFeedEntry = renderForkFeedRow(forkPassages, renderBaseFeedEntry); // fork: inbox, comma-drafts
+
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow
       key={info.item.id}
@@ -5515,8 +5507,7 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
               iconColor={iconSubtleColor}
             />
           ) : null}
-          {renderForkFeedRow(forkPassages, renderFeedEntry)(info, {
-            // fork: inbox
+          {renderFeedEntry(info, {
             m,
             onWorkGroupResize: (key, height) => {
               if (gapSeamsByRow.has(key) || info.index === setupAnchorIndex) return;

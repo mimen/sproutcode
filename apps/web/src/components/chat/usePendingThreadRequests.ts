@@ -27,8 +27,8 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { type ForkTaskClick, withForkTaskAnswers } from "./forkThreadTask"; // fork: inbox
-import { useForkCardAnswers, useForkQuestions } from "./useForkQuestions"; // fork: inbox
-import { replyWasKept, scopeToRequest, settleSentAnswer } from "./forkQuestionDrafts"; // fork: inbox
+import { useForkCardAnswer, useForkQuestions } from "./useForkQuestions"; // fork: inbox
+import { scopeToRequest } from "./forkQuestionDrafts"; // fork: inbox
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   getUploadedAttachments,
@@ -352,22 +352,9 @@ export function usePendingThreadRequests(input: {
     pendingRequests.userInputs.length === 0
       ? NO_PENDING_USER_INPUTS
       : derivePendingUserInputs(pendingRequests.userInputs);
-  // fork: inbox. An async question is a card in the conversation. The composer answers the attached one.
-  const forkThreadRef = activeThreadId ? { environmentId, threadId: activeThreadId } : null;
-  const forkQuestions = useForkQuestions({
-    threadRef: forkThreadRef,
-    requests: allUserInputs,
-    projection: serverProjection,
-    messageTarget: composerDraftTarget,
-    approvalOpen: pendingApprovals.length > 0,
-    respondingIds: respondingUserInputRequestIds,
-    composerRef,
-  });
-  const pendingUserInputs = forkQuestions.attached
-    ? [forkQuestions.attached]
-    : forkQuestions.forms.length > 0
-      ? forkQuestions.forms
-      : NO_PENDING_USER_INPUTS;
+  // fork: inbox. An async question is not a form. The composer answers the one that is open.
+  const forkQuestions = useForkQuestions(input, allUserInputs, pendingApprovals);
+  const pendingUserInputs = forkQuestions.inputs;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const activePendingRequestKey = userInputDraftKey(
     environmentId,
@@ -382,7 +369,7 @@ export function usePendingThreadRequests(input: {
   };
   const activePendingIsResponding = activePendingUserInput
     ? activePendingUserInput.responseCapability === "not_resumable" ||
-      forkQuestions.sending.has(activePendingUserInput.requestId) // fork: inbox
+      respondingUserInputRequestIds.includes(activePendingUserInput.requestId)
     : false;
   const activePendingApproval = pendingApprovals[0] ?? null;
 
@@ -527,19 +514,13 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
-      if (
-        result._tag === "Failure" &&
-        !isAtomCommandInterrupted(result) &&
-        !replyWasKept({ environmentId, threadId: activeThreadId }, requestId) // fork: inbox. The reply bar says so.
-      ) {
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(
           activeThreadId,
           thrownErrorMessage(error, m) ?? m(msg("Failed to submit user input.")),
         );
       }
-      if (result._tag === "Success" && pendingInput.responseMode === "message")
-        settleSentAnswer({ environmentId, threadId: activeThreadId }, requestId); // fork: inbox
       return result;
     };
     return prepareAndRespond().finally(() => {
@@ -550,6 +531,7 @@ export function usePendingThreadRequests(input: {
 
   const onDismissUserInput = async (requestId: RuntimeRequestId) => {
     if (!activeThreadId) return;
+    if (forkQuestions.dismiss(requestId)) return; // fork: inbox
 
     setRespondingUserInputRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
@@ -585,12 +567,7 @@ export function usePendingThreadRequests(input: {
     }));
   };
 
-  const forkAttached = scopeToRequest(draftScope, activePendingUserInput); // fork: inbox
-  const onSelectActivePendingUserInputOption = (
-    questionId: string,
-    optionValue: string,
-    { activePendingUserInput, activePendingRequestKey, draftScope } = forkAttached, // fork: inbox
-  ) => {
+  const onSelectActivePendingUserInputOption = (questionId: string, optionValue: string) => {
     if (!activePendingUserInput) {
       return false;
     }
@@ -670,12 +647,6 @@ export function usePendingThreadRequests(input: {
         },
       };
     });
-    // fork: inbox. The composer may be holding a message instead of this reply.
-    if (
-      activePendingUserInput !== forkAttached.activePendingUserInput &&
-      !forkQuestions.attach(activePendingUserInput)
-    )
-      return true;
     promptRef.current = "";
     composerRef.current?.resetCursorState({ cursor: 0 });
     return true;
@@ -744,6 +715,7 @@ export function usePendingThreadRequests(input: {
     forkQuestions.replyChanges(setActivePendingUserInputCustomAnswer),
   );
 
+  const forkAttached = scopeToRequest(draftScope, activePendingUserInput); // fork: inbox
   const onAdvanceActivePendingUserInput = (
     taskClick?: ForkTaskClick,
     { activePendingUserInput, draftScope } = forkAttached, // fork: inbox
@@ -786,6 +758,9 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (activePendingResolvedAnswers) {
+        // fork: inbox
+        if (forkQuestions.submit(activePendingUserInput, activePendingResolvedAnswers, taskClick))
+          return;
         void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
       }
       return;
@@ -806,16 +781,12 @@ export function usePendingThreadRequests(input: {
     onPreviousActivePendingUserInputQuestion,
   );
 
-  // fork: inbox
-  const forkCardAnswers = useForkCardAnswers(forkQuestions, draftScope, {
-    select: onSelectActivePendingUserInputOption,
-    advance: onAdvanceActivePendingUserInput,
-  });
+  const onAnswer = useForkCardAnswer(draftScope, onAdvanceActivePendingUserInput); // fork: inbox
 
   return {
     pendingApprovals,
     pendingUserInputs,
-    forkQuestions: { ...forkQuestions, ...forkCardAnswers }, // fork: inbox
+    forkQuestions: { ...forkQuestions, onAnswer }, // fork: inbox
     activePendingApproval,
     activePendingUserInput,
     activePendingIsResponding,

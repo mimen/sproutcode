@@ -4,6 +4,7 @@ import {
   forkInboxSends,
   replayForkInboxJob,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxBriefingId } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
@@ -115,8 +116,9 @@ function install() {
       },
     ),
     stillOpen: (closes) => {
-      const { entries, briefings } = appAtomRegistry.get(forkInboxDataAtom);
+      const { entries, updates, briefings } = appAtomRegistry.get(forkInboxDataAtom);
       return (
+        updates.some((update) => closes.includes(forkInboxUpdateId(update))) ||
         entries.some((entry) => closes.includes(forkInboxVersionId(entry))) ||
         briefings.some((briefing) => closes.includes(forkInboxBriefingId(briefing)))
       );

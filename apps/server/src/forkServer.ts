@@ -24,6 +24,7 @@ import * as ForkNewThreadReactor from "./orchestration-v2/ForkNewThreadReactor.t
 import * as ForkOneShotSettleReactor from "./orchestration-v2/ForkOneShotSettleReactor.ts";
 import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReactor.ts";
 import * as ForkTitleDriftReactor from "./orchestration-v2/ForkTitleDriftReactor.ts";
+import * as ForkUpdateContents from "./orchestration-v2/ForkUpdateContents.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
@@ -97,4 +98,5 @@ export const services = Layer.mergeAll(
   ForkBots.layer,
   ForkThreadOwners.layer,
   ForkUpdateRatings.layer,
+  ForkUpdateContents.layer.pipe(Layer.provide(ForkBots.layer)),
 );

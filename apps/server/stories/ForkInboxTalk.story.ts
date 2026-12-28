@@ -262,6 +262,68 @@ it.effect("settles on the bot's reading, and Undo puts the item back as it was",
   ),
 );
 
+it.effect(
+  "sends an update to its bot with a question, and brings it back however that ends",
+  () => {
+    const news = RuntimeRequestId.make("update:payout");
+    const report = (label: string, text: string) =>
+      does(label, (threadId, commandId) => ({
+        type: "thread.bot.report",
+        commandId,
+        threadId,
+        asks: 0,
+        due: false,
+        status: "",
+        updates: [{ text, story: "payout" }],
+      }));
+    const payout = (
+      words: readonly string[],
+      stands: { readonly waits?: true; readonly news?: string },
+      text = "December's money arrived",
+    ) =>
+      Story.projection(bot, ({ thread: { botReport } }) => {
+        const [found] = botReport?.updates ?? [];
+        assert.equal(found?.text, text);
+        assert.equal(found?.talk?.waitingSince !== undefined, stands.waits ?? false);
+        assert.equal(found?.talk?.news, stands.news);
+        assert.deepEqual(
+          found?.talk?.messages.map((m) => `${m.from}: ${m.note ?? m.text}`),
+          words,
+        );
+      });
+    const asks = "user: do we owe any of it?";
+    return story(
+      ...opened,
+      Story.when(report("payout", "December's money arrived")),
+      Story.when(types("owe", "do we owe any of it?", { requestId: news })),
+      Story.turnStarts(
+        bot,
+        `[Inbox reply · December's money arrived · v1 · ${news} · update]\ndo we owe any of it?`,
+      ),
+      payout([asks], { waits: true }),
+      // Its story moves on while the bot is still reading.
+      Story.when(report("more", "It is in the account")),
+      payout([asks], { waits: true }, "It is in the account"),
+      Story.when(update("answer", { revision: 1, reply: "No, all paid." }, news)),
+      payout([asks, "bot: No, all paid."], { news: "replied" }, "It is in the account"),
+      Story.emit(Provider.turnCompleted(bot)),
+      // A run that dies brings it back too, and says so.
+      Story.when(types("sure", "sure?", { requestId: news })),
+      Story.turnStarts(bot),
+      Story.when(Thread.interrupt(bot)),
+      Story.call(Provider.interruptTurn, { threadId: bot }),
+      Story.succeed(Provider.interruptTurn),
+      Story.emit(Provider.turnInterrupted(bot)),
+      payout(
+        [asks, "bot: No, all paid.", "user: sure?", "t3: stopped"],
+        { news: "unfinished" },
+        "It is in the account",
+      ),
+      item((found) => assert.isUndefined(found.forkTalk)),
+    );
+  },
+);
+
 it.effect("never settles, and never drops words, when a bot has nothing to read or no item", () =>
   story(
     ...Story.runningTurn(bot, "Clear my replies"),

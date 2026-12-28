@@ -1,4 +1,5 @@
 import { CommandId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ForkBotReport } from "@t3tools/contracts/forkBots";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -7,12 +8,15 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
 import { forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
+import { awaitingUpdates } from "./ForkUpdateTalk.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 /**
@@ -26,6 +30,8 @@ export class ForkInboxTalkReactor extends Context.Service<
     readonly drain: Effect.Effect<void>;
   }
 >()("t3/orchestration-v2/ForkInboxTalkReactor") {}
+
+const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ForkBotReport));
 
 /** Whether this change of a run can move an item: it ended, or it took over work that had. */
 const movesTalk = (run: OrchestrationV2Run) => {
@@ -77,7 +83,22 @@ const make = Effect.gen(function* () {
           AND coalesce(json_extract(i.payload_json, '$.draftStatus'), '') <> 'superseded'`.pipe(
         NodeSqliteClient.readOnly,
       );
-      for (const { threadId, key, messageId } of rows)
+      const reports = yield* sql<{ readonly threadId: string; readonly report: string }>`
+        SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botReport') AS report
+        FROM orchestration_v2_projection_threads t
+        WHERE ${input.threadId === null ? sql`1 = 1` : sql`t.thread_id = ${input.threadId}`}
+          AND t.deleted_at IS NULL
+          AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'
+          AND json_extract(t.payload_json, '$.botReport') LIKE '%"awaiting"%'`.pipe(
+        NodeSqliteClient.readOnly,
+      );
+      const updates = reports.flatMap(({ threadId, report }) =>
+        awaitingUpdates(Option.getOrNull(decodeReport(report))).map((asked) => ({
+          threadId,
+          ...asked,
+        })),
+      );
+      for (const { threadId, key, messageId } of [...rows, ...updates])
         yield* orchestrator
           .dispatch({
             type: "fork.inbox.act",

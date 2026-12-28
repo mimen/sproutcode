@@ -9,6 +9,7 @@ import {
 } from "./baseSchemas.ts";
 import { ForkBotId, ForkBotInboxMessage, ForkBotReport } from "./forkBots.ts";
 import { ForkInboxTalk } from "./forkInboxTalk.ts";
+import { ForkUpdateContent } from "./forkUpdates.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2UserInputQuestion } from "./orchestrationV2.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
@@ -64,5 +65,9 @@ export const ForkBotHandoff = Schema.Struct({
   botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)),
   pendingRequests: Schema.optional(Schema.Array(ForkBotHandoffRequest)),
   schedules: Schema.optional(Schema.Array(ForkBotHandoffSchedule)),
+  /** Saved apart from the report. Files stay behind, so a detail that names one is left out. */
+  updateContents: Schema.optional(
+    Schema.Array(Schema.Struct({ id: TrimmedNonEmptyString, content: ForkUpdateContent })),
+  ),
 });
 export type ForkBotHandoff = typeof ForkBotHandoff.Type;

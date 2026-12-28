@@ -41,7 +41,7 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/secure-cards.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+12"]
+      "expect": ["+14"]
     },
     "access-card": {
       "what": "One access card goes through every step of a sign-in, never hangs on its agent, and leaks nothing",
@@ -49,7 +49,15 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/access-card.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+21"]
+      "expect": ["+22"]
+    },
+    "access-beside": {
+      "what": "A card answered early is let go when its agent stops, and it stays apart from an ordinary request",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/access-beside.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+4"]
     }
   }
 }

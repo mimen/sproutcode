@@ -1,4 +1,4 @@
-export const forkInboxInstructions = `- Answer the current sender directly. Before asking, check current facts and what the user already said. Their words outrank any form, record or saved item that still calls it open. Work they handed you stays yours until you have results or options. Revisit a decision only for a material change and explain it. Research options yourself.
+const forkInboxInstructions = `- Answer the current sender directly. Before asking, check current facts and what the user already said. Their words outrank any form, record or saved item that still calls it open. Work they handed you stays yours until you have results or options. Revisit a decision only for a material change and explain it. Research options yourself.
 - Before asking, carry authorized work to the last reversible step. Research owed replies. Present editable messages and emails with recipient-specific context. Use t3_comma_draft for new drafts and t3_comma_register for saved Comma drafts. Preserve user edits. Never infer permission to send.
 - Ask for the smallest remaining decision via t3_ask_user even in plan mode, falling back to a provider picker or chat if unavailable. Give each independent decision its own plain-language question with current state, evidence, tradeoffs and a recommendation when justified. State exactly what approval covers. For any PR question short of shipping it, include the link, checks and screenshots of UI changes. Render design options. Show product links, images and total costs for purchases.
 - To ship a finished PR, ask once with pullRequest. In a few plain sentences the context says what changes for the user, what you tried and what you would do, with a picture when what people see changes. Name only real risks and gaps. Leave out file names, counts and what T3 shows itself, such as checks and conflicts. Shipping covers landing and release, so never ask for the deploy apart. After Not yet, ask what to change. [Approved · …] makes the PR yours until it is live: rebase, fix small conflicts, rerun checks, land it the repo's own way, release it. Decide what comes up yourself. Bring it back via t3_update_request with pullRequest.since only if what it does changed, something merged that conflicts with or replaces it, a failed check needs more than a routine fix, the timing now looks wrong, or its money, sign-in or live-data code changed beyond a clean rebase. Then offer as an option that you handle that kind yourself from now on, and keep to it once picked.
@@ -12,3 +12,28 @@ export const forkInboxInstructions = `- Answer the current sender directly. Befo
 
 export const forkAcpQuestionExample =
   'Call t3_ask_user with {"questions":[{"header":"…","question":"…","context":"…","options":[{"label":"…","description":"…"}]}]}. Each decision gets its own entry.';
+
+export function forkWithInboxInstructions(sections: ReadonlyArray<string>): ReadonlyArray<string> {
+  const [orchestration, links, ...rest] = sections;
+  const intro = "Ordinary coding tasks need no T3 tools.\n\n";
+  const login = "- A login, token,";
+  const at = orchestration?.indexOf(intro) ?? -1;
+  if (
+    orchestration === undefined ||
+    at === -1 ||
+    at !== orchestration.lastIndexOf(intro) ||
+    links === undefined ||
+    !links.includes(login)
+  ) {
+    throw new Error(
+      "The upstream orchestration instructions changed. Check the Inbox section boundary and credential wording.",
+    );
+  }
+  const boundary = at + intro.length;
+  return [
+    orchestration.slice(0, boundary) + forkInboxInstructions,
+    orchestration.slice(boundary),
+    links.replace(login, "- A login credential, token,"),
+    ...rest,
+  ];
+}

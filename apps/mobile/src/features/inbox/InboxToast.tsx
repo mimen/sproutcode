@@ -46,6 +46,7 @@ export function InboxToast(props: {
       thread: gt`Thread started`,
       more: gt`More like this`,
       less: gt`Less like this`,
+      lower: gt`Lower priority`,
       done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
   const thread = shown?.thread;

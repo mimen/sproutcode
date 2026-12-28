@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import {
   forkInboxFacts,
+  keptConfirm,
   forkReplyLink,
   ForkReplyConversationId,
   withForkFacts,
@@ -43,6 +44,7 @@ import {
   withBotWord,
 } from "./ForkInboxTalk.ts";
 import { taskGate } from "./ForkTaskGate.ts";
+import { answerUpdateTalk, isForkUpdateKey } from "./ForkUpdateTalk.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -131,6 +133,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     replySince: _since,
     replyConversationId: _id,
     pullRequest: before,
+    confirm,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -153,6 +156,10 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
+    ...keptConfirm(previous && { confirm, question: previous.title, options: previous.options }, {
+      question: text,
+      options,
+    }),
     ...forkInboxFacts({ ...facts, pullRequest }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
@@ -339,6 +346,8 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       { ...base, type: "runtime-request.updated", payload: request },
     );
   }
+  if (change.type === "update" && isForkUpdateKey(change.requestId))
+    return yield* answerUpdateTalk(yield* store.getThread(threadId), change);
   if (change.type === "update" && isDraftKey(change.requestId)) {
     const { replacement, settledAs, reply, withdrawReason, work } = change;
     if (

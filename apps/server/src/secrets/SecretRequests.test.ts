@@ -16,8 +16,6 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
-import type { ForkAccessCard } from "@t3tools/contracts/forkAccessCard"; // fork: access-card
-import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest"; // fork: access-card
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
@@ -133,8 +131,6 @@ const withService = <A, E>(
     readonly directory?: string;
     readonly runStatus?: "running" | "completed";
     readonly failedRecords?: number;
-    readonly forkRevision?: number;
-    readonly forkAccess?: ForkAccessCard;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
   } = {},
 ) =>
@@ -179,11 +175,7 @@ const withService = <A, E>(
         ThreadManagementService.ThreadManagementService.of({
           ...real,
           dispatch: (command) => {
-            if (
-              (command.type === "secret_request.record" ||
-                command.type === "fork.secret-card.record") &&
-              failedRecords > 0
-            ) {
+            if (command.type === "secret_request.record" && failedRecords > 0) {
               failedRecords -= 1;
               return Effect.fail(
                 new Orchestrator.OrchestratorCommandRejectedError({
@@ -402,8 +394,6 @@ const withService = <A, E>(
           url: "https://github.com/settings/tokens",
           ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
           ...(options.fields === undefined ? {} : { fields: options.fields }),
-          ...(options.forkRevision === undefined ? {} : { forkRevision: options.forkRevision }),
-          ...(options.forkAccess === undefined ? {} : { forkAccess: options.forkAccess }),
           secretStatus: "pending",
         },
       });
@@ -456,133 +446,6 @@ it.effect("a saved answer becomes a one-use ref, and the thread only learns it w
       assert.include(again.message, "already used");
     }),
   ),
-);
-
-// fork: secure-cards
-const openCard = { runStatus: "completed", forkRevision: 2 } as const;
-const wakeText = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) => {
-  const command = dispatched.at(-1);
-  return command?.type === "fork.secret-card.record" && command.change.type === "answer"
-    ? command.change.wake
-    : assert.fail("expected the answer to an open card");
-};
-
-it.effect("an open card is answered long after its run, and hands over a ref, not the value", () =>
-  withService(
-    ({ service, storedValues, dispatched }) =>
-      Effect.gen(function* () {
-        yield* TestClock.adjust("30 days");
-        const answer = { type: "save", secret: "lantern-key-42" } as const;
-        const stale = yield* service
-          .answer({ threadId, turnItemId, forkRevision: 1, answer })
-          .pipe(Effect.flip);
-        assert.equal(stale.reason, "changed");
-        assert.deepEqual(yield* storedValues, []);
-
-        const failed = yield* service
-          .answer({ threadId, turnItemId, forkRevision: 2, answer })
-          .pipe(Effect.flip);
-        assert.equal(failed.reason, "record_failed");
-        assert.deepEqual(yield* storedValues, []);
-
-        yield* service.answer({ threadId, turnItemId, forkRevision: 2, answer });
-        const text = wakeText(dispatched);
-        assert.notInclude(JSON.stringify(dispatched), "lantern-key-42");
-        const ref = SecretRef.make(/secret-ref:[0-9a-f]{32}/.exec(text)![0]);
-        yield* TestClock.adjust("23 hours");
-        assert.equal(yield* service.consume({ ref, projectId }), "lantern-key-42");
-        const again = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
-        assert.equal(again.reason, "ref_unavailable");
-      }),
-    { ...openCard, failedRecords: 1 },
-  ),
-);
-
-it.effect("an open file card hands over one private file per answered field", () =>
-  withService(
-    ({ service, storedValues, dispatched }) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        // An app from before revisions sends none.
-        yield* service.answer({
-          threadId,
-          turnItemId,
-          answer: { type: "save", values: { email: "ada@example.invalid" } },
-        });
-        const text = wakeText(dispatched);
-        const file = /^email: (.+)$/m.exec(text)![1]!;
-        assert.notMatch(text, /^code: /m);
-        assert.equal(yield* fs.readFileString(file), "ada@example.invalid");
-        assert.equal((yield* fs.stat(file)).mode & 0o777, 0o600);
-        assert.deepEqual(yield* storedValues, []);
-        assert.notInclude(JSON.stringify(dispatched), "ada@example.invalid");
-      }).pipe(Effect.provide(NodeServices.layer)),
-    {
-      ...openCard,
-      delivery: "file",
-      fields: [
-        { name: "email", label: "Email" },
-        { name: "code", label: "Code", optional: true },
-      ],
-    },
-  ),
-);
-
-// fork: access-card
-it.effect(
-  "a card takes only a choice it offers, and each step of a sign-in keeps its own file",
-  () =>
-    withService(
-      ({ service, dispatched }) =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const refused = (answer: Partial<SecretRequestAnswerInput>) =>
-            service
-              .answer({
-                threadId,
-                turnItemId,
-                answer: { type: "save", secret: "lantern-pass-7" },
-                ...answer,
-              })
-              .pipe(
-                Effect.flip,
-                Effect.map((error) => error.reason),
-              );
-          assert.equal(
-            yield* refused({ forkChoices: { "": "Someone else's vault" } }),
-            "fields_mismatch",
-          );
-          assert.equal(yield* refused({ forkChoices: { Account: "root" } }), "fields_mismatch");
-          // A press would tell the agent that a value was given.
-          assert.equal(
-            yield* refused({ answer: { type: "act", act: "press" } }),
-            "fields_mismatch",
-          );
-          assert.equal(
-            yield* refused({ answer: { type: "act", act: "vault" } }),
-            "fields_mismatch",
-          );
-          assert.isFalse(dispatched.some(({ type }) => type === "fork.secret-card.record"));
-
-          yield* service.answer({
-            threadId,
-            turnItemId,
-            forkChoices: { "": "once" },
-            answer: { type: "save", secret: "lantern-pass-7" },
-          });
-          const text = wakeText(dispatched);
-          assert.include(text, "Save in: nowhere, use it once");
-          assert.include(text, `revision ${openCard.forkRevision + 1} and settledAs`);
-          const file = /^file: (.+)$/m.exec(text)![1]!;
-          assert.equal(yield* fs.readFileString(file), "lantern-pass-7");
-          assert.notInclude(JSON.stringify(dispatched), "lantern-pass-7");
-        }).pipe(Effect.provide(NodeServices.layer)),
-      {
-        ...openCard,
-        delivery: "file",
-        forkAccess: { line: "Install the audio driver", saveIn: ["Agents vault"] },
-      },
-    ),
 );
 
 it.effect("a secret provider reference is read once and saved like a typed value", () =>

@@ -19,7 +19,10 @@ export interface Feature {
   readonly upstream?: { readonly path: string; readonly lines: RegExp };
   /** Tests that must fail once every one of those edits is gone. */
   readonly tests: ReadonlyArray<string>;
-  /** Its other tests. They cover the fork's own files, so the release check runs them too. */
+  /**
+   * Its other tests, which the release check runs too. They cover the fork's own files, or they are
+   * upstream's own for a file that the feature edits: those show whether an edit breaks upstream.
+   */
   readonly also?: ReadonlyArray<string>;
 }
 
@@ -57,7 +60,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["secure-cards"],
     tests: [
       "apps/server/stories/ForkSecretCards.story.ts",
-      `${server}/secrets/SecretRequests.test.ts`,
+      `${server}/secrets/forkSecretCardAnswer.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${server}/mcp/forkSecretCards.test.ts`,
+      `${runtime}/work-log/threadFeed.fork.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
     ],
   },
@@ -83,7 +90,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "A sign-in an agent asks for opens from the Inbox, and the agent goes on once it is done.",
     labels: ["inbox"],
     paths: /ProviderAuth|ProviderAccounts|ProvidersScreen|providerSetup|Terminal|\/terminal/,
-    tests: [`${server}/provider/ProviderAuthService.test.ts`],
+    tests: [`${server}/provider/ForkInboxSignIn.test.ts`],
+    also: [`${server}/provider/ProviderAuthService.test.ts`],
   },
   {
     id: "inbox-pull-requests",
@@ -102,7 +110,22 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],
     paths: /ThreadFind|ThreadSearch/,
-    tests: [`${v2}/ThreadFind.test.ts`],
+    tests: [`${v2}/ThreadFind.fork.test.ts`],
+    also: [`${v2}/ThreadFind.test.ts`],
+  },
+  {
+    id: "inbox-updates",
+    does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
+    labels: ["inbox-updates"],
+    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    also: [
+      "packages/contracts/src/forkUpdates.test.ts",
+      `${runtime}/state/forkInboxUpdates.test.ts`,
+      `${runtime}/state/forkInboxStream.test.ts`,
+      "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
+      "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
+      "apps/server/stories/ForkInboxTalk.story.ts",
+    ],
   },
   {
     id: "inbox-status",
@@ -118,25 +141,30 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
-      `${runtime}/work-log/threadFeed.test.ts`,
+      `${runtime}/work-log/threadFeed.fork.test.ts`,
       `${runtime}/turnFoldReplies.test.ts`,
-      `${web}/chat/MessagesTimeline.logic.test.ts`,
+      `${web}/chat/MessagesTimeline.fork.logic.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [`${runtime}/work-log/threadFeed.test.ts`, `${web}/chat/MessagesTimeline.logic.test.ts`],
   },
   {
     id: "inbox-web",
-    does: "Questions are cards on the web and desktop, and the composer answers the one attached to it.",
+    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
-      `${web}/inbox/InboxCalendar.browser.test.tsx`,
-      `${web}/inbox/inboxEntryMenu.test.ts`,
+      `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/threadRequests.test.ts`,
+      `${web}/inbox/InboxCalendar.browser.test.tsx`,
+      `${web}/inbox/inboxClicks.browser.test.ts`,
+      `${web}/inbox/inboxEntryMenu.test.ts`,
+      `${runtime}/state/forkInboxRequests.test.ts`,
     ],
   },
   {
@@ -185,6 +213,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkInboxTitles.test.ts`,
       `${v2}/ForkTaskCommitment.test.ts`,
       `${v2}/ShellStream.test.ts`,
+      `${v2}/ShellStream.fork.test.ts`,
+      `${v2}/Adapters/ClaudeAdapter.test.ts`,
+      `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
+      `${v2}/Adapters/CodexAdapter.test.ts`,
       `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
@@ -228,10 +260,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["bots"],
     paths: /^packages\/provider-|Adapters\/|workflows\//,
     tests: [
-      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
     ],
+    also: ["packages/provider-core/src/server/runtimeInstructions.test.ts"],
   },
   {
     id: "bots-sidebar",
@@ -266,9 +299,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     jobs: ["ForkBotInboxReactor", "ForkBotReplyReactor", "ForkBotHubReporter"],
     tests: [
       `${runtime}/state/threadCommands.test.ts`,
+      `${v2}/forkRuntimeBotSnooze.test.ts`,
       `${v2}/forkAgentSentRun.test.ts`,
       `${v2}/ForkBots.test.ts`,
       `${server}/mcp/forkBotInbox.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${server}/mcp/forkThreadOwners.test.ts`,
       `${server}/mcp/toolkits/thread/forkBots.test.ts`,
       `${v2}/threadGroups.forkBots.test.ts`,
@@ -280,6 +315,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotQueue.test.ts`,
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
+      `${v2}/runtimeLayer.test.ts`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
@@ -324,9 +360,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${v2}/ForkFleetSearch.test.ts`,
       `${v2}/ThreadSearch.test.ts`,
-      `${server}/mcp/toolkits/core.test.ts`,
+      `${server}/mcp/toolkits/core.fork.test.ts`,
     ],
-    also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
+    also: [
+      `${server}/mcp/toolkits/core.test.ts`,
+      `${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`,
+    ],
   },
   {
     id: "comma-drafts",
@@ -352,7 +391,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["device-sender"],
     tests: [
       `${server}/auth/messageSender.test.ts`,
-      "packages/provider-core/src/server/runtimeInstructions.test.ts",
+      "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "apps/server/stories/ForkMessageSender.story.ts",
     ],
@@ -396,21 +435,27 @@ export const FEATURES: ReadonlyArray<Feature> = [
       /Adapters\/(Codex|Claude)Adapter|orchestration-v2\/(EffectWorker|DelegateLaunches|Orchestrator|ProjectionStore|ProviderSessionManager|RunExecutionService|ThreadManagementService)\.ts/,
     tests: [
       `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${v2}/Adapters/CodexAdapter.fork.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       `${v2}/Adapters/forkClaudeBackgroundPolicy.test.ts`,
       `${v2}/ProviderSessionManager.test.ts`,
       `${v2}/forkDelegateQuotaRevalidate.test.ts`,
       `${v2}/forkLimitRecoveryParentGuard.test.ts`,
+      `${v2}/forkRuntimeRunRecovery.test.ts`,
+      "apps/server/stories/ForkDelegatedTasks.story.ts",
+      "apps/server/stories/ForkQueueAndHolds.story.ts",
+    ],
+    also: [
       "apps/server/stories/DelegatedTasks.story.ts",
       "apps/server/stories/QueueAndHolds.story.ts",
+      `${v2}/forkFinalizationRetry.test.ts`,
     ],
-    also: [`${v2}/forkFinalizationRetry.test.ts`],
   },
   {
     id: "delegates-recover",
     does: "An agent hears when a delegated task's result never reached it, and a restart doesn't drop a child it steered.",
     labels: ["delegates-recover"],
-    tests: ["apps/server/stories/DelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
+    tests: ["apps/server/stories/ForkDelegatedTasks.story.ts", `${v2}/RestartContinuation.test.ts`],
   },
   {
     id: "acp-recover",
@@ -428,8 +473,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${server}/workspace/forkTaskFolderWorkspaceLease.test.ts`,
       `${server}/forkArea3ServerReliability.test.ts`,
-      `${server}/peer/handoff/HandoffGit.test.ts`,
+      `${server}/peer/handoff/HandoffGit.fork.test.ts`,
     ],
+    also: [`${server}/peer/handoff/HandoffGit.test.ts`],
   },
   {
     id: "once-task-retry",
@@ -438,8 +484,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths: /ScheduledTaskService/,
     tests: [
       `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
-      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+      `${server}/scheduledTasks/forkOnceTaskRetry.test.ts`,
     ],
+    also: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
   },
   {
     id: "stays-connected",
@@ -543,14 +590,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "strict-thread-target",
     does: "Thread tools reject an unknown target key before changing the calling thread.",
     labels: ["strict-thread-target"],
-    tests: [`${server}/mcp/toolkits/core.test.ts`],
+    tests: [`${server}/mcp/toolkits/core.fork.test.ts`],
   },
   {
     id: "thread-project-move",
     does: "A thread can move to another project.",
     labels: ["thread-project-move"],
     tests: [
-      `${v2}/runtimeLayer.test.ts`,
+      `${v2}/forkRuntimeThreadProjectMove.test.ts`,
       `${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`,
     ],
   },
@@ -564,7 +611,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "scheduled-task-gate-script",
     does: "An authorized agent can read and change the script that decides whether a scheduled task runs.",
     labels: ["scheduled-task-gate-script"],
-    tests: [`${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`],
+    tests: [
+      `${server}/mcp/OrchestratorMcpService.forkGateScript.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
+    ],
   },
   {
     id: "scheduled-task-model",
@@ -599,8 +649,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "auto-update",
     does: "A downloaded update installs when the app quits.",
     labels: ["auto-update"],
-    tests: ["apps/desktop/src/updates/DesktopUpdates.test.ts"],
+    tests: ["apps/desktop/src/updates/DesktopUpdates.fork.test.ts"],
     also: [
+      "apps/desktop/src/updates/DesktopUpdates.test.ts",
       "apps/desktop/src/electron/forkMacPrepareInstall.test.ts",
       "apps/desktop/src/updates/forkPendingInstall.test.ts",
     ],
@@ -622,6 +673,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "The open questions of a thread are one tap from its header.",
     labels: ["questions-button"],
     tests: [`${web}/ChatView.forkQuestions.browser.test.tsx`],
+    also: [`${v2}/Adapters/CodexAdapter.fork.test.ts`],
   },
   {
     id: "cli-send-mode",
@@ -642,7 +694,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "antigravity-env-strip",
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
-    tests: [`${server}/provider/antigravityAuthSupport.test.ts`],
+    tests: [`${server}/provider/antigravityAuthSupport.fork.test.ts`],
+    also: [`${server}/provider/antigravityAuthSupport.test.ts`],
   },
   {
     id: "natural-snooze",
