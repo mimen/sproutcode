@@ -8,6 +8,7 @@ import {
   type BatchMemberRef,
   batchSelectAllState,
   clearBatchSelection,
+  clearRecoveredBatchAskDraft,
   EMPTY_BATCH_SELECTION,
   forkInboxBotKey,
   type ForkInboxBatchSelection,
@@ -22,6 +23,7 @@ import {
   reconcileBatchSelection,
   requestBatchAskTargets,
   requestBatchMemberRefs,
+  restoreBatchAskDraft,
   selectedBatchEntries,
   selectedBatchUpdates,
   toggleBatchItemSelection,
@@ -39,7 +41,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
-import { createContext, use, useLayoutEffect, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
@@ -224,8 +226,10 @@ export function InboxScreen() {
       ? selectedBatchUpdates(reconciledSelection, barBatch)
       : [];
 
+  const recoverySeqRef = useRef(0);
   const captureUndo = (batchId: string, restoreAsk?: NitroBatchAskDraft) => {
     const picked = reconciledSelection[batchId];
+    const recoveryId = restoreAsk ? `${batchId}:${++recoverySeqRef.current}` : undefined;
     setBatchState((current) => ({
       ...current,
       selection: clearBatchSelection(current.selection, batchId),
@@ -244,27 +248,44 @@ export function InboxScreen() {
             ? {
                 askDrafts: {
                   ...current.askDrafts,
-                  [batchId]: current.askDrafts[batchId]?.text.trim()
-                    ? current.askDrafts[batchId]
-                    : restoreAsk,
+                  [batchId]: restoreBatchAskDraft(current.askDrafts[batchId], restoreAsk),
                 },
               }
             : {}),
         }));
       },
-      onFailed: restoreAsk
-        ? () => {
-            setBatchState((current) => ({
-              ...current,
-              askDrafts: {
-                ...current.askDrafts,
-                [batchId]: current.askDrafts[batchId]?.text.trim()
-                  ? current.askDrafts[batchId]
-                  : restoreAsk,
-              },
-            }));
-          }
-        : undefined,
+      onFailed:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(
+                    current.askDrafts[batchId],
+                    restoreAsk,
+                    recoveryId,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+      onRecovered:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: clearRecoveredBatchAskDraft(
+                    current.askDrafts[batchId],
+                    recoveryId,
+                    restoreAsk.text,
+                  ),
+                },
+              }));
+            }
+          : undefined,
     };
   };
   const controls =
@@ -466,7 +487,7 @@ export function InboxScreen() {
                 onAskSubmit={(text) => {
                   const priorDraft =
                     effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_NITRO_ASK_DRAFT;
-                  const { onUndo, onFailed } = captureUndo(barBatch.id, {
+                  const { onUndo, onFailed, onRecovered } = captureUndo(barBatch.id, {
                     ...priorDraft,
                     open: true,
                     text,
@@ -478,11 +499,13 @@ export function InboxScreen() {
                   inboxActions.batchAsk({
                     targets,
                     text,
+                    replaceKey: `ask:${barBatch.id}`,
                     summary: m(msg`Sending to ${{ count: String(targets.length) }}`),
                     formatPartial: (ok, fail) =>
                       m(msg`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`),
                     onUndo,
                     onFailed,
+                    onRecovered,
                   });
                 }}
               />

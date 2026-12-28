@@ -3,8 +3,10 @@ import {
   canBatchSnoozeEntries,
   commonBatchDecisionOptions,
   describeBatchAskScope,
+  editBatchAskDraft,
   evaluateBatchPullRequestShip,
   evaluatePullRequestShipGate,
+  type ForkInboxBatchAskDraft,
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -357,12 +359,7 @@ export function InboxBatchUpdateRow(props: {
   );
 }
 
-export interface InboxBatchAskDraft {
-  readonly open: boolean;
-  readonly text: string;
-  /** Selection scope signature when draft was started/confirmed, to reconfirm if selection changes. */
-  readonly scopeSignature: string | null;
-}
+export type InboxBatchAskDraft = ForkInboxBatchAskDraft;
 
 /**
  * Sticky batch action bar docked below the active expanded batch when 1+ items are checked.
@@ -422,7 +419,8 @@ export function InboxBatchBar(props: {
       if (scopeChanged) {
         setScopeConfirmedSig(askScope.signature);
         props.onAskDraftChange({
-          ...askDraft,
+          open: askDraft.open,
+          text: askDraft.text,
           scopeSignature: askScope.signature,
         });
         return;
@@ -450,12 +448,9 @@ export function InboxBatchBar(props: {
             placeholder={askPlaceholder}
             value={askDraft.text}
             onChange={(event) => {
-              const nextText = event.target.value;
-              props.onAskDraftChange({
-                open: true,
-                text: nextText,
-                scopeSignature: askDraft.scopeSignature ?? askScope.signature,
-              });
+              props.onAskDraftChange(
+                editBatchAskDraft(askDraft, event.target.value, askScope.signature),
+              );
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -554,8 +549,8 @@ export function InboxBatchBar(props: {
         variant="outline"
         onClick={() =>
           props.onAskDraftChange({
+            ...askDraft,
             open: true,
-            text: askDraft.text,
             scopeSignature: askDraft.scopeSignature ?? askScope.signature,
           })
         }

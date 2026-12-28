@@ -683,6 +683,63 @@ export function updateBatchAskTargets(
   }));
 }
 
+export interface ForkInboxBatchAskDraft {
+  readonly open: boolean;
+  readonly text: string;
+  /** Selection scope signature when draft was started/confirmed, to reconfirm if selection changes. */
+  readonly scopeSignature: string | null;
+  /** Failed submission token when this draft was restored on error; cleared on user edit. */
+  readonly recoveryId?: string | undefined;
+}
+
+export const EMPTY_BATCH_ASK_DRAFT: ForkInboxBatchAskDraft = {
+  open: false,
+  text: "",
+  scopeSignature: null,
+};
+
+/** Applies user text edits to an Ask draft, detaching it from any prior failed submission. */
+export function editBatchAskDraft(
+  current: ForkInboxBatchAskDraft,
+  text: string,
+  fallbackScopeSignature: string,
+): ForkInboxBatchAskDraft {
+  if (text === current.text && current.open) return current;
+  return {
+    open: true,
+    text,
+    scopeSignature: current.scopeSignature ?? fallbackScopeSignature,
+  };
+}
+
+/** Restores an undone or failed Ask draft only when the batch has no newer non-empty edit. */
+export function restoreBatchAskDraft(
+  current: ForkInboxBatchAskDraft | undefined,
+  restored: { readonly text: string; readonly scopeSignature: string | null },
+  recoveryId?: string,
+): ForkInboxBatchAskDraft {
+  if (current?.text.trim()) return current;
+  return {
+    open: true,
+    text: restored.text,
+    scopeSignature: restored.scopeSignature,
+    ...(recoveryId ? { recoveryId } : {}),
+  };
+}
+
+/** Clears a restored Ask draft only if it still belongs unchanged to the recovered submission. */
+export function clearRecoveredBatchAskDraft(
+  current: ForkInboxBatchAskDraft | undefined,
+  recoveryId: string,
+  restoredText: string,
+): ForkInboxBatchAskDraft {
+  if (!current) return EMPTY_BATCH_ASK_DRAFT;
+  if (current.recoveryId === recoveryId && current.text === restoredText) {
+    return EMPTY_BATCH_ASK_DRAFT;
+  }
+  return current;
+}
+
 export function describeBatchAskScope(targets: readonly ForkInboxBatchAskTarget[]) {
   const threadKeys = new Set(
     targets.map((target) => `${target.environmentId}\n${target.threadId}`),

@@ -16,6 +16,8 @@ import {
   type BatchMemberRef,
   batchSelectAllState,
   clearBatchSelection,
+  clearRecoveredBatchAskDraft,
+  EMPTY_BATCH_ASK_DRAFT,
   EMPTY_BATCH_SELECTION,
   forkInboxBatchLines,
   type ForkInboxBatchSelection,
@@ -32,6 +34,7 @@ import {
   reconcileBatchSelection,
   requestBatchAskTargets,
   requestBatchMemberRefs,
+  restoreBatchAskDraft,
   selectedBatchEntries,
   selectedBatchUpdates,
   toggleBatchItemSelection,
@@ -53,7 +56,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -78,8 +81,6 @@ import { useInboxBatchPullRequests } from "./useInboxBatchPullRequests";
 
 type Bots = ReturnType<typeof useInboxBots>;
 type Line = ForkInboxStreamLine<ForkInboxEntry>;
-
-const EMPTY_ASK_DRAFT: InboxBatchAskDraft = { open: false, text: "", scopeSignature: null };
 
 const LINE = "flex w-full items-start gap-2.5 rounded-lg px-2.5 text-start";
 const FOCUS =
@@ -401,6 +402,7 @@ export function InboxList(props: {
     useState<ForkInboxBatchSelection>(EMPTY_BATCH_SELECTION);
   const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
   const [askDrafts, setAskDrafts] = useState<Readonly<Record<string, InboxBatchAskDraft>>>({});
+  const recoverySeqRef = useRef(0);
   const [resting, setResting] = useState(false);
   const [held, setHeld] = useState<{ readonly view: string; readonly lines: readonly Line[] }>({
     view: "",
@@ -553,10 +555,11 @@ export function InboxList(props: {
 
   const captureUndo = (batchId: string, restoreAsk?: InboxBatchAskDraft) => {
     const picked = reconciledSelection[batchId];
+    const recoveryId = restoreAsk ? `${batchId}:${++recoverySeqRef.current}` : undefined;
     setBatchSelection((current) => clearBatchSelection(current, batchId));
     setActiveBatchId((current) => (current === batchId ? null : current));
     if (restoreAsk) {
-      setAskDrafts((current) => ({ ...current, [batchId]: EMPTY_ASK_DRAFT }));
+      setAskDrafts((current) => ({ ...current, [batchId]: EMPTY_BATCH_ASK_DRAFT }));
     }
     return {
       onUndo: () => {
@@ -568,18 +571,32 @@ export function InboxList(props: {
         if (restoreAsk) {
           setAskDrafts((current) => ({
             ...current,
-            [batchId]: current[batchId]?.text.trim() ? current[batchId] : restoreAsk,
+            [batchId]: restoreBatchAskDraft(current[batchId], restoreAsk),
           }));
         }
       },
-      onFailed: restoreAsk
-        ? () => {
-            setAskDrafts((current) => ({
-              ...current,
-              [batchId]: current[batchId]?.text.trim() ? current[batchId] : restoreAsk,
-            }));
-          }
-        : undefined,
+      onFailed:
+        restoreAsk && recoveryId
+          ? () => {
+              setAskDrafts((current) => ({
+                ...current,
+                [batchId]: restoreBatchAskDraft(current[batchId], restoreAsk, recoveryId),
+              }));
+            }
+          : undefined,
+      onRecovered:
+        restoreAsk && recoveryId
+          ? () => {
+              setAskDrafts((current) => ({
+                ...current,
+                [batchId]: clearRecoveredBatchAskDraft(
+                  current[batchId],
+                  recoveryId,
+                  restoreAsk.text,
+                ),
+              }));
+            }
+          : undefined,
     };
   };
 
@@ -735,7 +752,7 @@ export function InboxList(props: {
           bots={bots}
           nowMs={nowMs}
           prLiveByEntryId={liveByEntryId}
-          askDraft={askDrafts[barBatch.id] ?? EMPTY_ASK_DRAFT}
+          askDraft={askDrafts[barBatch.id] ?? EMPTY_BATCH_ASK_DRAFT}
           onAskDraftChange={(draft) =>
             setAskDrafts((current) => ({ ...current, [barBatch.id]: draft }))
           }
@@ -815,8 +832,8 @@ export function InboxList(props: {
           }}
           onAskSubmit={(text) => {
             if (!actions) return;
-            const priorDraft = askDrafts[barBatch.id] ?? EMPTY_ASK_DRAFT;
-            const { onUndo, onFailed } = captureUndo(barBatch.id, {
+            const priorDraft = askDrafts[barBatch.id] ?? EMPTY_BATCH_ASK_DRAFT;
+            const { onUndo, onFailed, onRecovered } = captureUndo(barBatch.id, {
               ...priorDraft,
               open: true,
               text,
@@ -828,11 +845,13 @@ export function InboxList(props: {
             actions.batchAsk({
               targets,
               text,
+              replaceKey: `ask:${barBatch.id}`,
               summary: gt`Sending to ${{ count: String(targets.length) }}`,
               formatPartial: (ok, fail) =>
                 gt`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`,
               onUndo,
               onFailed,
+              onRecovered,
             });
           }}
         />

@@ -4,9 +4,12 @@ import {
   canBatchSnoozeEntries,
   commonBatchDecisionOptions,
   describeBatchAskScope,
+  editBatchAskDraft,
+  EMPTY_BATCH_ASK_DRAFT,
   EMPTY_BATCH_SELECTION,
   evaluateBatchPullRequestShip,
   evaluatePullRequestShipGate,
+  type ForkInboxBatchAskDraft,
   forkInboxBotKey,
   type ForkInboxBatchSelection,
   type ForkInboxEntry,
@@ -51,17 +54,9 @@ import { dismissKeyboard } from "../../ui/uikit.ts";
 import { pullRequestTarget } from "../pull-requests/pullRequestDiff.ts";
 import { InboxKindIcon } from "./InboxFacts.tsx";
 
-export interface NitroBatchAskDraft {
-  readonly open: boolean;
-  readonly text: string;
-  readonly scopeSignature: string | null;
-}
+export type NitroBatchAskDraft = ForkInboxBatchAskDraft;
 
-export const EMPTY_NITRO_ASK_DRAFT: NitroBatchAskDraft = {
-  open: false,
-  text: "",
-  scopeSignature: null,
-};
+export const EMPTY_NITRO_ASK_DRAFT: NitroBatchAskDraft = EMPTY_BATCH_ASK_DRAFT;
 
 interface NitroInboxBatchState {
   readonly scopeKey: string;
@@ -672,7 +667,11 @@ export function InboxNitroBatchBar(props: {
     if (!trimmed) return;
     if (scopeChanged) {
       setScopeConfirmedSig(askScope.signature);
-      props.onAskDraftChange({ ...askDraft, scopeSignature: askScope.signature });
+      props.onAskDraftChange({
+        open: askDraft.open,
+        text: askDraft.text,
+        scopeSignature: askScope.signature,
+      });
       return;
     }
     dismissKeyboard();
@@ -690,7 +689,7 @@ export function InboxNitroBatchBar(props: {
             {scopeChanged ? (
               <Text fontSize={13} color={theme.warning}>
                 {m(
-                  msg`Selection changed (${{ count: String(askScope.count) }} selected). Tap again to confirm.`,
+                  msg`Selection changed (${{ count: String(askScope.count) }} selected). Confirm selection before sending.`,
                 )}
               </Text>
             ) : null}
@@ -727,11 +726,8 @@ export function InboxNitroBatchBar(props: {
                 }}
                 onChange={(change) => {
                   displayed.current = change.text;
-                  props.onAskDraftChange({
-                    open: true,
-                    text: change.text,
-                    scopeSignature: askDraft.scopeSignature ?? askScope.signature,
-                  });
+                  const next = editBatchAskDraft(askDraft, change.text, askScope.signature);
+                  if (next !== askDraft) props.onAskDraftChange(next);
                 }}
                 onPasteImages={() => {}}
                 onSelectionChange={() => {}}
@@ -870,8 +866,8 @@ export function InboxNitroBatchBar(props: {
                 accessibilityTitle={m(msg("Ask"))}
                 onPress={() =>
                   props.onAskDraftChange({
+                    ...askDraft,
                     open: true,
-                    text: askDraft.text,
                     scopeSignature: askDraft.scopeSignature ?? askScope.signature,
                   })
                 }

@@ -1812,13 +1812,31 @@ export function createForkInboxActions(
       readonly text: string;
       readonly summary: string;
       readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly replaceKey?: string | undefined;
       readonly onUndo?: (() => void) | undefined;
       readonly onFailed?: (() => void) | undefined;
+      readonly onRecovered?: (() => void) | undefined;
       readonly onLeave?: (() => void) | undefined;
     }) {
-      const { targets, text, summary, formatPartial, onUndo, onFailed, onLeave } = input;
+      const {
+        targets,
+        text,
+        summary,
+        formatPartial,
+        replaceKey,
+        onUndo,
+        onFailed,
+        onRecovered,
+        onLeave,
+      } = input;
       const trimmed = text.trim();
       if (targets.length === 0 || !trimmed) return;
+      const recoverySlot =
+        replaceKey ??
+        `ask:${[...targets]
+          .map((target) => target.versionId)
+          .sort()
+          .join(",")}`;
       const runSubset = async (
         subset: readonly ForkInboxBatchAskTarget[],
         priorSucceeded: number,
@@ -1908,10 +1926,12 @@ export function createForkInboxActions(
         label: summary,
         summary,
         batch: true,
+        replaceKey: recoverySlot,
         staysOpen: true,
         closes: [],
         onUndo,
         onFailed,
+        onRecovered,
         onLeave,
         dispatch: () => runSubset(targets, 0),
       });

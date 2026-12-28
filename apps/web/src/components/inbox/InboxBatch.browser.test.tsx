@@ -706,11 +706,161 @@ describe("Inbox grouped batches", () => {
       .element(screen.getByRole("textbox", { name: "Ask Saved Watcher" }))
       .toHaveValue("Tag both as Q1");
 
-    // Clicking Retry dispatches the failed consolidated batch feedback
+    // Clicking Retry dispatches the failed consolidated batch feedback AND clears the unchanged restored draft
     await page.getByRole("button", { name: /^Retry$/i }).click();
     await expect.poll(() => startedTurns).toHaveLength(1);
     expect(startedTurns[0]!.text).toContain("Tag both as Q1");
     expect(startedTurns[0]!.text).toContain("af1");
     expect(startedTurns[0]!.text).toContain("af2");
+    await expect.element(screen.getByRole("button", { name: /^Ask$/i })).toBeVisible();
+    await expect
+      .element(screen.getByRole("textbox", { name: "Ask Saved Watcher" }))
+      .not.toBeInTheDocument();
+  });
+
+  it("preserves newer Ask edits when Retry succeeds on the prior failed submission", async () => {
+    using _session = flushSessionGuard();
+    const entries = [
+      makeEntry("ar1", { title: "First recovery item", batchOptions: ["Keep", "Skip"] }),
+      makeEntry("ar2", { title: "Second recovery item", batchOptions: ["Keep", "Skip"] }),
+    ];
+    // Fail twice: first for the Retry-preserves-newer-edit path, second for the replacement-retires-Retry path
+    const { actions, startedTurns } = createTestActions({ failStartTurnCount: 1 });
+
+    await using screen = await render(
+      <RegistryContext value={appAtomRegistry}>
+        <div className="flex h-140 w-96 flex-col">
+          <InboxList
+            inbox={{
+              open: entries,
+              bots: [],
+              snoozed: [],
+              waiting: [],
+              updates: [],
+              briefings: [],
+              more: 0,
+              nowMs: NOW_MS,
+              reach: { pending: false, unreached: [] },
+            }}
+            bots={bots}
+            places={places}
+            filters={[]}
+            search=""
+            grouping="priority"
+            sort="due"
+            selected={null}
+            settled={null}
+            onSelect={() => {}}
+            placed={placeForkInbox({ open: entries, updates: [] }, NOW_MS)}
+            onUpdate={() => {}}
+            actions={actions}
+          />
+          <UndoStatus reading={null} />
+        </div>
+      </RegistryContext>,
+    );
+
+    // 1. Trigger total Ask failure
+    await screen.getByRole("button", { name: /Saved Watcher.*2/i }).click();
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    await screen.getByRole("button", { name: /^Ask$/i }).click();
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Ask Saved Watcher" }),
+      "Original ask",
+    );
+    {
+      using _timers = fakeTimers();
+      await screen.getByRole("button", { name: "Send to 2" }).click();
+      await vi.advanceTimersByTimeAsync(6_000);
+    }
+    await expect.element(page.getByText("0 sent, 2 failed")).toBeVisible();
+
+    // Reselect and edit the restored Ask draft
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    const askBox = screen.getByRole("textbox", { name: "Ask Saved Watcher" });
+    await expect.element(askBox).toHaveValue("Original ask");
+    await userEvent.clear(askBox);
+    await userEvent.type(askBox, "Newer follow-up");
+
+    // Clicking Retry sends the original failed submission and preserves the newer edited draft
+    await page.getByRole("button", { name: /^Retry$/i }).click();
+    await expect.poll(() => startedTurns).toHaveLength(1);
+    expect(startedTurns[0]!.text).toContain("Original ask");
+    await expect.element(askBox).toHaveValue("Newer follow-up");
+  });
+
+  it("retires stale Ask Retry immediately when sending a replacement edited draft", async () => {
+    using _session = flushSessionGuard();
+    const entries = [
+      makeEntry("as1", { title: "First replace item", batchOptions: ["Keep", "Skip"] }),
+      makeEntry("as2", { title: "Second replace item", batchOptions: ["Keep", "Skip"] }),
+    ];
+    const { actions, startedTurns } = createTestActions({ failStartTurnCount: 1 });
+
+    await using screen = await render(
+      <RegistryContext value={appAtomRegistry}>
+        <div className="flex h-140 w-96 flex-col">
+          <InboxList
+            inbox={{
+              open: entries,
+              bots: [],
+              snoozed: [],
+              waiting: [],
+              updates: [],
+              briefings: [],
+              more: 0,
+              nowMs: NOW_MS,
+              reach: { pending: false, unreached: [] },
+            }}
+            bots={bots}
+            places={places}
+            filters={[]}
+            search=""
+            grouping="priority"
+            sort="due"
+            selected={null}
+            settled={null}
+            onSelect={() => {}}
+            placed={placeForkInbox({ open: entries, updates: [] }, NOW_MS)}
+            onUpdate={() => {}}
+            actions={actions}
+          />
+          <UndoStatus reading={null} />
+        </div>
+      </RegistryContext>,
+    );
+
+    await screen.getByRole("button", { name: /Saved Watcher.*2/i }).click();
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    await screen.getByRole("button", { name: /^Ask$/i }).click();
+    await userEvent.type(screen.getByRole("textbox", { name: "Ask Saved Watcher" }), "Stale ask");
+    {
+      using _timers = fakeTimers();
+      await screen.getByRole("button", { name: "Send to 2" }).click();
+      await vi.advanceTimersByTimeAsync(6_000);
+    }
+    await expect.element(page.getByText("0 sent, 2 failed")).toBeVisible();
+
+    // Reselect, edit restored draft, change selection to 1 item, confirm scope, and send replacement
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    const askBox = screen.getByRole("textbox", { name: "Ask Saved Watcher" });
+    await userEvent.clear(askBox);
+    await userEvent.type(askBox, "Updated ask for one");
+    await screen.getByRole("checkbox", { name: "Select Second replace item" }).click();
+    await screen.getByRole("button", { name: "Confirm selection" }).click();
+
+    {
+      using _timers = fakeTimers();
+      await screen.getByRole("button", { name: "Send to 1" }).click();
+      // Stale Retry row disappears immediately upon submitting the replacement Ask
+      await expect.element(page.getByText("0 sent, 2 failed")).not.toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: /^Retry$/i })).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(6_000);
+    }
+
+    await expect.poll(() => startedTurns).toHaveLength(1);
+    expect(startedTurns[0]!.text).toContain("Updated ask for one");
+    expect(startedTurns[0]!.text).toContain("First replace item");
+    expect(startedTurns[0]!.text).not.toContain("Second replace item");
   });
 });

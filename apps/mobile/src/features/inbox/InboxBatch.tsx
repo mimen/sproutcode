@@ -4,9 +4,12 @@ import {
   canBatchSnoozeEntries,
   commonBatchDecisionOptions,
   describeBatchAskScope,
+  editBatchAskDraft,
+  EMPTY_BATCH_ASK_DRAFT,
   EMPTY_BATCH_SELECTION,
   evaluateBatchPullRequestShip,
   evaluatePullRequestShipGate,
+  type ForkInboxBatchAskDraft,
   forkInboxBotKey,
   type ForkInboxBatchSelection,
   type ForkInboxEntry,
@@ -47,17 +50,9 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestTarget } from "../pull-requests/usePullRequestDiff";
 import { InboxKindIcon } from "./InboxFacts";
 
-export interface MobileBatchAskDraft {
-  readonly open: boolean;
-  readonly text: string;
-  readonly scopeSignature: string | null;
-}
+export type MobileBatchAskDraft = ForkInboxBatchAskDraft;
 
-export const EMPTY_MOBILE_ASK_DRAFT: MobileBatchAskDraft = {
-  open: false,
-  text: "",
-  scopeSignature: null,
-};
+export const EMPTY_MOBILE_ASK_DRAFT: MobileBatchAskDraft = EMPTY_BATCH_ASK_DRAFT;
 
 interface MobileInboxBatchState {
   readonly scopeKey: string;
@@ -602,11 +597,7 @@ export function InboxMobileBatchBar(props: {
                 placeholder={askPlaceholder}
                 placeholderTextColor={colors["--color-foreground-muted"]}
                 onChangeText={(text) =>
-                  props.onAskDraftChange({
-                    open: true,
-                    text,
-                    scopeSignature: askDraft.scopeSignature ?? askScope.signature,
-                  })
+                  props.onAskDraftChange(editBatchAskDraft(askDraft, text, askScope.signature))
                 }
                 returnKeyType="send"
                 onSubmitEditing={() => {
@@ -614,7 +605,11 @@ export function InboxMobileBatchBar(props: {
                   if (!trimmed) return;
                   if (scopeChanged) {
                     setScopeConfirmedSig(askScope.signature);
-                    props.onAskDraftChange({ ...askDraft, scopeSignature: askScope.signature });
+                    props.onAskDraftChange({
+                      open: askDraft.open,
+                      text: askDraft.text,
+                      scopeSignature: askScope.signature,
+                    });
                     return;
                   }
                   props.onAskSubmit(trimmed);
@@ -634,7 +629,11 @@ export function InboxMobileBatchBar(props: {
                   if (!trimmed) return;
                   if (scopeChanged) {
                     setScopeConfirmedSig(askScope.signature);
-                    props.onAskDraftChange({ ...askDraft, scopeSignature: askScope.signature });
+                    props.onAskDraftChange({
+                      open: askDraft.open,
+                      text: askDraft.text,
+                      scopeSignature: askScope.signature,
+                    });
                     return;
                   }
                   props.onAskSubmit(trimmed);
@@ -718,8 +717,8 @@ export function InboxMobileBatchBar(props: {
               accessibilityRole="button"
               onPress={() =>
                 props.onAskDraftChange({
+                  ...askDraft,
                   open: true,
-                  text: askDraft.text,
                   scopeSignature: askDraft.scopeSignature ?? askScope.signature,
                 })
               }

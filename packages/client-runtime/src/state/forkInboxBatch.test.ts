@@ -19,16 +19,21 @@ import {
 import {
   batchSelectAllState,
   canBatchDismissEntries,
+  clearRecoveredBatchAskDraft,
   commonBatchDecisionOptions,
   describeBatchAskScope,
+  editBatchAskDraft,
+  EMPTY_BATCH_ASK_DRAFT,
   EMPTY_BATCH_SELECTION,
   evaluateBatchPullRequestShip,
+  type ForkInboxBatchAskDraft,
   forkInboxBatchEligibility,
   forkInboxBatchLines,
   type ForkInboxPullRequestLiveState,
   reconcileBatchSelection,
   requestBatchAskTargets,
   requestBatchMemberRefs,
+  restoreBatchAskDraft,
   selectedBatchEntries,
   toggleBatchItemSelection,
   toggleBatchSelectAll,
@@ -384,6 +389,7 @@ describe("batch Undo, Ask dispatch, and partial-failure Retry", () => {
     const responded: { requestId: string; answers: unknown }[] = [];
     const startedTurns: { threadId: string; text: string }[] = [];
     const failOnce = new Set<string>();
+    let failStartTurns = 0;
     const items = new Map<string, { revision: number; confirm?: boolean; options: string[] }>();
 
     const ok = AsyncResult.success({});
@@ -398,6 +404,10 @@ describe("batch Undo, Ask dispatch, and partial-failure Retry", () => {
       },
       dismiss: async () => ok,
       startTurn: async ({ input }) => {
+        if (failStartTurns > 0) {
+          failStartTurns -= 1;
+          return AsyncResult.fail(new Error("Thread offline"));
+        }
         startedTurns.push({ threadId: input.threadId, text: input.message.text });
         return ok;
       },
@@ -459,7 +469,18 @@ describe("batch Undo, Ask dispatch, and partial-failure Retry", () => {
     };
 
     const actions = createForkInboxActions(client, session);
-    return { registry, session, actions, responded, startedTurns, failOnce, items };
+    return {
+      registry,
+      session,
+      actions,
+      responded,
+      startedTurns,
+      failOnce,
+      setFailStartTurns: (count: number) => {
+        failStartTurns = count;
+      },
+      items,
+    };
   }
 
   it("retries ONLY failed items on partial failure without replaying successes", async () => {
@@ -638,5 +659,117 @@ describe("batch Undo, Ask dispatch, and partial-failure Retry", () => {
     expect(h.registry.get(h.session.stateAtom).pending).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(h.responded).toHaveLength(0);
+  });
+
+  it("ties Ask recovery to the failed submission: clears unchanged draft on Retry, preserves edits, and retires Retry on replacement", async () => {
+    const h = makeHarness();
+    const s1 = makeEntry("rec-1", {
+      threadId: ThreadId.make("t-watcher"),
+      botId: "watcher",
+      title: "First save",
+      version: "1",
+    });
+    const s2 = makeEntry("rec-2", {
+      threadId: ThreadId.make("t-watcher"),
+      botId: "watcher",
+      title: "Second save",
+      version: "1",
+    });
+    h.items.set("rec-1", { revision: 1, confirm: false, options: ["Keep"] });
+    h.items.set("rec-2", { revision: 1, confirm: false, options: ["Keep"] });
+
+    // Path 1: Retry succeeds with unchanged restored draft -> clears restored draft
+    let draft: ForkInboxBatchAskDraft = EMPTY_BATCH_ASK_DRAFT;
+    const targets = requestBatchAskTargets([s1, s2]);
+    h.setFailStartTurns(1);
+    h.actions.batchAsk({
+      targets,
+      text: "Original prompt",
+      replaceKey: "ask:batch-1",
+      summary: "Sending to 2",
+      formatPartial: (ok, fail) => `${ok} sent, ${fail} failed`,
+      onFailed: () => {
+        draft = restoreBatchAskDraft(
+          draft,
+          { text: "Original prompt", scopeSignature: "sig-1" },
+          "r1",
+        );
+      },
+      onRecovered: () => {
+        draft = clearRecoveredBatchAskDraft(draft, "r1", "Original prompt");
+      },
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(h.registry.get(h.session.stateAtom).partialFailures).toHaveLength(1);
+    expect(draft).toMatchObject({ open: true, text: "Original prompt", recoveryId: "r1" });
+
+    const failureId = h.registry.get(h.session.stateAtom).partialFailures[0]!.id;
+    expect(await h.session.retryPartial(failureId)).toBe(true);
+    expect(draft).toEqual(EMPTY_BATCH_ASK_DRAFT);
+    expect(h.startedTurns).toHaveLength(1);
+
+    // Path 2: User edits restored draft, then clicks Retry -> Retry succeeds and preserves newer edits
+    h.setFailStartTurns(1);
+    h.actions.batchAsk({
+      targets,
+      text: "Second prompt",
+      replaceKey: "ask:batch-1",
+      summary: "Sending to 2",
+      formatPartial: (ok, fail) => `${ok} sent, ${fail} failed`,
+      onFailed: () => {
+        draft = restoreBatchAskDraft(
+          draft,
+          { text: "Second prompt", scopeSignature: "sig-1" },
+          "r2",
+        );
+      },
+      onRecovered: () => {
+        draft = clearRecoveredBatchAskDraft(draft, "r2", "Second prompt");
+      },
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(draft.recoveryId).toBe("r2");
+    draft = editBatchAskDraft(draft, "Newer edited prompt", "sig-1");
+    expect(draft.recoveryId).toBeUndefined();
+
+    const failureId2 = h.registry.get(h.session.stateAtom).partialFailures[0]!.id;
+    expect(await h.session.retryPartial(failureId2)).toBe(true);
+    expect(draft).toMatchObject({ open: true, text: "Newer edited prompt" });
+
+    // Path 3: User edits restored draft and submits replacement -> retires stale Retry immediately
+    draft = EMPTY_BATCH_ASK_DRAFT;
+    h.setFailStartTurns(1);
+    h.actions.batchAsk({
+      targets,
+      text: "Third prompt",
+      replaceKey: "ask:batch-1",
+      summary: "Sending to 2",
+      formatPartial: (ok, fail) => `${ok} sent, ${fail} failed`,
+      onFailed: () => {
+        draft = restoreBatchAskDraft(
+          draft,
+          { text: "Third prompt", scopeSignature: "sig-1" },
+          "r3",
+        );
+      },
+      onRecovered: () => {
+        draft = clearRecoveredBatchAskDraft(draft, "r3", "Third prompt");
+      },
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(h.registry.get(h.session.stateAtom).partialFailures).toHaveLength(1);
+    draft = editBatchAskDraft(draft, "Replacement prompt", "sig-1");
+
+    h.actions.batchAsk({
+      targets: requestBatchAskTargets([s1]),
+      text: draft.text,
+      replaceKey: "ask:batch-1",
+      summary: "Sending to 1",
+      formatPartial: (ok, fail) => `${ok} sent, ${fail} failed`,
+    });
+    // Stale Retry retired immediately on replacement submit
+    expect(h.registry.get(h.session.stateAtom).partialFailures).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(h.startedTurns.at(-1)!.text).toContain("Replacement prompt");
   });
 });

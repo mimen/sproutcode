@@ -111,10 +111,14 @@ export interface ForkInboxSubmission<Job> {
   readonly summary?: string | undefined;
   /** Batch submissions keep their 6s Undo window across navigation and cancel safely on restart if unpersisted. */
   readonly batch?: boolean | undefined;
+  /** Recovery slot key; submitting a replacement with the same key retires stale partial Retry rows. */
+  readonly replaceKey?: string | undefined;
   /** Called when taken back during the Undo window to restore selection, focus, and Ask draft. */
   readonly onUndo?: (() => void) | undefined;
   /** Called when a batch submission fails completely after the Undo window (e.g. restore Ask draft without overwriting newer edits). */
   readonly onFailed?: (() => void) | undefined;
+  /** Called when retrying a failed batch submission succeeds so unchanged restored drafts can clear. */
+  readonly onRecovered?: (() => void) | undefined;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
@@ -278,8 +282,11 @@ export function createForkInboxSession<Job = never>(options: {
     {
       readonly failure: ForkInboxPartialFailure;
       readonly retry: () => Promise<ForkInboxOutcome>;
+      readonly replaceKey?: string | undefined;
+      readonly onRecovered?: (() => void) | undefined;
     }
   >();
+  const latestByReplaceKey = new Map<string, string>();
   const stamp = Date.now().toString(36);
   let nextId = 0;
   let stored: Promise<void> = Promise.resolve();
@@ -463,17 +470,23 @@ export function createForkInboxSession<Job = never>(options: {
     }
     if (outcome.type === "partial") {
       waiting.delete(id);
-      partials.set(id, {
-        failure: {
-          id,
-          summary: outcome.summary,
-          succeeded: outcome.succeeded,
-          failed: outcome.failed,
-          failedCloses: outcome.failedCloses,
-          error: outcome.error,
-        },
-        retry: outcome.retry,
-      });
+      const superseded =
+        submission.replaceKey !== undefined && latestByReplaceKey.get(submission.replaceKey) !== id;
+      if (!superseded) {
+        partials.set(id, {
+          failure: {
+            id,
+            summary: outcome.summary,
+            succeeded: outcome.succeeded,
+            failed: outcome.failed,
+            failedCloses: outcome.failedCloses,
+            error: outcome.error,
+          },
+          retry: outcome.retry,
+          ...(submission.replaceKey ? { replaceKey: submission.replaceKey } : {}),
+          ...(submission.onRecovered ? { onRecovered: submission.onRecovered } : {}),
+        });
+      }
       publish();
       // Succeeded items stay settled; failed items reopen with their error.
       const succeededCloses = submission.closes.filter(
@@ -485,7 +498,7 @@ export function createForkInboxSession<Job = never>(options: {
         }));
       }
       reopen(outcome.failedCloses, outcome.error);
-      if (outcome.succeeded === 0) submission.onFailed?.();
+      if (!superseded && outcome.succeeded === 0) submission.onFailed?.();
       return;
     }
     entry.uncertain ||= outcome.type === "unknown";
@@ -538,6 +551,12 @@ export function createForkInboxSession<Job = never>(options: {
     stateAtom,
     submit(submission: ForkInboxSubmission<Job>) {
       const id = `${stamp}-${++nextId}`;
+      if (submission.replaceKey) {
+        latestByReplaceKey.set(submission.replaceKey, id);
+        for (const [oldPartialId, record] of partials) {
+          if (record.replaceKey === submission.replaceKey) partials.delete(oldPartialId);
+        }
+      }
       // Whatever the user does with it now, a send of it that came back is over.
       for (const [old, entry] of waiting)
         if (
@@ -634,20 +653,27 @@ export function createForkInboxSession<Job = never>(options: {
             [...state.closed].filter((closed) => !record.failure.failedCloses.includes(closed)),
           ),
         }));
+        record.onRecovered?.();
         return true;
       }
       if (outcome.type === "partial") {
-        partials.set(id, {
-          failure: {
-            id,
-            summary: outcome.summary,
-            succeeded: outcome.succeeded,
-            failed: outcome.failed,
-            failedCloses: outcome.failedCloses,
-            error: outcome.error,
-          },
-          retry: outcome.retry,
-        });
+        const superseded =
+          record.replaceKey !== undefined && latestByReplaceKey.get(record.replaceKey) !== id;
+        if (!superseded) {
+          partials.set(id, {
+            failure: {
+              id,
+              summary: outcome.summary,
+              succeeded: outcome.succeeded,
+              failed: outcome.failed,
+              failedCloses: outcome.failedCloses,
+              error: outcome.error,
+            },
+            retry: outcome.retry,
+            ...(record.replaceKey ? { replaceKey: record.replaceKey } : {}),
+            ...(record.onRecovered ? { onRecovered: record.onRecovered } : {}),
+          });
+        }
         publish();
         const recovered = record.failure.failedCloses.filter(
           (closed) => !outcome.failedCloses.includes(closed),

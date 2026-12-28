@@ -18,6 +18,7 @@ import {
   type BatchMemberRef,
   batchSelectAllState,
   clearBatchSelection,
+  clearRecoveredBatchAskDraft,
   EMPTY_BATCH_SELECTION,
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -30,6 +31,7 @@ import {
   reconcileBatchSelection,
   requestBatchAskTargets,
   requestBatchMemberRefs,
+  restoreBatchAskDraft,
   selectedBatchEntries,
   selectedBatchUpdates,
   toggleBatchItemSelection,
@@ -281,8 +283,10 @@ export function InboxList(props: {
       ? selectedBatchUpdates(reconciledSelection, barBatch)
       : [];
 
+  const recoverySeqRef = useRef(0);
   const captureUndo = (batchId: string, restoreAsk?: MobileBatchAskDraft) => {
     const picked = reconciledSelection[batchId];
+    const recoveryId = restoreAsk ? `${batchId}:${++recoverySeqRef.current}` : undefined;
     setBatchState((current) => ({
       ...current,
       selection: clearBatchSelection(current.selection, batchId),
@@ -301,27 +305,44 @@ export function InboxList(props: {
             ? {
                 askDrafts: {
                   ...current.askDrafts,
-                  [batchId]: current.askDrafts[batchId]?.text.trim()
-                    ? current.askDrafts[batchId]
-                    : restoreAsk,
+                  [batchId]: restoreBatchAskDraft(current.askDrafts[batchId], restoreAsk),
                 },
               }
             : {}),
         }));
       },
-      onFailed: restoreAsk
-        ? () => {
-            setBatchState((current) => ({
-              ...current,
-              askDrafts: {
-                ...current.askDrafts,
-                [batchId]: current.askDrafts[batchId]?.text.trim()
-                  ? current.askDrafts[batchId]
-                  : restoreAsk,
-              },
-            }));
-          }
-        : undefined,
+      onFailed:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(
+                    current.askDrafts[batchId],
+                    restoreAsk,
+                    recoveryId,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+      onRecovered:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: clearRecoveredBatchAskDraft(
+                    current.askDrafts[batchId],
+                    recoveryId,
+                    restoreAsk.text,
+                  ),
+                },
+              }));
+            }
+          : undefined,
     };
   };
   const toggle = (set: typeof setUnfolded, id: string) =>
@@ -755,7 +776,7 @@ export function InboxList(props: {
           }}
           onAskSubmit={(text) => {
             const priorDraft = effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_MOBILE_ASK_DRAFT;
-            const { onUndo, onFailed } = captureUndo(barBatch.id, {
+            const { onUndo, onFailed, onRecovered } = captureUndo(barBatch.id, {
               ...priorDraft,
               open: true,
               text,
@@ -767,11 +788,13 @@ export function InboxList(props: {
             inboxActions.batchAsk({
               targets,
               text,
+              replaceKey: `ask:${barBatch.id}`,
               summary: gt`Sending to ${{ count: String(targets.length) }}`,
               formatPartial: (ok, fail) =>
                 gt`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`,
               onUndo,
               onFailed,
+              onRecovered,
             });
           }}
         />
