@@ -46,7 +46,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | inbox: verify direct exposure of T3 questions; live-turn-guard: the upstream steering test expects rejected user steers to remain pending |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries; live-turn-guard: keep rejected user steers pending and bound app-server control/steer/rollback/fork RPCs with `withAppServerDeadline` |
 | `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks |
-| `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape |
+| `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape; inbox: the undo key takes back an answer shown as just sent before the last thread action |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
 | `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
 | `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation |
@@ -109,7 +109,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ProviderSessionManager.ts` | inbox: validate the live tool credential for the requesting thread and re-issue drifted credentials via `forkMcpCredential.ts` on warm session reuse |
 | `apps/server/src/orchestration-v2/ProviderSessionManager.test.ts` | inbox: verify active, stale, and post-provider-switch credentials |
 | `packages/client-runtime/src/state/threadRequests.ts` | inbox: select an asynchronous question without blocking chat |
-| `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the attached question, and a card answers its own |
+| `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the attached question, a card answers its own, and both send and dismiss through the Inbox's session |
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
 | `apps/web/src/components/chat/ThreadDetailsCard.tsx` | inbox: draws `forkBelow`, the Requests box, after the inline card |
 | `apps/web/src/components/chat/ThreadDetailsPanel.tsx` | inbox: passes the thread's open requests to the box under its card |

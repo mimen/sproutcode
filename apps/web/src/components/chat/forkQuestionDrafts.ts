@@ -190,10 +190,6 @@ export function keepUnsentReplies(event: ThreadRequestsResolved): ThreadRequests
   return result.event;
 }
 
-/** The question closed while this client's answer was on its way, so the reply is still here. */
-export const replyWasKept = (threadRef: ScopedThreadRef, requestId: RuntimeRequestId) =>
-  keptReplies.has(userInputDraftKey(threadRef.environmentId, threadRef.threadId, requestId));
-
 export function discardReply(threadRef: ScopedThreadRef, requestId: RuntimeRequestId): void {
   const { environmentId, threadId } = threadRef;
   const key = userInputDraftKey(environmentId, threadId, requestId);
@@ -241,6 +237,22 @@ export function restoreReplyText(
   usePendingUserInputAnswers.setState({
     [key]: { ...rest, [question.id]: setPendingUserInputCustomAnswer(question, undefined, text) },
   });
+}
+
+/** Sets what is typed as the answer to a question, as if the user had typed it there. */
+export function writeReply(
+  { environmentId, threadId }: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  question: PendingUserInputQuestion,
+  text: string,
+): void {
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  usePendingUserInputAnswers.setState((state) => ({
+    [key]: {
+      ...state[key],
+      [question.id]: setPendingUserInputCustomAnswer(question, state[key]?.[question.id], text),
+    },
+  }));
 }
 
 /** Moves a held reply to the question's new version, unless that version already has one. */
