@@ -30,6 +30,8 @@ GitHub shows [the fork's README](.github/README.md) in place of upstream's untou
 
 For example, [server.ts](apps/server/src/server.ts) calls `ForkServer.reactors.pipe(Layer.provide(layerPullRequestService))`. Add the next job in [forkServer.ts](apps/server/src/forkServer.ts). Registering every job separately in the upstream startup chain would make each change to that chain another merge to review.
 
+Add beside upstream's lines instead of changing them. Half of what collides in an update is a line of upstream's that we changed or re-indented. Compute a value before the line, wrap the result after it, or return early from a call into a fork file. If a file ends up with more changed upstream lines than in the last release, the check asks why, and a commit message answers with `Upstream-Changed: <path> <why>`.
+
 If a hook needs more than six significant lines in one edit, move the branching and argument preparation behind a function or component. If the caller owns state you need, pass it through a narrow interface. Do not split one change into several edits to get past the limit.
 
 Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
