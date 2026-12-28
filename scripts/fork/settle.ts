@@ -6,12 +6,30 @@
 // both in place and leaves the file open to be read. It never picks one of two versions of a line.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 
-import ts from "typescript-legacy";
+import type Typescript from "typescript-legacy";
 
-import { git } from "./edits.ts";
+const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+  NodeChildProcess.execFileSync("git", args, { cwd, encoding: "utf8" });
+
+/** An update starts in a fresh worktree without packages, so any other checkout's do as well. */
+function typescript(): typeof Typescript {
+  const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
+  const checkouts = git(here, "worktree", "list", "--porcelain").matchAll(/^worktree (.+)$/gm);
+  const others = [...checkouts].map((match) => NodePath.join(match[1]!, "scripts"));
+  for (const folder of [here, ...others])
+    try {
+      return NodeModule.createRequire(NodePath.join(folder, "package.json"))("typescript-legacy");
+    } catch {
+      // Not installed there.
+    }
+  throw new Error("The packages are missing. Run `vp install` here, then start settle.ts again.");
+}
+const ts = typescript();
 
 const BLOCK =
   /^<{7}(?: [^\n]*)?\n([\s\S]*?)^\|{7}(?: [^\n]*)?\n([\s\S]*?)^={7}\n([\s\S]*?)^>{7}(?: [^\n]*)?(?:\n|$)/gm;
