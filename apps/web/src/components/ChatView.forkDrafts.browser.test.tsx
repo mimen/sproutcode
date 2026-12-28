@@ -345,12 +345,11 @@ it.each([
     using _environment = installFakeEnvironment([thread], { acceptCommands: true });
     await using _app = await openThread(thread);
 
-    if (owner === "reply") {
-      await userEvent.click(row("Venue"));
-      await userEvent.click(page.getByRole("button", { name: /Venue yes/ }));
-    }
+    if (owner === "reply") await userEvent.click(row("Venue"));
     await userEvent.click(editor);
     await userEvent.keyboard("Typed");
+    // Picked after the words, so it goes out with them and with those still to be spoken.
+    if (owner === "reply") await userEvent.click(page.getByRole("button", { name: /Venue yes/ }));
     await userEvent.click(page.getByRole("button", { name: "Start voice input" }));
     await expect.element(page.getByRole("button", { name: /^Stop/ })).toBeVisible();
 
@@ -482,6 +481,8 @@ it("picking the answer sends it and opens the next, and Undo brings it back", as
 
   // Turned off, a pick waits for Send.
   updateClientSettings({ forkSendOnPick: false });
+  await userEvent.click(option("Fee"));
+  await expect.element(option("Fee")).toHaveAttribute("aria-pressed", "false");
   expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
   await sendIt();
   expect(pending()).toEqual(["answer Fee"]);
