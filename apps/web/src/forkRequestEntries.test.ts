@@ -85,10 +85,10 @@ it("changes nothing without another decision, and lets a withdrawn request list 
     expect(placeForkRequests(entries)).toBe(entries);
 });
 
-it("keeps what was replaced when the question that is open now sits on the composer", () => {
+it("places a question with a short context like any other", () => {
   const short = version(2, "Book the loft?", 7, { forkContext: "It holds sixty." });
   const placed = placeForkRequests(chat(asked([version(1, "Book the barn?", 2), short])));
-  expect(ids(placed)).toEqual(["first", "venue:v1", "second", "third", "fourth"]);
+  expect(ids(placed)).toEqual(["first", "venue:v1", "second", "third", "venue", "fourth"]);
 });
 
 it("draws a bot's item where it was opened, until the thread has it", () => {

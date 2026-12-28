@@ -184,7 +184,7 @@ it("a reply outlives a revision and an answer given elsewhere without going anyw
     );
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
-  // The thread opens on its chat, and the button beside the composer opens the question.
+  // Without news the thread opens on its chat, and the button beside the composer opens the question.
   await userEvent.click(page.getByRole("button", { name: /^Open the first of/ }), {
     timeout: 5_000,
   });
@@ -252,7 +252,8 @@ function threadAskingAbout(name: string, topics: readonly string[]) {
 
 const editor = page.getByTestId("composer-editor");
 const send = page.getByRole("button", { name: "Submit message" });
-const choice = page.getByRole("button", { name: /Fifteen/ });
+/** The option on the composer, which shows its description. The chat has it as a button of its own. */
+const choice = page.getByRole("button", { name: /^Fifteen Low/ });
 const passage = (topic: string) =>
   document.querySelector(`[data-fork-request$=":${topic}"]`)?.textContent ?? "";
 const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
@@ -373,6 +374,8 @@ it("typed words leave a request open with its agent, whose reply brings it back"
   const mine = { ...said, id: messageId, from: "user", text: "Is the roof covered" };
   answered([mine], { waitingSince: said.at });
   await vi.waitFor(() => expect(passage("Venue")).toContain("Working for"));
+  // There is nothing to pick while the agent may be rewriting it.
+  expect(document.querySelector("[data-fork-request-options]")).toBeNull();
   await expect
     .element(page.getByRole("button", { name: /^Open the first/ }))
     .not.toBeInTheDocument();
@@ -535,7 +538,7 @@ it("a bot's item that was never in the chat is read, drawn at its end and answer
   await userEvent.click(page.getByRole("button", { name: "Back to the chat" }));
   expect(rows()).toHaveLength(1);
   await userEvent.click(line);
-  await userEvent.click(page.getByRole("button", { name: /Fifteen/ }));
+  await userEvent.click(choice);
   await vi.waitFor(() => expect(rows()[0]?.textContent).toContain("You chose Fifteen"));
   inboxSession.flush();
   await vi.waitFor(() =>

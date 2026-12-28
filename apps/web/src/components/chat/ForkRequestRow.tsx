@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkFoldedContext } from "./ForkFoldedContext";
+import { ForkRequestOptions } from "./ForkRequestOptions";
 import { ForkInboxHistory } from "./ForkInboxHistory";
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump";
 import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
@@ -114,6 +115,16 @@ function Passage({
     record?.topic ??
     question.question;
   const isShort = skipsChat(question);
+  /** Its question and options are on the composer. */
+  const isAttached = questions?.attached?.requestId === item.requestId;
+  const showsOptions =
+    request !== null &&
+    questions?.canOperate === true &&
+    !isAttached &&
+    !isAnsweredOnCard(question) &&
+    question.options.length > 0 &&
+    request.responseCapability !== "not_resumable" &&
+    !questions.answers.isLeaving(request);
   const tone =
     left === "answer" ? "text-success-foreground" : left ? "text-muted-foreground" : openTone;
   return (
@@ -158,10 +169,21 @@ function Passage({
         {left === "dismiss" && (
           <span className="shrink-0 text-xs text-muted-foreground">{gt`Dismissed`}</span>
         )}
-        {isActive && request && !left && questions?.canOperate && !isAnsweredOnCard(question) && (
-          <ForkRequestActions questions={questions} request={request} />
-        )}
+        {isActive &&
+          request &&
+          !left &&
+          questions?.canOperate &&
+          !isAnsweredOnCard(question) &&
+          // The composer has them beside a short one while it is open there.
+          !(isShort && isAttached) && (
+            <ForkRequestActions questions={questions} request={request} />
+          )}
       </div>
+      {request && !left && isShort && !isAttached && question.forkContext && (
+        <p dir="auto" className="text-sm text-muted-foreground wrap-anywhere">
+          {question.forkContext}
+        </p>
+      )}
       {!isShort && question.forkContext && (
         <ForkFoldedContext id={item.id} text={question.forkContext} isFoldable={!request}>
           <ChatMarkdown
@@ -199,6 +221,7 @@ function Passage({
         </div>
       )}
       {request && questions && <Exchange questions={questions} request={request} item={item} />}
+      {showsOptions && <ForkRequestOptions questions={questions} request={request} title={title} />}
       {request && questions?.threadRef && asksForAccess(question) && !left ? (
         <div className="mt-2">
           <ForkAccessQuestion

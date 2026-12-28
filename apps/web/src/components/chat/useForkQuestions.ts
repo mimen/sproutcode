@@ -26,10 +26,16 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import { createContext, use, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
+import {
+  composerDraftHasUserContent,
+  composerTargetKey,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { getClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { placeForkRequests } from "../../forkRequestEntries";
 import type { PendingUserInput, TimelineEntry } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
@@ -37,7 +43,9 @@ import { readForkInboxRow, refreshForkInbox } from "../../state/forkInbox";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { inboxSession } from "../inbox/inboxSession";
+import { hasActiveVoiceInput } from "../../speech/voiceInputSession";
 import type { ChatComposerHandle } from "./ChatComposer";
+import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat } from "./forkChatPlace";
 import { selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
@@ -58,9 +66,12 @@ import {
   useAnswering,
   writeReply,
 } from "./forkQuestionDrafts";
-import { isAnsweredOnCard, skipsChat } from "./forkRequestPlace";
+import { isAnsweredOnCard } from "./forkRequestPlace";
 import type { ForkTaskClick } from "./forkThreadTask";
 import { useForkThreadInbox } from "./forkThreadInbox";
+import { pendingDraftWork } from "./pendingDraftWork";
+import { hasPendingKeys } from "./pendingKeys";
+import { countPreparingComposerImages } from "./preparingComposerImages";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { useForkThreadAnswers } from "./useForkThreadAnswers";
 
@@ -77,6 +88,18 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
 type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 
 const NO_INPUTS: PendingUserInput[] = [];
+
+/** How long a pick in the chat shows on the composer before it goes out, as one made there does. */
+const PICK_DELAY_MS = 200;
+
+/** A key that puts something in a field, unlike Escape, an arrow or a shortcut. */
+const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
+  !ctrlKey &&
+  !metaKey &&
+  (key.length === 1 || ["Backspace", "Delete", "Process", "Dead", "Unidentified"].includes(key));
+
+/** What agents answered that has opened by itself, so that closing it keeps it closed. */
+const openedNews = new Set<string>();
 
 /** What an entry whose question is not read yet is answered on, by its category. */
 const CARD_KINDS: ReadonlySet<string> = new Set(["task", "access", "date"]);
@@ -166,7 +189,7 @@ export function useForkQuestions(
         : isReportedQuestion(entry) && !CARD_KINDS.has(entry.category),
       topic: (request && forkInboxLabel(request)) ?? "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
-      itemId: question ? (skipsChat(question) ? null : `item:${entry.key}`) : (card?.id ?? null),
+      itemId: question ? `item:${entry.key}` : (card?.id ?? null),
     };
   });
 
@@ -215,6 +238,10 @@ export function useForkQuestions(
     if (next.key === null || next.key === current.key) return;
     show(next.key);
   });
+  /** The timer of a pick made in the chat. */
+  const sending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const visited = useRef<string | null>(null);
+  const weighedNews = useRef(new Set<string>());
   const itemsKey = JSON.stringify([
     threadKey,
     items.map(({ key, request, onComposer }) => [key, request?.questions[0]?.id, onComposer]),
@@ -225,9 +252,12 @@ export function useForkQuestions(
     if (loaded) follow();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is everything that can change about the open requests
   }, [loaded, itemsKey, follow]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a thread always opens on its chat, so what was open in it is let go when the user leaves
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a thread opens on its chat unless an agent answered in it, so what was open is let go when the user leaves
   useLayoutEffect(
     () => () => {
+      visited.current = null;
+      weighedNews.current.clear();
+      if (sending.current !== null) clearTimeout(sending.current);
       if (threadKey !== null) useAnswering.setState({ [threadKey]: undefined });
     },
     [threadKey],
@@ -281,6 +311,66 @@ export function useForkQuestions(
     if (returned !== null) reopen(returned);
   }, [returned, reopen]);
 
+  /** What agents did with the user's words, one entry for each time. */
+  const news = items.flatMap((item) => {
+    const { request } = item;
+    if (!item.news || !request || !item.onComposer) return [];
+    const said = answers.exchangeOf(request).latest.at(-1)?.id;
+    return [{ item, id: [threadKey, item.key, request.questions[0]?.id, item.news, said].join() }];
+  });
+  const lastKeyAt = useRef(Number.NEGATIVE_INFINITY);
+  /** Anything that opening a request would get in the way of. */
+  const isBusy = () => {
+    const box = composerTargetKey(messageTarget);
+    return (
+      read().key !== null ||
+      blocking.length > 0 ||
+      composerDraftHasUserContent(
+        useComposerDraftStore.getState().getComposerDraft(messageTarget),
+      ) ||
+      countPreparingComposerImages(box) > 0 ||
+      hasPendingKeys(box) ||
+      pendingDraftWork.has(box) ||
+      hasActiveVoiceInput(box) ||
+      (performance.now() - lastKeyAt.current < COMPOSER_TYPING_IDLE_MS &&
+        isEditableFocused(view.document.activeElement))
+    );
+  };
+  /** Opens what an agent answered. What it finds the user busy for keeps its marker instead. */
+  const openNews = useStableCallback(() => {
+    if (view.document.visibilityState === "hidden") return;
+    const isReturn = visited.current !== threadKey;
+    visited.current = threadKey;
+    const fresh = news.filter(({ id }) => !weighedNews.current.has(id) && !openedNews.has(id));
+    for (const { id } of fresh) weighedNews.current.add(id);
+    const first = fresh[0];
+    if (!first || isBusy()) return;
+    openedNews.add(first.id);
+    set(openAnswering(read(), first.item));
+    // It moves what is under the pointer. The focus stays where it is.
+    spendInboxClicks(view, true);
+    // Someone reading further up is not pulled away.
+    if (isReturn) show(first.item.key);
+  });
+  const newsKey = news.map(({ id }) => id).join("\n");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an agent answers whenever it is done, and a window nobody sees waits until it is looked at
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (writes(event)) lastKeyAt.current = performance.now();
+    };
+    view.addEventListener("keydown", onKey, true);
+    view.document.addEventListener("visibilitychange", openNews);
+    return () => {
+      view.removeEventListener("keydown", onKey, true);
+      view.document.removeEventListener("visibilitychange", openNews);
+    };
+  }, [view, openNews]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the answer comes from the server, and whether it may open depends on what is typed in stores this view does not subscribe to
+  useEffect(() => {
+    if (loaded) openNews();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is each time an agent answered
+  }, [loaded, threadKey, newsKey, openNews]);
+
   const isWholeAnswer = (request: PendingUserInput) => {
     const question = request.questions[0]!;
     return (
@@ -308,6 +398,32 @@ export function useForkQuestions(
     if (isOurs) spendInboxClicks(view, true);
     return isOurs;
   };
+
+  /** Picks on the composer. True when that is the whole answer, which then goes out. */
+  const pick = (
+    request: PendingUserInput,
+    questionId: string,
+    value: string,
+    /** Pressed where nothing shows what is picked, so it never lets go of it. */
+    keeps: boolean,
+  ) => {
+    const question = request.questions.find(({ id }) => id === questionId);
+    if (!threadRef || !question || isInboxSettling(view)) return false;
+    if (!keeps || !readPicked(threadRef, request.requestId, question).includes(value))
+      pickOption(threadRef, request.requestId, question, value);
+    if (readPicked(threadRef, request.requestId, question).length === 0) return false;
+    return getClientSettings().forkSendOnPick && isWholeAnswer(request);
+  };
+  const pickOpened = useStableCallback((request: PendingUserInput, value: string) =>
+    pick(request, request.questions[0]!.id, value, true),
+  );
+  const sendPicked = useStableCallback((request: PendingUserInput, value?: string) => {
+    const question = request.questions[0];
+    if (!threadRef || !question || conflict || !isWholeAnswer(request)) return;
+    const [picked] = readPicked(threadRef, request.requestId, question);
+    if (picked === undefined || (value !== undefined && picked !== value)) return;
+    submit(request, { [question.id]: picked }, undefined);
+  });
 
   return {
     threadRef,
@@ -362,19 +478,21 @@ export function useForkQuestions(
       const item = items.find(({ key }) => key === request.requestId);
       if (item) open(item);
     }),
-    onPick: useStableCallback((request: PendingUserInput, questionId: string, value: string) => {
-      const question = request.questions.find(({ id }) => id === questionId);
-      if (!threadRef || !question || isInboxSettling(view)) return false;
-      pickOption(threadRef, request.requestId, question, value);
-      if (readPicked(threadRef, request.requestId, question).length === 0) return false;
-      return getClientSettings().forkSendOnPick && isWholeAnswer(request);
-    }),
+    onPick: useStableCallback((request: PendingUserInput, questionId: string, value: string) =>
+      pick(request, questionId, value, false),
+    ),
     /** A moment after the pick, unless something was typed or came up in between. */
-    onSendPicked: useStableCallback((request: PendingUserInput) => {
-      const question = request.questions[0];
-      if (!threadRef || !question || conflict || !isWholeAnswer(request)) return;
-      const [picked] = readPicked(threadRef, request.requestId, question);
-      if (picked !== undefined) submit(request, { [question.id]: picked }, undefined);
+    onSendPicked: useStableCallback((request: PendingUserInput) => sendPicked(request)),
+    /** An option pressed in the chat: opens its request on the composer, and picks it there. */
+    onPickInChat: useStableCallback((request: PendingUserInput, value: string) => {
+      const item = items.find(({ key }) => key === request.requestId);
+      const live = item?.request;
+      if (!item?.onComposer || !live || isBlocked || isInboxSettling(view)) return;
+      flushSync(() => open(item));
+      if (sending.current !== null) clearTimeout(sending.current);
+      sending.current = pickOpened(live, value)
+        ? setTimeout(() => sendPicked(live, value), PICK_DELAY_MS)
+        : null;
     }),
     submit,
     dismiss: (requestId: RuntimeRequestId) => {
