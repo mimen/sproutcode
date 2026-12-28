@@ -38,7 +38,8 @@ import { InboxKindIcon } from "../inbox/InboxFacts";
 import { InboxFilePane, useInboxFilePanel } from "../inbox/InboxFilePane";
 import { InboxItem, MessageReply } from "../inbox/InboxItem";
 import { InboxEntryLine, walkInboxLines } from "../inbox/InboxList";
-import { UndoStatus, useInboxUndoKeys } from "../inbox/InboxPage";
+import { useInboxUndoKeys } from "../inbox/InboxPage";
+import { UndoStatus } from "../inbox/InboxUndo";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { Button } from "../ui/button";
 import { SidebarInset } from "../ui/sidebar";
@@ -102,7 +103,14 @@ export function TodayPage({ view = "overview", insight, item }: Selection) {
           <div
             className={cn("flex min-h-0 flex-1 flex-col", hasRail && "@min-[54rem]/day:flex-row")}
           >
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto" key={view}>
+            <div
+              // Beside the rail it takes the width that is left. Above the box, only its own height.
+              className={cn(
+                "min-h-0 min-w-0 flex-initial overflow-y-auto",
+                hasRail && "@min-[54rem]/day:flex-1",
+              )}
+              key={view}
+            >
               <div className={cn(LANE, "flex flex-col gap-5 py-4 sm:py-6")}>
                 <TodayBrief day={day} view={view} />
               </div>
@@ -112,7 +120,7 @@ export function TodayPage({ view = "overview", insight, item }: Selection) {
             </div>
             {hasRail ? (
               <aside className="flex min-h-0 shrink-0 flex-col px-4 pb-4 @min-[54rem]/day:w-80 @min-[54rem]/day:border-s @min-[54rem]/day:pb-5">
-                <div className="mb-5 hidden min-h-0 flex-1 overflow-y-auto pt-6 @min-[54rem]/day:flex">
+                <div className="mb-5 hidden min-h-0 flex-initial overflow-y-auto pt-6 @min-[54rem]/day:flex">
                   <TodayAgenda day={day} />
                 </div>
                 {reply}

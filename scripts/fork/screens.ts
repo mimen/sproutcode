@@ -89,7 +89,12 @@ const SCREENS: ReadonlyArray<Screen> = [
     size: DESKTOP,
     open: async (page, app) => {
       await go("/bots/questions")(page, app);
-      await page.getByRole("button", { name: "History" }).click();
+      const history = page.getByRole("button", { name: "History", exact: true });
+      const more = page.getByRole("button", { name: "More", exact: true });
+      // An older build has it in the bar, a newer one under More.
+      await history.or(more).first().waitFor();
+      if (!(await history.isVisible())) await more.click();
+      await history.click();
     },
     shows: /Paint the shop door/,
   },

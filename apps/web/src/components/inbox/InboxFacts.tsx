@@ -1,6 +1,7 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxDueLabel,
+  forkInboxDueSentence,
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
@@ -61,38 +62,36 @@ const TONES = {
 export function InboxDue(props: {
   due: string;
   nowMs: number;
-  /** Beside the title, with room for the day and the time. */
+  /** On the open request, as a sentence. */
   full?: boolean;
   /** Closed because the date passed. */
   expired?: boolean;
-  className?: string;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const date = forkInboxDueLabel(props.due, {
-    nowMs: props.nowMs,
-    full: props.full,
+  const { due, nowMs } = props;
+  const options = {
+    nowMs,
     locale,
-    formatTime: (iso) => formatShortTimestamp(iso, timestampFormat),
+    formatTime: (iso: string) => formatShortTimestamp(iso, timestampFormat),
     m,
-  });
-  const passed = forkBotItemDueMs(props.due) < props.nowMs;
+  };
+  const passed = forkBotItemDueMs(due) < nowMs;
+  const tone = forkInboxTone(due, nowMs);
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 tabular-nums",
-        TONES[forkInboxTone(props.due, props.nowMs)],
-        props.className,
+        "inline-flex shrink-0 items-center tabular-nums",
+        "gap-1",
+        // What is due today is only late once it has passed.
+        props.full && !passed ? TONES[tone === "late" ? "soon" : "far"] : TONES[tone],
       )}
     >
-      <HourglassIcon aria-hidden className="size-3 shrink-0" />
-      {props.expired
-        ? gt`Expired ${{ date }}`
-        : props.full && passed
-          ? gt`Was due ${{ date }}`
-          : date}
+      {!props.full && <HourglassIcon aria-hidden className="size-3 shrink-0" />}
+      {props.full
+        ? forkInboxDueSentence(due, { ...options, expired: props.expired === true })
+        : forkInboxDueLabel(due, options)}
     </span>
   );
 }

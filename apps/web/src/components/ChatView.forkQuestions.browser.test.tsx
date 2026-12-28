@@ -11,8 +11,11 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
+import { INBOX_SETTLE_MS } from "~/components/inbox/inboxClicks";
+import { inboxSession } from "~/components/inbox/inboxSession";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshForkInbox } from "~/state/forkInbox";
 import {
   ENVIRONMENT_ID,
@@ -24,7 +27,8 @@ import {
   updateFakeThread,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
-import { render } from "../../test/render";
+import { openApp } from "../../test/openApp";
+import { render, stubGlobal } from "../../test/render";
 
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
   const [actual, { fakeDriver }, Layer] = await Promise.all([
@@ -420,4 +424,105 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
     await expect.element(page.getByText(label)).toBeVisible();
     expect(logos(), String(label)).toBe(1);
   }
+});
+
+it("the second click of a double click on an answer never sends the draft that opens next", async () => {
+  const thread = threadWithHistory("double-click", 1);
+  const { messageId: _message, ...item } = thread.items[0] as Record<string, unknown>;
+  const about = { threadId: thread.id, botId: "bot", createdAt: "2026-01-01T00:00:00.000Z" };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [
+        {
+          ...about,
+          key: "question",
+          title: "Hold the rooftop",
+          type: "question",
+          version: "1",
+          category: "decision",
+          due: "2020-01-01",
+        },
+        { ...about, key: "draft", title: "Reply to Erin", type: "draft", category: "message" },
+      ],
+      updates: [],
+      more: 0,
+    } as never),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
+    Effect.succeed({
+      responseCapability: "message",
+      item:
+        key === "draft"
+          ? {
+              ...item,
+              id: "draft",
+              type: "comma_draft",
+              conversationId: "conversation",
+              draftId: "draft",
+              draftUpdatedAt: 1,
+              platform: "gmail",
+              recipientName: "Erin",
+              recipientAddress: "erin@example.com",
+              text: "See you Friday.",
+              attachments: [],
+              url: "https://example.com",
+              draftStatus: "open",
+            }
+          : {
+              ...item,
+              id: "question",
+              type: "user_input_request",
+              requestId: "question",
+              status: "waiting",
+              completedAt: null,
+              responseMode: "message",
+              questions: [
+                {
+                  id: "hold",
+                  header: "Hold",
+                  question: "Should I hold it?",
+                  forkRevision: 1,
+                  options: [
+                    { label: "Hold it", description: "I'll ask the venue." },
+                    { label: "Not now", description: "I'll release it." },
+                  ],
+                },
+              ],
+            },
+    } as never),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1280, 800);
+  await using _app = await openApp("/bots/questions");
+  const waiting = () => appAtomRegistry.get(inboxSession.stateAtom).pending.map(({ kind }) => kind);
+  /** Clicks, and hands back the guard's own timer, so that no clock decides when the guard ends. */
+  const clickHoldingGuard = (button: ReturnType<typeof page.getByRole>) => {
+    const schedule = window.setTimeout;
+    const held: (() => void)[] = [];
+    using _timers = stubGlobal(
+      "setTimeout",
+      (run: () => void, delay?: number, ...rest: unknown[]) =>
+        delay === INBOX_SETTLE_MS ? held.push(run) : schedule(run, delay, ...rest),
+    );
+    (button.element() as HTMLElement).click();
+    expect(held).toHaveLength(1);
+    return held[0]!;
+  };
+  // The app keeps the list an earlier test read.
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
+  await page.getByRole("button", { name: /^Hold it/ }).click();
+  const answer = page.getByRole("button", { name: "Answer", exact: true });
+  await expect.element(answer).toBeEnabled();
+  const endGuard = clickHoldingGuard(answer);
+
+  const send = page.getByRole("button", { name: /^Send to Erin/ });
+  await expect.element(send).toBeVisible();
+  (send.element() as HTMLElement).click();
+  expect(waiting()).toEqual(["answer"]);
+
+  endGuard();
+  // Ended by hand too, so it holds back no click of another test.
+  clickHoldingGuard(send)();
+  expect(waiting()).toEqual(["answer", "send"]);
 });

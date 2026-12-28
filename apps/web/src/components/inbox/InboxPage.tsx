@@ -5,6 +5,13 @@ import {
   forkInboxUpdatesPage,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
+  arrangeForkInbox,
+  filterForkInbox,
+  filterForkInboxRows,
+  type ForkInboxFilter,
+  toggleForkInboxFilter,
+} from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
   type ForkInboxBriefingEntry,
   forkInboxBriefingHistory,
   forkInboxBriefingId,
@@ -20,7 +27,6 @@ import {
   type ForkInboxHistoryEntry,
   followForkInboxEntry,
   forkInboxTalkId,
-  groupForkInbox,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -28,16 +34,14 @@ import {
   forkInboxBriefingHas,
   forkInboxBriefingOf,
   forkInboxBriefingOpen,
-  forkInboxUndoesIn,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
-import { CheckIcon, InboxIcon, SearchIcon, ServerOffIcon, Undo2Icon, XIcon } from "lucide-react";
+import { CheckIcon, ServerOffIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
-import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -50,28 +54,32 @@ import {
   useForkInboxItem,
   useForkPastReports,
   useInboxBots,
+  useInboxPlaces,
 } from "../../state/forkInbox";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { InboxFilePane, useInboxFilePanel } from "./InboxFilePane";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
-import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink, SettledDraft } from "./InboxItem";
+import { InboxFoot } from "./InboxFoot";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList } from "./InboxList";
 import { InboxListPane } from "./InboxListPane";
-import { InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
+import { InboxListTop } from "./InboxListTop";
+import { InboxReaderBlank, InboxReaderColumn } from "./InboxReader";
+import { InboxListBack, InboxPastReports, InboxReport, InboxReports } from "./InboxReports";
+import { spendInboxClicks } from "./inboxClicks";
+import { useInboxDelivery } from "./inboxDelivery";
 import { inboxSession } from "./inboxSession";
+import { UndoStatus } from "./InboxUndo";
 import { InboxUpdates } from "./InboxUpdates";
 import { useInboxActions } from "./useInboxActions";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
-const groupingSchema = Schema.Literals(["priority", "kind", "bot"]);
+const groupingSchema = Schema.Literals(["priority", "kind", "bot", "project", "none"]);
+const sortSchema = Schema.Literals(["due", "newest", "oldest"]);
 type Selection =
   | {
       readonly type: "entry";
@@ -85,7 +93,9 @@ type Selection =
       readonly only: string | null;
       readonly less: ForkInboxLess | null;
     }
-  | { readonly type: "report"; readonly briefing: ForkInboxBriefingEntry };
+  | { readonly type: "report"; readonly briefing: ForkInboxBriefingEntry }
+  /** The last one was dealt with. What comes back waits in the list, still marked as new. */
+  | { readonly type: "none" };
 /** Whose past reports are shown, which one is open, and where Back leads. */
 type PastReports = {
   readonly of: ForkInboxBriefingEntry;
@@ -95,7 +105,8 @@ type PastReports = {
 
 /** ⌘Z takes back the last answer, and leaving the page sends the ones still waiting. */
 export function useInboxUndoKeys() {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo and page exit, tied to the shared submission buffer while mounted
+  useInboxDelivery();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listeners for undo, tied to the shared submission buffer while mounted
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
@@ -103,52 +114,12 @@ export function useInboxUndoKeys() {
       if (event.defaultPrevented || event.repeat || isEditableFocused(event.target)) return;
       if (inboxSession.undoLatest()) event.preventDefault();
     };
-    const flush = () => inboxSession.flush();
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pagehide", flush);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pagehide", flush);
-      flush();
+      inboxSession.flush();
     };
   }, []);
-}
-
-export function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
-  const gt = useGT();
-  const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
-  // The report that is open says it itself, beside the question.
-  const said = useAtomValue(
-    inboxSession.stateAtom,
-    (state) => reading !== null && forkInboxUndoesIn(reading, state),
-  );
-  // An update marked less offers its own Undo, in its row.
-  if (!latest || said || latest.kind === "less") return null;
-  const text = {
-    answer: gt`Answered`,
-    dismiss: gt`Dismissed`,
-    send: gt`Sending`,
-    reply: gt`Reply sent`,
-    thread: gt`Thread started`,
-    more: gt`More like this`,
-    done: gt({ context: "a task the user finished" })`Done`,
-  }[latest.kind];
-  return (
-    <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <span dir="auto" className="min-w-0 truncate max-md:sr-only">
-        {text} · {latest.label}
-      </span>
-      <Button
-        size="xs"
-        variant="outline"
-        title={isMacPlatform(navigator.platform) ? "⌘Z" : "Ctrl+Z"}
-        onClick={() => inboxSession.undoLatest()}
-      >
-        <Undo2Icon />
-        {gt`Undo`}
-      </Button>
-    </div>
-  );
 }
 
 function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
@@ -166,6 +137,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const gt = useGT();
   const inbox = useForkInbox();
   const bots = useInboxBots();
+  const places = useInboxPlaces();
   const actions = useInboxActions();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const narrow = useMediaQuery("(max-width: 899px)");
@@ -175,8 +147,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     "priority",
     groupingSchema,
   );
-  const [quickOnly, setQuickOnly] = useState(false);
-  const [searching, setSearching] = useState(false);
+  const [sort, setSort] = useLocalStorage("t3code:inbox:sort", "due", sortSchema);
+  const [filters, setFilters] = useState<readonly ForkInboxFilter[]>([]);
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [past, setPast] = useState<ForkInboxHistoryEntry | null>(null);
@@ -188,6 +160,15 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
   const count = inbox.open.length;
+  const words = search.trim();
+  const shown = filterForkInbox(inbox, places, filters);
+  /** Its requests in the order the list shows them. */
+  const order = arrangeForkInbox(filterInbox(shown.open, bots, words), {
+    group: grouping,
+    sort,
+    places,
+    nowMs: inbox.nowMs,
+  }).flatMap(({ entries }) => entries);
   const show = (entry: ForkInboxEntry | undefined, from?: ForkInboxBriefingEntry) => {
     setSelection(entry ? { type: "entry", entry, from } : null);
   };
@@ -203,7 +184,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     show(linked);
   }
   // The most urgent one is open to begin with, where there is room beside the list.
-  if (!selection && !narrow && opened === undefined && inbox.open[0]) show(inbox.open[0]);
+  if (!selection && !narrow && opened === undefined && order[0]) show(order[0]);
 
   const chosen = selection?.type === "entry" ? selection.entry : null;
   const followed = chosen && followForkInboxEntry(all, forkInboxEntryId(chosen), chosen);
@@ -222,18 +203,17 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 
   /** The next one down opens, a request or a report, and after the last one what is above it. */
   const afterClosing = (closed: ForkInboxStop) => {
+    spendInboxClicks();
     const from = selection?.type === "entry" ? selection.from : undefined;
     if (from) return showReport(from);
     if (narrow) return show(undefined);
-    const words = search.trim();
-    const shown = filterInbox(inbox.open, bots, { quickOnly, search: words });
-    const order = groupForkInbox(shown, grouping, inbox.nowMs).flatMap(({ entries }) => entries);
-    const listed = inbox.briefings.filter((briefing) =>
+    const listed = shown.briefings.filter((briefing) =>
       matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), words),
     );
     const { previous, next } = forkInboxStopsAround(order, listed, closed);
     const to = next ?? previous;
-    if (to && isForkInboxBriefing(to)) showReport(to);
+    if (!to) setSelection({ type: "none" });
+    else if (isForkInboxBriefing(to)) showReport(to);
     else show(to);
   };
   const closeIfSelected = (closed: ForkInboxEntry) => {
@@ -248,9 +228,9 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const entryMenu = useInboxEntryMenu({ bots, actions, onClosed: closeIfSelected });
   const updates =
     selection?.type === "updates"
-      ? forkInboxUpdatesPage(inbox.updates, selection.only, selection.less)
+      ? forkInboxUpdatesPage(shown.updates, selection.only, selection.less)
       : null;
-  if (updates?.rows.length === 0) show(narrow ? undefined : inbox.open[0]);
+  if (updates?.rows.length === 0) show(narrow ? undefined : order[0]);
 
   const latestOf = (known: readonly ForkInboxBriefingEntry[], briefing: ForkInboxBriefingEntry) =>
     known.find((other) => forkInboxBriefingId(other) === forkInboxBriefingId(briefing));
@@ -309,13 +289,6 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const panelThread = useInboxFilePanel(paneThread ? [inboxThreadRef(paneThread)] : []);
 
   const { pending, unreached } = inbox.reach;
-  const empty =
-    all.length === 0 &&
-    inbox.updates.length === 0 &&
-    inbox.briefings.length === 0 &&
-    selection === null &&
-    view === "queue";
-  const onlyReports = inbox.briefings.length > 0 && count === 0 && inbox.updates.length === 0;
   const onBack = narrow ? () => show(undefined) : undefined;
   const unreachedNames = unreached.map(({ label }) => label).join(", ");
   const notice: ReactNode = (inbox.more > 0 || unreached.length > 0) && (
@@ -467,165 +440,135 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <>
         <CheckIcon aria-hidden className="size-6 text-success-foreground" />
         <h2 className="text-xl font-medium tracking-tight">
-          {inbox.briefings.length > 0 ? gt`No requests left` : gt`Inbox cleared`}
+          {inbox.briefings.length > 0 || inbox.updates.length > 0 || inbox.bots.length > 0
+            ? gt`No requests left`
+            : gt`Inbox cleared`}
         </h2>
       </>
     );
-  const standing = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-5 p-6">
-      {state}
-    </div>
-  );
-  // Nothing open is left, and nothing is open to read.
-  if (view === "queue" && pane === null && !narrow && count === 0 && inbox.updates.length === 0)
-    pane = standing;
-
-  const reports = (
-    <InboxReports
-      briefings={inbox.briefings}
-      requests={inbox.open}
-      bots={bots}
-      search={search.trim()}
-      selected={report && forkInboxBriefingId(report)}
-      onSelect={showReport}
-      onContextMenu={entryMenu.openThreadMenu}
-      alone={onlyReports}
-    />
-  );
+  if (view === "queue" && pane === null && !narrow) {
+    // Nothing open is left, and nothing is open to read.
+    if (count === 0) pane = <InboxReaderBlank>{state}</InboxReaderBlank>;
+    else if (order.length === 0 || selection?.type === "none")
+      pane = (
+        <InboxReaderBlank>
+          <p className="text-sm text-muted-foreground">
+            {order.length === 0 ? gt`No requests match` : gt`Choose a request from the list`}
+          </p>
+        </InboxReaderBlank>
+      );
+  }
 
   const listShown = !narrow || pane === null;
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <WorkspacePageHeader electron={isElectron} className="border-b">
-          <InboxIcon aria-hidden className="size-4 shrink-0 max-sm:hidden" />
-          <h1 className="text-sm font-medium">{gt`Inbox`}</h1>
-          {count > 0 && (
-            <Badge size="sm" variant="input">
-              {count}
-            </Badge>
-          )}
-          <ToggleGroup
-            aria-label={gt`Inbox view`}
-            value={[view]}
-            onValueChange={([next]) => {
-              if (next !== "queue" && next !== "history") return;
-              setView(next);
-              setPastReports(null);
-            }}
-          >
-            <ToggleGroupItem value="queue">
-              {gt({ context: "open inbox items" })`Queue`}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="history">{gt`History`}</ToggleGroupItem>
-          </ToggleGroup>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
-            <UndoStatus reading={reading} />
-            {searching ? (
-              <div className="flex w-56 min-w-0 items-center gap-1">
-                <Input
-                  autoFocus
-                  size="sm"
-                  type="search"
-                  aria-label={gt`Search the Inbox`}
-                  placeholder={gt`Search the Inbox`}
-                  value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape") return;
-                    setSearch("");
-                    setSearching(false);
-                  }}
+      <div className="flex min-h-0 min-w-0 flex-1 bg-background">
+        {listShown && (
+          <InboxListPane resizable={!narrow}>
+            <InboxListTop
+              alone={narrow}
+              history={view === "history"}
+              {...{ bots, places, filters, grouping, sort, search }}
+              open={inbox.open}
+              onToggle={(filter) => setFilters(toggleForkInboxFilter(filters, filter))}
+              onClear={() => {
+                setFilters([]);
+                setGrouping("priority");
+                setSort("due");
+              }}
+              onGrouping={setGrouping}
+              onSort={setSort}
+              onSearch={setSearch}
+            />
+            {view === "history" && pastReports ? (
+              <InboxPastReports
+                {...pastRead}
+                bot={bots.name(forkInboxBotKey(pastReports.of))}
+                nowMs={inbox.nowMs}
+                selected={pastReport && forkInboxBriefingId(pastReport)}
+                onSelect={(open) => setPastReports({ ...pastReports, open })}
+                onBack={() => {
+                  setPastReports(null);
+                  setView(pastReports.from);
+                }}
+              />
+            ) : view === "history" ? (
+              <>
+                <InboxListBack label={gt`History`} onBack={() => setView("queue")} />
+                <InboxPast
+                  selected={past && forkInboxEntryId(past)}
+                  onSelect={setPast}
+                  onReport={(briefing) => showPastReports(briefing, "history")}
+                  onContextMenu={entryMenu.openThreadMenu}
+                  keep={(rows) => filterForkInboxRows(rows, places, filters)}
+                  {...{ bots, search, nowMs: inbox.nowMs }}
                 />
-                <Button
-                  size="icon-sm"
-                  variant="ghost-muted"
-                  aria-label={gt`Close search`}
-                  onClick={() => {
-                    setSearch("");
-                    setSearching(false);
-                  }}
-                >
-                  <XIcon />
-                </Button>
+              </>
+            ) : narrow && all.length === 0 && inbox.updates.length === 0 ? (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6">
+                {state}
               </div>
             ) : (
-              <Button
-                size="icon-sm"
-                variant="ghost-muted"
-                aria-label={gt`Search the Inbox`}
-                onClick={() => setSearching(true)}
-              >
-                <SearchIcon />
-              </Button>
+              <InboxList
+                inbox={shown}
+                {...{ bots, places, filters, sort, grouping, settled }}
+                search={words}
+                selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
+                onSelect={(chosenEntry) => show(chosenEntry)}
+                updates={shown.updates}
+                updatesOpen={selection?.type === "updates"}
+                onUpdates={(update: ForkInboxUpdateEntry | null) => {
+                  setSelection({
+                    type: "updates",
+                    only: update && forkInboxUpdateId(update),
+                    less: null,
+                  });
+                }}
+                onEntryContextMenu={entryMenu.openEntryMenu}
+                onUpdateContextMenu={entryMenu.openThreadMenu}
+              />
             )}
-          </div>
-        </WorkspacePageHeader>
-        {empty ? (
-          standing
-        ) : (
-          <div className="flex min-h-0 flex-1">
-            {listShown && (
-              <InboxListPane resizable={!narrow}>
-                {view === "history" && pastReports ? (
-                  <InboxPastReports
-                    {...pastRead}
-                    bot={bots.name(forkInboxBotKey(pastReports.of))}
-                    nowMs={inbox.nowMs}
-                    selected={pastReport && forkInboxBriefingId(pastReport)}
-                    onSelect={(open) => setPastReports({ ...pastReports, open })}
-                    onBack={() => {
-                      setPastReports(null);
-                      setView(pastReports.from);
-                    }}
-                  />
-                ) : view === "history" ? (
-                  <InboxPast
-                    selected={past && forkInboxEntryId(past)}
-                    onSelect={setPast}
-                    onReport={(briefing) => showPastReports(briefing, "history")}
-                    onContextMenu={entryMenu.openThreadMenu}
-                    {...{ bots, search, nowMs: inbox.nowMs }}
-                  />
-                ) : onlyReports && inbox.snoozed.length + inbox.waiting.length === 0 ? (
-                  <>
-                    {reports}
-                    <div className="flex-1" />
-                    {notice}
-                  </>
-                ) : (
-                  <InboxList
-                    inbox={inbox}
-                    bots={bots}
-                    search={search.trim()}
-                    quickOnly={quickOnly}
-                    onQuickOnly={setQuickOnly}
-                    grouping={grouping}
-                    onGrouping={setGrouping}
-                    settled={settled}
-                    selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
-                    onSelect={(chosenEntry) => show(chosenEntry)}
-                    updates={inbox.updates}
-                    updatesOpen={selection?.type === "updates"}
-                    onUpdates={(update: ForkInboxUpdateEntry | null) => {
-                      setSelection({
-                        type: "updates",
-                        only: update && forkInboxUpdateId(update),
-                        less: null,
-                      });
-                    }}
-                    onWake={(sleeping) => void actions.wake(sleeping)}
-                    onTakeBack={(taken) => void actions.takeBack(taken)}
-                    onEntryContextMenu={entryMenu.openEntryMenu}
-                    onUpdateContextMenu={entryMenu.openThreadMenu}
-                    notice={notice}
-                    reports={reports}
-                  />
-                )}
-              </InboxListPane>
+            {narrow && (
+              <div className="shrink-0 px-4 py-2 empty:hidden">
+                <UndoStatus reading={null} />
+              </div>
             )}
-            {pane}
-          </div>
+            {notice}
+            <InboxFoot
+              inbox={shown}
+              bots={bots}
+              selected={selection?.type === "entry" && entry ? forkInboxEntryId(entry) : null}
+              onSelect={(chosenEntry) => {
+                setView("queue");
+                show(chosenEntry);
+              }}
+              onWake={(sleeping) => void actions.wake(sleeping)}
+              onTakeBack={(taken) => void actions.takeBack(taken)}
+              onEntryContextMenu={entryMenu.openEntryMenu}
+              reports={
+                <InboxReports
+                  briefings={shown.briefings}
+                  requests={inbox.open}
+                  bots={bots}
+                  search={words}
+                  selected={report && forkInboxBriefingId(report)}
+                  onSelect={(briefing) => {
+                    setView("queue");
+                    showReport(briefing);
+                  }}
+                  onContextMenu={entryMenu.openThreadMenu}
+                />
+              }
+              history={view === "history"}
+              onHistory={() => {
+                setView(view === "history" ? "queue" : "history");
+                setPastReports(null);
+              }}
+            />
+          </InboxListPane>
+        )}
+        {(pane !== null || !narrow) && (
+          <InboxReaderColumn alone={narrow}>{pane ?? <InboxReaderBlank />}</InboxReaderColumn>
         )}
       </div>
       {panelThread && <InboxFilePane thread={panelThread} />}
@@ -636,10 +579,13 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
 /** Mounted only while shown, so the history is read when someone looks at it. */
 function InboxPast({
   onReport,
+  keep,
   ...props
 }: Omit<Parameters<typeof InboxHistoryList>[0], "rows" | "pending"> & {
   /** Opens a finished report, among the past ones of its bot. */
   onReport: (briefing: ForkInboxBriefingEntry) => void;
+  /** Leaves what the filter lets through. */
+  keep: (rows: readonly ForkInboxHistoryEntry[]) => readonly ForkInboxHistoryEntry[];
 }) {
   const { rows, briefings, pending } = useForkInboxHistory();
   const reports = briefings.map(forkInboxBriefingHistory);
@@ -647,7 +593,7 @@ function InboxPast({
     <InboxHistoryList
       {...props}
       search={props.search.trim()}
-      rows={[...rows, ...reports].toSorted((a, b) => b.closedAt.localeCompare(a.closedAt))}
+      rows={keep([...rows, ...reports]).toSorted((a, b) => b.closedAt.localeCompare(a.closedAt))}
       pending={pending}
       onSelect={(row) => {
         const briefing = briefings[reports.indexOf(row)];

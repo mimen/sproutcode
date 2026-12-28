@@ -68,7 +68,7 @@ export function InboxHistoryList(props: {
   ]);
   if (lines.length === 0)
     return (
-      <p role="status" className="p-5 text-sm text-muted-foreground">
+      <p role="status" className="min-h-0 flex-1 p-5 text-sm text-muted-foreground">
         {props.pending ? gt`Loading history…` : gt`Nothing closed yet.`}
       </p>
     );

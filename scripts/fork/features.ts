@@ -173,6 +173,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${runtime}/state/forkCalendar.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
       `${runtime}/state/forkInboxExchange.test.ts`,
+      `${runtime}/state/forkInboxFilter.test.ts`,
       `${runtime}/state/forkInboxList.test.ts`,
       `${runtime}/state/forkInboxRequests.test.ts`,
       `${runtime}/state/forkInboxSession.test.ts`,

@@ -1,4 +1,3 @@
-import { createForkCommaDraftCommands } from "./forkCommaDraftCommands.ts"; // fork: comma-drafts
 import {
   errorI18nMessage,
   type MarkedText,
@@ -95,6 +94,7 @@ import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
+import { createForkCommaDraftCommands } from "./forkCommaDraftCommand.ts"; // fork: comma-drafts
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
   EMPTY_SERVER_LIFECYCLE_STATE,
@@ -1570,7 +1570,6 @@ export function createServerEnvironmentAtoms<R, E>(
   );
 
   return {
-    ...createForkCommaDraftCommands(runtime), // fork: comma-drafts
     configValueAtom,
     skillMentionsAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
@@ -2275,6 +2274,7 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,
     }),
+    ...createForkCommaDraftCommands(runtime), // fork: comma-drafts
     // The host leaves out expired links by its own clock, so an open list only has to ask again.
     guestShares: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:guest-share:list",
