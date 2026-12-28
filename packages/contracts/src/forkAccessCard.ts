@@ -40,7 +40,7 @@ const asked = {
   saveIn: Schema.optional(
     Schema.Array(words(80)).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
   ).annotate({
-    description: `Places you can save it, default first. "${ACCESS_USE_ONCE}" (use it once) is always offered.`,
+    description: `Password vaults you checked you can write to, default first. Never a file or folder. None: leave out. "${ACCESS_USE_ONCE}" (use it once) is always offered.`,
   }),
   button: Schema.optional(words(32)).annotate({
     description: "e.g. Sign in, I'm ready, Unlock with Touch ID",

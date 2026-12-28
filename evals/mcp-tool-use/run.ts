@@ -3138,8 +3138,16 @@ export const gradeSample = (
   }
   for (const [t, n] of Object.entries(expect.minCalls ?? {}))
     add(`minCalls ${t} >= ${n}`, count(t) >= n);
+  // fork: access-card. A change to an open card is not another card.
+  const changes = calls.filter(
+    ({ tool, input }) =>
+      tool === "request_secret" && isRecord(input) && typeof input.requestId === "string",
+  ).length;
   for (const [t, n] of Object.entries(expect.maxCalls ?? {}))
-    add(`maxCalls ${t} <= ${n}`, (t === "*" ? attempted.length : count(t)) <= n);
+    add(
+      `maxCalls ${t} <= ${n}`,
+      (t === "*" ? attempted.length : count(t) - (t === "request_secret" ? changes : 0)) <= n,
+    );
   if (expect.newThreads !== undefined) {
     const requests = newThreadRequests(calls);
     add(

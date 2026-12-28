@@ -153,7 +153,7 @@ const picked = (choices: Choices) =>
       ? `${label}: ${choice}`
       : choice === ACCESS_USE_ONCE
         ? "Save in: nowhere, use it once"
-        : `Save in: ${choice}. Save it there yourself.`,
+        : `Save in: ${choice}. Save it there yourself. If that fails, say so and save it nowhere else.`,
   );
 
 /** The card shows that the agent is at work, so the agent has to say how it went. */

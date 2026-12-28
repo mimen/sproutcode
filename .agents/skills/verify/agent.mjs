@@ -72,7 +72,9 @@ const home = process.env.HOME ?? "";
 /** Stays in its turn, as an agent does while it tries a password, then does what "next" says. */
 async function workOn(server, text) {
   const got = /^\w+: \/.+$/m.test(text) ? await spendSecret(server, text) : "PRESSED";
-  const own = text.split("The card is still open")[0];
+  const own = text
+    .split("The card is still open")[0]
+    .replaceAll(/ Save it there yourself\..*$/gm, "");
   const picked = [...own.matchAll(/^([A-Z][\w ]{1,23}): (.+)$/gm)].map(([line]) => line);
   const next = NodePath.join(home, "next");
   for (let tries = 0; !NodeFS.existsSync(next); tries += 1) {
