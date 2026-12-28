@@ -44,6 +44,7 @@ import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
 import * as CommaDraftCards from "./CommaDraftCards.ts";
+import { readCredential } from "./commaCredential.ts";
 import {
   baselineOf,
   type CardChange,
@@ -254,7 +255,15 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 const failed = (detail: string) => new ForkCommaDraftError({ reason: "comma_failed", detail });
 const NO_CONVERSATION =
   "Comma has no conversation for this `to`, so retrying it will not help. A phone number or email only finds an iMessage chat. For Gmail or Slack, look up the conversation id and pass that. If there is no conversation yet, Comma cannot draft one: show the user the text with t3_ask_user.";
-const notConfigured = () => new ForkCommaDraftError({ reason: "not_configured" });
+/** Comma answered, but not to this key. */
+const keyRefused = (status: number) =>
+  new ForkCommaDraftError({
+    reason: "not_configured",
+    detail:
+      status === 401
+        ? "Comma refused the key it was given."
+        : "Comma is not taking drafts right now.",
+  });
 
 export const make = Effect.fn("CommaDrafts.make")(function* (
   loadConfig: Effect.Effect<CommaConfig, ForkCommaDraftError>,
@@ -312,7 +321,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     if (response.status === 401 || response.status === 503) {
       // A rotated credential: read it again next time.
       config = undefined;
-      return yield* notConfigured();
+      return yield* keyRefused(response.status);
     }
     return response;
   });
@@ -1335,26 +1344,10 @@ function withoutSnooze(fields: CardFields): CardFields {
   return rest;
 }
 
-const OP_ITEM = "op://Sol/Comma T3 Drafts";
-
-/** Reads the Comma credential from 1Password, the way the user's other agent secrets are read. */
 export const layer = Layer.effect(
   CommaDrafts,
   Effect.gen(function* () {
     const processes = yield* ProcessRunner.ProcessRunner;
-    const read = (field: string) =>
-      processes
-        .run({ command: "op", args: ["read", `${OP_ITEM}/${field}`], timeout: "20 seconds" })
-        .pipe(
-          Effect.mapError(notConfigured),
-          Effect.flatMap((output) =>
-            output.code === 0 && output.stdout.trim() !== ""
-              ? Effect.succeed(output.stdout.trim())
-              : Effect.fail(notConfigured()),
-          ),
-        );
-    return yield* make(
-      Effect.all({ secret: read("credential"), apiOrigin: read("url"), appOrigin: read("app") }),
-    );
+    return yield* make(readCredential(processes));
   }),
 ).pipe(Layer.provide([ProcessRunner.layer, FetchHttpClient.layer, CommaDraftCards.layer]));
