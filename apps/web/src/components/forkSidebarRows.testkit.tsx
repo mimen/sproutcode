@@ -130,6 +130,53 @@ it("shows a pin where the row layout puts it", async () => {
   ).not.toBeNull();
 });
 
+it("marks a title its thread has moved on from, and regenerates it when pressed", async () => {
+  const title = "Plan the trip";
+  const check = {
+    title,
+    userMessages: 5,
+    drifted: true,
+    checkedAt: "2026-03-17T19:12:28.000Z",
+  };
+  await using _app = await openApp([
+    thread("open", "Pay the band"),
+    thread("drifted", title, { titleCheck: check }),
+  ]);
+  const mark = page.getByRole("button", { name: "Title is out of date. Regenerate title" });
+  await expect.element(mark).toBeVisible();
+  expect(rowOf(title).contains(mark.element())).toBe(true);
+  // Beside the name, not at the row's end.
+  const name = page.getByText(title, { exact: true }).first().element().getBoundingClientRect();
+  expect(mark.element().getBoundingClientRect().left - name.right).toBeLessThan(12);
+  expect(mark.elements()).toHaveLength(1);
+  await userEvent.click(mark);
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ threadId: "drifted", regenerateTitle: true }),
+    ),
+  );
+  // The press stays on the mark and does not open its thread.
+  expect(rowOf("Pay the band").querySelector('[aria-current="page"]')).not.toBeNull();
+});
+
+it("marks an open thread's title in its header too", async () => {
+  const title = "Plan the trip";
+  const checkedAt = "2026-03-17T19:12:28.000Z";
+  await using _app = await openApp([
+    thread("drifted", title, { titleCheck: { title, userMessages: 5, drifted: true, checkedAt } }),
+  ]);
+  const actions = page.getByRole("button", { name: `Thread actions for ${title}` });
+  await expect.element(actions).toBeVisible();
+  const header = actions.element().parentElement!;
+  const mark = page.elementLocator(header).getByRole("button", { name: /^Title is out of date/ });
+  await userEvent.click(mark);
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ threadId: "drifted", regenerateTitle: true }),
+    ),
+  );
+});
+
 const SETTINGS_KEY = "t3code:client-settings:v1";
 const savedSettings = () =>
   JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<ClientSettings>;

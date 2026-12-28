@@ -5,6 +5,8 @@ import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { ForkInboxCount } from "./ForkInboxCount.tsx"; // fork: inbox
+import * as ForkTitle from "./ForkTitleDrift.tsx"; // fork: title-drift
+import { forkShowsTitleDrift } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: title-drift
 import { ForkThreadBotMark, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import { editThreadOwner, forkOwnerActions } from "./forkThreadOwnersMenu.ts"; // fork: collab
 import { forkCardProps, ForkNoWords, ForkWords } from "./forkThreadCard.ts"; // fork: no-project-label, compact-status
@@ -737,7 +739,7 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
-> & { readonly multiSelected?: boolean };
+> & { readonly multiSelected?: boolean; readonly selectionMode?: boolean }; // fork: title-drift
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
@@ -870,7 +872,13 @@ export function threadCardLines(shown: ThreadCardProps, theme: Theme, m: Message
           ? []
           : forkThreadOwnerIds(thread),
         title: thread.title,
-        titleColor: card.muteTitle ? tone.muted : tone.foreground,
+        titleColor: ForkTitle.forkTitleColor(
+          thread,
+          card.muteTitle ? tone.muted : tone.foreground,
+          theme,
+          tone.status,
+        ), // fork: title-drift
+        titleMark: ForkTitle.forkTitleMark(thread, tone.status ?? theme.warningForeground, context), // fork: title-drift
         titleDimmed: thread.titleRegeneration != null,
         searchQuery: context.titleQuery,
         recede: card.recede,
@@ -1765,7 +1773,8 @@ function ThreadListRowView(props: ThreadRowData) {
           ) : null}
         </View>
       ) : (
-        (usesCustomLayout ? threadCardLines : defaultThreadCard)(
+        // fork: title-drift. Only the general card can put a mark after the title.
+        (usesCustomLayout || forkShowsTitleDrift(thread) ? threadCardLines : defaultThreadCard)(
           {
             thread,
             wokeAt: item.item.wokeAt,
@@ -1819,7 +1828,9 @@ function ThreadListRowView(props: ThreadRowData) {
         {thread.botId ? (
           <ForkThreadBotMark environmentId={thread.environmentId} botId={thread.botId} />
         ) : null}
-        <View layout={FLEX_ONE_LAYOUT}>
+        <View
+          layout={ForkTitle.forkSlimTitleLayout(thread, FLEX_ONE_LAYOUT) /* fork: title-drift */}
+        >
           {folderTitleParts === null ? (
             <Text
               fontSize={16}
@@ -1852,6 +1863,12 @@ function ThreadListRowView(props: ThreadRowData) {
             />
           )}
         </View>
+        {/* fork: title-drift */}
+        <ForkTitle.ForkSlimTitleDrift
+          thread={thread}
+          color={tone.status ?? theme.warningForeground}
+          disabled={selectionMode}
+        />
         {hostPressure === null ? null : (
           <ThreadHostPressureIcon
             note={hostPressure}

@@ -19,6 +19,7 @@ import { recordCommaDraft, type ProviderTurnForRun } from "./ForkCommaDraftRecor
 import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts";
 import { actOnInbox } from "./ForkInboxAct.ts";
 import { sendInboxTalk } from "./ForkInboxTalk.ts";
+import { recordTitleCheck } from "./ForkTitleDrift.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
@@ -73,6 +74,7 @@ const FORK_COMMANDS = [
   "fork.inbox.act",
   "fork.inbox.record",
   "comma_draft.record",
+  "thread.title-check.record",
 ] as const;
 
 /** Whether the fork added the command. Every one of them acts on its own `threadId`. */
@@ -95,16 +97,23 @@ export const messageChanges = Effect.fn("ForkOrchestrator.messageChanges")(funct
   return { talk, changes };
 });
 
+const RECORD_COMMANDS = [
+  "thread.user-input.snooze",
+  "fork.inbox.act",
+  "fork.inbox.record",
+  "comma_draft.record",
+  "thread.title-check.record",
+] as const;
+
 type RecordCommand = Extract<
   OrchestrationV2ServerCommand,
-  {
-    type:
-      | "thread.user-input.snooze"
-      | "fork.inbox.act"
-      | "fork.inbox.record"
-      | "comma_draft.record";
-  }
+  { type: (typeof RECORD_COMMANDS)[number] }
 >;
+
+/** Whether the command only writes events, which `recorder` does. */
+export const isForkRecordCommand = (
+  command: OrchestrationV2ServerCommand,
+): command is RecordCommand => (RECORD_COMMANDS as ReadonlyArray<string>).includes(command.type);
 
 const record = Effect.fn("ForkOrchestrator.record")(function* (
   command: RecordCommand,
@@ -116,7 +125,8 @@ const record = Effect.fn("ForkOrchestrator.record")(function* (
   | Effect.Error<ReturnType<typeof snoozeInbox>>
   | Effect.Error<ReturnType<typeof actOnInbox>>
   | Effect.Error<ReturnType<typeof recordInbox>>
-  | Effect.Error<ReturnType<typeof recordCommaDraft>>,
+  | Effect.Error<ReturnType<typeof recordCommaDraft>>
+  | Effect.Error<ReturnType<typeof recordTitleCheck>>,
   Effect.Services<ReturnType<typeof recordInbox>>
 > {
   switch (command.type) {
@@ -128,6 +138,8 @@ const record = Effect.fn("ForkOrchestrator.record")(function* (
       return yield* recordInbox(command, store, sessions);
     case "comma_draft.record":
       return [yield* recordCommaDraft(command, store, providerTurnForRun)];
+    case "thread.title-check.record":
+      return yield* recordTitleCheck(command, store);
   }
 });
 

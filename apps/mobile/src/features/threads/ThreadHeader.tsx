@@ -23,6 +23,7 @@ import {
 } from "../../state/session";
 import { useNowAfter } from "../../lib/clock";
 import { useThreadListActions } from "../home/useThreadListActions";
+import { forkTitleMenu } from "./forkTitleMenu"; // fork: title-drift
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -76,6 +77,7 @@ export function ThreadHeader(props: {
   if (customFor !== null && customFor !== snoozeKey) setCustomFor(null);
   const titleMenu: AppBarMenuItem[] = [];
   if (thread && menu && serverConfig) {
+    titleMenu.push(...forkTitleMenu(thread, triage.regenerateThreadTitle, m)); // fork: title-drift
     const pin = menu.pin;
     titleMenu.push({
       id: pin,

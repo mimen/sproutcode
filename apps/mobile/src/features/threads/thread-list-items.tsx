@@ -1,5 +1,6 @@
 import { ForkInboxCount } from "../home/ForkInboxCount"; // fork: inbox
-import { forkBotInPlace, ForkBotTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import { forkBotInPlace, ForkMarkedTitle, ForkThreadOwners } from "./forkBotIcon"; // fork: bots, owner-item
+import * as ForkTitle from "./ForkTitleDrift"; // fork: title-drift
 import { editThreadOwner, forkOwnerMenu } from "./forkThreadOwnersMenu"; // fork: collab
 import { forkRowContent, forkRowLayout, forkUnmarkedTitle } from "./forkThreadRow"; // fork: bots
 import { ForkNoWords, ForkWords } from "./forkThreadRow"; // fork: compact-status
@@ -2798,12 +2799,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               ) : null}
             </>
           )}
-          <View className="min-w-0 flex-1">
+          <View className={ForkTitle.forkSlimTitle(props) /* fork: title-drift */}>
             <Text
               className={cn(
                 "text-base",
                 inFolder && !recede && "font-t3-medium",
                 inFolder || selected ? titleColor : rowAppearance.mutedForegroundClassName,
+                ForkTitle.forkTitleTint(props), // fork: title-drift
                 (isRegeneratingTitle || (inFolder && fadeCard)) && "opacity-55",
               )}
               numberOfLines={1}
@@ -2833,6 +2835,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
               />
             ) : null}
           </View>
+          <ForkTitle.ForkSlimTitleDrift row={props} />
+          {/* fork: title-drift */}
           {pinnedRow ? (
             <SymbolView
               name="pin"
@@ -2998,6 +3002,7 @@ export function useThreadRowMetrics() {
 export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
+  readonly drift?: ForkTitle.ForkDriftRow | null; // fork: title-drift
   readonly owners?: ComponentProps<typeof ForkThreadOwners>["ownerIds"]; // fork: owner-item
   readonly ownersInteractive?: boolean; // fork: owner-item
   readonly title: string;
@@ -3079,11 +3084,10 @@ export function threadRowItemNode(
   const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
     case "title":
-      // fork: bots
-      if (content.botId) {
-        const { environmentId, botId } = content;
+      // fork: bots, title-drift
+      if (content.botId || content.drift) {
         const title = threadRowItemNode(token, forkUnmarkedTitle(content), m);
-        return <ForkBotTitle {...{ environmentId, botId }}>{title}</ForkBotTitle>;
+        return <ForkMarkedTitle {...content}>{title}</ForkMarkedTitle>;
       }
       return (
         <Text

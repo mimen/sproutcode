@@ -36,12 +36,13 @@ import {
 import { ForkBotUpdateInputs, ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
 import { OrchestrationV2MessageSender } from "./forkMessageSender.ts";
+import { ForkTitleCheck, ForkTitleCheckCommand } from "./forkTitleDrift.ts";
 import { ForkTodayInput } from "./forkToday.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export { forkHerePrompt, isForkHereCommand } from "./forkBots.ts";
 
-/** What a thread carries for bots, stored and in the shells clients read. */
+/** What the fork adds to a thread, stored and in the shells clients read. */
 export const BotThreadFields = {
   botId: Schema.optional(Schema.NullOr(Schema.String)),
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)),
@@ -52,6 +53,8 @@ export const BotThreadFields = {
   ownerBotThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   /** The other bot threads that own this one, equal to the first. */
   coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
+  /** Shells carry it only while the title it names is the current one and no longer fits. */
+  titleCheck: Schema.optional(Schema.NullOr(ForkTitleCheck)),
 };
 
 /** Messages waiting for the bot's next run. Clients never see them. */
@@ -103,7 +106,11 @@ export const InboxItemFields = {
 export const CommaDraftFields = { ...ForkCommaDraftFields, ...ForkInboxTalkFields };
 
 /** Commands only the server sends itself. */
-export const InternalCommands = [ForkInboxCommand, ForkCommaDraftRecordCommand] as const;
+export const InternalCommands = [
+  ForkInboxCommand,
+  ForkCommaDraftRecordCommand,
+  ForkTitleCheckCommand,
+] as const;
 
 /** Commands clients may send. */
 export const ClientCommands = [

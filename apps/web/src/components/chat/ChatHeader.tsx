@@ -53,6 +53,7 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ForkHeaderTitleDrift, useForkTitleTint } from "../sidebar/ForkTitleDrift"; // fork: title-drift
 import { BotBreadcrumb, OwnerBotBreadcrumb } from "./ChatHeader.forkBots"; // fork: bots
 
 interface ChatHeaderProps {
@@ -118,6 +119,7 @@ export const ChatHeader = memo(function ChatHeader({
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
+  const titleTint = useForkTitleTint(activeThreadRef); // fork: title-drift
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
     AuthOrchestrationOperateScope,
@@ -448,7 +450,10 @@ export const ChatHeader = memo(function ChatHeader({
               label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
             >
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-                <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+                {/* fork: title-drift */}
+                <WorkspaceBreadcrumbText style={titleTint}>
+                  {activeThreadTitle}
+                </WorkspaceBreadcrumbText>
               </h2>
               <ChevronDownIcon
                 aria-hidden
@@ -470,6 +475,8 @@ export const ChatHeader = memo(function ChatHeader({
               <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
+          {/* fork: title-drift */}
+          {renamingTitle === null ? <ForkHeaderTitleDrift threadRef={activeThreadRef} /> : null}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
               render={<Badge variant="info" size="sm" />}

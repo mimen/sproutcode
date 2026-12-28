@@ -229,7 +229,7 @@ import {
   worktreeSetupHandedOff,
 } from "./WorktreeSetupCard.tsx";
 import { resolveWorktreeSetupAnchorIndex } from "./worktreeSetupState.ts";
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
+import { forkHeaderLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: bots, title-drift
 import type { ForkQuestions } from "./useForkQuestions.tsx"; // fork: inbox
 import { useForkThreadRequests } from "./useForkComposerReply.tsx"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump.tsx"; // fork: inbox
@@ -1260,10 +1260,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : environmentLabel !== undefined
         ? `${projectTitle} · ${environmentLabel}`
         : projectTitle);
-  // fork: bots
+  // fork: bots, title-drift
   const subtitle =
     gitMenu.busy == null && !syncingMessages && shell
-      ? (forkBotWaitingLine(shell, m) ?? baseSubtitle)
+      ? (forkHeaderLine(shell, m) ?? baseSubtitle)
       : baseSubtitle;
   const header =
     titleMenu && Platform.OS === "ios" && !posture.startsWith("duo")

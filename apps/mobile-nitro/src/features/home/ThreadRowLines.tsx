@@ -1,3 +1,4 @@
+import { ForkDriftedTitle } from "./ForkTitleDrift.tsx"; // fork: title-drift
 import { ForkBotTitle, ForkThreadOwners } from "./ForkBotIcon.tsx"; // fork: bots, owner-item
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { MACHINE_SYMBOLS } from "@t3tools/client-runtime/machine-symbols";
@@ -171,6 +172,7 @@ export interface ThreadRowItemContent {
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
   readonly botId?: string | null; // fork: bots
+  readonly titleMark?: ReactNode; // fork: title-drift
   readonly owners?: readonly ThreadId[]; // fork: owner-item
   readonly title: string;
   readonly titleColor?: string;
@@ -262,6 +264,11 @@ export function renderThreadRowToken(
   }
   switch (token.id) {
     case "title": {
+      // fork: title-drift
+      if (content.titleMark) {
+        const title = renderThreadRowToken(token, { ...content, titleMark: undefined }, theme);
+        return <ForkDriftedTitle mark={content.titleMark}>{title}</ForkDriftedTitle>;
+      }
       const parts = searchTitleParts(content.title, content.searchQuery);
       if (parts !== null) {
         return (

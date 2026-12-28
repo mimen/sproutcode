@@ -1,6 +1,6 @@
 import { useForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { useSelectedThreadPendingRequests } from "../../state/use-thread-detail"; // fork: inbox
-import { forkBotWaitingLine } from "@t3tools/client-runtime/state/fork-bots-section"; // fork: bots
+import { forkHeaderLine } from "@t3tools/client-runtime/state/fork-title-drift"; // fork: bots, title-drift
 import * as Dialog from "../../components/ui/Dialog";
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -730,7 +730,7 @@ function ThreadRouteHeader(
     : null;
   const subtitle =
     statusLabel ??
-    (props.thread ? forkBotWaitingLine(props.thread, m) : null) ?? // fork: bots
+    (props.thread ? forkHeaderLine(props.thread, m) : null) ?? // fork: bots, title-drift
     [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
   return (
     <ThreadHeader
