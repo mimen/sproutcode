@@ -1,5 +1,5 @@
 /** What is on screen this briefly was not read, so a press on it was meant for what was there before. */
-const SETTLE_MS = 500;
+export const INBOX_SETTLE_MS = 500;
 const POINTER = ["pointerdown", "mousedown", "click"] as const;
 
 const stop = (event: Event) => {
@@ -18,5 +18,5 @@ export function spendInboxClicks() {
   settling = setTimeout(() => {
     settling = null;
     for (const type of POINTER) window.removeEventListener(type, stop, true);
-  }, SETTLE_MS);
+  }, INBOX_SETTLE_MS);
 }

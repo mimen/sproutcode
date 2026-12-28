@@ -11,6 +11,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
+import { INBOX_SETTLE_MS } from "~/components/inbox/inboxClicks";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
@@ -27,7 +28,7 @@ import {
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
-import { render } from "../../test/render";
+import { render, stubGlobal } from "../../test/render";
 
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
   const [actual, { fakeDriver }, Layer] = await Promise.all([
@@ -493,31 +494,32 @@ it("the second click of a double click on an answer never sends the draft that o
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");
-  const send = page.getByRole("button", { name: /^Send to Erin/ });
-  // Looked up by hand: a locator that finds nothing takes longer to say so than the guard lasts.
-  const clickSend = () => {
-    const button = Array.from(document.querySelectorAll("button")).find((element) =>
-      element.textContent?.startsWith("Send to Erin"),
-    );
-    if (!button) throw new Error("The draft is not open yet.");
-    button.click();
-  };
   const waiting = () => appAtomRegistry.get(inboxSession.stateAtom).pending.map(({ kind }) => kind);
-
-  // Read once, the draft is there the moment the answer leaves.
-  await page.getByRole("button", { name: /^Reply to Erin/ }).click();
-  await expect.element(send).toBeVisible();
-  await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
+  /** Clicks, and hands back the guard's own timer, so that no clock decides when the guard ends. */
+  const clickHoldingGuard = (button: ReturnType<typeof page.getByRole>) => {
+    const schedule = window.setTimeout;
+    const held: (() => void)[] = [];
+    using _timers = stubGlobal(
+      "setTimeout",
+      (run: () => void, delay?: number, ...rest: unknown[]) =>
+        delay === INBOX_SETTLE_MS ? held.push(run) : schedule(run, delay, ...rest),
+    );
+    (button.element() as HTMLElement).click();
+    expect(held).toHaveLength(1);
+    return held[0]!;
+  };
   await page.getByRole("button", { name: /^Hold it/ }).click();
   const answer = page.getByRole("button", { name: "Answer", exact: true });
   await expect.element(answer).toBeEnabled();
+  const endGuard = clickHoldingGuard(answer);
 
-  (answer.element() as HTMLElement).click();
-  await vi.waitFor(clickSend, { interval: 10 });
+  const send = page.getByRole("button", { name: /^Send to Erin/ });
+  await expect.element(send).toBeVisible();
+  (send.element() as HTMLElement).click();
   expect(waiting()).toEqual(["answer"]);
-  // It is only held off for a moment.
-  await vi.waitFor(() => {
-    clickSend();
-    expect(waiting()).toEqual(["answer", "send"]);
-  });
+
+  endGuard();
+  // Ended by hand too, so it holds back no click of another test.
+  clickHoldingGuard(send)();
+  expect(waiting()).toEqual(["answer", "send"]);
 });
