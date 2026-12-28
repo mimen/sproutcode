@@ -66,6 +66,10 @@ export function accessProduct(text: string) {
 
 const SITE = /\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i;
 
+/** Why the agent asks. On a card `reason` is the whole card in words, for apps that can't draw one. */
+export const accessReason = (item: Pick<SecretRequestItem, "reason" | "forkAccess">) =>
+  item.forkAccess?.line ?? item.reason;
+
 /** A product's own logo where the app has it, never a stand-in that looks like one. */
 export const accessIcon = ({
   label,
@@ -147,7 +151,7 @@ export const accessNow = (
 
 export function accessView(item: SecretRequestItem, nowMs: number, m: M = mSource): AccessView {
   const access = item.forkAccess;
-  const line = access?.line ?? item.reason;
+  const line = accessReason(item);
   const enter = access?.enter ?? "value";
   const link = secretRequestLink({ url: item.url, reason: line });
   const expiresAt = access?.expiresAt === undefined ? undefined : Date.parse(access.expiresAt);

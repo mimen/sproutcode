@@ -1,8 +1,8 @@
-import { useState } from "react";
 import { View } from "react-native";
 
 import { cn } from "../../lib/cn";
 import { AppTextInput, PLAIN_INPUT_CLASS_NAME, PLAIN_INPUT_LINE_STYLE } from "./AppText";
+import { useSecretRevealed } from "./forkSecretReveal"; // fork: access-card
 import { SecretRevealButton } from "./SecretRevealButton";
 import type { SecretTextInputProps } from "./SecretTextInput.types";
 
@@ -13,7 +13,7 @@ export function SecretTextInput({
   plain = false,
   ...props
 }: SecretTextInputProps) {
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useSecretRevealed(); // fork: access-card
   const returnKeyType = props.returnKeyType ?? "done";
   return (
     <View className={cn("justify-center", plain && "flex-1")}>

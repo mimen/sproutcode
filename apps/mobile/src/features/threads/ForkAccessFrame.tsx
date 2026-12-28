@@ -4,7 +4,7 @@ import { accessTimeLeft } from "@t3tools/client-runtime/fork-access-card";
 import { secondTick } from "@t3tools/client-runtime/clock";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { withUniwind } from "uniwind";
 
@@ -40,7 +40,12 @@ export function AccessLogo({ icon, size }: { readonly icon: AccessIcon; readonly
 }
 
 export const ACCESS_LINE = "border-t border-border";
-const LABEL = "w-[92px] text-sm leading-5 text-foreground-muted";
+
+/** Text so large, or a phone so narrow, that the buttons no longer fit beside each other. */
+export function useAccessStacked() {
+  const { fontScale, width } = useWindowDimensions();
+  return fontScale >= 1.35 || width / fontScale < 330;
+}
 
 export function AccessFrame(props: {
   readonly icon: ReactNode;
@@ -56,9 +61,47 @@ export function AccessFrame(props: {
   readonly start?: ReactNode;
   /** Decline and the one button, on the right. */
   readonly end: ReactNode;
+  /** A row of its own, right above the buttons. */
+  readonly above?: ReactNode;
   readonly beneath?: ReactNode;
 }) {
   const { link } = props;
+  const stacked = useAccessStacked();
+  const aside = (
+    <>
+      {link ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={link.label}
+          className={cn(
+            "-my-[3px] min-h-[44px] flex-row items-center gap-1.5 active:opacity-60",
+            !stacked && "max-w-[45%]",
+          )}
+          onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
+        >
+          <AppText
+            className="shrink font-t3-medium text-base text-foreground-muted"
+            numberOfLines={1}
+          >
+            {link.label}
+          </AppText>
+          <SymbolView
+            name="arrow.up.right"
+            size={13}
+            tintColorClassName="accent-foreground-muted"
+          />
+        </Pressable>
+      ) : null}
+      {props.where ? (
+        <View className={cn("flex-row items-center gap-1.5", !stacked && "max-w-[40%]")}>
+          <SymbolView name="server.rack" size={13} tintColorClassName="accent-foreground-muted" />
+          <AppText className="shrink text-sm text-foreground-muted" numberOfLines={1}>
+            {props.where}
+          </AppText>
+        </View>
+      ) : null}
+    </>
+  );
   return (
     <View className="mb-3">
       <View className="overflow-hidden rounded-[20px] border border-border bg-card">
@@ -67,7 +110,7 @@ export function AccessFrame(props: {
           <View className="min-w-0 flex-1">
             <AppText
               className="font-t3-medium text-base leading-6 text-foreground"
-              numberOfLines={1}
+              numberOfLines={stacked ? 2 : 1}
             >
               {props.name}
             </AppText>
@@ -80,38 +123,9 @@ export function AccessFrame(props: {
                 {props.line}
               </AppText>
             ) : null}
+            {stacked ? aside : null}
           </View>
-          {link ? (
-            <Pressable
-              accessibilityRole="link"
-              className="min-h-11 max-w-[45%] flex-row items-center gap-1.5 active:opacity-60"
-              onPress={() => void tryOpenExternalUrl(link.href, "secret-request")}
-            >
-              <AppText
-                className="shrink font-t3-medium text-base text-foreground-muted"
-                numberOfLines={1}
-              >
-                {link.label}
-              </AppText>
-              <SymbolView
-                name="arrow.up.right"
-                size={13}
-                tintColorClassName="accent-foreground-muted"
-              />
-            </Pressable>
-          ) : null}
-          {props.where ? (
-            <View className="max-w-[40%] flex-row items-center gap-1.5">
-              <SymbolView
-                name="server.rack"
-                size={13}
-                tintColorClassName="accent-foreground-muted"
-              />
-              <AppText className="shrink text-sm text-foreground-muted" numberOfLines={1}>
-                {props.where}
-              </AppText>
-            </View>
-          ) : null}
+          {stacked ? null : aside}
         </View>
         {props.children}
         {props.error ? (
@@ -130,14 +144,17 @@ export function AccessFrame(props: {
             </AppText>
           </View>
         ) : null}
+        {props.above}
         <View
           className={cn(
             ACCESS_LINE,
-            "min-h-[60px] flex-row flex-wrap items-center gap-1 px-2 py-2",
+            stacked
+              ? "flex-col-reverse gap-2 p-3"
+              : "min-h-[60px] flex-row items-center gap-1 px-2 py-2",
           )}
         >
           {props.start}
-          <View className="flex-1" />
+          {stacked ? null : <View className="flex-1" />}
           {props.end}
         </View>
       </View>
@@ -146,6 +163,9 @@ export function AccessFrame(props: {
   );
 }
 
+// A step of the phone's scale is 14 points, so min-h-11 looks right and is 38 points to a finger.
+const TOUCH = "-my-[3px] min-h-[44px] justify-center";
+
 /** The one thing to do. */
 export function AccessButton(props: {
   readonly label: string;
@@ -153,25 +173,33 @@ export function AccessButton(props: {
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
+  const stacked = useAccessStacked();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={props.label}
       accessibilityState={{ disabled: props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
       className={cn(
-        "ml-1 min-h-11 flex-row items-center gap-2 rounded-xl bg-primary px-4 active:opacity-80",
+        TOUCH,
+        "active:opacity-80",
+        !stacked && "ml-1 shrink",
         props.disabled && "opacity-60",
       )}
     >
-      <AppText className="font-t3-medium text-base text-primary-foreground">{props.label}</AppText>
-      {props.opens ? (
-        <SymbolView
-          name="arrow.up.right"
-          size={13}
-          tintColorClassName="accent-primary-foreground"
-        />
-      ) : null}
+      <View className="min-h-11 flex-row items-center justify-center gap-2 rounded-xl bg-primary px-4 py-1.5">
+        <AppText className="shrink text-center font-t3-medium text-base text-primary-foreground">
+          {props.label}
+        </AppText>
+        {props.opens ? (
+          <SymbolView
+            name="arrow.up.right"
+            size={13}
+            tintColorClassName="accent-primary-foreground"
+          />
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -191,13 +219,40 @@ export function AccessQuietButton(props: {
       disabled={props.disabled}
       {...(props.onPress ? { onPress: props.onPress } : {})}
       className={cn(
-        "min-h-11 min-w-11 items-center justify-center px-2.5 active:opacity-60",
+        TOUCH,
+        "min-w-[44px] items-center px-2.5 active:opacity-60",
         props.disabled && "opacity-50",
       )}
     >
       {props.mark ?? (
         <AppText className="font-t3-medium text-base text-foreground-muted">{props.label}</AppText>
       )}
+    </Pressable>
+  );
+}
+
+/** Another way to answer, with its logo and its words. */
+export function AccessRowButton(props: {
+  readonly label: string;
+  readonly icon: AccessIcon;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ disabled: props.disabled }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      className={cn(
+        ACCESS_LINE,
+        "min-h-[44px] flex-row items-center gap-3 px-4 py-2.5 active:opacity-60",
+        props.disabled && "opacity-50",
+      )}
+    >
+      <AccessLogo icon={props.icon} size={20} />
+      <AppText className="shrink font-t3-medium text-base text-foreground">{props.label}</AppText>
     </Pressable>
   );
 }
@@ -268,10 +323,16 @@ export function AccessShow(props: {
   readonly expiresAt?: number | undefined;
   readonly children?: ReactNode;
 }) {
+  const stacked = useAccessStacked();
   return (
     <View className={cn(ACCESS_LINE, "gap-3 px-4 pb-4 pt-3.5")}>
-      <View className="flex-row items-center justify-between gap-3">
-        <AppText className="min-w-0 flex-1 font-t3-medium text-sm leading-5 text-foreground">
+      <View className={stacked ? "gap-1" : "flex-row items-center justify-between gap-3"}>
+        <AppText
+          className={cn(
+            "font-t3-medium text-sm leading-5 text-foreground",
+            !stacked && "min-w-0 flex-1",
+          )}
+        >
           {props.heading}
         </AppText>
         {props.expiresAt === undefined ? null : <TimeLeft expiresAt={props.expiresAt} />}
@@ -279,6 +340,8 @@ export function AccessShow(props: {
       {props.number ? (
         <AppText
           selectable
+          adjustsFontSizeToFit
+          numberOfLines={1}
           className="font-t3-medium text-4xl text-foreground"
           style={{ fontVariant: ["tabular-nums"] }}
         >
@@ -292,10 +355,19 @@ export function AccessShow(props: {
 
 /** A label with what belongs to it. */
 export function AccessLabelled(props: { readonly label: string; readonly children: ReactNode }) {
+  const stacked = useAccessStacked();
   return (
-    <View className={cn(ACCESS_LINE, "min-h-12 flex-row items-center gap-3 px-4 py-2")}>
-      <AppText className={LABEL}>{props.label}</AppText>
-      <View className="min-w-0 flex-1">{props.children}</View>
+    <View
+      className={cn(
+        ACCESS_LINE,
+        "min-h-12 px-4",
+        stacked ? "gap-1 py-3" : "flex-row items-center gap-3 py-2",
+      )}
+    >
+      <AppText className={cn("text-sm leading-5 text-foreground-muted", !stacked && "w-[92px]")}>
+        {props.label}
+      </AppText>
+      <View className={cn("min-w-0", !stacked && "flex-1")}>{props.children}</View>
     </View>
   );
 }
@@ -309,6 +381,7 @@ export function AccessFact(props: {
   const { row } = props;
   const options = row.options;
   const picked = options?.find(({ value }) => value === props.picked) ?? options?.[0];
+  const stacked = useAccessStacked();
   if (!options || !picked)
     return (
       <AccessLabelled label={row.label}>
@@ -316,7 +389,10 @@ export function AccessFact(props: {
       </AccessLabelled>
     );
   const choice = (
-    <View className="min-h-8 flex-row items-center gap-2 self-start">
+    // Reaches into the row's own padding, so the row stays as it was.
+    <View
+      className={cn("min-h-[44px] flex-row items-center gap-2 self-start", !stacked && "-my-2")}
+    >
       <AppText className="shrink font-t3-medium text-base text-foreground">{picked.label}</AppText>
       <SymbolView name="chevron.down" size={12} tintColorClassName="accent-foreground-muted" />
     </View>

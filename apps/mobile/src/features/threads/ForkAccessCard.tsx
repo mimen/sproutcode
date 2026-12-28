@@ -30,8 +30,16 @@ import { type EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSch
 import type { ForkAccessAct } from "@t3tools/contracts/forkAccessCard";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { useGT, useMessages } from "gt-react-native";
-import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
-import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
+import {
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { TextInput, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import {
@@ -45,6 +53,8 @@ import type { SecretTextInputHandle } from "../../components/ui/SecretTextInput.
 import { useDeadlinePassed } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useCardTyping } from "../../state/fork-card-typing";
 import { refreshForkWaiting } from "../../state/fork-inbox";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
@@ -57,9 +67,11 @@ import {
   AccessLabelled,
   AccessLogo,
   AccessQuietButton,
+  AccessRowButton,
   AccessShow,
   AccessSnooze,
   AccessWaiting,
+  useAccessStacked,
 } from "./ForkAccessFrame";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { useThreadListNow } from "./use-thread-list-now";
@@ -235,6 +247,16 @@ function OpenCard({
   const until = item.forkSnoozedUntil ?? null;
   const now = useThreadListNow([{ snoozedUntil: until }]);
   const snoozed = until !== null && Date.parse(until) > Date.parse(now);
+  const stacked = useAccessStacked();
+  // A page scrolls to its field by itself.
+  const inView = (field: ReactNode) =>
+    stacked && !onPage ? (
+      <KeepInView threadKey={scopedThreadKey(environmentId, item.threadId)} cardId={item.id}>
+        {field}
+      </KeepInView>
+    ) : (
+      field
+    );
 
   const fill = useEffectEvent((value: string) => {
     if (inFlight.current || source || view.code) return false;
@@ -347,16 +369,18 @@ function OpenCard({
           />
         ) : null
       }
+      above={
+        view.vault ? (
+          <AccessRowButton
+            label={gt`It’s in 1Password`}
+            icon="1password"
+            disabled={disabled}
+            onPress={() => void send({ type: "vault" })}
+          />
+        ) : null
+      }
       end={
         <>
-          {view.vault ? (
-            <AccessQuietButton
-              label={gt`It’s in 1Password`}
-              mark={<AccessLogo icon="1password" size={20} />}
-              disabled={disabled}
-              onPress={() => void send({ type: "vault" })}
-            />
-          ) : null}
           <AccessQuietButton
             label={gt({ context: "verb, refuses the secret request" })`Decline`}
             disabled={disabled}
@@ -377,21 +401,23 @@ function OpenCard({
     >
       {view.heading !== undefined ? (
         <AccessShow heading={view.heading} number={view.number} expiresAt={view.expiresAt}>
-          {view.code && view.inputs.length > 0 ? (
-            <Digits
-              label={view.heading}
-              value={values[""] ?? ""}
-              disabled={disabled}
-              onMount={(handle) => {
-                fields.current[0] = handle;
-              }}
-              onChange={(digits) => {
-                setFailure(null);
-                setValues({ "": digits });
-                if (digits.length === CODE_LENGTH) press({ "": digits });
-              }}
-            />
-          ) : null}
+          {view.code && view.inputs.length > 0
+            ? inView(
+                <Digits
+                  label={view.heading}
+                  value={values[""] ?? ""}
+                  disabled={disabled}
+                  onMount={(handle) => {
+                    fields.current[0] = handle;
+                  }}
+                  onChange={(digits) => {
+                    setFailure(null);
+                    setValues({ "": digits });
+                    if (digits.length === CODE_LENGTH) press({ "": digits });
+                  }}
+                />,
+              )
+            : null}
         </AccessShow>
       ) : null}
       {view.code
@@ -400,46 +426,48 @@ function OpenCard({
             const last = index === view.inputs.length - 1;
             return (
               <AccessLabelled key={input.key} label={input.label}>
-                {source ? (
-                  <AppTextInput
-                    accessibilityLabel={input.label}
-                    className={PLAIN_INPUT_CLASS_NAME}
-                    style={PLAIN_INPUT_LINE_STYLE}
-                    placeholder={source.referencePlaceholder}
-                    value={reference}
-                    onChangeText={(next) => {
-                      setReference(next);
-                      setFailure(null);
-                    }}
-                    editable={!disabled}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    spellCheck={false}
-                    returnKeyType="done"
-                    onSubmitEditing={() => press()}
-                  />
-                ) : (
-                  <SecretTextInput
-                    plain
-                    accessibilityLabel={input.label}
-                    secret={input.secret}
-                    onMount={(handle) => {
-                      fields.current[index] = handle;
-                    }}
-                    placeholder={input.placeholder}
-                    value={secretRequestValue(values, input.key)}
-                    onChangeText={(value) =>
-                      setValues((current) => ({ ...current, [input.key]: value }))
-                    }
-                    editable={!disabled}
-                    returnKeyType={last ? "done" : "next"}
-                    onSubmitEditing={(value) =>
-                      last
-                        ? press({ ...values, [input.key]: value })
-                        : fields.current[index + 1]?.focus()
-                    }
-                  />
+                {inView(
+                  source ? (
+                    <AppTextInput
+                      accessibilityLabel={input.label}
+                      className={PLAIN_INPUT_CLASS_NAME}
+                      style={PLAIN_INPUT_LINE_STYLE}
+                      placeholder={source.referencePlaceholder}
+                      value={reference}
+                      onChangeText={(next) => {
+                        setReference(next);
+                        setFailure(null);
+                      }}
+                      editable={!disabled}
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      spellCheck={false}
+                      returnKeyType="done"
+                      onSubmitEditing={() => press()}
+                    />
+                  ) : (
+                    <SecretTextInput
+                      plain
+                      accessibilityLabel={input.label}
+                      secret={input.secret}
+                      onMount={(handle) => {
+                        fields.current[index] = handle;
+                      }}
+                      placeholder={input.placeholder}
+                      value={secretRequestValue(values, input.key)}
+                      onChangeText={(value) =>
+                        setValues((current) => ({ ...current, [input.key]: value }))
+                      }
+                      editable={!disabled}
+                      returnKeyType={last ? "done" : "next"}
+                      onSubmitEditing={(value) =>
+                        last
+                          ? press({ ...values, [input.key]: value })
+                          : fields.current[index + 1]?.focus()
+                      }
+                    />
+                  ),
                 )}
               </AccessLabelled>
             );
@@ -476,6 +504,21 @@ function OpenCard({
   );
 }
 
+/** With large text the card is taller than the space above the keyboard. */
+function KeepInView(props: {
+  readonly threadKey: string;
+  readonly cardId: string;
+  readonly children: ReactNode;
+}) {
+  const field = useRef<ComponentRef<typeof View>>(null);
+  const typing = useCardTyping(props.threadKey, props.cardId, field);
+  return (
+    <View ref={field} collapsable={false} onFocus={typing.start} onBlur={typing.stop}>
+      {props.children}
+    </View>
+  );
+}
+
 const BOXES = Array.from({ length: CODE_LENGTH }, (_, index) => index);
 
 function Digits(props: {
@@ -486,41 +529,41 @@ function Digits(props: {
   readonly onChange: (digits: string) => void;
 }) {
   const { value } = props;
-  const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   return (
-    <Pressable
-      accessible={false}
-      className="flex-row items-center gap-1.5"
-      onPress={() => input.current?.focus()}
-    >
-      {BOXES.map((index) => (
-        <View
-          key={index}
-          className={cn(
-            "h-14 min-w-0 flex-1 items-center justify-center rounded-xl border border-border bg-subtle",
-            index === CODE_LENGTH / 2 && "ml-2",
-            focused &&
-              index === Math.min(value.length, CODE_LENGTH - 1) &&
-              "border-2 border-primary bg-card",
-          )}
-        >
-          <AppText
-            className="font-t3-medium text-2xl text-foreground"
-            style={{ fontVariant: ["tabular-nums"] }}
+    <View>
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="flex-row items-center gap-1.5"
+      >
+        {BOXES.map((index) => (
+          <View
+            key={index}
+            className={cn(
+              "h-14 min-w-0 flex-1 items-center justify-center rounded-xl border border-foreground/35 bg-subtle",
+              index === CODE_LENGTH / 2 && "ml-2",
+              focused &&
+                index === Math.min(value.length, CODE_LENGTH - 1) &&
+                "border-2 border-primary bg-card",
+            )}
           >
-            {value[index] ?? ""}
-          </AppText>
-        </View>
-      ))}
+            <AppText
+              maxFontSizeMultiplier={1.4}
+              className="font-t3-medium text-2xl text-foreground"
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {value[index] ?? ""}
+            </AppText>
+          </View>
+        ))}
+      </View>
+      {/* Unseen, but not at 0: iOS would neither read it out nor let a long press on it paste. */}
       <TextInput
-        ref={(handle) => {
-          input.current = handle;
-          props.onMount(handle);
-        }}
+        ref={props.onMount}
         accessibilityLabel={props.label}
-        className="absolute inset-0 opacity-0"
-        caretHidden
+        className="absolute inset-0"
+        style={{ opacity: 0.02 }}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
@@ -530,6 +573,6 @@ function Digits(props: {
         onBlur={() => setFocused(false)}
         onChangeText={(text) => props.onChange(accessDigits(text))}
       />
-    </Pressable>
+    </View>
   );
 }

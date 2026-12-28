@@ -666,7 +666,7 @@ function OtherItem(
   const draftKey = messageDraftKey(entry, about);
   const talk = useInboxTalk({ entry, item: draft, detail, bots, nowMs, draftKey });
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
-  const context = asks?.forkContext ?? draft?.forkContext ?? secret?.reason;
+  const context = asks?.forkContext ?? draft?.forkContext;
   return (
     <Framed
       {...props}

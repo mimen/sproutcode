@@ -11,6 +11,9 @@ export const typingCardAtom = Atom.family((_threadKey: string) =>
 /** Moves a thread's conversation up by some points. The feed on screen sets it. */
 export const feedScrollers = new Map<string, (by: number) => void>();
 
+/** What the thread's header covers, with the status bar. */
+const HEADER = 120;
+
 const stopTyping = (threadKey: string, cardId: string) => {
   const typing = typingCardAtom(threadKey);
   if (appAtomRegistry.get(typing) === cardId) appAtomRegistry.set(typing, null);
@@ -18,7 +21,7 @@ const stopTyping = (threadKey: string, cardId: string) => {
 
 /**
  * While a card's own text has the keyboard, the thread's composer and jump pill make room for it,
- * and `keepVisible`, its main button, stays above the keyboard.
+ * and `keepVisible`, its main button or its field, stays between the header and the keyboard.
  */
 export function useCardTyping(
   threadKey: string,
@@ -36,7 +39,7 @@ export function useCardTyping(
     if (!keyboard) return;
     keepVisible.current?.measureInWindow((_x, y, _width, height) => {
       const hidden = y + height + 12 - keyboard.screenY;
-      if (hidden > 0) feedScrollers.get(threadKey)?.(hidden);
+      if (hidden > 0 || y < HEADER) feedScrollers.get(threadKey)?.(hidden);
     });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a card that closes while focused never reports a blur

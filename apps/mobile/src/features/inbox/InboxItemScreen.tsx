@@ -727,7 +727,7 @@ function OtherItem(
   const about = detail?.talks === true ? draft : null;
   const talk = useTalk(props, draft, detail, messageDraftKey(entry, about));
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
-  const context = asks?.forkContext ?? draft?.forkContext ?? secret?.reason;
+  const context = asks?.forkContext ?? draft?.forkContext;
   return (
     <Framed
       {...props}

@@ -322,6 +322,19 @@ function OpenCard({
     else void send({ type: "reference", source, reference });
   };
 
+  const inVault = view.vault ? (
+    <Button
+      type="button"
+      size="sm-touch"
+      variant="ghost-muted"
+      disabled={disabled}
+      onClick={() => void send({ type: "vault" })}
+    >
+      <OnePasswordIcon />
+      <T>It’s in 1Password</T>
+    </Button>
+  ) : null;
+
   return (
     <form
       ref={formRef}
@@ -367,23 +380,15 @@ function OpenCard({
             />
           ) : null
         }
+        above={
+          // A phone's width has no room for it beside the buttons.
+          inVault ? (
+            <div className={cn(ACCESS_LINE, "px-1.5 py-1 @md/access:hidden")}>{inVault}</div>
+          ) : null
+        }
         end={
           <>
-            {view.vault ? (
-              <Button
-                type="button"
-                size="sm-touch"
-                variant="ghost-muted"
-                aria-label={gt`It’s in 1Password`}
-                disabled={disabled}
-                onClick={() => void send({ type: "vault" })}
-              >
-                <OnePasswordIcon />
-                <span className="@max-md/access:hidden">
-                  <T>It’s in 1Password</T>
-                </span>
-              </Button>
-            ) : null}
+            {inVault ? <span className="@max-md/access:hidden">{inVault}</span> : null}
             <Button
               type="button"
               size="sm-touch"

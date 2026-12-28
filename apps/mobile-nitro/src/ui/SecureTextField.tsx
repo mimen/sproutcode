@@ -1,9 +1,10 @@
 import { SecureTextFieldView } from "app-t3uikit";
 import { msg } from "gt-i18n";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { registerView, type SharedViewProps, View, viewPropsSetters } from "nitro-ui-renderer";
 
 import { useMessages } from "../i18n/messages.ts";
+import { onAppStateChange } from "../platform/deviceSignals.ts";
 import { Icon } from "./Icon.tsx";
 import { Pressable } from "./Pressable.tsx";
 import { useTheme } from "./theme.ts";
@@ -61,6 +62,16 @@ export function SecureTextField(props: {
   const theme = useTheme();
   const m = useMessages();
   const [revealed, setRevealed] = useState(false);
+  // The system takes a picture of the screen for the app switcher and keeps it on disk.
+  useEffect(
+    () =>
+      revealed
+        ? onAppStateChange((state) => {
+            if (state !== "active") setRevealed(false);
+          })
+        : undefined,
+    [revealed],
+  );
   const latest = useRef(props);
   useLayoutEffect(() => {
     latest.current = props;
@@ -92,7 +103,13 @@ export function SecureTextField(props: {
       <Pressable
         onPress={() => setRevealed((shown) => !shown)}
         accessibilityTitle={revealed ? m(msg("Hide secret")) : m(msg("Show secret"))}
-        layout={{ width: 32, height: FIELD_HEIGHT, justifyContent: "center", alignItems: "center" }}
+        layout={{
+          width: 44,
+          marginRight: -6,
+          height: FIELD_HEIGHT,
+          justifyContent: "center",
+          alignItems: "center",
+        }}
       >
         <Icon name={revealed ? "eye.slash" : "eye"} size={17} color={theme.muted} />
       </Pressable>

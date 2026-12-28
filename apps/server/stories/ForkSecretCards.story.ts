@@ -324,3 +324,46 @@ it.effect("a value nobody confirmed stops asking, and either side can take the c
     }),
   ),
 );
+
+const press = change(printer, () => ({
+  type: "answer",
+  revision: 1,
+  secretStatus: "saved",
+  wake: "[Access pressed · Printer key]",
+}));
+const usableAgain = Story.projection(threadId, (p) => {
+  const { forkAccess, secretStatus } = card(p, printer);
+  assert.equal(secretStatus, "pending");
+  assert.isUndefined(forkAccess?.waiting);
+  assert.isTrue(forkAccess?.released);
+});
+
+it.effect("a card answered while its turn still runs is let go once the last turn ends", () =>
+  accessStory(
+    Story.runningTurn(threadId, "Print the labels"),
+    Story.when(ask(printer, { label: "Printer key", access: { enter: "none" } })),
+    Story.when(press),
+    Story.call(Provider.steerTurn, { threadId }),
+    Story.succeed(Provider.steerTurn),
+    // Another turn is next, so the end of this one is too early to let go.
+    Story.when(Thread.queue(threadId, "And the envelopes")),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.turnStarts(threadId),
+    Story.projection(threadId, (p) => assert.isDefined(card(p, printer).forkAccess?.waiting)),
+    Story.emit(Provider.turnCompleted(threadId)),
+    usableAgain,
+  ),
+);
+
+it.effect("a card answered just after its turn ended is let go once the turn it woke ends", () =>
+  accessStory(
+    Story.runningTurn(threadId, "Print the labels"),
+    Story.when(ask(printer, { label: "Printer key", access: { enter: "none" } })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(press),
+    Story.turnStarts(threadId),
+    Story.projection(threadId, (p) => assert.isDefined(card(p, printer).forkAccess?.waiting)),
+    Story.emit(Provider.turnCompleted(threadId)),
+    usableAgain,
+  ),
+);

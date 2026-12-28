@@ -84,6 +84,8 @@ export function AccessFrame(props: {
   readonly start?: ReactNode;
   /** Decline and the one button, on the right. */
   readonly end: ReactNode;
+  /** A row of its own, right above the buttons. */
+  readonly above?: ReactNode;
   readonly beneath?: ReactNode;
 }) {
   const theme = useTheme();
@@ -177,12 +179,12 @@ export function AccessFrame(props: {
             </View>
           </>
         ) : null}
+        {props.above}
         <Line />
         <View
           layout={{
             minHeight: 60,
             flexDirection: "row",
-            flexWrap: "wrap",
             alignItems: "center",
             gap: 4,
             padding: 8,
@@ -214,11 +216,19 @@ export function AccessButton(props: {
         alignItems: "center",
         gap: 8,
         marginLeft: 4,
+        flexShrink: 1,
         paddingHorizontal: 16,
+        paddingVertical: 6,
       }}
       style={{ background: theme.primary, cornerRadius: 12, opacity: props.disabled ? 0.6 : 1 }}
     >
-      <Text fontSize={16} fontWeight="medium" color={theme.primaryForeground}>
+      <Text
+        fontSize={16}
+        fontWeight="medium"
+        color={theme.primaryForeground}
+        numberOfLines={0}
+        layout={{ flexShrink: 1 }}
+      >
         {props.label}
       </Text>
       {props.opens ? (
@@ -269,6 +279,45 @@ export function AccessQuietButton(props: {
         />
       )}
     </View>
+  );
+}
+
+/** Another way to answer, with its logo and its words. */
+export function AccessRowButton(props: {
+  readonly label: string;
+  readonly icon: AccessIcon;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <>
+      <Line />
+      <View
+        layout={{
+          minHeight: 44,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 10,
+        }}
+        style={{ opacity: props.disabled ? 0.5 : 1 }}
+      >
+        <AccessLogo icon={props.icon} size={20} />
+        <Text fontSize={16} fontWeight="medium" color={theme.foreground}>
+          {props.label}
+        </Text>
+        {props.disabled ? null : (
+          <MenuOverlay
+            items={[]}
+            onSelect={() => {}}
+            accessibilityTitle={props.label}
+            onPress={props.onPress}
+          />
+        )}
+      </View>
+    </>
   );
 }
 
@@ -437,7 +486,9 @@ export function AccessFact(props: {
     <AccessLabelled label={row.label}>
       <View
         layout={{
-          minHeight: 40,
+          minHeight: 44,
+          // Reaches into the row's own padding, so the row stays as it was.
+          marginVertical: -2,
           flexDirection: "row",
           alignItems: "center",
           alignSelf: "flex-start",

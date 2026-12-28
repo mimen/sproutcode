@@ -54,6 +54,7 @@ import {
   AccessLabelled,
   AccessLogo,
   AccessQuietButton,
+  AccessRowButton,
   AccessShow,
   AccessSnooze,
   AccessWaiting,
@@ -377,16 +378,18 @@ function OpenCard({
           />
         ) : null
       }
+      above={
+        view.vault ? (
+          <AccessRowButton
+            label={m(msg("It’s in 1Password"))}
+            icon="1password"
+            disabled={disabled}
+            onPress={() => void send({ type: "vault" })}
+          />
+        ) : null
+      }
       end={
         <>
-          {view.vault ? (
-            <AccessQuietButton
-              label={m(msg("It’s in 1Password"))}
-              mark={<AccessLogo icon="1password" size={20} />}
-              disabled={disabled}
-              onPress={() => void send({ type: "vault" })}
-            />
-          ) : null}
           <AccessQuietButton
             label={m(msg({ context: "verb, refuses the secret request" })`Decline`)}
             disabled={disabled}
@@ -530,7 +533,7 @@ function Digits(props: {
           }}
           style={{
             background: index === value.length ? theme.card : theme.subtle,
-            borderColor: index === value.length ? theme.primary : theme.border,
+            borderColor: index === value.length ? theme.primary : theme.tertiary,
             cornerRadius: 12,
           }}
         >
@@ -539,6 +542,7 @@ function Digits(props: {
           </Text>
         </View>
       ))}
+      {/* Unseen, but not at 0: iOS would neither read it out nor let a long press on it paste. */}
       <TextInput
         ref={props.onMount}
         onBeforeTextChange={(edit) =>

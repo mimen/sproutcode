@@ -1,5 +1,6 @@
 // Lets the user press a card again once the turn that was working on it is over.
 import { CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -39,7 +40,9 @@ const make = Effect.gen(function* () {
         if (isStandingSecretCard(card) && card.forkAccess?.waiting)
           yield* orchestrator.dispatch({
             type: "fork.secret-card.record",
-            commandId: CommandId.make(`server:fork-access-release:${card.id}:${card.forkRevision}`),
+            // New each time: one sent while another turn is next does nothing, and must not use up
+            // the id of the one that counts.
+            commandId: CommandId.make(`server:fork-access-release:${yield* randomUuidV4}`),
             threadId,
             turnItemId: card.id,
             change: { type: "release" },

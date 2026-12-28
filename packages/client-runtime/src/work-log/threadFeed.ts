@@ -60,6 +60,7 @@ import {
   type T3McpToolLogo,
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
+import { accessReason } from "../forkAccessCard.ts"; // fork: access-card
 import * as Fork from "./forkThreadFeedHooks.ts"; // fork: inbox, comma-drafts
 export * from "./forkThreadFeed.ts"; // fork: inbox, comma-drafts
 import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
@@ -885,6 +886,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M, locale?: string)
     case "thread_created":
       return item.targetThreadId;
     case "secret_request":
+      return accessReason(item) || null; // fork: access-card
     case "link_request":
       return item.reason || null;
     case "feedback_request":

@@ -81,6 +81,8 @@ export function AccessFrame(props: {
   readonly children?: ReactNode;
   readonly error?: string | null | undefined;
   readonly errorId?: string;
+  /** A row of its own, right above the buttons. */
+  readonly above?: ReactNode;
   /** Snooze, on the left. */
   readonly start?: ReactNode;
   /** Decline and the one button, on the right. */
@@ -148,6 +150,7 @@ export function AccessFrame(props: {
             <span className="min-w-0">{props.error}</span>
           </p>
         ) : null}
+        {props.above}
         <footer className={cn(ACCESS_LINE, "flex min-h-12 flex-wrap items-center gap-1 p-2")}>
           {props.start}
           <span className="flex-1" />
