@@ -14,6 +14,7 @@ import * as ToolFailures from "../../ToolFailures.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 import { forkOwnLaunchedThreads } from "../../forkThreadOwners.ts"; // fork: bots
+import { askForSecret } from "../../forkSecretCards.ts"; // fork: secure-cards
 import { forkRedirectDepartedBotSend } from "../../forkBotRedirect.ts"; // fork: bots
 
 // A linked machine with Thread groups on answers with groups; this machine's setting still decides.
@@ -174,8 +175,9 @@ const handlers = {
       return yield* service.deleteScheduledTask(scope, input);
     }),
   ),
-  request_secret: McpToolAccess.actsAsCaller((input) =>
+  request_secret: McpToolAccess.actsAsCaller((input, activeRunId) =>
     Effect.gen(function* () {
+      if (input.value === undefined) return yield* askForSecret(input, activeRunId); // fork: secure-cards
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.requestSecret(scope, input);

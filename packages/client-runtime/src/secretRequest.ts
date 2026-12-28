@@ -425,10 +425,17 @@ export type SecretRequestReply =
 
 /** Null until every required input (and at least one) has a value, or while a reference is not `source`'s syntax. */
 export function secretRequestAnswerInput(
-  item: Pick<SecretRequestItem, "id" | "threadId" | "label" | "placeholder" | "fields">,
+  item: Pick<
+    SecretRequestItem,
+    "id" | "threadId" | "label" | "placeholder" | "fields" | "forkRevision"
+  >,
   answer: SecretRequestReply,
 ): SecretRequestAnswerInput | null {
-  const base = { threadId: item.threadId, turnItemId: item.id };
+  const base = {
+    threadId: item.threadId,
+    turnItemId: item.id,
+    ...(item.forkRevision === undefined ? {} : { forkRevision: item.forkRevision }), // fork: secure-cards
+  };
   if (answer.type === "decline") return { ...base, answer: { type: "decline" } };
   if (answer.type === "reference") {
     const reference =

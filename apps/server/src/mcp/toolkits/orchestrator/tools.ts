@@ -46,6 +46,7 @@ import {
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,
 } from "@t3tools/contracts/threadMetadataMcp";
+import * as SecureRandom from "effect/crypto/SecureRandom"; // fork: secure-cards
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -222,12 +223,12 @@ const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
 
 const RequestSecretTool = Tool.make("request_secret", {
   description:
-    'Ask for secrets in a private card, one value per single-line input; never combine values in one. Open it, don\'t offer it. Returns one-use `secretRef`, or `delivery: "file"` a file read only in its command, e.g. `adb pair <ip:port> "$(cat <file>)"`. Asked how: call now. Sign-in link: `url`. Pasted secret for child/script: `value`. Never from an old thread.',
-  parameters: OrchestratorMcpRequestSecretInput,
+    'Ask for secrets in a private card, one value per single-line input; never combine values in one. Open it, don\'t offer it. First check the vaults and sessions you can use. Returns at once and the card stays open: keep working, then end the turn. A later message brings a one-use `secretRef`, or for `delivery: "file"` a file read only in its command, e.g. `adb pair <ip:port> "$(cat <file>)"`. Same `label` again revises the open card. Withdraw: `t3_update_request`. Asked how: call now. Sign-in link: `url`. Pasted secret for child/script: `value`. Never from an old thread.',
+  parameters: OrchestratorMcpRequestSecretInput.mapFields(Struct.omit(["timeoutMs"])), // fork: secure-cards. A card has no time limit.
   success: OrchestratorMcpRequestSecretResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies,
+  dependencies: [...dependencies, SecureRandom.SecureRandom], // fork: secure-cards
 })
   .annotate(Tool.Title, "Request a secret from the user")
   .annotate(Tool.Destructive, false)

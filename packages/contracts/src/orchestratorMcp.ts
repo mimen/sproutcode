@@ -36,6 +36,7 @@ import {
   ThreadPullRequestKey,
   ThreadPullRequestLinkSource,
 } from "./threadPullRequest.ts";
+import { ForkSecretCardAsked } from "./forkSecretCards.ts"; // fork: secure-cards
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
@@ -1271,6 +1272,7 @@ export const OrchestratorMcpRequestSecretResult = Schema.Union([
     }),
     note: Schema.optional(Schema.String).annotate({ description: "What to do next." }),
   }),
+  ForkSecretCardAsked, // fork: secure-cards
 ]);
 export type OrchestratorMcpRequestSecretResult = typeof OrchestratorMcpRequestSecretResult.Type;
 

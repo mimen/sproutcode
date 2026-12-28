@@ -131,6 +131,7 @@ const withService = <A, E>(
     readonly directory?: string;
     readonly runStatus?: "running" | "completed";
     readonly failedRecords?: number;
+    readonly forkRevision?: number;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
   } = {},
 ) =>
@@ -175,7 +176,11 @@ const withService = <A, E>(
         ThreadManagementService.ThreadManagementService.of({
           ...real,
           dispatch: (command) => {
-            if (command.type === "secret_request.record" && failedRecords > 0) {
+            if (
+              (command.type === "secret_request.record" ||
+                command.type === "fork.secret-card.record") &&
+              failedRecords > 0
+            ) {
               failedRecords -= 1;
               return Effect.fail(
                 new Orchestrator.OrchestratorCommandRejectedError({
@@ -394,6 +399,7 @@ const withService = <A, E>(
           url: "https://github.com/settings/tokens",
           ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
           ...(options.fields === undefined ? {} : { fields: options.fields }),
+          ...(options.forkRevision === undefined ? {} : { forkRevision: options.forkRevision }),
           secretStatus: "pending",
         },
       });
@@ -445,6 +451,76 @@ it.effect("a saved answer becomes a one-use ref, and the thread only learns it w
       const again = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
       assert.include(again.message, "already used");
     }),
+  ),
+);
+
+// fork: secure-cards
+const openCard = { runStatus: "completed", forkRevision: 2 } as const;
+const wakeText = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) => {
+  const command = dispatched.at(-1);
+  return command?.type === "fork.secret-card.record" && command.change.type === "answer"
+    ? command.change.wake
+    : assert.fail("expected the answer to an open card");
+};
+
+it.effect("an open card is answered long after its run, and hands over a ref, not the value", () =>
+  withService(
+    ({ service, storedValues, dispatched }) =>
+      Effect.gen(function* () {
+        yield* TestClock.adjust("30 days");
+        const answer = { type: "save", secret: "lantern-key-42" } as const;
+        const stale = yield* service
+          .answer({ threadId, turnItemId, forkRevision: 1, answer })
+          .pipe(Effect.flip);
+        assert.equal(stale.reason, "changed");
+        assert.deepEqual(yield* storedValues, []);
+
+        const failed = yield* service
+          .answer({ threadId, turnItemId, forkRevision: 2, answer })
+          .pipe(Effect.flip);
+        assert.equal(failed.reason, "record_failed");
+        assert.deepEqual(yield* storedValues, []);
+
+        yield* service.answer({ threadId, turnItemId, forkRevision: 2, answer });
+        const text = wakeText(dispatched);
+        assert.notInclude(JSON.stringify(dispatched), "lantern-key-42");
+        const ref = SecretRef.make(/secret-ref:[0-9a-f]{32}/.exec(text)![0]);
+        yield* TestClock.adjust("23 hours");
+        assert.equal(yield* service.consume({ ref, projectId }), "lantern-key-42");
+        const again = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+        assert.equal(again.reason, "ref_unavailable");
+      }),
+    { ...openCard, failedRecords: 1 },
+  ),
+);
+
+it.effect("an open file card hands over one private file per answered field", () =>
+  withService(
+    ({ service, storedValues, dispatched }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        // An app from before revisions sends none.
+        yield* service.answer({
+          threadId,
+          turnItemId,
+          answer: { type: "save", values: { email: "ada@example.invalid" } },
+        });
+        const text = wakeText(dispatched);
+        const file = /^email: (.+)$/m.exec(text)![1]!;
+        assert.notMatch(text, /^code: /m);
+        assert.equal(yield* fs.readFileString(file), "ada@example.invalid");
+        assert.equal((yield* fs.stat(file)).mode & 0o777, 0o600);
+        assert.deepEqual(yield* storedValues, []);
+        assert.notInclude(JSON.stringify(dispatched), "ada@example.invalid");
+      }).pipe(Effect.provide(NodeServices.layer)),
+    {
+      ...openCard,
+      delivery: "file",
+      fields: [
+        { name: "email", label: "Email" },
+        { name: "code", label: "Code", optional: true },
+      ],
+    },
   ),
 );
 

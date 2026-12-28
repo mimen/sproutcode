@@ -48,6 +48,7 @@ import type * as Statement from "effect/sql/Statement";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
+import { openSecretCard } from "./ForkSecretCards.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
 import {
   inboxDraftTitle,
@@ -245,18 +246,25 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           AND json_extract(i.payload_json, '$.draftStatus') = 'open' AND ${notRolledBack}
           AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL
         ORDER BY at, i.turn_item_id LIMIT ${LIMIT + 1}`,
-      sql<Omit<QuestionRow, "question"> & { readonly label: string }>`
+      sql<
+        Omit<QuestionRow, "question"> & {
+          readonly label: string;
+          readonly revision: number | null;
+          readonly snoozedUntil: string | null;
+        }
+      >`
         SELECT i.turn_item_id AS key, i.thread_id AS "threadId",
           ${sourceId} AS "botId",
           json_extract(i.payload_json, '$.startedAt') AS at,
-          json_extract(i.payload_json, '$.label') AS label
+          json_extract(i.payload_json, '$.label') AS label,
+          json_extract(i.payload_json, '$.forkRevision') AS revision,
+          json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread, which takes seconds.
         CROSS JOIN orchestration_v2_projection_turn_items i
           ON i.thread_id = t.thread_id AND i.type = 'secret_request' AND i.status = 'waiting'
         CROSS JOIN orchestration_v2_projection_runs run ON run.run_id = i.run_id
-        WHERE ${liveThread} AND json_extract(i.payload_json, '$.secretStatus') = 'pending'
-          AND run.status IN ('preparing', 'starting', 'running', 'waiting')
+        WHERE ${liveThread} AND ${openSecretCard(sql)}
         ORDER BY at LIMIT ${LIMIT + 1}`,
     ]);
 
@@ -345,6 +353,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         title: `Enter ${secret.label}`,
         category: "access",
         createdAt: secret.at,
+        ...(secret.revision ? { version: String(secret.revision) } : {}),
+        ...awake(secret.snoozedUntil, nowMs),
       });
     // Once the thread the user took it into is finished, the request is theirs to close again.
     const open = started.size

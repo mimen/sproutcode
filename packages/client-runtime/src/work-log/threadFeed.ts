@@ -3630,6 +3630,10 @@ export function buildThreadFeed(
     const item = visibleTurnItems[i]!.item;
     if (item.type === "user_input_request" && item.questionAnswer) {
       foldedAnswerRunIdByMessageId.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
+    } else if (item.type === "secret_request") {
+      // fork: secure-cards
+      const answerId = Fork.forkSecretAnswerOrigin(item);
+      if (answerId) foldedAnswerRunIdByMessageId.set(answerId, item.runId);
     } else if (item.type === "subagent" && item.origin === "app_owned" && item.runId !== null) {
       const children = delegatedChildrenByRun.get(item.runId);
       if (children !== undefined) children.add(item.subagentId);

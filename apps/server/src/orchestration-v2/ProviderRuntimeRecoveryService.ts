@@ -1,5 +1,6 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots"; // fork: bots
 import { isForkInboxAnswer } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { isStandingSecretCard } from "./ForkSecretCards.ts"; // fork: secure-cards
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -945,6 +946,7 @@ export const make = Effect.gen(function* () {
             // So does a feedback card, answered from what it recorded.
             candidate.type !== "feedback_request" &&
             candidate.type !== "handoff_request" &&
+            !isStandingSecretCard(candidate) && // fork: secure-cards
             // The orchestrator sends a steer or result the provider never reported reading again.
             !isUnreadSteer(candidate) &&
             !isDelegatedResultItem(candidate) &&

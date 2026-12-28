@@ -1,4 +1,5 @@
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
+import { isForkSecretAnswer } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
 import { forkInboxDocument } from "./ForkThreadFind.ts"; // fork: inbox
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -624,7 +625,8 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
               row.entryId.startsWith("item:fork:inbox:")) && // fork: inbox
             !(
               row.type === "user_message" &&
-              forkInboxAnswerVisibleOnCard(foldedAnswerRunIds, row.entryId, row.runId)
+              (isForkSecretAnswer(row.entryId) || // fork: secure-cards
+                forkInboxAnswerVisibleOnCard(foldedAnswerRunIds, row.entryId, row.runId))
             ),
         );
         if (fileSystem && config && data.visuals?.length) {

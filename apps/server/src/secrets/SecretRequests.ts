@@ -32,6 +32,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { checkSecretCard, makeSecretCardAnswer } from "./forkSecretCardAnswer.ts"; // fork: secure-cards
 
 const SECRET_REF_PREFIX = "secret-ref:";
 const storeName = (ref: SecretRef) => `secret-request-${ref.slice(SECRET_REF_PREFIX.length)}`;
@@ -176,11 +177,18 @@ const make = Effect.gen(function* () {
     if (item?.type !== "secret_request" || item.runId === null || item.nodeId === null) {
       return yield* new SecretRequestError({ reason: "not_found" });
     }
+    yield* checkSecretCard(item, input.forkRevision); // fork: secure-cards
     if (item.secretStatus !== "pending") {
       return yield* new SecretRequestError({ reason: "already_answered" });
     }
     const run = records.runs.find((candidate) => candidate.id === item.runId);
-    if (run === undefined || ThreadManagementService.isTerminalRunStatus(run.status)) {
+    const standing = item.forkRevision !== undefined; // fork: secure-cards
+    if (
+      run === undefined ||
+      (standing
+        ? run.status === "rolled_back" || records.thread.deletedAt !== null
+        : ThreadManagementService.isTerminalRunStatus(run.status))
+    ) {
       return yield* new SecretRequestError({ reason: "agent_stopped" });
     }
     // Overwrite before recording under answerLock so retries replace stale values from failed attempts.
@@ -191,6 +199,7 @@ const make = Effect.gen(function* () {
           ? [[undefined, yield* readReference(input.answer.reference)] as const]
           : (answerValues(item, input.answer) ??
             (yield* new SecretRequestError({ reason: "fields_mismatch" })));
+    if (standing) return yield* answerCard(item, records.thread.projectId, values); // fork: secure-cards
     const removeField = (field: FieldName) =>
       refFor(input.threadId, item.id, field).pipe(
         Effect.flatMap((ref) => store.remove(storeName(ref))),
@@ -266,6 +275,32 @@ const make = Effect.gen(function* () {
       return yield* new SecretRequestError({ reason: "agent_stopped" });
     }
   }, answerLock.withPermits(1));
+
+  // fork: secure-cards
+  const answerCard = makeSecretCardAnswer({
+    refFor,
+    fileFor: (ref) =>
+      filesDir === undefined
+        ? Effect.fail(new SecretRequestError({ reason: "store_failed" }))
+        : Effect.succeed(path.join(filesDir, ref.slice(SECRET_REF_PREFIX.length))),
+    store: (ref, stored) =>
+      encodeStored(stored).pipe(
+        Effect.orDie,
+        Effect.flatMap((encoded) => store.set(storeName(ref), new TextEncoder().encode(encoded))),
+        Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
+      ),
+    write: (file, value) => writeSecretFile(path.dirname(file), file, value),
+    discard: (ref) =>
+      Effect.andThen(
+        removeLogged(storeName(ref)),
+        filesDir === undefined
+          ? Effect.void
+          : fileSystem
+              .remove(path.join(filesDir, ref.slice(SECRET_REF_PREFIX.length)), { force: true })
+              .pipe(Effect.ignore),
+      ),
+    dispatch: threadManagement.dispatch,
+  });
 
   const savedRef: SecretRequests["Service"]["savedRef"] = Effect.fn("SecretRequests.savedRef")(
     function* (input) {
