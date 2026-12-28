@@ -14,7 +14,7 @@ import type {
 } from "@t3tools/contracts/forkCommaDrafts";
 import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import type { ForkUpdateRating } from "@t3tools/contracts/forkInboxFacts";
+import { forkUpdateKey, type ForkUpdateRating } from "@t3tools/contracts/forkUpdates";
 import type { ForkOfferTimes } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxTalkRun, ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
@@ -58,6 +58,7 @@ import {
 import type { ForkCommaDraftCommand } from "./forkCommaDraftCommand.ts";
 import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
+import { forkInboxUpdateItem, forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import {
   type ForkInboxEntry,
@@ -201,7 +202,7 @@ export interface ForkInboxClient {
    * An entry as the list last read has it. With it, what was sent stays out of the list until a read
    * shows that the server moved it, so an older read never puts it back for a moment.
    */
-  readonly listed?: ((entry: ForkInboxSubject) => ForkInboxEntry | null) | undefined;
+  readonly listed?: ((entry: ForkInboxSubject) => ForkInboxListed | null) | undefined;
   /** Typed words can be undone before they leave, as answers can. */
   readonly undoesReplies?: boolean;
   readonly readItem: (entry: ForkInboxEntry) => Promise<ForkInboxItemResult | null>;
@@ -416,6 +417,9 @@ export type ForkInboxSubject = Pick<
   ForkInboxEntry,
   "environmentId" | "threadId" | "key" | "version" | "title"
 >;
+
+/** What a read of the list has to say of it, a request or an update. */
+export type ForkInboxListed = ForkInboxSubject & Pick<ForkInboxEntry, "talk">;
 
 /** Reads that still show an entry as it was, before the list is believed over the send. */
 const STALE_READS = 5;
@@ -637,6 +641,24 @@ export function createForkInboxActions(
     return "error" in job ? job.error : failureOf(await runForkInboxJob(client, job));
   };
 
+  /** Takes back what the server has already, on every machine that has it. */
+  const takeBack = async (
+    changes: readonly (Target & { readonly change: ForkInboxAct["change"] })[],
+  ) => {
+    let error: string | null = null;
+    for (const { environmentId, threadId, change } of changes) {
+      error ??= failure(await client.actOnInbox({ environmentId, input: { threadId, change } }));
+      await client.refresh(environmentId);
+    }
+    if (error !== null)
+      client.notify({
+        type: "error",
+        title: m(msg("Could not take it back")),
+        description: error,
+      });
+    return error === null;
+  };
+
   const readJob = (target: Target, updateIds: readonly string[]): ActJob => ({
     type: "act",
     ...target,
@@ -820,7 +842,7 @@ export function createForkInboxActions(
     },
 
     /** The user has the item in front of them, so it is no longer marked in the list. */
-    async seen(entry: ForkInboxEntry) {
+    async seen(entry: Pick<ForkInboxSubject, "environmentId" | "threadId" | "key">) {
       const { environmentId, threadId } = entry;
       await client.actOnInbox({
         environmentId,
@@ -1218,7 +1240,13 @@ export function createForkInboxActions(
     },
 
     /** Clears an update and tells the bots to send more or less like it. Rating it again replaces that. */
-    rate(update: ForkInboxUpdateEntry, rating: ForkUpdateRating, reason?: string) {
+    rate(
+      update: ForkInboxUpdateEntry,
+      rating: ForkUpdateRating,
+      reason?: string,
+      /** About everything its bot sends. */
+      scope?: "bot",
+    ) {
       const id = forkInboxUpdateId(update);
       session.undo(id);
       const read: ActJob = {
@@ -1226,13 +1254,103 @@ export function createForkInboxActions(
         environmentId: update.environmentId,
         threadId: update.threadId,
         commandId: commandId(),
-        change: { type: "rate", updateId: update.id, rating, ...(reason ? { reason } : {}) },
+        change: withoutUndefined({
+          type: "rate" as const,
+          updateId: update.id,
+          rating,
+          reason,
+          scope,
+        }),
       };
       submit(
         { label: update.text, closes: [id] },
         rating,
         { type: "acknowledge", batches: [{ read }] },
         { onSent: () => void rated.add(id) },
+      );
+    },
+
+    /** Lower priority: it leaves now, stays unread, and comes back among the quiet ones. */
+    lower(update: ForkInboxUpdateEntry) {
+      const { environmentId, threadId } = update;
+      submit({ label: update.text, closes: [forkInboxUpdateId(update)] }, "lower", {
+        type: "acknowledge",
+        batches: [
+          {
+            read: {
+              type: "act",
+              environmentId,
+              threadId,
+              commandId: commandId(),
+              change: { type: "lower", updateId: update.id },
+            },
+          },
+        ],
+      });
+    },
+
+    /** Takes lower priority back, sent or not. */
+    async unlower(update: ForkInboxUpdateEntry) {
+      return (
+        session.undo(forkInboxUpdateId(update)) ||
+        (await takeBack([
+          { ...update, change: { type: "lower", updateId: update.id, undo: true } },
+        ]))
+      );
+    },
+
+    /** Takes Got it back for exactly the updates it cleared together, sent or not. */
+    async restoreUpdates(updates: readonly ForkInboxUpdateEntry[]) {
+      if (session.undo(...updates.map(forkInboxUpdateId))) return true;
+      return await takeBack(
+        [...Map.groupBy(updates, (update) => `${update.environmentId}\n${update.threadId}`)].map(
+          ([, batch]) => ({
+            ...batch[0]!,
+            change: { type: "restore" as const, updateIds: batch.map(({ id }) => id) },
+          }),
+        ),
+      );
+    },
+
+    /**
+     * Asks its bot about an update. It is with the bot from now on, and comes back with the answer.
+     * An older server passes the words on and leaves the update where it is.
+     */
+    ask(
+      update: ForkInboxUpdateEntry,
+      text: string,
+      ready: Ready<ForkInboxPreparedReply>,
+      /** The words are the message's from now on, so the box can let go of them. */
+      onLeave?: () => void,
+    ) {
+      const item = forkInboxUpdateItem(update);
+      const messageId = MessageId.make(client.newId());
+      const attachments = typeof ready === "function" ? undefined : ready.attachments;
+      submitEntry(
+        item,
+        "reply",
+        map(ready, (prepared) => {
+          const job = message(
+            item,
+            forkInboxReply(update.text, prepared.text),
+            prepared.attachments,
+            messageId,
+          );
+          const requestId = RuntimeRequestId.make(forkUpdateKey(update));
+          return "error" in job ? job : { ...job, talk: { requestId, text: prepared.text } };
+        }),
+        {
+          message: {
+            about: forkInboxUpdateTalkId(update),
+            messageId,
+            text: text.trim(),
+            // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
+            at: new Date().toISOString(),
+            ...(attachments?.length ? { attachments } : {}),
+          },
+          onLeave,
+          undoTo: client.undoesReplies ? forkInboxUpdateId(update) : undefined,
+        },
       );
     },
 

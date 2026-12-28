@@ -136,6 +136,7 @@ import {
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import { forkUpdateFileIds } from "./forkUpdateContentsTable.ts"; // fork: inbox-updates
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -10723,6 +10724,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             )),
             ...guestFiles.map((row) => row.id),
             ...released.flat(),
+            ...(yield* forkUpdateFileIds(sql, threadId)), // fork: inbox-updates
           ]),
         ];
       },

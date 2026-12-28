@@ -168,6 +168,60 @@ it("takes a rating back wherever it is, and sends only the last word on it befor
   expect(state().closed.size).toBe(0);
 });
 
+it("takes back clearing many updates at once and lower priority, sent or not", async () => {
+  const { actions, sent, state } = app(false);
+  const update = (id: string, thread = threadId) => ({
+    environmentId,
+    threadId: thread,
+    botId: "bot",
+    id,
+    text: id,
+    at: "2027",
+  });
+  const updates = [update("a"), update("b", ThreadId.make("other")), update("c")];
+  const changes = () => sent.map(({ input }) => (input as { readonly change: unknown }).change);
+  actions.acknowledge(updates, "3 updates");
+  expect(await actions.restoreUpdates(updates)).toBe(true);
+  actions.lower(updates[0]!);
+  expect(await actions.unlower(updates[0]!)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(sent).toEqual([]);
+
+  actions.acknowledge(updates, "3 updates");
+  await vi.advanceTimersByTimeAsync(1_000);
+  sent.length = 0;
+  expect(await actions.restoreUpdates(updates)).toBe(true);
+  expect(changes()).toEqual([
+    { type: "restore", updateIds: ["a", "c"] },
+    { type: "restore", updateIds: ["b"] },
+  ]);
+  actions.lower(updates[0]!);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await actions.unlower(updates[0]!);
+  expect(changes().slice(2)).toEqual([
+    { type: "lower", updateId: "a" },
+    { type: "lower", updateId: "a", undo: true },
+  ]);
+  expect(state().closed.size).toBe(0);
+});
+
+it("asks about an update at once, and keeps the words when they do not go out", async () => {
+  const { actions, sent, results, state } = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u", text: "Paid", at: "2027" };
+  results.startTurn = [lost()];
+  actions.ask({ ...update, story: "payout" }, "Who is owed?", {
+    text: "Who is owed?",
+    attachments: [],
+  });
+  expect(state().outgoing[0]).toMatchObject({ phase: "sending", text: "Who is owed?" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent[0]?.input).toMatchObject({
+    message: { text: "[Inbox reply · Paid]\nWho is owed?" },
+    forkInboxTalk: { requestId: "update:payout", text: "Who is owed?" },
+  });
+  expect(state().outgoing[0]).toMatchObject({ phase: "failed", error: "Connection lost." });
+});
+
 it("takes a report off the list when it is done, not when it is replied to", async () => {
   const { actions, sent, results, state } = app(false);
   const report: ForkInboxBriefingEntry = {

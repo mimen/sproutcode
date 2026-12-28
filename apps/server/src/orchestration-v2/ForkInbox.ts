@@ -43,6 +43,7 @@ import {
   withBotWord,
 } from "./ForkInboxTalk.ts";
 import { taskGate } from "./ForkTaskGate.ts";
+import { answerUpdateTalk, isForkUpdateKey } from "./ForkUpdateTalk.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -339,6 +340,8 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       { ...base, type: "runtime-request.updated", payload: request },
     );
   }
+  if (change.type === "update" && isForkUpdateKey(change.requestId))
+    return yield* answerUpdateTalk(yield* store.getThread(threadId), change);
   if (change.type === "update" && isDraftKey(change.requestId)) {
     const { replacement, settledAs, reply, withdrawReason, work } = change;
     if (

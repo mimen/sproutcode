@@ -25,6 +25,7 @@ export type ForkInboxSubmissionKind =
   | "thread"
   | "more"
   | "less"
+  | "lower"
   | "done";
 
 /** What the user did with a question, for whoever still shows it. */
@@ -520,13 +521,13 @@ export function createForkInboxSession<Job = never>(options: {
       takeBack(...latest);
       return true;
     },
-    /** Takes back what closed only this version, unless it may have left already. */
-    undo(closed: string) {
+    /** Takes back what closed exactly these versions, unless it may have left already. */
+    undo(...closed: readonly string[]) {
       const found = [...waiting].findLast(
         ([, entry]) =>
           canTakeBack(entry) &&
-          entry.submission.closes.length === 1 &&
-          entry.submission.closes[0] === closed,
+          entry.submission.closes.length === closed.length &&
+          entry.submission.closes.every((id) => closed.includes(id)),
       );
       if (!found) return false;
       takeBack(...found);

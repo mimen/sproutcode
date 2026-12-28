@@ -26,6 +26,7 @@ export function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null
     reply: gt`Reply sent`,
     thread: gt`Thread started`,
     more: gt`More like this`,
+    lower: gt`Lower priority`,
     done: gt({ context: "a task the user finished" })`Done`,
   }[latest.kind];
   return (

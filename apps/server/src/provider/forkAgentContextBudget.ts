@@ -2,7 +2,7 @@
 const FORK_BYTES = {
   claudeSystemAppendBytes: 4319,
   codexAdditionalContextBytes: 4317,
-  mcpToolListJsonBytes: 20883,
+  mcpToolListJsonBytes: 21261,
 };
 
 export const withForkBytes = (upstream: typeof FORK_BYTES): typeof FORK_BYTES => ({
