@@ -1,7 +1,7 @@
 /** The bytes this fork's instructions and tools add to upstream's `agentContextBudget.json`, which stays as upstream wrote it. */
 const FORK_BYTES = {
-  claudeSystemAppendBytes: 5660,
-  codexAdditionalContextBytes: 5658,
+  claudeSystemAppendBytes: 6612,
+  codexAdditionalContextBytes: 6610,
   mcpToolListJsonBytes: 24425,
 };
 
