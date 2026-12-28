@@ -96,6 +96,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,
+      `${runtime}/state/forkInboxStream.test.ts`,
+      "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
+      "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
       "apps/server/stories/ForkInboxTalk.story.ts",
     ],
   },

@@ -1,15 +1,19 @@
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
+  type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxUpdateTalkId } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useGT } from "gt-react";
 import {
+  CheckIcon,
   ChevronRightIcon,
   ClockIcon,
   EllipsisIcon,
   FileTextIcon,
   HistoryIcon,
   MoonIcon,
+  NewspaperIcon,
   UserIcon,
 } from "lucide-react";
 import { type MouseEvent, type ReactNode, useState } from "react";
@@ -17,7 +21,7 @@ import { type MouseEvent, type ReactNode, useState } from "react";
 import { cn } from "../../lib/utils";
 import type { useForkInbox, useInboxBots } from "../../state/forkInbox";
 import { Button } from "../ui/button";
-import { InboxEntryLine, walkInboxLines } from "./InboxList";
+import { InboxEntryLine, InboxFoldLine, InboxUpdateLine, walkInboxLines } from "./InboxList";
 
 function FootRow(props: {
   icon: ReactNode;
@@ -34,7 +38,7 @@ function FootRow(props: {
       onClick={props.onClick}
       aria-current={props.selected || undefined}
       aria-expanded={props.expanded}
-      className="flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 aria-current:bg-accent aria-current:text-foreground"
+      className="flex h-8 w-full min-w-0 shrink items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 aria-current:bg-accent aria-current:text-foreground"
     >
       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
         {props.icon}
@@ -46,7 +50,10 @@ function FootRow(props: {
   );
 }
 
-type Opens = "agents" | "more" | "reports" | "snoozed" | "others";
+/** Bots can send more than anyone scrolls through at once. */
+const QUIET_SHOWN = 40;
+
+type Opens = "quiet" | "allQuiet" | "agents" | "more" | "reports" | "snoozed" | "others";
 
 /** What is not in the list now: with an agent, put off, to read, or over. */
 export function InboxFoot(props: {
@@ -57,6 +64,14 @@ export function InboxFoot(props: {
   onSelect: (entry: ForkInboxEntry) => void;
   onWake: (entry: ForkInboxEntry) => void;
   onTakeBack: (entry: ForkInboxEntry) => void;
+  /** Updates that can wait, and those with their bot. */
+  quiet: readonly ForkInboxUpdateEntry[];
+  asked: readonly ForkInboxUpdateEntry[];
+  onUpdate: (update: ForkInboxUpdateEntry) => void;
+  onReadQuiet: () => void;
+  onUpdateContextMenu?:
+    | ((update: ForkInboxUpdateEntry, event: MouseEvent<HTMLButtonElement>) => void)
+    | undefined;
   onEntryContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
@@ -97,19 +112,68 @@ export function InboxFoot(props: {
         )}
       </div>
     ));
+  const updateLines = (updates: readonly ForkInboxUpdateEntry[], working = false) =>
+    updates.map((update) => (
+      <InboxUpdateLine
+        key={forkInboxUpdateTalkId(update)}
+        update={update}
+        bots={props.bots}
+        nowMs={inbox.nowMs}
+        working={working}
+        selected={forkInboxUpdateTalkId(update) === props.selected}
+        onSelect={props.onUpdate}
+        onContextMenu={props.onUpdateContextMenu}
+      />
+    ));
+  const { quiet, asked } = props;
   return (
     <div
       data-testid="inbox-foot"
       className="max-h-3/5 shrink-0 overflow-y-auto border-t px-2 py-1.5"
       onKeyDown={walkInboxLines}
     >
+      {quiet.length > 0 && (
+        <div className="flex items-center gap-1">
+          <FootRow
+            icon={<NewspaperIcon className="size-4" />}
+            label={gt`Quiet updates`}
+            count={quiet.length}
+            expanded={open.has("quiet")}
+            onClick={() => toggle("quiet")}
+          />
+          {open.has("quiet") && (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              title={gt`Got it, all ${{ count: quiet.length }}`}
+              onClick={props.onReadQuiet}
+            >
+              <CheckIcon />
+              {gt`Got it`}
+            </Button>
+          )}
+        </div>
+      )}
+      {open.has("quiet") && updateLines(open.has("allQuiet") ? quiet : quiet.slice(0, QUIET_SHOWN))}
+      {open.has("quiet") && quiet.length > QUIET_SHOWN && (
+        <InboxFoldLine
+          open={open.has("allQuiet")}
+          label={
+            open.has("allQuiet")
+              ? gt`Show fewer`
+              : gt`${{ count: quiet.length - QUIET_SHOWN }} more`
+          }
+          onClick={() => toggle("allQuiet")}
+        />
+      )}
       <FootRow
         icon={<ClockIcon className="size-4" />}
         label={gt`Waiting on agents`}
-        count={inbox.bots.length}
+        count={inbox.bots.length + asked.length}
         expanded={open.has("agents")}
         onClick={() => toggle("agents")}
       />
+      {open.has("agents") && updateLines(asked, true)}
       {open.has("agents") && lines(inbox.bots)}
       <FootRow
         icon={<EllipsisIcon className="size-4" />}

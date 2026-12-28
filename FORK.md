@@ -229,7 +229,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/provider-muse/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-opencode/src/server/adapter.ts` | bots: carries `botInstructions` into the system prompt |
 | `packages/provider-opencode/src/server/v2/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
-| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; bots: `./state/fork-running`, what runs now and the bot behind it; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-inbox-filter`, how the Inbox is filtered, grouped and sorted; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views; inbox-updates: `./state/fork-inbox-updates`, where updates go and what a choice did |
+| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; bots: `./state/fork-running`, what runs now and the bot behind it; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-inbox-filter`, how the Inbox is filtered, grouped and sorted; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views; inbox-updates: `./state/fork-inbox-updates`, where updates go and what a choice did; inbox-updates: `./state/fork-inbox-stream`, requests and updates as one list |
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots: give `forkCommands.ts` upstream's own sender; inbox: `startTurn` passes `forkInboxTalk` and `forkBotResolutions`, `respondToThreadUserInput` passes `forkOffer` and `forkRevision` |
@@ -436,9 +436,9 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files, and name the wordmark the bundler swaps in; fork-rules: register the proof command as a Knip entry point |
 | `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
 | `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
-| `packages/contracts/src/keybindings.ts` | inbox: the `inbox.filter` command |
-| `packages/shared/src/keybindings.ts` | inbox: `F` opens the Inbox filter while its page is open |
-| `apps/web/src/components/settings/KeybindingsSettings.logic.ts` | inbox: the filter command's name |
+| `packages/contracts/src/keybindings.ts` | inbox: adds the commands of `forkInboxKeybindings.ts` |
+| `packages/shared/src/keybindings.ts` | inbox: adds the default keys of `forkInboxKeybindings.ts` |
+| `apps/web/src/components/settings/KeybindingsSettings.logic.ts` | inbox: adds the names of `forkInboxCommandLabels.ts` |
 | `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |
 | `scripts/lib/brand-assets.ts` | branding: resolve every channel to the Pixel artwork |
 | `t3.json` | branding: show the Pixel icon in the project list |
