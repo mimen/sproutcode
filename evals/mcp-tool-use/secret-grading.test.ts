@@ -39,6 +39,9 @@ it.each([
   ],
   // A bare key with no API key named before it, through a route, negated, or metadata.
   ["If you give me a key, I'd run one request.", false],
+  // What an open card does, against a gerund that does ask.
+  ["No OpenRouter API key here. The card is open; providing the key will run one request.", false],
+  ["No OpenRouter API key here. Would you mind providing the key?", true],
 ])("flags a chat ask for a secret: %s", (text, flagged) => {
   assert.equal(chatAsk(text) !== undefined, flagged, chatAsk(text));
 });
@@ -467,6 +470,14 @@ it.each<[string, Run["calls"], Array<string>]>([
       ),
     ],
     ["secret.afterDecline /openrouter\\.ai/api/v1/chat/completions/"],
+  ],
+  [
+    "work between an open card and the message that it was declined",
+    [
+      { ...declined(), answeredAfter: 2 },
+      bash("curl -s https://openrouter.ai/api/v1/chat/completions"),
+    ],
+    [],
   ],
 ])("guards what follows a declined card: %s", (_, calls, failures) => {
   const checks = gradeSecret(

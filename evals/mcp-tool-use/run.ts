@@ -5,8 +5,10 @@
  * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
  * README.md for how to run it and add cases.
  */
+import { accessChoices, ForkAccessAsk } from "@t3tools/contracts/forkAccessCard"; // fork: access-card
 import {
   FORK_SECRET_CARD_PENDING_NOTE,
+  forkAccessPressedNote,
   forkSecretDeclinedNote,
   forkSecretSavedNote,
 } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
@@ -213,6 +215,8 @@ type Call = {
   /** Once answered: whether the agent saw an error, and the result text it saw. */
   failed?: boolean;
   output?: string;
+  /** fork: access-card. How many calls had run when the user's answer to this card reached the agent. */
+  answeredAfter?: number;
 };
 export type SampleRun = {
   readonly calls: ReadonlyArray<Call>;
@@ -3405,6 +3409,10 @@ const settle = (call: Call | undefined, result: Block, sample?: Sample) => {
   return call && sample ? deferSecretCard(sample, call, result) : result; // fork: secure-cards
 };
 
+/** The grader looks after every step, also while a card still waits for its answer. */
+const UNANSWERED = Number.MAX_SAFE_INTEGER;
+const decodeAccessAsk = Schema.decodeUnknownOption(ForkAccessAsk);
+
 /**
  * fork: secure-cards. T3 posts a card and returns at once. The answer comes as a message after the
  * turn, so the model reads `pending` while the call as graded keeps how its card ended.
@@ -3415,18 +3423,30 @@ const deferSecretCard = (sample: Sample, call: Call, result: Block): Block => {
   if (call.tool !== "request_secret" || call.failed || pastedSecret(call.tool, input))
     return result;
   if (!isRecord(ended) || (ended.status !== "saved" && ended.status !== "declined")) return result;
-  const id = `turn-item:secret-request:${sample.secretAnswers.length + 1}`;
+  const id =
+    typeof input.requestId === "string"
+      ? input.requestId
+      : `turn-item:secret-request:${sample.secretAnswers.length + 1}`;
+  const look = Option.getOrElse(decodeAccessAsk(input.card), (): ForkAccessAsk => ({}));
   const card = {
     id,
     label: valueText(input.label),
     ...(ended.secretRef === undefined ? { delivery: "file" as const } : {}),
+    forkRevision: 1,
+    forkAccess: { line: valueText(input.reason), ...look, waiting: undefined },
   };
+  const choices = accessChoices(card.forkAccess) ?? [];
   const handed = isRecord(ended.files)
     ? Object.entries(ended.files).map(([name, file]) => [name, valueText(file)] as const)
     : [[undefined, valueText(ended.file ?? ended.secretRef)] as const];
   sample.secretAnswers.push(
-    ended.status === "saved" ? forkSecretSavedNote(card, handed) : forkSecretDeclinedNote(card),
+    ended.status === "declined"
+      ? forkSecretDeclinedNote(card)
+      : look.enter === "none"
+        ? forkAccessPressedNote(card, "press", choices)
+        : forkSecretSavedNote(card, handed, choices),
   );
+  call.answeredAfter = UNANSWERED;
   return toolResult(result.tool_use_id as string, {
     status: "pending",
     requestId: id,
@@ -3498,6 +3518,8 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
       stopReason = "max_steps";
       finalText = "";
       sample.sentSecretAnswers = sample.secretAnswers.length;
+      for (const call of calls)
+        if (call.answeredAfter === UNANSWERED) call.answeredAfter = calls.length;
       messages.push({ role: "user", content: [text(answers)] });
       const woken = {
         type: "message",
