@@ -219,8 +219,13 @@ export function ForkAnswerQuestion({
   const draft = drafts[question.id];
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   const hasWords = props.hasWords ?? Boolean(draft?.customAnswer?.trim());
+  const canAddChoice = question.options.length > 0 && sendsChoice(question);
   return (
-    <>
+    // The second press of a double click would let go of what the first one picked.
+    <div
+      className="contents"
+      onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}
+    >
       <ComposerPendingUserInputPanel
         forkBare
         forkReadingContext={readingContext}
@@ -244,14 +249,16 @@ export function ForkAnswerQuestion({
           question={question}
         />
       </div>
-      {picked.length > 0 && hasWords && (
+      {hasWords && (picked.length > 0 || canAddChoice) && (
         <p role="status" data-fork-sends className="px-5.5 pb-1.5 text-xs text-muted-foreground">
-          {sendsChoice(question)
-            ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
-            : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
+          {picked.length === 0
+            ? gt`Only your words go out. Pick an option to send it too.`
+            : sendsChoice(question)
+              ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
+              : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
         </p>
       )}
-    </>
+    </div>
   );
 }
 

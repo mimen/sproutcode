@@ -3,9 +3,12 @@ import {
   type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
   setPendingUserInputCustomAnswer,
-  togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import type { Answering } from "@t3tools/client-runtime/state/fork-answering";
+import {
+  type Answering,
+  pickChoice,
+  typeWords,
+} from "@t3tools/client-runtime/state/fork-answering";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   keepHeldReplies,
@@ -189,7 +192,7 @@ export function restoreReplyText(
   });
 }
 
-/** Sets the words typed about a question. They go beside what was picked, not in its place. */
+/** Sets the words typed about a question. */
 export function writeReply(
   threadRef: ScopedThreadRef,
   requestId: RuntimeRequestId,
@@ -197,7 +200,7 @@ export function writeReply(
   text: string,
 ): void {
   if (question.allowCustomAnswer !== false)
-    changeDraft(threadRef, requestId, question, (draft) => ({ ...draft, customAnswer: text }));
+    changeDraft(threadRef, requestId, question, (draft) => typeWords(question, draft, text));
 }
 
 export const readPicked = (
@@ -218,10 +221,7 @@ export function pickOption(
   question: PendingUserInputQuestion,
   value: string,
 ): void {
-  changeDraft(threadRef, requestId, question, ({ customAnswer, ...draft }) => ({
-    ...togglePendingUserInputOptionSelection(question, draft, value),
-    ...(customAnswer === undefined ? {} : { customAnswer }),
-  }));
+  changeDraft(threadRef, requestId, question, (draft) => pickChoice(question, draft, value));
 }
 
 function changeDraft(
@@ -267,7 +267,7 @@ export function scopeToRequest<
   };
 }
 
-/** Words dictated for a request go beside what was picked. In a provider's form they replace it. */
+/** Words dictated for a request count as typed. In a provider's form they replace what was picked. */
 export const setSpokenAnswer = (
   requestId: string,
   question: PendingUserInputQuestion,
@@ -275,5 +275,5 @@ export const setSpokenAnswer = (
   text: string,
 ): PendingUserInputDraftAnswer =>
   requestId.startsWith("fork:inbox:")
-    ? { ...draft, customAnswer: text }
+    ? typeWords(question, draft ?? {}, text)
     : setPendingUserInputCustomAnswer(question, draft, text);

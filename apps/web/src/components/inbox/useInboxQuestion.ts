@@ -25,7 +25,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { getClientSettings } from "../../hooks/useSettings";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
-import { pickOption, requestHoldsText, writeReply } from "../chat/forkQuestionDrafts";
+import { pickOption, readPicked, requestHoldsText, writeReply } from "../chat/forkQuestionDrafts";
 import { isAnsweredOnCard } from "../chat/forkRequestPlace";
 import { sendsChoice } from "../chat/useForkThreadAnswers";
 import { isInboxSettling } from "./inboxClicks";
@@ -212,6 +212,7 @@ export function useInboxQuestion(input: {
     onPick: (_: PendingUserInput, id: string, value: string) => {
       if (id !== shown.id || isInboxSettling(window)) return false;
       pickOption(threadRef, requestId, shown, value);
+      if (readPicked(threadRef, requestId, shown).length === 0) return false;
       return next !== undefined || (getClientSettings().forkSendOnPick && isWholeAnswer());
     },
     /** A moment after the pick, unless something was typed in between. */

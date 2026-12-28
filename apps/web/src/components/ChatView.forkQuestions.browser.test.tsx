@@ -318,9 +318,15 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
   expect(stored()).not.toContain('"type":"answer"');
 
-  // Words beside a choice go out with it, and the panel says so first.
+  // A pick can be taken back, and words take its place. One picked after them goes out as well.
+  await userEvent.click(choice);
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(choice);
   await userEvent.click(editor);
   await userEvent.keyboard("From May on");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await expect.element(page.getByText(/^Only your words go out/)).toBeVisible();
+  await userEvent.click(choice);
   await expect.element(page.getByText("Your words go out with Fifteen")).toBeVisible();
   await userEvent.click(send);
   await expect.element(openRequest("Venue")).toBeVisible();
@@ -1020,7 +1026,12 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   expect(page.getByText("Context of slot.").elements()).toHaveLength(1);
   await expect.element(send).toBeDisabled();
   await option("Leila").click();
+  await option("Leila").click();
+  await expect.element(send).toBeDisabled();
+  await option("Leila").click();
   await write("For an hour");
+  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "false");
+  await option("Leila").click();
   await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();
   await send.click();
   await expect.element(page.getByText("What about price?")).toBeVisible();
@@ -1041,8 +1052,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
 
   // Words never approve a pull request.
   await settled();
-  await option("Ship it").click();
   await write("Rename it first");
+  await option("Ship it").click();
   await expect
     .element(page.getByText("Only your words go out. Ship it is not sent."))
     .toBeVisible();

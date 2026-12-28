@@ -1,13 +1,10 @@
 import { useGT } from "gt-react";
 import type { ComponentProps } from "react";
 
-import { usePendingUserInputAnswers } from "../../questionAttachments";
-import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import { ChatComposer } from "./ChatComposer";
 import { ForkAnswerPanel } from "./ForkAnswerPanel";
 import { ForkRequestsButton } from "./ForkRequestsButton";
 import type { useForkQuestions } from "./useForkQuestions";
-import { sendsChoice } from "./useForkThreadAnswers";
 
 const NO_APPROVALS: ComponentProps<typeof ChatComposer>["pendingApprovals"] = [];
 const isEditor = (target: EventTarget) =>
@@ -26,19 +23,7 @@ export function ForkChatComposer({
   readonly isServerThread: boolean;
 }) {
   const gt = useGT();
-  const { attached, conflict, guard, threadRef } = forkQuestions;
-  const question = attached?.questions[0];
-  const isPicked = usePendingUserInputAnswers(
-    (state) =>
-      threadRef !== null &&
-      attached !== null &&
-      question !== undefined &&
-      Boolean(
-        state[userInputDraftKey(threadRef.environmentId, threadRef.threadId, attached.requestId)]?.[
-          question.id
-        ]?.selectedOptionValues?.length,
-      ),
-  );
+  const { attached, conflict, guard } = forkQuestions;
   return (
     // Its own box would take the composer out of the layout around it.
     <div
@@ -57,11 +42,7 @@ export function ForkChatComposer({
         // One that waits for the user to finish typing a reply has not come up yet.
         pendingApprovals={attached ? NO_APPROVALS : props.pendingApprovals}
         forkReply={attached ? (conflict ? "held" : "open") : null}
-        forkReplyPlaceholder={
-          isPicked && question && sendsChoice(question)
-            ? gt`Add a note to your choice`
-            : gt`Reply to the agent`
-        }
+        forkReplyPlaceholder={gt`Reply to the agent`}
         forkReplyBar={
           isServerThread && (
             <ForkAnswerPanel

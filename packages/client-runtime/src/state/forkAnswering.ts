@@ -1,3 +1,8 @@
+import {
+  normalizeSelectedOptionValues,
+  type PendingUserInputDraftAnswer,
+  togglePendingUserInputOptionSelection,
+} from "./pendingUserInput.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
 /** Fork: which of a thread's requests the composer has open. The phones still use `forkQuestionReply`. */
@@ -122,6 +127,43 @@ export function isShortContext(context: string | undefined): boolean {
   return (
     text.length <= SHORT_CONTEXT && !/[\n|`]|!\[|\]\(|https?:\/\/|^(?:[-*+>#]|\d+[.)])\s/.test(text)
   );
+}
+
+type ChoiceQuestion = Parameters<typeof togglePendingUserInputOptionSelection>[0];
+
+/** Picks an option, or lets go of it when it was picked. Words already typed stay beside it. */
+export function pickChoice(
+  question: ChoiceQuestion,
+  { customAnswer, selectedOptionValues, ...draft }: PendingUserInputDraftAnswer,
+  value: string,
+): PendingUserInputDraftAnswer {
+  const before = normalizeSelectedOptionValues(question, selectedOptionValues);
+  const { selectedOptionValues: after = [] } = togglePendingUserInputOptionSelection(
+    question,
+    { selectedOptionValues: before },
+    value,
+  );
+  const isRepeat = !question.multiSelect && after[0] === before[0];
+  return {
+    ...draft,
+    ...(customAnswer === undefined ? {} : { customAnswer }),
+    ...(isRepeat || after.length === 0 ? {} : { selectedOptionValues: after }),
+  };
+}
+
+/**
+ * Sets the typed words. The first of them make it a reply, so they let go of a single choice. One
+ * picked after that goes out with them. Several checked options are too much to lose to a key press.
+ */
+export function typeWords(
+  question: ChoiceQuestion,
+  draft: PendingUserInputDraftAnswer,
+  words: string,
+): PendingUserInputDraftAnswer {
+  if (question.multiSelect || draft.customAnswer?.trim() || !words.trim())
+    return { ...draft, customAnswer: words };
+  const { selectedOptionValues: _, ...rest } = draft;
+  return { ...rest, customAnswer: words };
 }
 
 /** What goes out for a choice and the words typed beside it. */
