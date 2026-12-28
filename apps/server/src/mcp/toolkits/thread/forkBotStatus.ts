@@ -1,5 +1,5 @@
 import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
-import { withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { keptConfirm, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { ForkBotUpdateInputs } from "@t3tools/contracts/forkUpdates";
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
@@ -129,14 +129,8 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
                 items: input.items.map((item) => {
                   if (item.kind === "do")
                     return { ...item, context: withForkFacts(item.context, item.facts, 2_000) };
-                  // An item reported again keeps its record, or its lack of one.
                   const before = botReport?.items?.find(({ id }) => id === item.id);
-                  const confirm = item.confirm ?? (before ? before.confirm : false);
-                  return {
-                    ...item,
-                    ...(confirm === undefined ? {} : { confirm }),
-                    quiet: true as const,
-                  };
+                  return { ...keptConfirm(before, item), ...item, quiet: true as const };
                 }),
                 ...(input.clearItems ? { clearItems: true } : {}),
               }),

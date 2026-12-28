@@ -102,7 +102,7 @@ export function followAnswering<R extends Request>(
 /**
  * Whether picking an option is the whole answer, so it can go out at once. Not beside words or files,
  * which may still be changing, and never for a pull request or a choice its agent marked, which need a
- * press of their own. One with no record of the mark, asked before there was one, waits too.
+ * press of their own. One whose agent did not say waits too.
  */
 export const sendsOnPick = (
   question: Request["questions"][number],

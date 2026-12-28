@@ -517,7 +517,7 @@ it.each([
     },
   ],
   ["a choice its agent marked", { forkFacts: { confirm: true } }],
-  ["no record of the mark", { forkFacts: {} }],
+  ["a choice its agent said nothing about", { forkFacts: {} }],
   ["several answers", { multiSelect: true }],
   ["typed words", {}],
   ["a file", {}],
@@ -538,6 +538,23 @@ it.each([
   }
   expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
   await expect.element(requestOpen("Fee")).toBeVisible();
+  expect(pending()).toEqual([]);
+});
+
+it("a question rewritten while it is open waits for Send once its record is gone", async () => {
+  using _environment = installFakeEnvironment([asking("pick-rewritten", ["Fee", "Venue"])], {
+    acceptCommands: true,
+  });
+  await using _app = await openThread(asking("pick-rewritten", ["Fee", "Venue"]), {});
+  await userEvent.click(row("Fee"));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  updateFakeThread(
+    asking("pick-rewritten", ["Fee", "Venue"], [], {
+      Fee: { id: "Fee-2", forkRevision: 2, question: "Pay the Fee?", forkFacts: undefined },
+    }),
+  );
+  await expect.element(page.getByText("Pay the Fee?").first()).toBeVisible();
+  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
   expect(pending()).toEqual([]);
 });
 

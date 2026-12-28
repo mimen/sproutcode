@@ -57,7 +57,7 @@ const requestFacts = {
   category: Schema.optional(Schema.Literals(FORK_INBOX_CATEGORIES)),
 };
 
-/** Without the mark, picking an option sends it. The server records it either way on what is asked. */
+/** Picking an option sends it only where the agent said false. Left out, the question waits for Send. */
 export const ForkInboxConfirmField = {
   confirm: Schema.optional(Schema.Boolean).annotate({
     description:
@@ -132,7 +132,7 @@ export const ForkInboxPullRequestField = {
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
-  /** Absent on what was asked before the mark existed, so a client must not read that as no. */
+  /** Absent where the agent did not say, so a client must not read that as no. */
   confirm: Schema.optional(Schema.Boolean),
   /** Server time when this question first started following this conversation. */
   replySince: Schema.optional(NonNegativeInt),
@@ -183,6 +183,31 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       pullRequest,
     }).filter(([key, value]) => value !== undefined && (value !== false || key === "confirm")),
   );
+}
+
+type Asked = {
+  readonly question?: string | undefined;
+  readonly options?:
+    | ReadonlyArray<{ readonly label: string; readonly description: string }>
+    | undefined;
+};
+
+/** What a rewrite that does not say keeps. A "no" was about the old wording, so it goes with that. */
+export function keptConfirm(
+  before: (Asked & { readonly confirm?: boolean | undefined }) | undefined,
+  now: Asked,
+): { readonly confirm?: boolean } {
+  if (before?.confirm === undefined) return {};
+  const old = before.options ?? [];
+  const options = now.options ?? [];
+  const isSame =
+    before.question === now.question &&
+    old.length === options.length &&
+    old.every(
+      ({ label, description }, at) =>
+        label === options[at]!.label && description === options[at]!.description,
+    );
+  return before.confirm || isSame ? { confirm: before.confirm } : {};
 }
 
 const factLines = (facts: ForkInboxFacts["facts"]) =>
