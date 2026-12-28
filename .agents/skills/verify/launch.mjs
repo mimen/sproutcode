@@ -97,12 +97,17 @@ const env = {
 };
 const log = NodePath.join(home, "server.log");
 const start = () => {
-  const out = NodeFS.openSync(log, "a");
   const child = NodeChildProcess.spawn(
     process.execPath,
     [bin, "--mode", "web", "--host", "127.0.0.1", "--port", String(inner), "--base-dir", home],
-    { env, stdio: ["ignore", out, out] },
+    { env, stdio: ["ignore", "pipe", "pipe"] },
   );
+  // On the terminal as before, and in a file that a check can search.
+  for (const out of [child.stdout, child.stderr])
+    out.on("data", (chunk) => {
+      process.stderr.write(chunk);
+      NodeFS.appendFileSync(log, chunk);
+    });
   child.on("exit", (code) => child === server && process.exit(code ?? 1));
   return child;
 };
