@@ -154,7 +154,7 @@ const picked = (choices: Choices) =>
 
 /** The card shows that the agent is at work, so the agent has to say how it went. */
 const next = (card: NotedCard) =>
-  `The card is still open and shows you are working on it. Act now. When it worked, close it: t3_update_request with this requestId, revision ${(card.forkRevision ?? 1) + 1} and settledAs. Otherwise request_secret with this requestId and card.error, or the next step. If you end your turn first, the user can press again.`;
+  `The card is still open and shows you are working on it. Act now. When it worked, close it: t3_update_request with this requestId, revision ${(card.forkRevision ?? 1) + 1} and settledAs, in a few words. Otherwise request_secret with this requestId and card.error, or the next step. If you end your turn first, the user can press again.`;
 
 /** What the agent reads once its card is filled. `handed` names each ref or file by its field. */
 export function forkSecretSavedNote(

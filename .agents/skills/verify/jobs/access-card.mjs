@@ -142,7 +142,7 @@ try {
   next(
     change(...bank, {
       waiting: "Waiting for Touch ID",
-      expiresAt: new Date(Date.now() + 4000).toISOString(),
+      expiresIn: 5,
     }),
   );
   right(
@@ -173,7 +173,7 @@ try {
       {
         enter: "code",
         show: { label: "Code sent to the phone ending in 42" },
-        expiresAt: new Date(Date.now() + 240_000).toISOString(),
+        expiresIn: 240,
         ...extra,
       },
       { delivery: "file" },
@@ -203,7 +203,7 @@ try {
   );
   right(
     "password, codes and phone prompt were one card",
-    (await shows("Ask again", 20)) && cards() === before,
+    (await shows("Ask again", 60)) && cards() === before,
     (await words()).slice(-500),
   );
 

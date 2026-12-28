@@ -54,14 +54,17 @@ const asked = {
     description: "Shown once pressed, e.g. Testing the password",
   }),
   show: Schema.optional(Schema.Struct({ label: words(120), number: Schema.optional(words(12)) })),
-  expiresAt: Schema.optional(IsoDateTime).annotate({
-    description: "UTC. Counts down. Only for something already started.",
-  }),
   error: Schema.optional(words(200)),
 };
 
 export const ForkAccessAsk = Schema.Struct({
   ...asked,
+  // Not a time: models rarely know what time it is, and a past one would open an expired card.
+  expiresIn: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 24 * 60 * 60 })),
+  ).annotate({
+    description: "Seconds left. Counts down. Only for something already started.",
+  }),
   waiting: Schema.optional(words(60)).annotate({
     description: "What you or the user's phone is doing now. Replaces the button.",
   }),
@@ -75,13 +78,15 @@ export const ForkAccessInput = {
   }),
   card: Schema.optional(ForkAccessAsk).annotate({
     description:
-      "How the card looks. With requestId, error, waiting, show or expiresAt alone keep the rest.",
+      "How the card looks. With requestId, error, waiting, show or expiresIn alone keep the rest.",
   }),
 };
 
 /** What the card keeps. `line`, `waiting`, `released` and `done` are the server's. */
 export const ForkAccessCard = Schema.Struct({
   ...asked,
+  /** Set by the server's clock from the agent's `expiresIn`. */
+  expiresAt: Schema.optional(IsoDateTime),
   /** The agent's line under the name. The item's own `reason` spells the card out for older apps. */
   line: Schema.String,
   /** Something else has to finish. Past `until` the card can be used again whatever happened. */
@@ -158,7 +163,7 @@ export function withAccessChoices(
   };
 }
 
-const TOUCH_UP: ReadonlySet<string> = new Set(["error", "waiting", "show", "expiresAt"]);
+const TOUCH_UP: ReadonlySet<string> = new Set(["error", "waiting", "show", "expiresIn"]);
 
 /** Whether a change to an open card leaves its rows and fields as they are. */
 export const isAccessTouchUp = (card: ForkAccessAsk | undefined) =>

@@ -124,8 +124,9 @@ const threadSecretCards = Effect.fn("ForkSecretCards.read")(function* (
   );
 });
 
-const waitUntil = (now: DateTime.Utc) =>
-  DateTime.formatIso(DateTime.add(now, { milliseconds: ACCESS_WAIT_MS }));
+const after = (now: DateTime.Utc, milliseconds: number) =>
+  DateTime.formatIso(DateTime.add(now, { milliseconds }));
+const waitUntil = (now: DateTime.Utc) => after(now, ACCESS_WAIT_MS);
 
 /** What an ask puts on the card. A small change to an open card keeps its rows and fields. */
 const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => {
@@ -140,7 +141,7 @@ const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => 
       ...(delivery === undefined ? {} : { delivery }),
       ...(fields === undefined ? {} : { fields }),
     };
-  const { waiting, ...look } = access;
+  const { waiting, expiresIn, ...look } = access;
   const kept = open?.forkAccess && isAccessTouchUp(access) ? open : undefined;
   const {
     error: _error,
@@ -162,6 +163,7 @@ const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => 
       : before),
     ...look,
     line: reason,
+    ...(expiresIn === undefined ? {} : { expiresAt: after(now, expiresIn * 1000) }),
     ...(waiting === undefined ? {} : { waiting: { text: waiting, until: waitUntil(now) } }),
   };
   const link = url ?? kept?.url;
