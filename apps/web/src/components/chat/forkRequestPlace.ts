@@ -1,5 +1,8 @@
 import { isShortContext } from "@t3tools/client-runtime/state/fork-answering";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2TurnItem,
+  OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts/orchestrationV2";
 
 type Question = Pick<
   OrchestrationV2UserInputQuestion,
@@ -17,3 +20,12 @@ export const skipsChat = (question: Question) =>
   !isAnsweredOnCard(question) &&
   question.forkFacts?.pullRequest === undefined &&
   isShortContext(question.forkContext);
+
+/** An open request whose short context sits beside its question on the composer. */
+export const isOnComposerOnly = (item: OrchestrationV2TurnItem) =>
+  item.type === "user_input_request" &&
+  item.status === "waiting" &&
+  item.responseMode === "message" &&
+  item.questions.length === 1 &&
+  !item.forkTalk?.messages.length &&
+  skipsChat(item.questions[0]!);

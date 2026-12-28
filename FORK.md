@@ -34,7 +34,7 @@ If a hook needs more than six significant lines in one edit, move the branching 
 
 Run `vp run check:changed` before pushing. On a rejected update, restore the missing behavior and rerun its test before explaining any intentional removal.
 
-Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where both sides only added lines or changed different imports, it settles the file and stages it. Where we added a line and upstream changed the one beside it, it puts both in place, says READ and leaves the file open: check that our line still fits, then stage it. It never picks one of two versions of a line and leaves files alone that someone has already worked on. In every file, still read what else upstream changed: new code there may need the fork's rule too.
+Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where both sides only added lines or changed different imports, it settles the file and stages it. Where we added a line and upstream changed the one beside it, it puts both in place, says READ and leaves the file open: check that our line still fits, then stage it. It never picks one of two versions of a line and leaves files alone that someone has already worked on. In every file, still read what else upstream changed: new code there may need the fork's rule too. When you settle a conflict by hand because we had changed upstream's line, leave upstream's line as it is and attach ours beside it, if that takes only a few lines. Then the same spot does not collide again.
 
 ## Upstream files
 
@@ -120,7 +120,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
-| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers; secure-cards: the answer's message stays behind its card |
+| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
@@ -254,6 +254,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx` | audio-seek: check the scrubber as recording duration becomes known |
 | `apps/web/src/components/files/AudioPreview.tsx` | audio-seek: the inline audio chip renders the fork scrubber between its name and its time |
 | `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to answers and linked work across history pages, and to the request that was opened |
+| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put replaced decisions and a bot's opened items in the chat |
 | `apps/mobile/eas.json` | mobile-channel: the `fork` build and submit profiles |
 | `apps/mobile/app.config.ts` | mobile-channel: an `APP_VARIANT=fork` with its own name, bundle id, Apple team and Expo project (identity in `app.config.fork.ts`); issue #4 |
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |

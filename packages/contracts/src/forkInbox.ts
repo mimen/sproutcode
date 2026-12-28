@@ -18,6 +18,7 @@ import {
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
 } from "./forkInboxFacts.ts";
+import type { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 import { ForkUpdateRating } from "./forkUpdates.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
@@ -218,7 +219,42 @@ export const isForkInboxItemRequest = (requestId: string) => requestId.startsWit
 export const isForkInboxAnswer = (message: { readonly id: string }) =>
   message.id.startsWith("async-answer:fork:inbox:");
 
-export function forkInboxHistory(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
+type Asked = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["questions"][number];
+
+/**
+ * What a request asked over time, oldest first. Other words in the question or on its options make
+ * another decision. Any other change belongs to the one it was made to.
+ */
+export function forkInboxDecisions(
+  item: Pick<
+    Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>,
+    "questions" | "forkPriorQuestions"
+  >,
+): ReadonlyArray<{
+  /** As it last read. */
+  readonly question: Asked;
+  /** When it was first asked, where its server kept that. */
+  readonly at: string | undefined;
+}> {
+  const decisions: { question: Asked; at: string | undefined }[] = [];
+  for (const question of [...(item.forkPriorQuestions ?? []), ...item.questions.slice(0, 1)]) {
+    const last = decisions.at(-1);
+    if (last && isSameDecision(last.question, question)) last.question = question;
+    else decisions.push({ question, at: question.forkAuthor?.at });
+  }
+  return decisions;
+}
+
+const isSameDecision = (a: Asked, b: Asked) =>
+  a.question === b.question &&
+  a.options.length === b.options.length &&
+  a.options.every(({ label }, at) => label === b.options[at]!.label);
+
+/** The row of a version that another decision replaced. The current one keeps the request's own. */
+export const forkReplacedId = (itemId: string, question: Pick<Asked, "forkRevision">) =>
+  `${itemId}:v${question.forkRevision}`;
+
+export function forkInboxHistory(item: OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;
   const q = item.questions[0];
   if (!q?.forkRevision) return undefined;
@@ -268,7 +304,7 @@ export function forkInboxAnswerVisibleOnCard(
 
 const genericTopic = /^(question|decision|option|answer)(\s+\d+)?$/i;
 
-export function forkInboxTopic(item: import("./orchestrationV2.ts").OrchestrationV2TurnItem) {
+export function forkInboxTopic(item: OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;
   const q = item.questions[0];
   if (!q?.forkRevision || !item.questionAnswer) return undefined;

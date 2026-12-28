@@ -1,6 +1,6 @@
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { isForkSecretAnswer } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
-import { forkInboxDocument } from "./ForkThreadFind.ts"; // fork: inbox
+import { forkInboxDocument, forkReplacedDocuments } from "./ForkThreadFind.ts"; // fork: inbox
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2TurnItemJson,
@@ -629,6 +629,9 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
                 forkInboxAnswerVisibleOnCard(foldedAnswerRunIds, row.entryId, row.runId))
             ),
         );
+        const replaced = forkReplacedDocuments(payloads, decode, documentFor, parseInbox); // fork: inbox
+        uncached.push(...(yield* replaced)); // fork: inbox
+        uncached.sort((a, b) => a.position - b.position); // fork: inbox
         if (fileSystem && config && data.visuals?.length) {
           for (const visual of data.visuals) {
             const page = htmlRenderFromToolItem({

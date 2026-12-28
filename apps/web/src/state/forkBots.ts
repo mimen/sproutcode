@@ -345,7 +345,7 @@ export async function confirmForkBotSessions(
   return (await requestConfirmDialog(message)) ?? window.confirm(message);
 }
 
-export async function startForkBotGroup(
+async function startForkBotGroup(
   environmentId: EnvironmentId,
   /** A group's name, or the bot whose whole team to start. */
   target: { readonly group: string } | { readonly botId: string },

@@ -11,7 +11,10 @@ import {
   sendsOnPick,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
-import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  type ForkInboxEntry,
+  forkInboxEntryId,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   forkInboxLabel,
@@ -21,14 +24,16 @@ import {
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
-import { createContext, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { getClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import type { PendingUserInput } from "../../session-logic";
+import { placeForkRequests } from "../../forkRequestEntries";
+import type { PendingUserInput, TimelineEntry } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
+import { readForkInboxRow, refreshForkInbox } from "../../state/forkInbox";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { inboxSession } from "../inbox/inboxSession";
@@ -36,6 +41,13 @@ import type { ChatComposerHandle } from "./ChatComposer";
 import { showInChat } from "./forkChatPlace";
 import { selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
+import {
+  drawReportedItem,
+  isReportedQuestion,
+  NO_READ_ITEMS,
+  readReportedItem,
+  useForkReadItems,
+} from "./forkOpenedItems";
 import {
   carryReply,
   moveReplyToMessage,
@@ -66,6 +78,9 @@ type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 
 const NO_INPUTS: PendingUserInput[] = [];
 
+/** What an entry whose question is not read yet is answered on, by its category. */
+const CARD_KINDS: ReadonlySet<string> = new Set(["task", "access", "date"]);
+
 export function useForkQuestions(
   input: {
     readonly environmentId: EnvironmentId;
@@ -87,7 +102,21 @@ export function useForkQuestions(
   const now = useNowMinute() + "Z";
   const nowMs = Date.parse(now);
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
-  const { inline, forms } = splitQuestions(requests);
+  const { inline: asked, forms } = splitQuestions(requests);
+  const { returned, closed } = useAtomValue(inboxSession.stateAtom);
+  const reported = useForkReadItems((all) =>
+    threadKey === null ? NO_READ_ITEMS : (all[threadKey] ?? NO_READ_ITEMS),
+  ).filter(
+    ({ item }) =>
+      threadRef !== null &&
+      !projection?.runtimeRequests.some(({ id }) => id === item.requestId) &&
+      // Gone from the list once its bot drops it, and a moment before the thread has its answer.
+      (readForkInboxRow({ ...threadRef, key: item.requestId }) !== null ||
+        [...closed].some((one) =>
+          one.startsWith(`${forkInboxEntryId({ ...threadRef, key: item.requestId })}\n`),
+        )),
+  );
+  const inline = [...asked, ...reported.map(({ request }) => request)];
   const state = useAnswering((all): Answering<PendingUserInput> =>
     threadKey === null ? NOT_ANSWERING : (all[threadKey] ?? NOT_ANSWERING),
   );
@@ -132,7 +161,9 @@ export function useForkQuestions(
       key: entry.key,
       entry,
       request,
-      onComposer: question !== undefined && !isAnsweredOnCard(question),
+      onComposer: question
+        ? !isAnsweredOnCard(question)
+        : isReportedQuestion(entry) && !CARD_KINDS.has(entry.category),
       topic: (request && forkInboxLabel(request)) ?? "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
       itemId: question ? (skipsChat(question) ? null : `item:${entry.key}`) : (card?.id ?? null),
@@ -153,6 +184,20 @@ export function useForkQuestions(
     const item = items.find((one) => one.key === key);
     if (threadRef && item?.itemId) showInChat(threadRef, item.itemId);
   };
+  /** Goes to what was opened, and reads the one after it, which the user may go to next. */
+  const show = (key: string) => {
+    const item = items.find((one) => one.key === key);
+    if (item && isReportedQuestion(item.entry))
+      void readReportedItem(item.entry).then((isRead) => {
+        // The panel links to the Inbox instead. One that is gone leaves the list, and closes with it.
+        if (!isRead) return void refreshForkInbox(item.entry.environmentId);
+        drawReportedItem(item.entry);
+        goTo(key);
+      });
+    else goTo(key);
+    const next = items[items.findIndex((one) => one.key === key) + 1];
+    if (next && isReportedQuestion(next.entry)) void readReportedItem(next.entry);
+  };
   const follow = useStableCallback(() => {
     const current = read();
     const next = followAnswering(current, {
@@ -160,8 +205,15 @@ export function useForkQuestions(
       isDone,
       holdsWords: holdsWords(current.request),
     });
-    set(next);
-    if (next.key !== null && next.key !== current.key) goTo(next.key);
+    const item = items.find(({ key }) => key === next.key);
+    // A bot's item is read when it is opened, so the open one can get its question later.
+    set(
+      next.key !== null && next.request === null && item?.request
+        ? { ...next, request: item.request }
+        : next,
+    );
+    if (next.key === null || next.key === current.key) return;
+    show(next.key);
   });
   const itemsKey = JSON.stringify([
     threadKey,
@@ -205,7 +257,7 @@ export function useForkQuestions(
   const focus = () => input.composerRef.current?.focusAtEnd();
   const open = (item: ForkRequestItem) => {
     set(openAnswering(read(), item));
-    goTo(item.key);
+    show(item.key);
     if (!isBlocked) focus();
   };
   const close = () => {
@@ -214,7 +266,6 @@ export function useForkQuestions(
     return isOpen;
   };
 
-  const { returned } = useAtomValue(inboxSession.stateAtom);
   // An undo from before this chat opened must not move it.
   const reopened = useRef(returned);
   const reopen = useStableCallback((version: string) => {
@@ -266,6 +317,8 @@ export function useForkQuestions(
     forms,
     cards,
     answers,
+    /** A bot's items that only this device draws in the chat. */
+    reported,
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: inbox.snoozed,
@@ -380,6 +433,10 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 };
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
+
+/** The chat with each decision where it was made, and what only this device draws in it. */
+export const useForkRequestEntries = (entries: readonly TimelineEntry[]) =>
+  placeForkRequests(entries, use(ForkQuestionsContext)?.reported);
 
 /** A callback that hands the composer back first, for something only a message can carry. */
 export const useReleasingReply = <Args extends ReadonlyArray<unknown>, Result>(

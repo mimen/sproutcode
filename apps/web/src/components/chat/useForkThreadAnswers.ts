@@ -72,17 +72,21 @@ const categoryOf = (question: PendingUserInput["questions"][number] | undefined)
 function entryOf(threadRef: ScopedThreadRef, request: PendingUserInput): ForkInboxEntry {
   const { environmentId, threadId } = threadRef;
   const key = request.requestId;
+  const row = readForkInboxRow({ environmentId, threadId, key });
   return {
     type: "question",
     title: request.questions[0]?.forkFacts?.title ?? forkInboxLabel(request) ?? "",
     category: categoryOf(request.questions[0]),
     botId: forkInboxThreadSource(threadId),
     createdAt: request.createdAt,
-    ...readForkInboxRow({ environmentId, threadId, key }),
+    ...row,
     environmentId,
     threadId,
     key,
-    version: String(request.questions[0]?.forkRevision ?? ""),
+    // The list can be a version behind. A bot's reported item has none there, only another key.
+    ...(row && "reported" in row && row.reported
+      ? {}
+      : { version: String(request.questions[0]?.forkRevision ?? "") }),
   };
 }
 
