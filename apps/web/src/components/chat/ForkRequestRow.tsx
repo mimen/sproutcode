@@ -1,3 +1,4 @@
+import { splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -8,17 +9,20 @@ import { use, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
-import { useInboxBots } from "../../state/forkInbox";
+import { readForkInboxRow, useInboxBots } from "../../state/forkInbox";
 import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxKindIcon } from "../inbox/InboxFacts";
 import { InboxTalk } from "../inbox/InboxTalk";
+import { useInboxActions } from "../inbox/useInboxActions";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { ForkFoldedContext } from "./ForkFoldedContext";
 import { ForkInboxHistory } from "./ForkInboxHistory";
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump";
-import { ForkQuestionSnooze } from "./ForkInboxSnooze";
+import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
+import { isReportedQuestion } from "./forkOpenedItems";
 import { useForkInputColor } from "./forkInputColor";
 import { isAnsweredOnCard, skipsChat } from "./forkRequestPlace";
 import { ForkUnsentReply } from "./ForkPriorDrafts";
@@ -158,7 +162,7 @@ function Passage({
         )}
       </div>
       {!isShort && question.forkContext && (
-        <div data-thread-find-text="true" className="pt-0.5 wrap-anywhere">
+        <ForkFoldedContext id={item.id} text={question.forkContext} isFoldable={!request}>
           <ChatMarkdown
             text={question.forkContext}
             cwd={questions?.cwd ?? workspaceRoot}
@@ -166,7 +170,7 @@ function Passage({
             lineBreaks
             className="tabular-nums"
           />
-        </div>
+        </ForkFoldedContext>
       )}
       {threadRef && question.forkFacts?.pullRequest && (
         <div className="mt-2">
@@ -213,19 +217,18 @@ function Passage({
 /** What was picked, with the words that went out beside it, or what was typed in its place. */
 function Answer(props: { question: QuestionItem["questions"][number]; answer: string }) {
   const gt = useGT();
-  const [first = "", ...rest] = props.answer.split("\n\n");
-  const labels = props.question.options.map(({ label }) => label);
-  const isChoice =
-    labels.includes(first) ||
-    (props.question.multiSelect && first.split(", ").every((one) => labels.includes(one)));
-  const words = isChoice ? rest.join("\n\n") : props.answer;
+  const said = splitChoice(props.question, props.answer);
+  const values = props.question.options.map((option) => option.value ?? option.label);
+  const picked = said.filter((one) => values.includes(one));
+  const isChoice = picked.length > 0;
+  const words = said.slice(picked.length).join("\n\n");
   return (
     <div data-thread-find-text="true" className="mt-2 flex flex-col gap-1 text-sm">
       <p>
         <span className="text-muted-foreground">{isChoice ? gt`You chose` : gt`You answered`}</span>{" "}
         {isChoice && (
           <span dir="auto" className="font-medium wrap-anywhere">
-            {first}
+            {picked.join(", ")}
           </span>
         )}
       </p>
@@ -299,15 +302,28 @@ export function ForkRequestActions(props: {
   const { questions, request } = props;
   const { copyToClipboard } = useCopyToClipboard();
   const { threadRef } = questions;
+  const actions = useInboxActions();
   if (!threadRef) return null;
+  const row = readForkInboxRow({ ...threadRef, key: request.requestId });
+  // Its bot's report has it, where it is put off by the bot's own id for it.
+  const reported = row && "createdAt" in row && isReportedQuestion(row) ? row : null;
   return (
     <span className="-my-1 flex shrink-0 items-center">
-      <ForkQuestionSnooze
-        compact
-        environmentId={threadRef.environmentId}
-        threadId={threadRef.threadId}
-        request={request}
-      />
+      {reported ? (
+        <SnoozeMenu
+          compact
+          environmentId={threadRef.environmentId}
+          disabled={false}
+          snooze={(until) => void actions.snooze(reported, null, until)}
+        />
+      ) : (
+        <ForkQuestionSnooze
+          compact
+          environmentId={threadRef.environmentId}
+          threadId={threadRef.threadId}
+          request={request}
+        />
+      )}
       <Menu>
         <MenuTrigger
           render={

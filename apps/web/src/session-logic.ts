@@ -77,6 +77,7 @@ export type WorkLogToolLifecycleStatus =
 
 export interface WorkLogEntry {
   readonly forkLinkedWork?: boolean; // fork: inbox
+  readonly forkReplaced?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2UserInputQuestion; // fork: inbox
   readonly questionAnswer?: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;

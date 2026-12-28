@@ -81,7 +81,7 @@ export function runningGroups<T extends RunningThread>(threads: readonly T[]): R
 export type RunningLevel = "usual" | "high" | "surge";
 
 // Measured over two weeks on a 72-bot machine: 8 or fewer 89% of the time, over 20 1% of it.
-export const RUNNING_USUAL = 8;
+const RUNNING_USUAL = 8;
 const RUNNING_SURGE = 20;
 
 export const runningLevel = (count: number): RunningLevel =>

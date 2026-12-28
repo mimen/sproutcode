@@ -12,6 +12,7 @@ import {
 import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { useForkRequestEntries } from "./useForkQuestions"; // fork: inbox
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -51,12 +52,14 @@ export function ThreadTimeline({
     remembered,
   );
   const entries = draftEntries ?? serverEntries;
-  const displayedEntries = resolveThreadSwitchTimeline({
+  const conversation = resolveThreadSwitchTimeline({
+    // fork: inbox
     loading: entries.length === 0 && syncing,
     activeThreadKey,
     nextEntries: entries,
     rememberedForActive: remembered,
   });
+  const displayedEntries = useForkRequestEntries(conversation); // fork: inbox
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stores the committed ready timeline in the module-level cache used during thread switches
   useLayoutEffect(() => {
     if (detailLoading || entries.length === 0 || timelineHasEphemeralPreviewUrls(entries)) {

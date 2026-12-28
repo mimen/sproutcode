@@ -112,4 +112,58 @@ describe("V2 thread find", () => {
       }
     }).pipe(Effect.provide(layerTest)),
   );
+
+  it.effect("finds a replaced decision on its own row, and shown text before the rest", () =>
+    Effect.gen(function* () {
+      yield* createProject(projectId);
+      yield* commit([
+        threadCreatedEvent("thread:find-created", makeThread(threadId, at(0), { projectId })),
+        runEvent("run:find-created", "run.created", makeRun(threadId, runId, at(1))),
+      ]);
+      const projection = yield* ProjectionStore.ProjectionStoreV2;
+      const requestId = RuntimeRequestId.make("fork:inbox:demo:0");
+      const id = "item:" + requestId;
+      const version = (revision: number, question: string, forkContext: string) => ({
+        id: `decision-${revision}`,
+        question,
+        header: "Venue",
+        forkRevision: revision,
+        forkContext,
+        options: [{ label: "Yes", description: "Pay for the loft" }],
+      });
+      yield* commit([
+        turnItemUpdatedEvent(
+          id,
+          makeTurnItem(threadId, TurnItemId.make(id), at(1), {
+            runId,
+            type: "user_input_request",
+            requestId,
+            responseMode: "message",
+            status: "waiting",
+            completedAt: null,
+            forkPriorQuestions: [
+              version(1, "Book the barn?", "The barn holds ninety."),
+              version(2, "Book the barn?", "The barn holds eighty."),
+            ],
+            questions: [version(3, "Book the loft?", "The loft holds sixty.")],
+          }),
+        ),
+      ]);
+      const find = (query: string) =>
+        projection
+          .searchThread({ threadId, query })
+          .pipe(
+            Effect.map(({ navigation }) =>
+              navigation?.map(({ entryId, count }) => [entryId, count]),
+            ),
+          );
+      assert.deepEqual(yield* find("eighty"), [[`${id}:v2`, 1]]);
+      // A small edit replaced it in place, so nothing shows it any more.
+      assert.isEmpty((yield* find("ninety")) ?? []);
+      assert.deepEqual(yield* find("the loft"), [
+        [`${id}:v2`, 1],
+        [id, 3],
+      ]);
+    }).pipe(Effect.provide(layerTest)),
+  );
 });

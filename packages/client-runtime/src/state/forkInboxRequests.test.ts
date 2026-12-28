@@ -19,6 +19,7 @@ import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
   forkInboxUndoesIn,
+  nextForkReportRequest,
 } from "./forkInboxRequests.ts";
 import { createForkInboxSession } from "./forkInboxSession.ts";
 import { v2Now, v2Projection } from "./orchestrationV2TestFixtures.ts";
@@ -134,7 +135,21 @@ it("counts a report's questions as the Inbox does, and closes one here before th
     [spare.title, true],
   ]);
 
+  // A report names a question by what its bot calls it, or by its key.
+  const idOf = (entry: ForkInboxEntry) => entry.itemId ?? entry.key;
+  const next = (entries: readonly ForkInboxEntry[], after: ForkInboxEntry, takes = true) =>
+    nextForkReportRequest(
+      forkInboxBriefingRequests(briefing, entries, details, state()),
+      idOf(after),
+      () => takes,
+    );
+  // Down the report, and around its end. Never itself.
+  expect(next([google, spare], google)).toBe(idOf(spare));
+  expect(next([google, spare], spare)).toBe(idOf(google));
+  expect(next([google, spare], google, false)).toBeNull();
+
   submit(google, "Keep");
+  expect(next([spare], spare)).toBeNull();
   expect(shown([spare])).toEqual([
     ["Keep", true],
     [spare.title, true],

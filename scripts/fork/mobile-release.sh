@@ -15,7 +15,15 @@ secret() {
 eas() { npx --yes eas-cli@28.2.0 "$@" }
 field() { node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(eval(process.argv[1])(JSON.parse(s))??""))' "$1" }
 
-export EXPO_TOKEN="$(secret 'op://Sol/Expo Access Token mimen1994/credential')"
+expo_token="$(secret 'op://Sol/Expo Access Token mimen1994/credential')" || {
+  echo "mobile-release: failed to read EXPO_TOKEN from 1Password" >&2
+  exit 1
+}
+if [[ -z "$expo_token" ]]; then
+  echo "mobile-release: EXPO_TOKEN from 1Password is empty" >&2
+  exit 1
+fi
+export EXPO_TOKEN="$expo_token"
 
 fp_cache="$HOME/Library/Caches/t3code-fork-release/ios-fingerprint"
 local_fp=$(eas fingerprint:generate --platform ios --json --non-interactive | field '(j) => j.hash')

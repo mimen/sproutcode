@@ -248,9 +248,17 @@ export function createForkInboxListAtoms(input: {
       const release = registry.mount(itemAtom(entry));
       setTimeout(release, WARM_MS);
     },
-    /** An entry's content, for something done to it from the list. */
-    readItem: (registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry) =>
-      settled(registry, itemAtom(entry)),
+    /**
+     * An entry's content, for something done to it from the list. Null when it is gone or could not
+     * be read, which the next call tries again.
+     */
+    readItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry) {
+      const item = itemAtom(entry);
+      const before = registry.get(item);
+      if (before._tag === "Failure" || (before._tag === "Success" && before.value.item === null))
+        registry.refresh(item);
+      return settled(registry, item);
+    },
   };
 }
 export type ForkInboxListAtoms = ReturnType<typeof createForkInboxListAtoms>;

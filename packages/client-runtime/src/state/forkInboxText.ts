@@ -9,6 +9,7 @@ import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { splitChoice } from "./forkAnswering.ts";
 import { type ForkCalendarWords, forkOfferedLabels } from "./forkCalendarText.ts";
 import type { ForkInboxLess } from "./forkInboxAtoms.ts";
 import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
@@ -320,7 +321,7 @@ export function forkInboxClosing(
     : item.forkOffered
       ? forkOfferedLabels(item.forkOffered, { locale: undefined, hour12: true, ...clock, m })
       : typeof raw === "string"
-        ? [raw]
+        ? splitChoice(question, raw)
         : Array.isArray(raw)
           ? raw.map(String)
           : [];
