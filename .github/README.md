@@ -289,7 +289,8 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
-- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to go to it in the conversation.
+- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to read it in the conversation and answer it on the composer.
+- A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request.
 - An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. Typed words go to the agent and leave the question open.
 - Pick **Quick** in the filter for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
 - Updates that need nothing from you share the list with requests. Up to five recent ones sit under **Good to know**, one about an open request sits beside it, and the rest wait in **Quiet updates**. On desktop and web, each opens with its text, picture, video, file, chart or payment, and one key deals with it: `Space` for **Got it**, `P` for lower priority, `L` for less like this, `M` for more. Type to ask about it, and it comes back with the answer. <!-- features: inbox-updates -->

@@ -11,4 +11,5 @@ export const FORK_INBOX_COMMAND_LABELS: Readonly<
   "inbox.moreLikeThis": msg("Inbox: More Like This"),
   "inbox.write": msg("Inbox: Write a Reply"),
   "inbox.undo": msg("Inbox: Undo"),
+  "inbox.openRequest": msg("Thread: Open First Request"),
 };

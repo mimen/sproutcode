@@ -7,7 +7,6 @@ import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowCtx } from "./timelineRowContext";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { forkQuestionPassages } from "./forkQuestionRows";
 
 type Target = { index: number; time: string };
 type Pending = {
@@ -89,11 +88,8 @@ export function useForkInboxTargets(
         loadPage(pending);
       }
     : undefined;
-  const passages = forkQuestionPassages(rows);
   return {
     targets,
-    passages,
-    passagesKey: JSON.stringify([[...passages.requestByRow], [...passages.explained]]),
     jump: (index: number) => {
       request.current = null;
       jump(index);

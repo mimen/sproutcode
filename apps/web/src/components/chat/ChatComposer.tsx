@@ -1,5 +1,4 @@
 import { type ForkTaskClick, withForkTask } from "./forkThreadTask"; // fork: inbox
-import { noteMessageTyping } from "./forkQuestionDrafts"; // fork: inbox
 import { forkReplyFooter } from "./forkReplyFooter"; // fork: inbox
 import { ForkCollapsedReply } from "./ForkCollapsedReply"; // fork: inbox
 import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
@@ -681,9 +680,10 @@ export interface ChatComposerProps {
   onExpandImage: (preview: ExpandedImagePreview) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;
 
-  /** fork: inbox. The pending question is a card in the conversation; "held" cannot be sent. */
+  /** fork: inbox. The pending question is one the Inbox lists too; "held" cannot be sent. */
   forkReply?: "open" | "held" | null;
   forkReplyBar?: React.ReactNode;
+  forkReplyPlaceholder?: string;
   forkInboxMenu?: React.ReactNode; // fork: inbox
   onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
   onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
@@ -841,6 +841,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onAdvanceActivePendingUserInput,
     forkReply = null, // fork: inbox
     forkReplyBar, // fork: inbox
+    forkReplyPlaceholder = "", // fork: inbox
     forkInboxMenu, // fork: inbox
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
@@ -2149,7 +2150,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     onTypingGuardDraftChange();
-    if (textChanged) noteMessageTyping(composerDraftTargetKey, true); // fork: inbox
     if (textChanged) props.onPromptEdit();
     if (textChanged) pendingPromptHistoryRef.current = null;
     promptRef.current = nextPrompt;
@@ -3227,7 +3227,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerSubmissionError(submission.validationMessage);
     if (!submission.didDispatch) return false;
     onTypingGuardSend();
-    noteMessageTyping(composerDraftTargetKey, false); // fork: inbox
     if (shouldBlurMobileComposerOnSubmit()) {
       blurMobileComposerAfterSend();
     }
@@ -5224,6 +5223,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               </ComposerBanner.Root>
             </ComposerBanner.Attachment>
           ) : null}
+          {forkReplyBar /* fork: inbox */}
         </ComposerBanner.Column>
         <ComposerStashBadge
           count={stashQueue.length}
@@ -5257,7 +5257,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerSurfaceClassName,
             )}
           >
-            {forkReplyBar /* fork: inbox */}
             {showCollapsedMobilePromptRow ? (
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button
@@ -5489,14 +5488,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           ? isChoiceOnlyPendingQuestion
                             ? gt`Choose an option above`
                             : forkReply
-                              ? gt`Type your reply` // fork: inbox
+                              ? forkReplyPlaceholder // fork: inbox
                               : activePendingProgress.activeQuestion?.options.length === 0
-                                ? activePendingProgress.activeQuestion.forkTask
-                                  ? gt`Reply to agent`
-                                  : gt`Type your answer` // fork: inbox
-                                : activePendingProgress.activeQuestion?.forkRevision
-                                  ? gt`Or type a different answer`
-                                  : gt`Type your own answer, or leave this blank to use the selected option`
+                                ? gt`Type your answer`
+                                : gt`Type your own answer, or leave this blank to use the selected option`
                           : projectSelectionRequired
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable

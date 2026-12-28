@@ -104,6 +104,10 @@ it("the questions button sends /q on an interrupted thread instead of resuming i
   ).toBe(false);
 });
 
+/** Names the request the composer has open. */
+const openRequest = (topic: string) =>
+  page.getByRole("button", { name: `Show ${topic} in the chat`, exact: true });
+
 function threadAsking(name: string, version: number, answer?: string) {
   const thread = threadWithHistory(name, 1);
   const { messageId: _, ...base } = thread.items[0] as Extract<
@@ -117,7 +121,7 @@ function threadAsking(name: string, version: number, answer?: string) {
     question: `Fee, version ${version}?`,
     options: [{ label: "Fifteen", description: "Low" }],
     forkRevision: version,
-    forkContext: "The fee is open.",
+    forkContext: "The fee is open.\n\nThe budget holds twenty.",
   };
   return {
     ...thread,
@@ -178,8 +182,11 @@ it("a reply outlives a revision and an answer given elsewhere without going anyw
     );
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
-  // The question is a card in the conversation, and the composer says it answers that one.
-  await expect.element(page.getByText("Reply to Fee"), { timeout: 5_000 }).toBeVisible();
+  // The thread opens on its chat, and the button beside the composer opens the question.
+  await userEvent.click(page.getByRole("button", { name: /^Open the first of/ }), {
+    timeout: 5_000,
+  });
+  await expect.element(openRequest("Fee")).toBeVisible();
   await userEvent.click(editor);
   await userEvent.keyboard("No cabin");
 
@@ -197,7 +204,7 @@ it("a reply outlives a revision and an answer given elsewhere without going anyw
   await expect.element(page.getByText(/Already answered somewhere else/)).toBeVisible();
   await expect.element(editor).toHaveTextContent("No cabin");
   await userEvent.click(page.getByRole("button", { name: "Move to message" }));
-  await expect.element(page.getByText("Reply to Fee")).not.toBeInTheDocument();
+  await expect.element(openRequest("Fee")).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("No cabin");
   expect(answers()).toEqual([]);
 });
@@ -258,41 +265,58 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
       ({ type }) => type === "runtime-request.respond" || type === "message.dispatch",
     );
   const stored = () => Object.values(localStorage).join("\n");
-  const card = (topic: string) =>
-    page.elementLocator(document.querySelector(`[data-fork-question$=":${topic}"]`)!);
+  const editor = page.getByTestId("composer-editor");
+  const passage = (topic: string) =>
+    document.querySelector(`[data-fork-request$=":${topic}"]`)?.textContent ?? "";
+  const choice = page.getByRole("button", { name: /Fifteen/ });
+  const send = page.getByRole("button", { name: "Submit message" });
 
-  await userEvent.click(page.getByRole("button", { name: "Next question" }), { timeout: 5_000 });
-  await userEvent.click(page.getByRole("button", { name: "Previous question" }));
-  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
-  const choice = () => card("Fee").getByRole("button", { name: /Fifteen/ });
-  await userEvent.click(choice());
-  await userEvent.click(card("Fee").getByRole("button", { name: "Answer" }));
-  await expect.element(page.getByText("Reply to Venue")).toBeVisible();
-  await expect.element(card("Fee").getByText("Answered")).toBeInTheDocument();
+  await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
+  await expect.element(choice).not.toBeInTheDocument();
+  await userEvent.click(editor);
+  await userEvent.keyboard("For later");
+  await userEvent.click(page.getByRole("button", { name: "Open the first of 2 requests" }));
+  await expect.element(openRequest("Fee")).toBeVisible();
+  // The message and each reply have a draft of their own, and Escape goes back to the message.
+  await expect.element(editor).not.toHaveTextContent("For later");
+  await userEvent.keyboard("{Alt>}1{/Alt}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toHaveTextContent("For later");
+  await expect.element(openRequest("Fee")).not.toBeInTheDocument();
+
+  await userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(send);
+  await expect.element(openRequest("Venue")).toBeVisible();
+  await vi.waitFor(() => expect(passage("Fee")).toContain("You chose Fifteen"));
   expect(sent()).toEqual([]);
   expect(stored()).toContain(`"requestId":"${asks[0]!.item.requestId}"`);
 
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
-  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
-  await expect.element(choice()).toHaveAttribute("aria-pressed", "true");
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await expect.element(choice).toHaveAttribute("aria-pressed", "true");
   expect(stored()).not.toContain('"type":"answer"');
 
-  await userEvent.click(card("Fee").getByRole("button", { name: "Answer" }));
-  await expect.element(page.getByText("Reply to Venue")).toBeVisible();
+  // Words beside a choice go out with it, and the panel says so first.
+  await userEvent.click(editor);
+  await userEvent.keyboard("From May on");
+  await expect.element(page.getByText("Your words go out with Fifteen")).toBeVisible();
+  await userEvent.click(send);
+  await expect.element(openRequest("Venue")).toBeVisible();
   inboxSession.flush();
   await vi.waitFor(() =>
     expect(sent()).toMatchObject([
-      { requestId: asks[0]!.item.requestId, answers: { Fee: "Fifteen" } },
+      { requestId: asks[0]!.item.requestId, answers: { Fee: "Fifteen\n\nFrom May on" } },
     ]),
   );
 
   // Typed words are not an answer: the agent gets them, and the question stays open.
-  const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
   await userEvent.keyboard("Is the roof covered{Enter}");
   await expect.element(page.getByText("Reply sent")).toBeVisible();
-  await expect.element(page.getByText("Reply to Venue")).not.toBeInTheDocument();
-  await expect.element(card("Venue").getByText("With the agent")).toBeInTheDocument();
+  await expect.element(openRequest("Venue")).not.toBeInTheDocument();
+  await expect.element(editor).toHaveTextContent("For later");
   inboxSession.flush();
   await vi.waitFor(() =>
     expect(sent()[1]).toMatchObject({
@@ -319,12 +343,16 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   const { messageId } = sent()[1] as unknown as { messageId: string };
   const mine = { ...said, id: messageId, from: "user", text: "Is the roof covered" };
   answered([mine], { waitingSince: said.at });
-  await expect.element(card("Venue").getByText("With the agent")).toBeInTheDocument();
+  await vi.waitFor(() => expect(passage("Venue")).toContain("Working for"));
+  await expect
+    .element(page.getByRole("button", { name: /^Open the first/ }))
+    .not.toBeInTheDocument();
   answered([mine, { ...said, id: "theirs", from: "bot", text: "Only the stage is." }], {
     news: "replied",
   });
   await expect.element(page.getByText("Only the stage is.")).toBeInTheDocument();
-  await expect.element(page.getByText("Reply to Venue")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Open the first of 1/ }));
+  await expect.element(openRequest("Venue")).toBeVisible();
 });
 
 it("the Requests box lists what the thread asks, goes to each, and hands over to the composer", async () => {
@@ -367,25 +395,24 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   const box = page.getByRole("region", { name: "Requests" });
   // Three of the four: the last belongs to another thread.
   await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(3);
-  expect(document.querySelector('form button[aria-label="Inbox"]')).toBeNull();
 
   const inView = (topic: string) => {
-    const card = document.querySelector(`[data-fork-question$=":${topic}"]`);
-    const top = card?.closest("[data-timeline-row-id]")?.getBoundingClientRect().top ?? -1;
+    const passage = document.querySelector(`[data-fork-request$=":${topic}"]`);
+    const top = passage?.getBoundingClientRect().top ?? -1;
     return top >= 0 && top < 900;
   };
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
-  await expect.element(page.getByText("Reply to Venue")).toBeVisible();
+  await expect.element(openRequest("Venue")).toBeVisible();
   await vi.waitFor(() => expect([inView("Fee"), inView("Venue")]).toEqual([false, true]));
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
-  await expect.element(page.getByText("Reply to Fee")).toBeVisible();
+  await expect.element(openRequest("Fee")).toBeVisible();
   await vi.waitFor(() => expect(inView("Fee")).toBe(true));
 
   await page.viewport(900, 900);
   await expect.element(box).not.toBeInTheDocument();
-  await vi.waitFor(() =>
-    expect(document.querySelector('form button[aria-label="Inbox"]')).not.toBeNull(),
-  );
+  // The whole list is still within reach: the third is only in the Inbox.
+  await userEvent.click(page.getByRole("button", { name: "Previous request" }));
+  await expect.element(page.getByRole("link", { name: "Open in Inbox" })).toBeVisible();
   await page.viewport(1440, 900);
   await userEvent.click(box.getByRole("button", { name: /Read the report/ }));
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/bots/questions"));

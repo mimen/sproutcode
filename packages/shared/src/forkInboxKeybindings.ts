@@ -11,5 +11,6 @@ export const FORK_INBOX_KEYBINDINGS: readonly KeybindingRule[] = [
   { key: "space", command: "inbox.gotIt", when: onUpdate },
   { key: "p", command: "inbox.lowerPriority", when: onUpdate },
   { key: "l", command: "inbox.lessLikeThis", when: onUpdate },
+  { key: "mod+alt+r", command: "inbox.openRequest", when: "!terminalFocus && !previewFocus" },
   { key: "m", command: "inbox.moreLikeThis", when: onUpdate },
 ];

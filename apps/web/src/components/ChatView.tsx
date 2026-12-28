@@ -3463,7 +3463,9 @@ export default function ChatView(props: ChatViewProps) {
         routeKind !== "draft" &&
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
+      "inbox.openRequest": () => forkQuestions.openFirst(), // fork: inbox
       "thread.stop": ({ event }) => {
+        if (event.key === "Escape" && forkQuestions.leave()) return; // fork: inbox
         if (!canInterruptRunningThread) return false;
         // Leave Escape to dictation while it runs.
         if (

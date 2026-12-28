@@ -1,12 +1,13 @@
 import {
-  setPendingUserInputCustomAnswer,
+  type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
+  setPendingUserInputCustomAnswer,
+  togglePendingUserInputOptionSelection,
 } from "@t3tools/client-runtime/state/pending-user-input";
+import type { Answering } from "@t3tools/client-runtime/state/fork-answering";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   keepHeldReplies,
-  NO_QUESTION_REPLY,
-  type QuestionReply,
   type ThreadRequestsResolved,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -14,15 +15,7 @@ import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import {
-  type ComposerThreadTarget,
-  composerDraftHasUserContent,
-  composerTargetKey,
-  type DraftId,
-  useComposerDraftStore,
-} from "../../composerDraftStore";
-import { createMemoryStorage, resolveStorage } from "../../lib/storage";
+import { type DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { threadContextsReferencedByAnswer } from "../../pendingUserInput";
 import {
   clearQuestionAttachmentDraft,
@@ -36,46 +29,14 @@ import {
   useQuestionAttachmentPreparation,
 } from "../../questionAttachments";
 import type { PendingUserInput } from "../../session-logic";
-import { hasActiveVoiceInput } from "../../speech/voiceInputSession";
-import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
+import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
-import { countPreparingComposerImages } from "./preparingComposerImages";
 
-const decodePassed = Schema.decodeUnknownOption(
-  Schema.Record(Schema.String, Schema.Struct({ passed: Schema.Array(RuntimeRequestId) })),
+/** What each thread's composer has open. A thread opens on its chat, so nothing of it is kept. */
+export const useAnswering = create<Record<string, Answering<PendingUserInput> | undefined>>(
+  () => ({}),
 );
-
-/** What each thread's composer is answering. Only the cleared questions outlive a reload. */
-export const useQuestionReplies = create<Record<string, QuestionReply>>()(
-  persist((): Record<string, QuestionReply> => ({}), {
-    name: "t3code:fork-question-replies:v1",
-    storage: createJSONStorage(() =>
-      resolveStorage(typeof window !== "undefined" ? window.localStorage : createMemoryStorage()),
-    ),
-    partialize: (state) =>
-      Object.fromEntries(
-        Object.entries(state).flatMap(([key, { passed }]) =>
-          passed.length ? [[key, { ...NO_QUESTION_REPLY, passed }]] : [],
-        ),
-      ),
-    merge: (stored, current) => {
-      const decoded = decodePassed(stored);
-      return decoded._tag === "None"
-        ? current
-        : Object.fromEntries(
-            Object.entries(decoded.value).map(([key, { passed }]) => [
-              key,
-              { ...NO_QUESTION_REPLY, passed },
-            ]),
-          );
-    },
-  }),
-);
-
-export function readQuestionReply(threadRef: ScopedThreadRef): QuestionReply {
-  return useQuestionReplies.getState()[scopedThreadKey(threadRef)] ?? NO_QUESTION_REPLY;
-}
 
 function questionHoldsText(
   { environmentId, threadId }: ScopedThreadRef,
@@ -97,29 +58,6 @@ function questionHoldsText(
 export const requestHoldsText = (threadRef: ScopedThreadRef, request: PendingUserInput) =>
   questionHoldsText(threadRef, request.requestId, request.questions[0]!.id);
 
-const messageTypedAt = new Map<string, number>();
-
-/** Someone who just emptied a message to retype it is still writing to the thread. */
-export function noteMessageTyping(target: string, typing: boolean): void {
-  if (typing) messageTypedAt.set(target, Date.now());
-  else messageTypedAt.delete(target);
-}
-
-export const isTypingMessage = (target: ComposerThreadTarget) =>
-  Date.now() - (messageTypedAt.get(composerTargetKey(target)) ?? -Infinity) <
-  COMPOSER_TYPING_IDLE_MS;
-
-export function messageHoldsText(target: ComposerThreadTarget): boolean {
-  const key = composerTargetKey(target);
-  return (
-    composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(target)) ||
-    countPreparingComposerImages(key) > 0 ||
-    hasPendingKeys(key) ||
-    pendingDraftWork.has(key) ||
-    hasActiveVoiceInput(key)
-  );
-}
-
 /** Answers this client got accepted, until the server reports the request closed. */
 export const useSentAnswers = create<Record<string, true>>(() => ({}));
 const keptReplies = new Set<string>();
@@ -131,7 +69,16 @@ const decodeAnswerKey = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String, Schema.String])),
 );
 
-/** Every question version of the thread that has a stored answer or files. */
+function activeVoiceInputOwners() {
+  const owners: string[] = [];
+  hasActiveVoiceInputMatching((owner) => {
+    owners.push(owner);
+    return false;
+  });
+  return owners;
+}
+
+/** Every question version of the thread that has a stored answer, files or dictation. */
 function storedQuestions({ environmentId, threadId }: ScopedThreadRef) {
   const questions: { requestId: RuntimeRequestId; questionId: string }[] = [];
   for (const [key, answers] of Object.entries(usePendingUserInputAnswers.getState())) {
@@ -146,6 +93,8 @@ function storedQuestions({ environmentId, threadId }: ScopedThreadRef) {
   for (const key of new Set([
     ...Object.keys(useComposerDraftStore.getState().draftsByThreadKey),
     ...Object.keys(useQuestionAttachmentPreparation.getState().counts),
+    // One that is only spoken so far.
+    ...activeVoiceInputOwners(),
   ])) {
     if (!key.startsWith(prefix)) continue;
     const decoded = decodeQuestionKey(decodeURIComponent(key.slice(prefix.length)));
@@ -166,7 +115,7 @@ export function keepUnsentReplies(event: ThreadRequestsResolved): ThreadRequests
   const draftKey = (requestId: RuntimeRequestId) =>
     userInputDraftKey(environmentId, threadId, requestId);
   const result = keepHeldReplies(event, {
-    attached: readQuestionReply(threadRef).attached,
+    attached: useAnswering.getState()[scopedThreadKey(threadRef)]?.request ?? null,
     stored: storedQuestions(threadRef),
     sent: (requestId) => useSentAnswers.getState()[draftKey(requestId)] === true,
     holds: ({ requestId, questionId }) => questionHoldsText(threadRef, requestId, questionId),
@@ -239,19 +188,38 @@ export function restoreReplyText(
   });
 }
 
-/** Sets what is typed as the answer to a question, as if the user had typed it there. */
+/** Sets the words typed about a question. They go beside what was picked, not in its place. */
 export function writeReply(
-  { environmentId, threadId }: ScopedThreadRef,
+  threadRef: ScopedThreadRef,
   requestId: RuntimeRequestId,
   question: PendingUserInputQuestion,
   text: string,
 ): void {
+  if (question.allowCustomAnswer !== false)
+    changeDraft(threadRef, requestId, question, (draft) => ({ ...draft, customAnswer: text }));
+}
+
+export function pickOption(
+  threadRef: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  question: PendingUserInputQuestion,
+  value: string,
+): void {
+  changeDraft(threadRef, requestId, question, ({ customAnswer, ...draft }) => ({
+    ...togglePendingUserInputOptionSelection(question, draft, value),
+    ...(customAnswer === undefined ? {} : { customAnswer }),
+  }));
+}
+
+function changeDraft(
+  { environmentId, threadId }: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  question: PendingUserInputQuestion,
+  change: (draft: PendingUserInputDraftAnswer) => PendingUserInputDraftAnswer,
+) {
   const key = userInputDraftKey(environmentId, threadId, requestId);
   usePendingUserInputAnswers.setState((state) => ({
-    [key]: {
-      ...state[key],
-      [question.id]: setPendingUserInputCustomAnswer(question, state[key]?.[question.id], text),
-    },
+    [key]: { ...state[key], [question.id]: change(state[key]?.[question.id] ?? {}) },
   }));
 }
 
@@ -285,3 +253,14 @@ export function scopeToRequest<
     draftScope: { ...scope, activePendingUserInput: request },
   };
 }
+
+/** Words dictated for a request go beside what was picked. In a provider's form they replace it. */
+export const setSpokenAnswer = (
+  requestId: string,
+  question: PendingUserInputQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  text: string,
+): PendingUserInputDraftAnswer =>
+  requestId.startsWith("fork:inbox:")
+    ? { ...draft, customAnswer: text }
+    : setPendingUserInputCustomAnswer(question, draft, text);
