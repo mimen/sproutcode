@@ -459,3 +459,265 @@ it.effect(
       ]);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect(
+  "derives lightweight UI batch metadata only for eligible decisions and PR ship cards",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO orchestration_v2_projection_threads (
+      thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+      created_at, updated_at, payload_json
+    ) VALUES (
+      'watcher', 'project-1', 'Saved Watcher', 'codex', 'full-access', 'default', ${AT}, ${AT},
+      ${JSON.stringify({
+        id: "watcher",
+        botId: "watcher",
+        botReport: {
+          asks: 2,
+          status: "",
+          due: false,
+          reportedAt: AT,
+          items: [
+            item("rep-reversible", { confirm: false }),
+            item("rep-confirm-true", { confirm: true }),
+            { id: "rep-do", kind: "do", summary: "Call venue", context: "Call them" },
+          ],
+        },
+      })}
+    )`;
+
+      const insertQuestion = (
+        id: string,
+        ordinal: number,
+        questions: readonly Record<string, unknown>[],
+      ) =>
+        Effect.all([
+          sql`INSERT INTO orchestration_v2_projection_runtime_requests (
+            runtime_request_id, thread_id, node_id, kind, status, created_at, payload_json
+          ) VALUES (${id}, 'watcher', ${`node:${id}`}, 'user_input', 'pending', ${AT},
+            ${JSON.stringify({ responseCapability: { type: "message" } })})`,
+          sql`INSERT INTO orchestration_v2_projection_turn_items (
+            turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+          ) VALUES (${`item:${id}`}, 'watcher', ${`node:${id}`}, ${ordinal}, 'user_input_request',
+            'waiting', ${AT}, ${JSON.stringify({
+              id: `item:${id}`,
+              threadId: "watcher",
+              runId: null,
+              nodeId: `node:${id}`,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal,
+              status: "waiting",
+              title: null,
+              startedAt: AT,
+              completedAt: null,
+              updatedAt: AT,
+              type: "user_input_request",
+              requestId: id,
+              questions,
+            })})`,
+        ]);
+
+      // Safe reversible decision (confirm: false)
+      yield* insertQuestion("fork:inbox:rev:1", 1, [
+        {
+          id: "q1",
+          header: "Save",
+          question: "Keep React Compiler article?",
+          options: [
+            { label: "Keep", description: "Save it" },
+            { label: "Skip", description: "Ignore it" },
+          ],
+          forkRevision: 1,
+          forkFacts: { confirm: false },
+        },
+      ]);
+      // Confirm omitted -> NOT batch eligible
+      yield* insertQuestion("fork:inbox:noconfirm:1", 2, [
+        {
+          id: "q1",
+          header: "Save",
+          question: "Send payment?",
+          options: [{ label: "Pay", description: "Send money" }],
+          forkRevision: 1,
+          forkFacts: {},
+        },
+      ]);
+      // Confirm true -> NOT batch eligible
+      yield* insertQuestion("fork:inbox:confirmtrue:1", 3, [
+        {
+          id: "q1",
+          header: "Save",
+          question: "Delete table?",
+          options: [{ label: "Delete", description: "Drop it" }],
+          forkRevision: 1,
+          forkFacts: { confirm: true },
+        },
+      ]);
+      // Clean PR ship card -> batchPullRequest only, no batchOptions
+      yield* insertQuestion("fork:inbox:pr:1", 4, [
+        {
+          id: "q1",
+          header: "PR",
+          question: "Ship PR #42?",
+          options: [
+            { label: "Ship it", description: "Merge and release" },
+            { label: "Not yet", description: "Hold" },
+          ],
+          forkRevision: 1,
+          forkFacts: {
+            confirm: true,
+            pullRequest: { repository: "mimen/sproutcode", number: 42, ships: ["Ship it"] },
+          },
+        },
+      ]);
+      // Bring-back PR -> omitted
+      yield* insertQuestion("fork:inbox:pr-bringback:1", 5, [
+        {
+          id: "q1",
+          header: "PR",
+          question: "Ship PR #43?",
+          options: [
+            { label: "Ship it", description: "Merge" },
+            { label: "Not yet", description: "Hold" },
+          ],
+          forkRevision: 1,
+          forkFacts: {
+            confirm: true,
+            pullRequest: {
+              repository: "mimen/sproutcode",
+              number: 43,
+              since: "New commit added",
+              ships: ["Ship it"],
+            },
+          },
+        },
+      ]);
+      // Task, sign-in, calendar, multi-question -> all omitted
+      yield* insertQuestion("fork:inbox:task:1", 6, [
+        {
+          id: "q1",
+          header: "Task",
+          question: "Sign contract",
+          options: [{ label: "Done", description: "Done" }],
+          forkRevision: 1,
+          forkTask: true,
+          forkFacts: { confirm: false },
+        },
+      ]);
+      yield* insertQuestion("fork:inbox:signin:1", 7, [
+        {
+          id: "q1",
+          header: "Auth",
+          question: "Sign in",
+          options: [{ label: "Sign in", description: "Auth" }],
+          forkRevision: 1,
+          forkSignInInstanceId: "claudeAgent",
+          forkFacts: { confirm: false },
+        },
+      ]);
+      yield* insertQuestion("fork:inbox:cal:1", 8, [
+        {
+          id: "q1",
+          header: "Meet",
+          question: "Pick times",
+          options: [{ label: "Send", description: "Offer" }],
+          forkRevision: 1,
+          forkCalendar: {
+            minutes: 30,
+            timeZone: "UTC",
+            readAt: AT,
+            from: "2026-12-03",
+            to: "2026-12-10",
+            events: [],
+            offers: [],
+          },
+          forkFacts: { confirm: false },
+        },
+      ]);
+      yield* insertQuestion("fork:inbox:multi:1", 9, [
+        {
+          id: "q1",
+          header: "A",
+          question: "First?",
+          options: [{ label: "Keep", description: "Keep" }],
+          forkRevision: 1,
+          forkFacts: { confirm: false },
+        },
+        {
+          id: "q2",
+          header: "B",
+          question: "Second?",
+          options: [{ label: "Keep", description: "Keep" }],
+          forkRevision: 1,
+          forkFacts: { confirm: false },
+        },
+      ]);
+      // Draft and secret -> omitted
+      yield* sql`INSERT INTO orchestration_v2_projection_runs (
+      run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+    ) VALUES ('run-1', 'watcher', 1, 'codex', 'running', ${AT}, '{}')`;
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items (
+      turn_item_id, thread_id, run_id, node_id, ordinal, type, status, updated_at, payload_json
+    ) VALUES
+      ('comma-draft:1', 'watcher', 'run-1', 'node:d1', 10, 'comma_draft', 'waiting', ${AT},
+        ${JSON.stringify({
+          id: "comma-draft:1",
+          type: "comma_draft",
+          platform: "gmail",
+          recipientName: "Alex",
+          recipientAddress: "alex@example.com",
+          text: "Hi",
+          startedAt: AT,
+          draftStatus: "open",
+          draftUpdatedAt: 1,
+        })}),
+      ('sec:1', 'watcher', 'run-1', 'node:s1', 11, 'secret_request', 'waiting', ${AT},
+        ${JSON.stringify({
+          id: "sec:1",
+          type: "secret_request",
+          label: "API Key",
+          startedAt: AT,
+          forkRevision: 1,
+        })})`;
+
+      const index = yield* makeForkInboxIndex;
+      const list = yield* index.list();
+      const byKey = new Map(list.rows.map((row) => [row.key, row]));
+
+      assert.deepStrictEqual(byKey.get("fork:inbox:rev:1")?.batchOptions, ["Keep", "Skip"]);
+      assert.isUndefined(byKey.get("fork:inbox:rev:1")?.batchPullRequest);
+
+      assert.deepStrictEqual(byKey.get("fork:inbox:pr:1")?.batchPullRequest, {
+        repository: "mimen/sproutcode",
+        number: 42,
+        ships: ["Ship it"],
+      });
+      assert.isUndefined(byKey.get("fork:inbox:pr:1")?.batchOptions);
+
+      for (const omitted of [
+        "fork:inbox:noconfirm:1",
+        "fork:inbox:confirmtrue:1",
+        "fork:inbox:pr-bringback:1",
+        "fork:inbox:task:1",
+        "fork:inbox:signin:1",
+        "fork:inbox:cal:1",
+        "fork:inbox:multi:1",
+        "comma-draft:1",
+        "sec:1",
+      ]) {
+        assert.isUndefined(byKey.get(omitted)?.batchOptions, `${omitted} batchOptions`);
+        assert.isUndefined(byKey.get(omitted)?.batchPullRequest, `${omitted} batchPullRequest`);
+      }
+
+      const repRev = list.rows.find((row) => row.itemId === "rep-reversible");
+      const repTrue = list.rows.find((row) => row.itemId === "rep-confirm-true");
+      const repDo = list.rows.find((row) => row.itemId === "rep-do");
+      assert.deepStrictEqual(repRev?.batchOptions, ["Accept", "Hold"]);
+      assert.isUndefined(repTrue?.batchOptions);
+      assert.isUndefined(repDo?.batchOptions);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);

@@ -9,6 +9,7 @@ const PADDING = { paddingTop: 6, paddingBottom: 12 } as const;
 export function InboxLines<T extends { readonly id: string }>(props: {
   lines: readonly T[];
   selected: string | null;
+  extra?: unknown;
   typeOf: (line: T) => string;
   children: (line: T) => ReactNode;
 }) {
@@ -32,7 +33,7 @@ export function InboxLines<T extends { readonly id: string }>(props: {
           scrollElement={viewport}
           data={props.lines}
           keyExtractor={(line) => line.id}
-          extraData={props.selected}
+          extraData={[props.selected, props.extra]}
           estimatedItemSize={48}
           getItemType={typeOf}
           drawDistance={320}

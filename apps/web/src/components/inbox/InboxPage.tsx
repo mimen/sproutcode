@@ -634,7 +634,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             ) : (
               <InboxList
                 inbox={shown}
-                {...{ bots, places, filters, sort, grouping, settled }}
+                {...{ bots, places, filters, sort, grouping, settled, actions }}
                 search={words}
                 selected={selectedLine}
                 onSelect={(chosenEntry) => show(chosenEntry)}
