@@ -503,5 +503,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `scripts/mobile-native-client.ts` | branding: use `SproutCodeDev` workspace, scheme, and `.app` artifact name for the rebranded Expo iOS dev client |
 | `scripts/mobile-native-client.test.ts` | branding: verify `resolveArtifact` resolves cached `SproutCodeDev.app` for Expo iOS dev clients |
 | `scripts/scenarios/t3-mobile.ts` | branding: install the cached `SproutCodeDev.app` bundle in mobile scenarios |
+| `apps/mobile/src/features/threads/CustomSnoozeSheet.tsx` | natural-snooze: re-export `ForkCustomSnoozeSheet` as `CustomSnoozeSheet` so iOS presents natural-language snooze in a keyboard-safe `Sheet` |
+| `apps/mobile/src/features/threads/CustomSnoozeSheet.android.tsx` | natural-snooze: mount `ForkNaturalSnoozeInput` above the Android custom snooze picker |
+| `apps/mobile-nitro/src/features/home/threadListActions.ts` | natural-snooze: add **Type a time** natural-language option to `chooseCustomSnooze` via `forkNaturalSnooze.ts` |
 
 <!-- prettier-ignore-end -->

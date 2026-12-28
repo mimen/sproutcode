@@ -1082,6 +1082,21 @@ function formatTime(date: Date, opts: DateCraftFormatOptions = {}): string {
   return tidy(dtf(opts.locale, formatOptions).format(date));
 }
 
+type RelativeUnit = "second" | "minute" | "hour" | "day" | "week" | "month" | "year";
+
+// Hermes on iOS does not implement Intl.RelativeTimeFormat.
+function formatRelativeFallback(value: number, unit: RelativeUnit): string {
+  if (unit === "second" && value === 0) return "now";
+  if (unit === "day") {
+    if (value === 0) return "today";
+    if (value === 1) return "tomorrow";
+    if (value === -1) return "yesterday";
+  }
+  const abs = Math.abs(value);
+  const label = abs === 1 ? unit : `${unit}s`;
+  return value > 0 ? `in ${abs} ${label}` : `${abs} ${label} ago`;
+}
+
 function relative(
   date: Date,
   opts: {
@@ -1093,24 +1108,29 @@ function relative(
 ): string {
   const now = opts.now ?? new Date();
   const tz = opts.timeZone ?? localZone();
-  const rtf = new Intl.RelativeTimeFormat(opts.locale, { numeric: "auto", style: "long" });
+  const rtf =
+    typeof Intl !== "undefined" && typeof Intl.RelativeTimeFormat === "function"
+      ? new Intl.RelativeTimeFormat(opts.locale, { numeric: "auto", style: "long" })
+      : null;
+  const fmt = (value: number, unit: RelativeUnit) =>
+    rtf ? rtf.format(value, unit) : formatRelativeFallback(value, unit);
   const ms = date.getTime() - now.getTime();
   const abs = Math.abs(ms);
   const sign = Math.sign(ms) || 1;
   if (!opts.day) {
-    if (abs < 60_000) return rtf.format(0, "second");
-    if (abs < 3_600_000) return rtf.format(sign * Math.floor(abs / 60_000), "minute");
-    if (abs < DAY_MS) return rtf.format(sign * Math.floor(abs / 3_600_000), "hour");
+    if (abs < 60_000) return fmt(0, "second");
+    if (abs < 3_600_000) return fmt(sign * Math.floor(abs / 60_000), "minute");
+    if (abs < DAY_MS) return fmt(sign * Math.floor(abs / 3_600_000), "hour");
   }
   const days = dayOf(date, tz) - dayOf(now, tz);
   const absDays = Math.abs(days);
-  if (absDays < 14) return rtf.format(days, "day");
-  if (absDays < 56) return rtf.format(Math.trunc(days / 7), "week");
+  if (absDays < 14) return fmt(days, "day");
+  if (absDays < 56) return fmt(Math.trunc(days / 7), "week");
   const dParts = zoneParts(date, tz);
   const nParts = zoneParts(now, tz);
   const months = (dParts.y - nParts.y) * 12 + dParts.mo - nParts.mo;
-  if (Math.abs(months) < 12) return rtf.format(months, "month");
-  return rtf.format(Math.trunc(months / 12), "year");
+  if (Math.abs(months) < 12) return fmt(months, "month");
+  return fmt(Math.trunc(months / 12), "year");
 }
 
 export interface DateCraftDescription {
