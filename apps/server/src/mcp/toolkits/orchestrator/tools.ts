@@ -46,6 +46,7 @@ import {
   ThreadMetadataMcpUpdateInput,
   ThreadMetadataMcpUpdateResult,
 } from "@t3tools/contracts/threadMetadataMcp";
+import * as SecureRandom from "effect/crypto/SecureRandom"; // fork: secure-cards
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -62,6 +63,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
 import { forkScheduleTaskDescription, forkThreadSendDescription } from "./forkToolDescriptions.ts"; // fork: scheduled-task-gate-script, bots
+import { forkRequestSecretDescription } from "./forkToolDescriptions.ts"; // fork: secure-cards
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -223,11 +225,11 @@ const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
 const RequestSecretTool = Tool.make("request_secret", {
   description:
     'Ask for secrets in a private card, one value per single-line input; never combine values in one. Open it, don\'t offer it. Returns one-use `secretRef`, or `delivery: "file"` a file read only in its command, e.g. `adb pair <ip:port> "$(cat <file>)"`. Asked how: call now. Sign-in link: `url`. Pasted secret for child/script: `value`. Never from an old thread.',
-  parameters: OrchestratorMcpRequestSecretInput,
+  parameters: OrchestratorMcpRequestSecretInput.mapFields(Struct.omit(["timeoutMs"])), // fork: secure-cards. A card has no time limit.
   success: OrchestratorMcpRequestSecretResult,
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  dependencies,
+  dependencies: [...dependencies, SecureRandom.SecureRandom], // fork: secure-cards
 })
   .annotate(Tool.Title, "Request a secret from the user")
   .annotate(Tool.Destructive, false)
@@ -413,7 +415,7 @@ export const OrchestratorToolkit = Toolkit.make(
   forkScheduleTaskDescription(ScheduleTaskTool), // fork: scheduled-task-gate-script
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,
-  RequestSecretTool,
+  forkRequestSecretDescription(RequestSecretTool), // fork: secure-cards
   CreateThreadsTool,
   ThreadListTool,
   ThreadReadTool,

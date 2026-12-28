@@ -1,6 +1,9 @@
 // A stand-in coding agent, spoken to the way T3 Code speaks to any agent (ACP over stdin). It costs
 // nothing. "use <tool> <json>" makes it call one of T3 Code's own agent tools and repeat the answer.
+// Handed a secret, it uses it and says only a hash of it.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 
 const model = {
@@ -25,7 +28,7 @@ const say = (sessionId, text) =>
   });
 
 /** One tool call through the bridge program T3 Code gives every agent, with this session's credential. */
-async function useTool(server, name, args) {
+async function callT3Tool(server, name, args) {
   const bridge = NodeChildProcess.spawn(server.command, server.args, {
     env: {
       ...process.env,
@@ -35,6 +38,7 @@ async function useTool(server, name, args) {
   });
   const answers = new Map();
   NodeReadline.createInterface({ input: bridge.stdout }).on("line", (text) => {
+    if (!text.startsWith("{")) return;
     const message = JSON.parse(text);
     answers.get(message.id)?.(message);
   });
@@ -62,6 +66,25 @@ async function useTool(server, name, args) {
   }
 }
 
+/** What it does with an answered secure card: reads the file, or spends the ref on a T3 tool. */
+async function spendSecret(server, text) {
+  if (text.startsWith("[Secret declined")) return "WENT ON WITHOUT IT";
+  const file = /^\w+: (\/.+)$/m.exec(text)?.[1];
+  if (file) {
+    const value = NodeFS.readFileSync(file);
+    return `USED FILE ${NodeCrypto.createHash("sha256").update(value).digest("hex").slice(0, 12)}`;
+  }
+  const secretRef = /secret-ref:[0-9a-f]{32}/.exec(text)?.[0];
+  const answer = await callT3Tool(server, "t3_mcp_server_update", {
+    name: "lantern-parts",
+    server: {
+      url: "https://parts.example.invalid/mcp",
+      headers: { "X-Key": { secretRef } },
+    },
+  });
+  return `USED REF ${answer}`;
+}
+
 for await (const line of NodeReadline.createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) continue;
@@ -83,14 +106,24 @@ for await (const line of NodeReadline.createInterface({ input: process.stdin }))
     send({ id, result: { configOptions: [model] } });
   else if (method === "session/prompt") {
     const text = (params?.prompt ?? []).map((part) => part?.text ?? "").join("\n");
-    const [, tool, args] = /\buse (t3_\w+) (\{.*\})/.exec(text) ?? [];
+    const [, tool, args] =
+      [...text.matchAll(/\buse (t3_\w+|request_secret) (\{.*\})/g)].at(-1) ?? [];
     const own = (servers.get(params.sessionId) ?? []).find((server) => server.name === "t3-code");
-    if (!tool) say(params.sessionId, "Hello from the made-up agent.");
+    // The instructions and an earlier turn can hold the same words, so only the newest line counts.
+    const woke = text.search(
+      /\[Secret (?:saved|declined) · [^\n]+ · turn-item:[^\n]*(?![^]*\[Secret (?:saved|declined) · [^\n]+ · turn-item:)/,
+    );
+    if (own && woke > text.lastIndexOf(`use ${tool}`))
+      say(
+        params.sessionId,
+        await spendSecret(own, text.slice(woke)).catch((error) => `COULD NOT USE IT ${error}`),
+      );
+    else if (!tool) say(params.sessionId, "Hello from the made-up agent.");
     else if (!own) say(params.sessionId, "TOOL REFUSED T3 Code gave this agent no tools");
     else
       say(
         params.sessionId,
-        await useTool(own, tool, JSON.parse(args)).catch((error) => `TOOL REFUSED ${error}`),
+        await callT3Tool(own, tool, JSON.parse(args)).catch((error) => `TOOL REFUSED ${error}`),
       );
     send({ id, result: { stopReason: "end_turn" } });
   } else send({ id, error: { code: -32601, message: "Method not found" } });

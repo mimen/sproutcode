@@ -55,6 +55,20 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "secure-cards",
+    does: "A request for a password or key stays open until it is answered, declined or withdrawn, and the answer wakes the agent.",
+    labels: ["secure-cards"],
+    tests: [
+      "apps/server/stories/ForkSecretCards.story.ts",
+      `${server}/secrets/forkSecretCardAnswer.test.ts`,
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${server}/mcp/forkSecretCards.test.ts`,
+      `${runtime}/work-log/threadFeed.fork.test.ts`,
+      `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
+      `${runtime}/state/forkInboxActions.test.ts`,
+    ],
+  },
+  {
     id: "flat-tabs",
     does: "An underline follows the active view in web and desktop tab groups.",
     labels: ["flat-tabs"],

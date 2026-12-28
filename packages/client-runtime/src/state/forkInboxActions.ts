@@ -141,7 +141,11 @@ export type ForkInboxJob =
         "text" | "subject" | "recipientAddress" | "platform"
       >;
     })
-  | (Target & { readonly type: "decline"; readonly turnItemId: TurnItemId })
+  | (Target & {
+      readonly type: "decline";
+      readonly turnItemId: TurnItemId;
+      readonly forkRevision?: number | undefined;
+    })
   | MessageJob
   | {
       readonly type: "acknowledge";
@@ -275,6 +279,7 @@ async function runForkInboxJob(
           input: {
             threadId: job.threadId,
             turnItemId: job.turnItemId,
+            ...(job.forkRevision === undefined ? {} : { forkRevision: job.forkRevision }),
             answer: { type: "decline" },
           },
         }),
@@ -690,6 +695,7 @@ export function createForkInboxActions(
     environmentId,
     threadId: item.threadId,
     turnItemId: item.id,
+    ...(item.forkRevision === undefined ? {} : { forkRevision: item.forkRevision }),
   });
 
   const draft = (
@@ -717,7 +723,7 @@ export function createForkInboxActions(
   });
 
   /**
-   * A bot waits only so long for a secret, so putting it off closes this card and wakes the bot at
+   * On a server whose agent waits inside its run, putting a card off closes it and wakes the bot at
    * that time to ask again. The wake is set first: without it, nothing would.
    */
   const putOffSecret = async (entry: ForkInboxEntry, item: ForkInboxSecretItem, until: string) => {
@@ -1072,7 +1078,7 @@ export function createForkInboxActions(
           ok = false;
           client.notify({ type: "error", title: error });
         }
-      } else if (item?.type === "secret_request") {
+      } else if (item?.type === "secret_request" && item.forkRevision === undefined) {
         if (!snoozedUntil) return false;
         const error = await putOffSecret(entry, item, snoozedUntil);
         if (error) ok = false;
@@ -1085,10 +1091,12 @@ export function createForkInboxActions(
                 description: entry.title,
               },
         );
-      } else if (item?.type === "user_input_request") {
-        const revision = item.questions[0]?.forkRevision;
+      } else if (item?.type === "user_input_request" || item?.type === "secret_request") {
+        const secret = item.type === "secret_request";
+        const revision = secret ? item.forkRevision : item.questions[0]?.forkRevision;
         if (!revision) return false;
-        const input = { threadId, requestId: item.requestId, revision, snoozedUntil };
+        const requestId = secret ? RuntimeRequestId.make(item.id) : item.requestId;
+        const input = { threadId, requestId, revision, snoozedUntil };
         const error = failure(await client.snoozeQuestion({ environmentId, input }));
         if (error !== null) {
           ok = false;

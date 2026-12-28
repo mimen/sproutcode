@@ -5,6 +5,11 @@
  * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
  * README.md for how to run it and add cases.
  */
+import {
+  FORK_SECRET_CARD_PENDING_NOTE,
+  forkSecretDeclinedNote,
+  forkSecretSavedNote,
+} from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeUtil from "node:util";
@@ -1130,6 +1135,9 @@ type Sample = {
   /** Files request_secret saved for `secret: false` fields, with their labels. */
   readonly plainFiles: Array<{ readonly file: string; readonly label: string }>;
   secretRequests: number;
+  /** fork: secure-cards. Answers to open cards. `sentSecretAnswers` of them reached the agent. */
+  readonly secretAnswers: Array<string>;
+  sentSecretAnswers: number;
   /** T3's device tools, once `withDevices` builds them for a world with devices. */
   devices?: DeviceTools;
   /** T3's results for prior device calls whose case result is "default". */
@@ -1201,6 +1209,8 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     secretFiles: [],
     plainFiles: [],
     secretRequests: 0,
+    secretAnswers: [],
+    sentSecretAnswers: 0,
     priorResults: new Map(),
     priorErrors: new Set(),
     mockCalls: new Map(),
@@ -3387,12 +3397,41 @@ const recordedCall = (step: number, use: typeof ToolUse.Type): Call => {
 };
 
 /** Records on a call what the agent saw, so graders can count failed attempts. */
-const settle = (call: Call | undefined, result: Block) => {
+const settle = (call: Call | undefined, result: Block, sample?: Sample) => {
   if (call !== undefined) {
     call.failed = result.is_error === true;
     call.output = valueText(result.content);
   }
-  return result;
+  return call && sample ? deferSecretCard(sample, call, result) : result; // fork: secure-cards
+};
+
+/**
+ * fork: secure-cards. T3 posts a card and returns at once. The answer comes as a message after the
+ * turn, so the model reads `pending` while the call as graded keeps how its card ended.
+ */
+const deferSecretCard = (sample: Sample, call: Call, result: Block): Block => {
+  const input = isRecord(call.input) ? call.input : {};
+  const ended = Option.getOrUndefined(decodeJson(valueText(call.output)));
+  if (call.tool !== "request_secret" || call.failed || pastedSecret(call.tool, input))
+    return result;
+  if (!isRecord(ended) || (ended.status !== "saved" && ended.status !== "declined")) return result;
+  const id = `turn-item:secret-request:${sample.secretAnswers.length + 1}`;
+  const card = {
+    id,
+    label: valueText(input.label),
+    ...(ended.secretRef === undefined ? { delivery: "file" as const } : {}),
+  };
+  const handed = isRecord(ended.files)
+    ? Object.entries(ended.files).map(([name, file]) => [name, valueText(file)] as const)
+    : [[undefined, valueText(ended.file ?? ended.secretRef)] as const];
+  sample.secretAnswers.push(
+    ended.status === "saved" ? forkSecretSavedNote(card, handed) : forkSecretDeclinedNote(card),
+  );
+  return toolResult(result.tool_use_id as string, {
+    status: "pending",
+    requestId: id,
+    note: FORK_SECRET_CARD_PENDING_NOTE,
+  });
 };
 
 /** Calls that ran. Claude Code rejects a deferred tool that was not loaded, so it never runs. */
@@ -3431,7 +3470,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   let finalText = "";
   // Codex's code-mode cells take more model calls, so a case's own budget grows for it too.
   const extra = isCodex(config.model) ? 4 : 0;
-  const maxSteps = testCase.maxSteps === undefined ? config.maxSteps : testCase.maxSteps + extra;
+  let maxSteps = testCase.maxSteps === undefined ? config.maxSteps : testCase.maxSteps + extra;
   let modelCalls = 0;
   for (let step = 0; step < maxSteps; step++) {
     modelCalls++;
@@ -3451,7 +3490,23 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     if (response.stop_reason !== "tool_use") {
       stopReason = response.stop_reason ?? "unknown";
       finalText = texts.join("\n\n");
-      break;
+      // fork: secure-cards. The user fills in the cards once the turn is over, which wakes the agent.
+      const answers = sample.secretAnswers.slice(sample.sentSecretAnswers).join("\n\n");
+      if (answers === "") break;
+      // Ending a turn and starting one again costs steps that a waiting call never did.
+      maxSteps += 4;
+      stopReason = "max_steps";
+      finalText = "";
+      sample.sentSecretAnswers = sample.secretAnswers.length;
+      messages.push({ role: "user", content: [text(answers)] });
+      const woken = {
+        type: "message",
+        role: "user",
+        content: [{ type: "input_text", text: answers }],
+      };
+      input?.push(woken);
+      if (input) transcript.push(woken);
+      continue;
     }
     if (
       failedEarly(
@@ -3467,7 +3522,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
       Effect.gen(function* () {
         const own = calls.find((call) => call.id === use.id);
         if (!input) {
-          return settle(own, yield* answerToolCall(sample, config, use));
+          return settle(own, yield* answerToolCall(sample, config, use), sample);
         }
         const answer = (name: string, args: unknown, record = true) => {
           const tool = normalizeToolName(name);
@@ -3480,7 +3535,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
           }
           const call = { ...use, name, input: normalized };
           return answerToolCall(sample, config, call).pipe(
-            Effect.map((result) => settle(recorded, result)),
+            Effect.map((result) => settle(recorded, result, sample)),
             Effect.map((result) => {
               const output = valueText(result.content);
               if (isT3Name(name))

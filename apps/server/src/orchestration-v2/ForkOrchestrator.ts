@@ -12,6 +12,7 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2ServerCommand,
 } from "@t3tools/contracts/orchestrationV2";
+import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -19,12 +20,14 @@ import { recordCommaDraft, type ProviderTurnForRun } from "./ForkCommaDraftRecor
 import { recordInbox, settleBotReply, snoozeInbox } from "./ForkInbox.ts";
 import { actOnInbox } from "./ForkInboxAct.ts";
 import { sendInboxTalk } from "./ForkInboxTalk.ts";
+import { cardWake, recordSecretCard, snoozeSecretCard } from "./ForkSecretCards.ts";
 import { recordTitleCheck } from "./ForkTitleDrift.ts";
 import { isForkUpdateKey, sendUpdateTalk } from "./ForkUpdateTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
 export { isForkInboxAnswer } from "@t3tools/contracts/forkInbox";
+export { closeSecretCards, isStandingSecretCard } from "./ForkSecretCards.ts";
 export { inboxPromotion } from "./ForkInboxAct.ts";
 export { readInboxAnswer } from "./ForkInboxAnswer.ts";
 export { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts";
@@ -75,6 +78,7 @@ const FORK_COMMANDS = [
   "fork.inbox.act",
   "fork.inbox.record",
   "comma_draft.record",
+  "fork.secret-card.record",
   "thread.title-check.record",
 ] as const;
 
@@ -106,6 +110,7 @@ const RECORD_COMMANDS = [
   "fork.inbox.act",
   "fork.inbox.record",
   "comma_draft.record",
+  "fork.secret-card.record",
   "thread.title-check.record",
 ] as const;
 
@@ -130,24 +135,32 @@ const record = Effect.fn("ForkOrchestrator.record")(function* (
   | Effect.Error<ReturnType<typeof actOnInbox>>
   | Effect.Error<ReturnType<typeof recordInbox>>
   | Effect.Error<ReturnType<typeof recordCommaDraft>>
-  | Effect.Error<ReturnType<typeof recordTitleCheck>>,
+  | Effect.Error<ReturnType<typeof recordTitleCheck>>
+  | Effect.Error<ReturnType<typeof snoozeSecretCard>>
+  | Effect.Error<ReturnType<typeof recordSecretCard>>,
   Effect.Services<ReturnType<typeof recordInbox>>
 > {
   switch (command.type) {
     case "thread.user-input.snooze":
-      return [yield* snoozeInbox(command, store)];
+      return [
+        yield* isForkSecretCardId(command.requestId)
+          ? snoozeSecretCard(command, store)
+          : snoozeInbox(command, store),
+      ];
     case "fork.inbox.act":
       return yield* actOnInbox(command, store);
     case "fork.inbox.record":
       return yield* recordInbox(command, store, sessions);
     case "comma_draft.record":
       return [yield* recordCommaDraft(command, store, providerTurnForRun)];
+    case "fork.secret-card.record":
+      return yield* recordSecretCard(command, store, sessions);
     case "thread.title-check.record":
       return yield* recordTitleCheck(command, store);
   }
 });
 
-/** Runs the commands that only write events. */
+/** Runs the commands that only write events. An answered secure card also has a message to send. */
 export const recorder = (
   store: ProjectionStoreV2Shape,
   sessions: ProviderSessionManagerV2Shape,
@@ -160,6 +173,8 @@ export const recorder = (
   ) {
     const changes = yield* record(command, store, sessions, providerTurnForRun).pipe(mapError);
     for (const event of changes) yield* emit(event);
+    // Sent in the same commit, so a card never closes without its agent hearing of it.
+    return yield* cardWake(command, store, sessions).pipe(mapError);
   });
 
 /** `command` as the message's own sender gave it, for a promotion someone else may have asked for. */

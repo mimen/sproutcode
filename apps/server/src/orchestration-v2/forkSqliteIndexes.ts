@@ -18,4 +18,10 @@ export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")
     ON orchestration_v2_projection_runs(provider_instance_id, status, completed_at)
     WHERE provider_instance_id IS NOT NULL
   `;
+  // Every thread list asks each thread for its open secure card. Few items are ever waiting.
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS fork_turn_items_waiting_secret_idx
+    ON orchestration_v2_projection_turn_items(thread_id)
+    WHERE type = 'secret_request' AND status = 'waiting'
+  `;
 });

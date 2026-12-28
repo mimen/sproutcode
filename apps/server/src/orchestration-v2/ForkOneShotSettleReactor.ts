@@ -72,7 +72,9 @@ const make = Effect.gen(function* () {
         return;
       if (
         (turnItems ?? []).some(
-          (item) => item.type === "secret_request" && item.status === "pending",
+          (item) =>
+            item.type === "secret_request" &&
+            (item.status === "pending" || item.status === "waiting"),
         )
       )
         return;

@@ -5,6 +5,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import { forkSecretAnswerMessageId } from "@t3tools/contracts/forkSecretCards";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
@@ -244,5 +245,35 @@ describe("buildThreadFeed", () => {
     expect(buildThreadFeed([answered, intervening], { cache })[0]).toMatchObject({
       activities: [expect.not.objectContaining({ forkLink: expect.anything() })],
     });
+  });
+
+  it("shows an answered secure card, and not the message that carries its answer", () => {
+    const card = projected(
+      {
+        ...base("card", "2026-06-20T00:00:02.000Z", 1),
+        type: "secret_request",
+        label: "Printer key",
+        reason: "To print labels.",
+        secretStatus: "saved",
+        forkRevision: 1,
+      },
+      1,
+    );
+    const answer = (cardId: string) =>
+      projected(
+        {
+          ...userMessage("2026-06-20T00:00:04.000Z"),
+          id: TurnItemId.make("answer"),
+          messageId: MessageId.make(forkSecretAnswerMessageId(cardId)),
+          runId: RunId.make("next"),
+          text: "[Secret saved · Printer key · card]",
+        },
+        2,
+      );
+    const messages = (cardId: string) =>
+      buildThreadFeed([card, answer(cardId)]).filter((entry) => entry.type === "message");
+    expect(messages("card")).toHaveLength(0);
+    // Its card is outside the loaded page.
+    expect(messages("another")).toHaveLength(1);
   });
 });

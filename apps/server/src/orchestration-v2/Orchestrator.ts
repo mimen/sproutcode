@@ -7586,6 +7586,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (command.type === "thread.archive" || command.type === "thread.settle") {
       yield* closePendingLinkRequests({ command, events, threadId: command.threadId, now });
     }
+    // fork: secure-cards
+    if (command.type === "thread.archive") {
+      const cards = yield* Fork.closeSecretCards(command.threadId, projectionStore, now).pipe(
+        mapDispatchError(command),
+      );
+      for (const event of cards) yield* emit(events, command)(event);
+    }
 
     if (liveSessions.length > 0) {
       yield* Effect.forEach(
@@ -8285,6 +8292,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const emitEvent = emit(input.events, input.command);
       for (const item of pending.turnItems) {
         if (item.type !== "secret_request" || item.secretStatus !== "pending") continue;
+        if (Fork.isStandingSecretCard(item)) continue; // fork: secure-cards
         yield* emitEvent({
           type: "turn-item.updated",
           threadId: input.command.threadId,
@@ -20612,7 +20620,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       default:
         // fork: inbox, comma-drafts, title-drift
         if (Fork.isForkRecordCommand(command)) {
-          yield* dispatchForkRecord(command, emit(events, command), mapDispatchError(command));
+          const asError = mapDispatchError(command);
+          const wake = yield* dispatchForkRecord(command, emit(events, command), asError);
+          if (wake) yield* dispatchMessage(wake.message, events, effects, wake.options); // fork: secure-cards
+          if (wake) yield* asError(recordSubagentFollowup(wake.message, events, wake.runId)); // fork: secure-cards
           break;
         }
         return yield* dispatchUnsupported(command);
@@ -20799,6 +20810,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             !!command.change.clientRequestId) ||
           // fork: inbox. Another device already asked the item or read the update.
           command.type === "fork.inbox.act" ||
+          // fork: secure-cards. The same ask again changes nothing.
+          (command.type === "fork.secret-card.record" && command.change.type === "ask") ||
           // A stale visit changes no read state.
           command.type === "thread.visit" ||
           // A read can answer a watch again before a push's reopen lands; nothing is left to clear.

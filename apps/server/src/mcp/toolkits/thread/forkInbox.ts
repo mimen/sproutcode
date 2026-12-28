@@ -9,6 +9,7 @@ import {
   type ForkInboxCommand,
 } from "@t3tools/contracts/forkInbox";
 import { ForkTaskCommitment, ForkBotItem } from "@t3tools/contracts/forkBots";
+import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
@@ -29,6 +30,7 @@ import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
 import { ForkUpdateRatings, RatedUpdateForBots } from "../../forkUpdateRatings.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 
@@ -144,6 +146,16 @@ export const inboxTools = [
           unanswered: Schema.optional(Schema.String),
         }),
       ),
+      secrets: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            requestId: RuntimeRequestId,
+            revision: Schema.Number,
+            label: Schema.String,
+            snoozedUntil: Schema.optional(Schema.String),
+          }),
+        ),
+      ),
       drafts: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -231,7 +243,9 @@ export const inboxHandlers = {
         const { projection, threads } = yield* readThread(
           undefined,
           ["turnItems", "runtimeRequests"],
-          { turnItemTypes: ["user_input_request", "user_message", "comma_draft"] },
+          {
+            turnItemTypes: ["user_input_request", "user_message", "comma_draft", "secret_request"],
+          },
         );
         const commitments = availableTaskCommitments(projection).filter(
           (c) => !input.requestId || c.itemId === "item:" + input.requestId,
@@ -322,6 +336,9 @@ export const inboxHandlers = {
             },
           ];
         });
+        const secrets = openSecretCards(projection.turnItems, nowMs).filter(
+          (card) => !input.requestId || card.requestId === input.requestId,
+        );
         const updateRatings =
           input.requestId || !projection.thread.botId
             ? []
@@ -329,6 +346,7 @@ export const inboxHandlers = {
         const updates = input.requestId ? [] : recentUpdates(projection.thread.botReport);
         return {
           ...available,
+          ...(secrets.length ? { secrets } : {}),
           ...(updates.length ? { updates } : {}),
           ...(drafts.length ? { drafts } : {}),
           ...(recentMessages.length ? { recentMessages } : {}),
@@ -373,6 +391,7 @@ export const inboxHandlers = {
   ),
   t3_update_request: McpToolAccess.actsAsCaller((input: typeof ForkInboxUpdate.Type) =>
     Effect.gen(function* () {
+      if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
       yield* record({ ...input, type: "update" });
       return {
         requestId: input.requestId,
