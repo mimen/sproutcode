@@ -135,6 +135,7 @@ function asking(
           options: [{ label: `${topic} yes`, description: "Go" }],
           forkRevision: 1,
           forkContext: `${topic}.\n\nMore about it.`,
+          forkFacts: { confirm: false },
           ...more[topic],
         };
         const isOpen = open.includes(topic);
@@ -508,8 +509,15 @@ async function pickedDelays(topic: string) {
 it.each([
   [
     "a pull request",
-    { forkFacts: { pullRequest: { repository: "mimen/tickets", number: 12, ships: ["Fee yes"] } } },
+    {
+      forkFacts: {
+        confirm: false,
+        pullRequest: { repository: "mimen/tickets", number: 12, ships: ["Fee yes"] },
+      },
+    },
   ],
+  ["a choice its agent marked", { forkFacts: { confirm: true } }],
+  ["no record of the mark", { forkFacts: {} }],
   ["several answers", { multiSelect: true }],
   ["typed words", {}],
   ["a file", {}],

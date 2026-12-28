@@ -155,6 +155,10 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
     ...forkInboxFacts({ ...facts, pullRequest }),
+    // A rewrite never turns a missing record into a no: its agent may not have known to say.
+    ...forkInboxFacts({
+      confirm: facts.confirm ?? kept.confirm ?? (revision === 1 ? false : undefined),
+    }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),

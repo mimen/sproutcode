@@ -15,7 +15,7 @@ export function ForkSendOnPickRow() {
   return (
     <SettingsRow
       {...setting}
-      description={gt`Picking the answer to an agent's question sends it and opens the next request. You can undo it for a few seconds. Pull requests, questions with several answers and anything with words or files still wait for Send.`}
+      description={gt`Picking the answer to an agent's question sends it and opens the next request. You can undo it for a few seconds. Choices that pay, send, publish, delete, cancel, sign, book or give access wait for Send. So do pull requests, questions with several answers and anything with words or files.`}
       resetAction={
         isOn === DEFAULT_CLIENT_SETTINGS.forkSendOnPick ? null : (
           <SettingResetButton

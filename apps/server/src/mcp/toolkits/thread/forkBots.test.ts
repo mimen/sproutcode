@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
+  CommandId,
   EnvironmentId,
   NodeId,
   ProviderSessionId,
@@ -290,6 +291,48 @@ const reportStatus = (args: Record<string, unknown>) =>
     Effect.provideService(McpSchema.McpServerClient, client),
     Effect.provide(bots(listing)),
   );
+
+it.effect("t3_bot_status records whether each decide was marked, and keeps it when unsaid", () => {
+  const decide = (id: string, more: object = {}) => ({
+    id,
+    kind: "decide" as const,
+    summary: `Decide ${id}`,
+    question: `What about ${id}?`,
+    context: "Both fit.",
+    options: [
+      { label: "One", description: "The first." },
+      { label: "Two", description: "The second." },
+    ],
+    ...more,
+  });
+  // One reported by a server from before the mark.
+  const dispatched: Array<OrchestrationV2ServerCommand> = [
+    {
+      type: "thread.bot.report",
+      commandId: CommandId.make("older"),
+      threadId,
+      session: "older",
+      asks: 0,
+      due: false,
+      status: "One for you",
+      items: [decide("old")],
+    },
+  ];
+  const marks = () => {
+    const report = dispatched.at(-1);
+    return report?.type === "thread.bot.report" ? report.items?.map(({ confirm }) => confirm) : [];
+  };
+  return Effect.gen(function* () {
+    const status = "Three for you";
+    const items = [decide("old"), decide("plain"), decide("pays", { confirm: true })];
+    expect((yield* reportStatus({ items, status })).isError).toBe(false);
+    expect(marks()).toEqual([undefined, false, true]);
+    yield* reportStatus({ items: ["old", "plain", "pays"].map((id) => decide(id)), status });
+    expect(marks()).toEqual([undefined, false, true]);
+    yield* reportStatus({ items: [decide("plain", { confirm: true })], status });
+    expect(marks()).toEqual([true]);
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
 
 it.effect("t3_bot_status reports the queue as items, with [] when nothing is open", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];

@@ -101,7 +101,8 @@ export function followAnswering<R extends Request>(
 
 /**
  * Whether picking an option is the whole answer, so it can go out at once. Not beside words or files,
- * which may still be changing, and never for a pull request, whose approval needs a press of its own.
+ * which may still be changing, and never for a pull request or a choice its agent marked, which need a
+ * press of their own. One with no record of the mark, asked before there was one, waits too.
  */
 export const sendsOnPick = (
   question: Request["questions"][number],
@@ -109,6 +110,7 @@ export const sendsOnPick = (
 ) =>
   !question.multiSelect &&
   question.forkFacts?.pullRequest === undefined &&
+  question.forkFacts?.confirm === false &&
   !draft.holdsWords &&
   !draft.onCard;
 

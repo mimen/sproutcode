@@ -12,6 +12,7 @@ import {
 import { ForkCalendarField, ForkCalendarInput } from "./forkCalendar.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import {
+  ForkInboxConfirmField,
   ForkInboxLanding,
   ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
@@ -134,6 +135,7 @@ export const ForkInboxQuestion = Schema.Struct({
   multiSelect: Schema.optional(Schema.Boolean),
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
+  ...ForkInboxConfirmField,
   ...ForkInboxTaskFactFields,
   ...ForkInboxPullRequestField,
   calendar: ForkCalendarField,
