@@ -366,6 +366,7 @@ export function useForkQuestions(
       const question = request.questions.find(({ id }) => id === questionId);
       if (!threadRef || !question || isInboxSettling(view)) return false;
       pickOption(threadRef, request.requestId, question, value);
+      if (readPicked(threadRef, request.requestId, question).length === 0) return false;
       return getClientSettings().forkSendOnPick && isWholeAnswer(request);
     }),
     /** A moment after the pick, unless something was typed or came up in between. */
@@ -406,7 +407,7 @@ export function useForkQuestions(
       if (read().key === requestId) close();
       focus();
     }),
-    /** What is typed while a question is open is kept beside what was picked. */
+    /** What is typed while a question is open is a reply to it. */
     replyChanges:
       (change: (questionId: string, value: string) => void) =>
       (questionId: string, value: string) => {

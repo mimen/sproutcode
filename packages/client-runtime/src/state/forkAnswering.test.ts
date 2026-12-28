@@ -8,8 +8,10 @@ import {
   isShortContext,
   NOT_ANSWERING,
   openAnswering,
+  pickChoice,
   splitChoice,
   stepAnswering,
+  typeWords,
 } from "./forkAnswering.ts";
 
 const request = (key: string, version = 1) => ({
@@ -74,4 +76,23 @@ it("reads a choice and the words sent with it apart again, and leaves typed word
   ).toEqual(["Email", "Stories", "Today"]);
   const typed = "Neither.\n\nEmail";
   expect(splitChoice({ options }, typed)).toEqual([typed]);
+});
+
+it("a pick can be taken back, and the first typed words take its place unless it is picked again", () => {
+  const options = ["Email", "Stories"].map((label) => ({ label, description: "" }));
+  const one = { id: "q", header: "", question: "", options, multiSelect: false };
+  const email = pickChoice(one, {}, "Email");
+  expect(email).toEqual({ selectedOptionValues: ["Email"] });
+  expect(pickChoice(one, email, "Stories")).toEqual({ selectedOptionValues: ["Stories"] });
+  expect(pickChoice(one, email, "Email")).toEqual({});
+
+  const typed = typeWords(one, email, "N");
+  expect(typed).toEqual({ customAnswer: "N" });
+  const both = typeWords(one, pickChoice(one, typed, "Email"), "No rush");
+  expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
+  expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
+
+  const several = { ...one, multiSelect: true };
+  const checked = pickChoice(several, pickChoice(several, {}, "Email"), "Stories");
+  expect(typeWords(several, checked, "Now")).toEqual({ ...checked, customAnswer: "Now" });
 });
