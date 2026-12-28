@@ -1,6 +1,6 @@
 import { forkHidesRequest, forkInboxDelivery, forkInboxPeers } from "./forkInboxDelivery"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
-import { forkSecretAnswerOrigin } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
+import { forkSecretAnswerIn } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { mSource, msg, plural, part } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -608,7 +608,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
   );
   // fork: secure-cards
   for (const { item } of input.visibleTurnItems) {
-    const answerId = item.type === "secret_request" && forkSecretAnswerOrigin(item);
+    const answerId = forkSecretAnswerIn(item);
     if (answerId) foldedAnswerRunIdByMessageId.set(answerId, item.runId);
   }
   const inboxPeers = forkInboxPeers(

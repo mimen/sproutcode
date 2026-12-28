@@ -1,8 +1,8 @@
 /** The bytes this fork's instructions and tools add to upstream's `agentContextBudget.json`, which stays as upstream wrote it. */
 const FORK_BYTES = {
-  claudeSystemAppendBytes: 4898,
-  codexAdditionalContextBytes: 4896,
-  mcpToolListJsonBytes: 21886,
+  claudeSystemAppendBytes: 5660,
+  codexAdditionalContextBytes: 5658,
+  mcpToolListJsonBytes: 24425,
 };
 
 export const withForkBytes = (upstream: typeof FORK_BYTES): typeof FORK_BYTES => ({

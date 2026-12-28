@@ -69,6 +69,18 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "access-card",
+    does: "One card asks for any password, code or sign-in, changes in place through its steps, and never hangs on its agent.",
+    labels: ["access-card"],
+    jobs: ["ForkAccessCardReactor"],
+    tests: [
+      "apps/server/stories/ForkSecretCards.story.ts",
+      `${server}/secrets/forkSecretCardAnswer.test.ts`,
+      `${runtime}/forkAccessCard.test.ts`,
+    ],
+    also: ["apps/mobile/src/state/forkFieldInView.test.ts"],
+  },
+  {
     id: "flat-tabs",
     does: "An underline follows the active view in web and desktop tab groups.",
     labels: ["flat-tabs"],
@@ -190,7 +202,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "inbox",
     does: "Agents and bots put questions in the Inbox, and an answer goes back to the thread that asked.",
     labels: ["inbox", "true", "request", "ask", "wait", "async", "only", "null", "false", "number"],
-    jobs: ["ForkInboxExpiryReactor", "ForkInboxTalkReactor", "ForkInboxWakeReactor"],
+    jobs: [
+      "ForkInboxExpiryReactor",
+      "ForkInboxTalkReactor",
+      "ForkInboxWakeReactor",
+      "ForkQueuedAnswerReactor",
+    ],
     tests: [
       `${v2}/ThreadManagementService.test.ts`,
       "apps/server/stories/ForkInbox.story.ts",

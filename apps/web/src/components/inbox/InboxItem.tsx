@@ -80,7 +80,8 @@ import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { ForkCredentialCard } from "../chat/ForkCredentialCard";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
 import { SnoozeMenu } from "../chat/ForkInboxSnooze";
-import { ForkPreparedAction } from "../chat/ForkPreparedAction";
+import { accessRunsOut } from "@t3tools/client-runtime/fork-access-card";
+import { ForkAccessQuestion } from "../chat/ForkAccessQuestion";
 import { ForkPriorDrafts, ForkUnsentReply } from "../chat/ForkPriorDrafts";
 import { discardReply, useSentAnswers } from "../chat/forkQuestionDrafts";
 import { QuestionBody } from "../chat/ForkQuestionBody";
@@ -692,13 +693,19 @@ function QuestionItem(
             </div>
           )}
           <ForkCardChromeContext value={false}>
-            {task && single?.forkPreparedAction ? (
-              <ForkPreparedAction
+            {single && (single.forkSignInInstanceId || (task && single.forkPreparedAction)) ? (
+              <ForkAccessQuestion
                 threadRef={threadRef}
-                requestId={requestId}
-                question={single}
+                request={request}
                 disabled={!answerable}
-                page={{ onDone: () => finish(true), footer: chat }}
+                place={{
+                  titled: true,
+                  onDone: () => finish(true),
+                  onDecline: () => {
+                    actions.dismiss(entry, item);
+                    props.onClosed(entry);
+                  },
+                }}
               />
             ) : task && single ? (
               <InboxTaskCard
@@ -910,10 +917,14 @@ function OtherItem(
           <ItemActions
             entry={entry}
             disabled={!canOperate}
-            onSnooze={(until) => {
-              void actions.snooze(entry, subject, until);
-              if (until) props.onClosed(entry);
-            }}
+            onSnooze={
+              secret && accessRunsOut(secret, props.nowMs)
+                ? undefined
+                : (until) => {
+                    void actions.snooze(entry, subject, until);
+                    if (until) props.onClosed(entry);
+                  }
+            }
             onTakeBack={
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }

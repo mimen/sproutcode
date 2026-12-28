@@ -2945,6 +2945,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   ...Fork.BotThreadFields, // fork: bots, collab
   /** fork: bots. Another thread's agent sent the latest run's message. */
   latestRunAgentSent: Schema.optional(Schema.Boolean),
+  inboxStamp: Schema.optional(Schema.String), // fork: inbox. Moves with what the thread has in the Inbox.
   /** The result a quiet latest run leaves unread. Absent from older servers. */
   lastResultAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3050,6 +3051,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   ...Fork.BotThreadFields, // fork: bots, collab
   latestRunAgentSent: OrchestrationV2ThreadShell.fields.latestRunAgentSent, // fork: bots
+  inboxStamp: OrchestrationV2ThreadShell.fields.inboxStamp, // fork: inbox
   lastResultAt: OrchestrationV2ThreadShell.fields.lastResultAt,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,

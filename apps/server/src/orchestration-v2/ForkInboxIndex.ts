@@ -58,7 +58,7 @@ import type * as Statement from "effect/sql/Statement";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
-import { openSecretCard } from "./ForkSecretCards.ts";
+import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
@@ -279,6 +279,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       sql<
         Omit<QuestionRow, "question"> & {
           readonly label: string;
+          readonly enter: string | null;
+          readonly valueLabel: string | null;
+          readonly runsOutAt: string | null;
+          readonly access: number;
           readonly revision: number | null;
           readonly snoozedUntil: string | null;
         }
@@ -287,6 +291,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ${sourceId} AS "botId",
           json_extract(i.payload_json, '$.startedAt') AS at,
           json_extract(i.payload_json, '$.label') AS label,
+          json_extract(i.payload_json, '$.forkAccess.enter') AS enter,
+          json_extract(i.payload_json, '$.forkAccess.valueLabel') AS "valueLabel",
+          json_extract(i.payload_json, '$.forkAccess.expiresAt') AS "runsOutAt",
+          json_type(i.payload_json, '$.forkAccess') IS NOT NULL AS access,
           json_extract(i.payload_json, '$.forkRevision') AS revision,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
         FROM orchestration_v2_projection_threads t
@@ -383,10 +391,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         threadId: ThreadId.make(secret.threadId),
         botId: secret.botId,
         type: "secret",
-        title: `Enter ${secret.label}`,
+        title: secretCardTitle(secret),
         category: "access",
         createdAt: secret.at,
         ...(secret.revision ? { version: String(secret.revision) } : {}),
+        ...(secret.runsOutAt ? { runsOutAt: secret.runsOutAt } : {}),
         ...awake(secret.snoozedUntil, nowMs),
       });
     // Once the thread the user took it into is finished, the request is theirs to close again.

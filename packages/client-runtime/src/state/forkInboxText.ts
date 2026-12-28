@@ -9,6 +9,7 @@ import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { accessReason } from "../forkAccessCard.ts";
 import { splitChoice } from "./forkAnswering.ts";
 import { type ForkCalendarWords, forkOfferedLabels } from "./forkCalendarText.ts";
 import type { ForkInboxLess } from "./forkInboxAtoms.ts";
@@ -258,7 +259,7 @@ export function forkInboxThreadBrief(
         : item.type === "secret_request"
           ? [
               `It asks for a secret: ${item.label}`,
-              item.reason,
+              accessReason(item),
               "Never ask for the value in chat. I enter it on the bot's own card.",
             ]
           : [];

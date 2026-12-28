@@ -1,6 +1,7 @@
 import { refreshInbox } from "../../state/forkInbox.ts"; // fork: inbox
 import { isCommaDraftActivityGroup } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: comma-drafts
 import type { ReactNode } from "react"; // fork: inbox
+import { ForkAccessCard } from "./ForkAccessCard.tsx"; // fork: access-card
 import { CommaDraftCard } from "./CommaDraftCard.tsx"; // fork: comma-drafts
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -97,7 +98,7 @@ export function AgentRequestCard(props: {
   const { projectedItem } = props;
   const content =
     projectedItem.item.type === "secret_request" ? (
-      <SecretRequestCard environmentId={props.environmentId} projectedItem={projectedItem} />
+      <ForkAccessCard environmentId={props.environmentId} projectedItem={projectedItem} /> // fork: access-card
     ) : projectedItem.item.type === "feedback_request" ? (
       <FeedbackRequestCard environmentId={props.environmentId} projectedItem={projectedItem} />
     ) : projectedItem.item.type === "handoff_request" ? (

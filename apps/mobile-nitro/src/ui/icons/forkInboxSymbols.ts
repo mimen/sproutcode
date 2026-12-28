@@ -3,6 +3,7 @@ import type { ImageLoader } from "nitro-ui-renderer/hybrids";
 
 import { glyphIcons } from "./index.ts";
 import bolt from "./fork/tabler-bolt-filled.svg";
+import creditCard from "./fork/tabler-credit-card.svg";
 import directions from "./fork/tabler-direction-sign.svg";
 import history from "./fork/tabler-history.svg";
 import hourglass from "./fork/tabler-hourglass.svg";
@@ -22,6 +23,7 @@ const forkInboxSymbols: Readonly<Record<string, ImageLoader>> = {
         "arrow.triangle.turn.up.right.diamond": directions,
         "bolt.fill": bolt,
         "clock.arrow.circlepath": history,
+        creditcard: creditCard,
         "hand.thumbsdown": thumbDown,
         "hand.thumbsup": thumbUp,
         hourglass,

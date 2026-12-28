@@ -1,10 +1,11 @@
 import { requireNativeView } from "expo";
-import { useState, type Ref } from "react";
+import type { Ref } from "react"; // fork: access-card
 import { processColor, View, type NativeSyntheticEvent, type ViewProps } from "react-native";
 
 import { cn } from "../../lib/cn";
 import { flattenThemeColor } from "../../lib/mobileTheme";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useSecretRevealed } from "./forkSecretReveal"; // fork: access-card
 import { SecretRevealButton } from "./SecretRevealButton";
 import type { SecretTextInputProps } from "./SecretTextInput.types";
 
@@ -51,7 +52,7 @@ export function SecretTextInput({
 }: SecretTextInputProps) {
   const theme = useUniwindTheme();
   const surface = theme[plain ? "--color-grouped-card" : "--color-input"];
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useSecretRevealed(); // fork: access-card
   return (
     <View
       className={cn(

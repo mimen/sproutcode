@@ -20810,8 +20810,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             !!command.change.clientRequestId) ||
           // fork: inbox. Another device already asked the item or read the update.
           command.type === "fork.inbox.act" ||
-          // fork: secure-cards. The same ask again changes nothing.
-          (command.type === "fork.secret-card.record" && command.change.type === "ask") ||
+          // fork: secure-cards. The same ask again, or a release while another turn is next.
+          (command.type === "fork.secret-card.record" &&
+            (command.change.type === "ask" || command.change.type === "release")) ||
           // A stale visit changes no read state.
           command.type === "thread.visit" ||
           // A read can answer a watch again before a push's reopen lands; nothing is left to clear.

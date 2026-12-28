@@ -39,6 +39,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { thrownErrorMessage } from "../errors/index.ts";
+import { accessReason } from "../forkAccessCard.ts";
 import { scopeThreadRef } from "../environment/scoped.ts";
 import type {
   CancelQueuedRunInput,
@@ -735,7 +736,7 @@ export function createForkInboxActions(
         environmentId: entry.environmentId,
         input: {
           title: m(msg`Ask again: ${{ label }}`),
-          prompt: `[T3 Code: the user put off entering "${label}" until now. If you still need it, ask again with request_secret, the same way as before, and continue what was waiting on it. Reason you gave: ${item.reason}]`,
+          prompt: `[T3 Code: the user put off entering "${label}" until now. If you still need it, ask again with request_secret, the same way as before, and continue what was waiting on it. Reason you gave: ${accessReason(item)}]`,
           enabled: true,
           schedule: { type: "once", runAt: until },
           projectId: thread.projectId,

@@ -1,6 +1,7 @@
 /** How the fork's own thread fields travel in a compact shell, spread into upstream's policy. */
 export const FORK_SHELL_WIRE_POLICY = {
   latestRunAgentSent: "keep",
+  inboxStamp: "keep",
   botId: "keep",
   botReport: "keep",
   botReply: "keep",

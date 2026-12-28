@@ -175,7 +175,7 @@ import { openAttachment } from "../files/openAttachment.ts";
 import { AttachButton, AttachmentStrip, CompactAttachments } from "./AttachmentStrip.tsx";
 import { confirmSecurePaste, storePastedKeys } from "./composerSecret.ts";
 import { openComposerSecretSheet } from "./ComposerSecretSheet.tsx";
-import { fillPendingSecretRequest } from "./AgentRequestCards.tsx";
+import { fillPendingSecretRequest } from "./ForkAccessCard.tsx"; // fork: access-card
 import {
   pastedSecretReferenceFiles,
   pastedSecretsInEdit,

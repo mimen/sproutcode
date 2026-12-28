@@ -60,6 +60,7 @@ import {
   type T3McpToolLogo,
   type T3McpToolPresentation,
 } from "@t3tools/shared/t3McpToolPresentation";
+import { accessReason } from "../forkAccessCard.ts"; // fork: access-card
 import * as Fork from "./forkThreadFeedHooks.ts"; // fork: inbox, comma-drafts
 export * from "./forkThreadFeed.ts"; // fork: inbox, comma-drafts
 import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
@@ -885,6 +886,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M, locale?: string)
     case "thread_created":
       return item.targetThreadId;
     case "secret_request":
+      return accessReason(item) || null; // fork: access-card
     case "link_request":
       return item.reason || null;
     case "feedback_request":
@@ -3631,12 +3633,10 @@ export function buildThreadFeed(
   const compactedRunIds = new Set<RunId>();
   for (let i = 0; i < visibleTurnItems.length; i += 1) {
     const item = visibleTurnItems[i]!.item;
+    const secretAnswer = Fork.forkSecretAnswerIn(item); // fork: secure-cards
+    if (secretAnswer) foldedAnswerRunIdByMessageId.set(secretAnswer, item.runId); // fork: secure-cards
     if (item.type === "user_input_request" && item.questionAnswer) {
       foldedAnswerRunIdByMessageId.set(`async-answer:${item.questionAnswer.requestId}`, item.runId);
-    } else if (item.type === "secret_request") {
-      // fork: secure-cards
-      const answerId = Fork.forkSecretAnswerOrigin(item);
-      if (answerId) foldedAnswerRunIdByMessageId.set(answerId, item.runId);
     } else if (item.type === "subagent" && item.origin === "app_owned" && item.runId !== null) {
       const children = delegatedChildrenByRun.get(item.runId);
       if (children !== undefined) children.add(item.subagentId);

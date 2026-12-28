@@ -24,4 +24,11 @@ export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")
     ON orchestration_v2_projection_turn_items(thread_id)
     WHERE type = 'secret_request' AND status = 'waiting'
   `;
+  // And for when anything it has in the Inbox last changed. `inboxStamp` repeats the condition.
+  yield* sql`
+    CREATE INDEX IF NOT EXISTS fork_turn_items_inbox_idx
+    ON orchestration_v2_projection_turn_items(thread_id, type, status, updated_at, ordinal)
+    WHERE type = 'comma_draft'
+      OR (type IN ('secret_request', 'user_input_request') AND status = 'waiting')
+  `;
 });

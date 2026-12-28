@@ -41,6 +41,13 @@ model.
   and the message that wakes the agent then share one commit, and that message holds a one-use ref or
   an owner-only file path, never the value. `forkRevision` on the item marks such a card. Without it,
   the card belongs to a call that still blocks and closes with its run.
+- **An answered access card stays open until its agent closes it (fork).** A sign-in has steps and can
+  fail, so an answer only sets `forkAccess.waiting`, and `forkRevision` tells the steps apart in the
+  answer's message, ref and file. The waiting ends when the agent changes or closes the card, when its
+  run ends, or at `waiting.until`, whichever comes first, so a lost agent never leaves a dead card.
+  A card whose value was handed over (`handed`) then closes as `unconfirmed` rather than asking for
+  it again: the value probably worked, and saying it did would hide a failure.
+  The app stores no vault names and saves nothing itself; it reports what the user picked.
 - **Secret references need `providers:manage`.** A request that names a secret for the server to
   read needs `providers:manage` on top of its method's scope, whether the reference is saved in
   settings or used once, as in a secret request answered with a reference. Typed values need only

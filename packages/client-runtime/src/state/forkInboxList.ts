@@ -368,7 +368,8 @@ export function followForkInboxEntry<T extends ForkInboxEntry>(
 }
 
 /** Whether a queue entry supports snoozing (reported items, drafts, secrets, and async questions). */
-export function canSnoozeForkInboxEntry(entry: ForkInboxEntry): boolean {
+export function canSnoozeForkInboxEntry(entry: ForkInboxEntry, nowMs = 0): boolean {
+  if (entry.runsOutAt && Date.parse(entry.runsOutAt) > nowMs) return false;
   if (entry.reported) return entry.itemId !== undefined;
   if (entry.type === "draft" || entry.type === "secret") return true;
   if (entry.type === "question") return Boolean(entry.version);

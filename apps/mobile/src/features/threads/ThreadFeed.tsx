@@ -94,7 +94,7 @@ import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
 import { expandForkFeedJump, useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
-import { SecretRequestCard } from "./SecretRequestCard";
+import { ForkAccessCard as SecretRequestCard } from "./ForkAccessCard"; // fork: access-card
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import {

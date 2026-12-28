@@ -1,5 +1,6 @@
 import { pendingReportItems } from "./ForkBotQuestions.ts"; // fork: inbox
 import * as ForkShell from "./ForkBotsShell.ts"; // fork: bots
+import { inboxStampField, inboxStampOf, inboxStamp } from "./ForkInboxShell.ts"; // fork: inbox
 import { isStandingSecretCard, standingSecretCard } from "./ForkSecretCards.ts"; // fork: secure-cards
 import { forkLimitRecoveryThread } from "./forkLimitRecoveryParentGuard.ts"; // fork: live-turn-guard
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
@@ -1913,6 +1914,7 @@ type ShellThreadRow = {
   readonly latest_run_completed_at: string | null;
   readonly latest_run_stop_requested: number;
   readonly latest_run_agent_sent: number; // fork: bots
+  readonly inbox_stamp: string | null; // fork: inbox
   readonly blocking_run_agent_sent: number;
   readonly latest_run_background_wake: number;
   readonly latest_run_quiet_tools_json: string | null;
@@ -2756,6 +2758,7 @@ export function threadShellFromProjection(
           item.status !== "cancelled",
       ),
     ...ForkShell.forkBotShell(projection.thread), // fork: bots
+    ...inboxStampField(inboxStampOf(projection.turnItems)), // fork: inbox
     latestRunAgentSent: projection.messages.some(
       (message) =>
         message.id === latestRun?.userMessageId && ForkShell.isForkAgentSentMessage(message),
@@ -2973,6 +2976,7 @@ type ShellThreadState = {
   readonly latestRunCompletedAt: DateTime.Utc | null;
   readonly latestRunStopRequested: boolean;
   readonly latestRunAgentSent: boolean; // fork: bots
+  readonly inboxStamp: string | null; // fork: inbox
   readonly latestRunBackgroundWake: boolean;
   readonly latestRunQuiet: boolean;
   readonly latestRunPermissionDenied: boolean;
@@ -3072,6 +3076,7 @@ function shellFromState(input: {
     latestRunCompletedAt: input.state.latestRunCompletedAt,
     latestRunStopRequested: input.state.latestRunStopRequested,
     ...ForkShell.forkBotShell(input.state.thread, input.state.latestRunAgentSent), // fork: bots
+    ...inboxStampField(input.state.inboxStamp), // fork: inbox
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
     latestRunQuiet: input.state.latestRunQuiet,
     latestRunPermissionDenied: input.state.latestRunPermissionDenied,
@@ -13509,6 +13514,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND stop_request.type = 'run_interrupt_request' AND stop_request.status <> 'cancelled'
               ) AS latest_run_stop_requested,
               ${ForkShell.isForkAgentSentShellRun(sql, "presented")} AS latest_run_agent_sent, -- fork: bots
+              ${inboxStamp(sql)} AS inbox_stamp, -- fork: inbox
               ${isBackgroundWakeShellRun("presented")} AS latest_run_background_wake,
               ${quietShellRunTools("presented")} AS latest_run_quiet_tools_json,
               ${permissionDeniedShellRun("presented")} AS latest_run_permission_denied,
@@ -14437,6 +14443,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunCompletedAt,
           latestRunStopRequested,
           latestRunAgentSent: ForkShell.isForkLatestRunAgentSent(row, latestRunId), // fork: bots
+          inboxStamp: row.inbox_stamp, // fork: inbox
           latestRunBackgroundWake,
           latestRunQuiet,
           latestRunPermissionDenied,

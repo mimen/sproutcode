@@ -20,6 +20,43 @@ import * as Atom from "effect/reactivity/Atom";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
 
+/**
+ * Moves when an environment's Inbox can have changed: with what its bots do, what an ordinary
+ * thread has in the Inbox, and a thread the user took a request into finishing.
+ */
+export function forkInboxMoves(
+  threads: readonly EnvironmentThreadShell[],
+  environmentId: EnvironmentId,
+) {
+  // By time, not by count: a thread reads as settled or reopened here before its server has done
+  // it, and only the server's own time says that a new read will find it so.
+  let moved = 0;
+  let latest = "";
+  let count = 0;
+  const asking: string[] = [];
+  for (const thread of threads) {
+    if (thread.environmentId !== environmentId) continue;
+    const movedAt =
+      thread.archivedAt ??
+      (thread.settledOverride === "settled" ? thread.settledAt : thread.unsettledAt);
+    if (movedAt) moved += Date.parse(movedAt);
+    if (thread.archivedAt !== null) continue;
+    if (!thread.botId && thread.settledOverride === "settled") continue;
+    const { pendingRuntimeRequest: request, activeRunId, inboxStamp } = thread.source;
+    if (inboxStamp) asking.push(`${thread.id}:${inboxStamp}`);
+    if (!thread.botId) {
+      // Servers without the stamp name only the newest request, and never say that it changed.
+      const asks = !inboxStamp && request?.id.startsWith("fork:inbox:") === true;
+      if (asks) asking.push(request.id);
+      // A run moves its thread with every step, and none of those steps are the Inbox's.
+      if (activeRunId !== null && !asks) continue;
+    }
+    count++;
+    if (thread.updatedAt > latest) latest = thread.updatedAt;
+  }
+  return [moved, count, latest, asking.sort()] as const;
+}
+
 export function createForkInboxAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
   shells: Atom.Atom<readonly EnvironmentThreadShell[]>,
@@ -56,34 +93,8 @@ export function createForkInboxAtoms<R, E>(
   const inboxEnvironmentIdsAtom = Atom.make((get) =>
     [...new Set(get(shells).map((thread) => thread.environmentId))].sort().join(","),
   );
-  // What bots do changes the Inbox, what an ordinary thread asks, and a thread the user took a
-  // request into finishing.
   const inboxKeyAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
-      // By time, not by count: a thread reads as settled or reopened here before its server has done
-      // it, and only the server's own time says that a new read will find it so.
-      let moved = 0;
-      let latest = "";
-      let count = 0;
-      const asking: string[] = [];
-      for (const thread of get(shells)) {
-        if (thread.environmentId !== environmentId) continue;
-        const movedAt =
-          thread.archivedAt ??
-          (thread.settledOverride === "settled" ? thread.settledAt : thread.unsettledAt);
-        if (movedAt) moved += Date.parse(movedAt);
-        if (thread.archivedAt !== null) continue;
-        if (!thread.botId) {
-          if (thread.settledOverride === "settled") continue;
-          const { pendingRuntimeRequest: request, activeRunId } = thread.source;
-          const asks = request?.id.startsWith("fork:inbox:") === true;
-          if (asks) asking.push(request.id);
-          // A run moves its thread with every step, and none of those steps are the Inbox's.
-          if (activeRunId !== null && !asks) continue;
-        }
-        count++;
-        if (thread.updatedAt > latest) latest = thread.updatedAt;
-      }
       const updates = get(shells).flatMap((thread) =>
         thread.environmentId === environmentId &&
         (thread.botReport?.updateCount || thread.botReport?.briefingCount)
@@ -93,7 +104,7 @@ export function createForkInboxAtoms<R, E>(
           : [],
       );
       return JSON.stringify([
-        [moved, count, latest, asking.sort()],
+        forkInboxMoves(get(shells), environmentId),
         updates,
         get(botReportsKeyAtom(environmentId)),
       ]);

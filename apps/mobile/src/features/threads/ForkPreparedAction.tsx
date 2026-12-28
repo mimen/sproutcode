@@ -1,11 +1,12 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { accessProduct, accessSignsIn } from "@t3tools/client-runtime/fork-access-card";
+import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { AppText } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { useDeadlinePassed } from "../../lib/clock";
 import { uuidv4 as uuid } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -19,21 +20,26 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { forkPreparedActionData } from "@t3tools/contracts/forkPreparedAction";
 import { usePreparedAction, type ActionProps } from "../../state/forkPreparedAction";
 
+import { AccessButton, AccessFrame, AccessLogo, AccessQuietButton } from "./ForkAccessFrame";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
 
-/** The Inbox gives a sign-in a page of its own, which also marks it done. */
-interface ActionPage {
+/** What the place that shows the card adds to it. */
+export interface AccessPlace {
   readonly disabled: boolean;
-  readonly onDone: () => void;
+  /** Left out where the page has its own snooze. */
+  readonly start?: ReactNode;
+  readonly onDecline?: (() => void) | undefined;
+  /** The user finished it, here or by hand. */
+  readonly onDone?: (() => void) | undefined;
 }
 
 export function ForkPreparedAction({
   question,
-  page,
+  place,
   ...target
 }: Pick<ActionProps, "threadRef" | "requestId"> & {
   question: ThreadUserInputQuestion;
-  page?: ActionPage;
+  place: AccessPlace;
 }) {
   const { forkPreparedAction: action, forkRevision: revision } = question;
   if (
@@ -50,12 +56,17 @@ export function ForkPreparedAction({
       {...target}
       action={action}
       revision={revision}
-      page={page}
+      title={question.question}
+      place={place}
     />
   );
 }
 
-function ActionCard({ page, ...props }: ActionProps & { readonly page: ActionPage | undefined }) {
+function ActionCard({
+  title,
+  place,
+  ...props
+}: ActionProps & { readonly title: string; readonly place: AccessPlace }) {
   const { threadRef, requestId, action } = props;
   const { environmentId, threadId } = threadRef;
   const m = useMessages();
@@ -65,10 +76,9 @@ function ActionCard({ page, ...props }: ActionProps & { readonly page: ActionPag
   const { sessions } = useKnownTerminalSessions(threadRef);
   const expired = useDeadlinePassed(action.expiresAt ? Date.parse(action.expiresAt) : null);
   // The launch checks the request once more in its thread, which a page has to load first.
-  const loaded =
-    useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef), (requests) =>
-      Boolean(requests),
-    ) || page === undefined;
+  const loaded = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef), (requests) =>
+    Boolean(requests),
+  );
   const canAnswer = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const launch = usePreparedAction(props, {
     registry: appAtomRegistry,
@@ -91,103 +101,91 @@ function ActionCard({ page, ...props }: ActionProps & { readonly page: ActionPag
         StackActions.push("ThreadTerminal", { environmentId, threadId, terminalId }),
       ),
   });
-  const literal = (value: string) => (
-    <AppText selectable className="font-mono text-sm leading-5">
-      {value}
-    </AppText>
-  );
-  const caption = (value: string) => (
-    <AppText textRole="footnote" className="text-foreground-secondary">
-      {value}
-    </AppText>
-  );
   const label = launch.busy
     ? m(msg("Opening…"))
     : launch.existing
       ? m(msg("Open terminal"))
       : launch.failed
         ? m(msg("Retry"))
-        : page
-          ? m(msg("Run in terminal"))
-          : m(msg("Run"));
-  const problems = (
-    <>
-      {expired && caption(m(msg("Expired. Ask for a new request.")))}
-      {!launch.available &&
-        !expired &&
-        caption(m(msg("Ask the host owner for terminal access or a manual sign-in option.")))}
-      {launch.failed &&
-        caption(m(msg("Check the terminal and refresh the request before retrying.")))}
-    </>
-  );
-  if (page)
-    return (
-      <View className="overflow-hidden rounded-[20px] border border-border bg-card">
-        <View className="flex-row items-center gap-2 px-4 pt-3.5">
-          <SymbolView
-            name="apple.terminal"
-            size={19}
-            weight="medium"
-            tintColorClassName="accent-foreground"
+        : accessSignsIn(title, action.command)
+          ? m(msg("Sign in"))
+          : m(msg("Run in terminal"));
+  const product = accessProduct(`${title} ${action.command}`);
+  const problem = expired
+    ? m(msg("Expired. Ask for a new request."))
+    : !launch.available
+      ? m(msg("Ask the host owner for terminal access or a manual sign-in option."))
+      : launch.failed
+        ? m(msg("Check the terminal and refresh the request before retrying."))
+        : null;
+  const { disabled, onDecline, onDone } = place;
+  return (
+    <AccessFrame
+      icon={<AccessLogo icon={product?.icon ?? "terminal"} size={32} />}
+      name={product?.name ?? m(msg("Terminal"))}
+      line={title}
+      longLine
+      where={machine?.label ?? host?.entry.target.label ?? environmentId}
+      error={problem}
+      start={place.start}
+      end={
+        <>
+          {onDone ? (
+            <AccessQuietButton label={m(msg("Mark done"))} disabled={disabled} onPress={onDone} />
+          ) : null}
+          {onDecline ? (
+            <AccessQuietButton label={m(msg("Decline"))} disabled={disabled} onPress={onDecline} />
+          ) : null}
+          <AccessButton
+            label={label}
+            disabled={launch.disabled || !loaded}
+            onPress={() => void launch.press()}
           />
-          <AppText textRole="body" className="font-t3-medium">
-            {m(msg("Sign in from the terminal"))}
-          </AppText>
-        </View>
-        <View className="px-4 pb-4">
+        </>
+      }
+      beneath={<CommandStrip action={action} />}
+    />
+  );
+}
+
+/** The exact command, tucked under the card and open to read before it runs. */
+function CommandStrip({ action }: { readonly action: ActionProps["action"] }) {
+  const m = useMessages();
+  const [open, setOpen] = useState(false);
+  return (
+    <View className="mx-2.5 rounded-b-2xl border border-t-0 border-border bg-subtle px-3 pb-1.5">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={open ? m(msg("Hide command")) : m(msg("Show command"))}
+        accessibilityState={{ expanded: open }}
+        className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+        onPress={() => setOpen(!open)}
+      >
+        <SymbolView name="apple.terminal" size={15} tintColorClassName="accent-foreground-muted" />
+        <AppText
+          className={cn(
+            "min-w-0 flex-1 text-xs leading-5 text-foreground-muted",
+            open ? "font-t3-medium" : "font-mono",
+          )}
+          numberOfLines={1}
+        >
+          {open ? m(msg("Commands")) : action.command}
+        </AppText>
+        <SymbolView
+          name={open ? "chevron.up" : "chevron.down"}
+          size={11}
+          tintColorClassName="accent-foreground-muted"
+        />
+      </Pressable>
+      {open ? (
+        <View className="pb-2">
           <CopyableCommand label={m(msg("Command"))} value={action.command} />
           {action.verify ? (
             <CopyableCommand label={m(msg("Verify with"))} value={action.verify} />
           ) : null}
-          <AppText textRole="footnote" className="mb-1 mt-2.5 text-foreground-muted">
-            {m(msg("Machine"))}
-          </AppText>
-          <AppText textRole="body">
-            {machine?.label ?? host?.entry.target.label ?? environmentId}
-          </AppText>
-          <View className="gap-1.5 pt-1">{problems}</View>
+          <CopyableCommand label={m(msg("Working directory"))} value={action.cwd} />
         </View>
-        <View className="min-h-[60px] flex-row items-center justify-between border-t border-border bg-subtle px-2.5 py-2">
-          <Pressable
-            accessibilityRole="button"
-            disabled={page.disabled}
-            className="min-h-[44px] flex-row items-center gap-1.5 px-2.5 active:opacity-60"
-            onPress={page.onDone}
-          >
-            <SymbolView
-              name="checkmark"
-              size={13}
-              weight="medium"
-              tintColorClassName="accent-foreground-muted"
-            />
-            <AppText textRole="footnote" className="font-t3-medium text-foreground-muted">
-              {m(msg("Mark done"))}
-            </AppText>
-          </Pressable>
-          <View>
-            <Button
-              size="compact"
-              tone="primary"
-              label={label}
-              disabled={launch.disabled || !loaded}
-              onPress={() => void launch.press()}
-            />
-          </View>
-        </View>
-      </View>
-    );
-  return (
-    <View className="gap-1.5">
-      {caption(machine?.label ?? host?.entry.target.label ?? environmentId)}
-      {caption(m(msg("Working directory")))}
-      {literal(action.cwd)}
-      {caption(m(msg("Command")))}
-      {literal(action.command)}
-      {action.verify && caption(m(msg("Verify")))}
-      {action.verify && literal(action.verify)}
-      {action.expiresAt && caption(action.expiresAt)}
-      {problems}
-      <Button label={label} disabled={launch.disabled} onPress={() => void launch.press()} />
+      ) : null}
     </View>
   );
 }

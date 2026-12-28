@@ -1,5 +1,5 @@
 import { activeForkBotLimit } from "@t3tools/contracts/forkBots"; // fork: bots
-import { forkRecoveryMessageIds } from "./forkInboxRecoveryMessageIds.ts"; // fork: inbox
+import { forkRecoveryMessageIds, forkUnheldMessageIds } from "./forkInboxRecoveryMessageIds.ts"; // fork: inbox
 import { isStandingSecretCard } from "./ForkSecretCards.ts"; // fork: secure-cards
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
@@ -542,6 +542,7 @@ export const make = Effect.gen(function* () {
         queuedMessages,
         retryableMessageIds,
         systemMessageIds,
+        continueAfterRestart,
       );
       const resendCandidates = continueAfterRestart
         ? unstartedRuns.filter((run) => {
@@ -751,7 +752,11 @@ export const make = Effect.gen(function* () {
         ...retryableRuns,
         ...queuedRunsInDeliveryOrder({ runs: queuedRuns, messages: queuedMessages }),
       ];
+      // fork: inbox. An answer behind a turn that goes on is let go once that turn completes.
+      const cutTurns = runs.length + resentRuns.length;
+      const unheld = forkUnheldMessageIds(queuedMessages, continueAfterRestart, cutTurns);
       for (const [index, run] of heldRuns.entries()) {
+        if (unheld.has(run.userMessageId) && queuedRuns.includes(run)) continue; // fork: inbox
         if (bufferedMessageIds.has(run.userMessageId)) {
           runs.push(run);
           continue;

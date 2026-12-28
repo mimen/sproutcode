@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { ForkAccessAct } from "./forkAccessCard.ts"; // fork: access-card
 import { ForkSecretAnswerFields } from "./forkSecretCards.ts"; // fork: secure-cards
 import { SecretReference } from "./secretReference.ts";
 
@@ -30,6 +31,7 @@ export const SecretRequestAnswerInput = Schema.Struct({
     Schema.Struct({ type: Schema.Literal("decline") }),
     /** Read once through a configured secret provider; only servers advertising `secretRequestReferences` accept it. */
     Schema.Struct({ type: Schema.Literal("reference"), reference: SecretReference }),
+    ForkAccessAct, // fork: access-card
   ]),
 });
 export type SecretRequestAnswerInput = typeof SecretRequestAnswerInput.Type;

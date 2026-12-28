@@ -4,6 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { inboxStamp } from "./ForkInboxShell.ts";
 import { openSecretCard } from "./ForkSecretCards.ts";
 
 it.effect(
@@ -73,6 +74,11 @@ it.effect(
       `);
       assert.isFalse(recentStartsPlan.includes("SCAN run"), recentStartsPlan);
       assert.isTrue(recentStartsPlan.includes("SEARCH run USING INDEX"), recentStartsPlan);
+
+      const stampPlan = yield* explain(
+        sql`SELECT ${inboxStamp(sql)} FROM orchestration_v2_projection_threads t`,
+      );
+      assert.include(stampPlan, "USING COVERING INDEX fork_turn_items_inbox_idx");
 
       const readSecretsPlan = yield* explain(sql`
         WITH pending AS (

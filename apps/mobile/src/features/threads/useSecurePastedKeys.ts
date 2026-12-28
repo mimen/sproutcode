@@ -18,7 +18,7 @@ import {
   setComposerContextImporting,
 } from "../../state/use-composer-drafts";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { fillPendingSecretRequest } from "./SecretRequestCard";
+import { fillPendingSecretRequest } from "./ForkAccessCard"; // fork: access-card
 
 type Paste = NonNullable<ReturnType<typeof pastedSecretsInEdit>>;
 

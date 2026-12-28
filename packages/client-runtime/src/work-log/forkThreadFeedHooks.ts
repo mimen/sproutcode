@@ -11,7 +11,7 @@ import type { ThreadFeedActivity } from "./threadFeed.ts";
 import { getQuestionAnswerHistory } from "./userInput.ts";
 
 export { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox";
-export { forkSecretAnswerOrigin } from "@t3tools/contracts/forkSecretCards";
+export { forkSecretAnswerIn } from "@t3tools/contracts/forkSecretCards";
 export { forkInboxLink, forkInboxPeers } from "./forkInboxLinks.ts";
 export { threadFeedActivityId } from "./forkThreadFeed.ts";
 

@@ -17,6 +17,7 @@ import { InboxTalk } from "../inbox/InboxTalk";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkFoldedContext } from "./ForkFoldedContext";
 import { ForkInboxHistory } from "./ForkInboxHistory";
 import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump";
@@ -198,7 +199,35 @@ function Passage({
         </div>
       )}
       {request && questions && <Exchange questions={questions} request={request} item={item} />}
-      {request && questions?.threadRef && isAnsweredOnCard(question) && !left && (
+      {request && questions?.threadRef && asksForAccess(question) && !left ? (
+        <div className="mt-2">
+          <ForkAccessQuestion
+            threadRef={questions.threadRef}
+            request={request}
+            disabled={!questions.canOperate || questions.answers.isLeaving(request)}
+            place={{
+              titled: true,
+              start: (
+                <ForkQuestionSnooze
+                  size="sm"
+                  environmentId={questions.threadRef.environmentId}
+                  threadId={questions.threadRef.threadId}
+                  request={request}
+                />
+              ),
+              onDecline: request.dismissible
+                ? () => questions.onDismiss(request.requestId)
+                : undefined,
+              onDone: () =>
+                questions.onAnswer(request, {
+                  requestId: request.requestId,
+                  questionId: question.id,
+                  done: true,
+                }),
+            }}
+          />
+        </div>
+      ) : request && questions?.threadRef && isAnsweredOnCard(question) && !left ? (
         <div className="mt-2 overflow-hidden rounded-2xl border bg-card shadow-xs">
           <QuestionBody
             questions={{ ...questions, onSelect: questions.onPick }}
@@ -208,7 +237,7 @@ function Passage({
             attached={questions.attached?.requestId === request.requestId}
           />
         </div>
-      )}
+      ) : null}
       {!request && <UnsentReply item={item} questions={questions} />}
     </section>
   );

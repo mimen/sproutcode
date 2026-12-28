@@ -43,6 +43,8 @@ export const ForkInboxRow = Schema.Struct({
   quick: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
   snoozedUntil: Schema.optional(IsoDateTime),
+  /** Something on it is running out, so it can't be put off before then. */
+  runsOutAt: Schema.optional(IsoDateTime),
   /** The thread the user took it into, while that thread is open. */
   startedThreadId: Schema.optional(ThreadId),
   /** Its back and forth: the id that stays when a draft is replaced, and where it stands. */
