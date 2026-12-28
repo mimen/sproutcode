@@ -238,14 +238,15 @@ export function InboxBatchEntryRow(props: {
           )}
         </span>
         <span className="min-w-0 flex-1">
-          <span dir="auto" className="line-clamp-1 block font-medium wrap-anywhere">
+          <span dir="auto" className="block font-medium wrap-anywhere">
             {entry.title}
           </span>
-          <span className="mt-0.5 flex h-4 items-center gap-2 text-xs text-muted-foreground">
+          <span className="mt-0.5 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             {batchKind === "pr" && pr ? (
-              <code className="min-w-0 truncate rounded bg-muted px-1 py-0.5 font-mono text-2xs text-muted-foreground">
-                {`${pr.repository}#${pr.number}`}
-              </code>
+              <span className="inline-flex min-w-0 items-center rounded bg-muted px-1 py-0.5 font-mono text-2xs text-muted-foreground">
+                <span className="min-w-0 truncate">{pr.repository}</span>
+                <span className="shrink-0">{`#${pr.number}`}</span>
+              </span>
             ) : (
               <span className="min-w-0 flex-1">
                 <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
@@ -437,7 +438,7 @@ export function InboxBatchBar(props: {
       >
         {scopeChanged && (
           <p role="status" className="mb-1.5 text-xs text-warning-foreground">
-            {gt`Selection changed (${{ count: String(askScope.count) }} selected). Confirm to send.`}
+            {gt`Selection changed (${{ count: String(askScope.count) }} selected). Confirm selection before sending.`}
           </p>
         )}
         <div className="flex items-center gap-1.5">
@@ -469,7 +470,7 @@ export function InboxBatchBar(props: {
           />
           <Button size="xs" disabled={askDraft.text.trim().length === 0} onClick={submit}>
             <SendIcon />
-            {scopeChanged ? gt`Confirm & ${{ label: sendLabel }}` : sendLabel}
+            {scopeChanged ? gt`Confirm selection` : sendLabel}
           </Button>
           <Button
             size="icon-xs"

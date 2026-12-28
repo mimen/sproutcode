@@ -72,6 +72,7 @@ const places = createForkInboxPlaces({
 
 function createTestActions(options?: {
   readonly failOnceIds?: readonly string[];
+  readonly failStartTurnCount?: number;
   readonly itemSpecs?: ReadonlyMap<
     string,
     {
@@ -89,6 +90,7 @@ function createTestActions(options?: {
   const responded: { requestId: string; answers: unknown }[] = [];
   const startedTurns: { threadId: string; text: string }[] = [];
   const failOnce = new Set(options?.failOnceIds ?? []);
+  let remainingStartTurnFailures = options?.failStartTurnCount ?? 0;
   let seq = 0;
 
   const ok = AsyncResult.success({});
@@ -103,6 +105,10 @@ function createTestActions(options?: {
     },
     dismiss: async () => ok,
     startTurn: async ({ input }) => {
+      if (remainingStartTurnFailures > 0) {
+        remainingStartTurnFailures -= 1;
+        return AsyncResult.fail(new Error("Thread offline"));
+      }
       startedTurns.push({ threadId: input.threadId, text: input.message.text });
       return ok;
     },
@@ -267,7 +273,7 @@ describe("Inbox grouped batches", () => {
     await expect.element(screen.getByText(/Selection changed/i)).toBeVisible();
 
     // First click confirms scope, second click submits to 2 items
-    await screen.getByRole("button", { name: /Confirm & Send to 2/i }).click();
+    await screen.getByRole("button", { name: "Confirm selection" }).click();
     await screen.getByRole("button", { name: "Send to 2" }).click();
 
     // Pending Undo appears immediately; clicking Undo restores Ask bar + typed draft + selection!
@@ -509,5 +515,202 @@ describe("Inbox grouped batches", () => {
     await expect.element(screen.getByText("2 · Approve")).toBeVisible();
     const undoButtons = page.getByRole("button", { name: /^Undo$/i }).elements();
     expect(undoButtons).toHaveLength(2);
+  });
+
+  it("keeps one actionable selection across two equal-size PR groups and uses Confirm selection before Send", async () => {
+    using _session = flushSessionGuard();
+    const prA1 = makeEntry("pra1", {
+      botId: "eng-a",
+      category: "review",
+      title: "Group A first pull request",
+      batchPullRequest: { repository: "mimen/sproutcode", number: 101, ships: ["Ship"] },
+    });
+    const prA2 = makeEntry("pra2", {
+      botId: "eng-b",
+      category: "review",
+      title: "Group A second pull request",
+      batchPullRequest: { repository: "mimen/sproutcode", number: 102, ships: ["Ship"] },
+    });
+    const divider = makeEntry("div1", {
+      botId: "watcher",
+      title: "Single unbatched check",
+    });
+    const prB1 = makeEntry("prb1", {
+      botId: "eng-a",
+      category: "review",
+      title: "Group B first pull request",
+      batchPullRequest: { repository: "mimen/sproutcode", number: 201, ships: ["Ship"] },
+    });
+    const prB2 = makeEntry("prb2", {
+      botId: "eng-b",
+      category: "review",
+      title: "Group B second pull request",
+      batchPullRequest: { repository: "mimen/sproutcode", number: 202, ships: ["Ship"] },
+    });
+    const entries = [prA1, prA2, divider, prB1, prB2];
+    const ready: ForkInboxPullRequestLiveState = {
+      loading: false,
+      failed: false,
+      detail: {
+        state: "open",
+        isDraft: false,
+        mergeability: "mergeable",
+        checks: [{ name: "Check", status: "success", placeholder: false } as never],
+      },
+    };
+    const prStates = new Map(
+      [prA1, prA2, prB1, prB2].map((entry) => [forkInboxEntryId(entry), ready] as const),
+    );
+    const { actions } = createTestActions();
+
+    await using screen = await render(
+      <RegistryContext value={appAtomRegistry}>
+        <div className="flex h-160 w-96 flex-col">
+          <InboxList
+            inbox={{
+              open: entries,
+              bots: [],
+              snoozed: [],
+              waiting: [],
+              updates: [],
+              briefings: [],
+              more: 0,
+              nowMs: NOW_MS,
+              reach: { pending: false, unreached: [] },
+            }}
+            bots={bots}
+            places={places}
+            filters={[]}
+            search=""
+            grouping="priority"
+            sort="due"
+            selected={null}
+            settled={null}
+            onSelect={() => {}}
+            placed={placeForkInbox({ open: entries, updates: [] }, NOW_MS)}
+            onUpdate={() => {}}
+            actions={actions}
+            prLiveOverride={prStates}
+          />
+          <UndoStatus reading={null} />
+        </div>
+      </RegistryContext>,
+    );
+
+    const headers = screen.getByRole("button", { name: /Pull requests.*2/i }).elements();
+    expect(headers).toHaveLength(2);
+    await userEvent.click(headers[0]!);
+    await userEvent.click(headers[1]!);
+
+    // Select Group A -> arms Ship all 2
+    await screen.getByRole("checkbox", { name: "Select Group A first pull request" }).click();
+    await screen.getByRole("checkbox", { name: "Select Group A second pull request" }).click();
+    await expect.element(screen.getByRole("button", { name: "Ship all 2" })).toBeVisible();
+
+    // Selecting Group B clears Group A so only one group is actionable
+    await screen.getByRole("checkbox", { name: "Select Group B first pull request" }).click();
+    await expect
+      .element(screen.getByRole("checkbox", { name: "Select Group A first pull request" }))
+      .toHaveAttribute("aria-checked", "false");
+    await screen.getByRole("checkbox", { name: "Select Group B second pull request" }).click();
+    await expect.element(screen.getByRole("button", { name: "Ship all 2" })).toBeVisible();
+
+    // Collapsing Group B hides the bar and NEVER auto-arms Group A
+    const openHeaders = screen.getByRole("button", { name: /^Pull requests 2$/i }).elements();
+    await userEvent.click(openHeaders[1]!);
+    expect(screen.getByTestId("inbox-batch-bar").query()).toBeNull();
+
+    // Re-expand Group B, select both, open Ask, change selection -> label is "Confirm selection" then "Send to 1"
+    await screen.getByRole("button", { name: /Pull requests.*Group B/i }).click();
+    await screen.getByRole("checkbox", { name: "Select Group B first pull request" }).click();
+    await screen.getByRole("checkbox", { name: "Select Group B second pull request" }).click();
+    await screen.getByRole("button", { name: /^Ask$/i }).click();
+    const askInput = screen.getByRole("textbox", { name: /Ask selected/i });
+    await userEvent.type(askInput, "Check flaky test");
+    await screen.getByRole("checkbox", { name: "Select Group B second pull request" }).click();
+    await expect.element(screen.getByRole("button", { name: "Confirm selection" })).toBeVisible();
+    await screen.getByRole("button", { name: "Confirm selection" }).click();
+    await expect.element(screen.getByRole("button", { name: "Send to 1" })).toBeVisible();
+
+    // Clearing Group B hides the bar (never falls back to Group A) while preserving the draft
+    await screen.getByRole("button", { name: "Close ask bar" }).click();
+    await screen.getByRole("button", { name: "Clear selection" }).click();
+    expect(screen.getByTestId("inbox-batch-bar").query()).toBeNull();
+  });
+
+  it("keeps persistent failure row with reason and Retry on full Ask failure after Undo expires and restores draft safely", async () => {
+    using _session = flushSessionGuard();
+    const entries = [
+      makeEntry("af1", { title: "First Ask save", batchOptions: ["Keep", "Skip"] }),
+      makeEntry("af2", { title: "Second Ask save", batchOptions: ["Keep", "Skip"] }),
+    ];
+    const { actions, startedTurns } = createTestActions({ failStartTurnCount: 1 });
+
+    await using screen = await render(
+      <RegistryContext value={appAtomRegistry}>
+        <div className="flex h-140 w-96 flex-col">
+          <InboxList
+            inbox={{
+              open: entries,
+              bots: [],
+              snoozed: [],
+              waiting: [],
+              updates: [],
+              briefings: [],
+              more: 0,
+              nowMs: NOW_MS,
+              reach: { pending: false, unreached: [] },
+            }}
+            bots={bots}
+            places={places}
+            filters={[]}
+            search=""
+            grouping="priority"
+            sort="due"
+            selected={null}
+            settled={null}
+            onSelect={() => {}}
+            placed={placeForkInbox({ open: entries, updates: [] }, NOW_MS)}
+            onUpdate={() => {}}
+            actions={actions}
+          />
+          <UndoStatus reading={null} />
+        </div>
+      </RegistryContext>,
+    );
+
+    await screen.getByRole("button", { name: /Saved Watcher.*2/i }).click();
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    await screen.getByRole("button", { name: /^Ask$/i }).click();
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Ask Saved Watcher" }),
+      "Tag both as Q1",
+    );
+
+    {
+      using _timers = fakeTimers();
+      await screen.getByRole("button", { name: "Send to 2" }).click();
+      await expect.element(screen.getByText("Sending to 2")).toBeVisible();
+      await vi.advanceTimersByTimeAsync(6_000);
+    }
+
+    // Total failure (0 sent, 2 failed) stays visible with reason and Retry
+    await expect.element(page.getByText("0 sent, 2 failed")).toBeVisible();
+    await expect.element(page.getByText("Thread offline")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^Retry$/i })).toBeVisible();
+    expect(startedTurns).toHaveLength(0);
+
+    // Re-selecting the batch shows the restored Ask draft
+    await screen.getByRole("checkbox", { name: /Select all in Saved Watcher/i }).click();
+    await expect
+      .element(screen.getByRole("textbox", { name: "Ask Saved Watcher" }))
+      .toHaveValue("Tag both as Q1");
+
+    // Clicking Retry dispatches the failed consolidated batch feedback
+    await page.getByRole("button", { name: /^Retry$/i }).click();
+    await expect.poll(() => startedTurns).toHaveLength(1);
+    expect(startedTurns[0]!.text).toContain("Tag both as Q1");
+    expect(startedTurns[0]!.text).toContain("af1");
+    expect(startedTurns[0]!.text).toContain("af2");
   });
 });

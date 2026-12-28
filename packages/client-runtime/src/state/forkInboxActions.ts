@@ -1499,14 +1499,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedEntries.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Failed to send the answer.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedEntries.length),
           succeeded,
           failed: failedEntries.length,
           failedCloses: failedEntries.map(forkInboxVersionId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to send the answer.")),
           retry: () => runSubset(failedEntries, succeeded),
         };
       };
@@ -1596,15 +1595,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedEntries.length === 0) return SENT;
-        if (succeeded === 0)
-          return refused(firstError ?? m(msg("Failed to approve pull requests.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedEntries.length),
           succeeded,
           failed: failedEntries.length,
           failedCloses: failedEntries.map(forkInboxVersionId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to approve pull requests.")),
           retry: () => runSubset(failedEntries, succeeded),
         };
       };
@@ -1692,14 +1689,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedEntries.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Could not snooze items.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedEntries.length),
           succeeded,
           failed: failedEntries.length,
           failedCloses: failedEntries.map(forkInboxVersionId),
-          error: firstError,
+          error: firstError ?? m(msg("Could not snooze items.")),
           retry: () => runSubset(failedEntries, succeeded),
         };
       };
@@ -1784,14 +1780,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedEntries.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Failed to dismiss items.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedEntries.length),
           succeeded,
           failed: failedEntries.length,
           failedCloses: failedEntries.map(forkInboxVersionId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to dismiss items.")),
           retry: () => runSubset(failedEntries, succeeded),
         };
       };
@@ -1818,9 +1813,10 @@ export function createForkInboxActions(
       readonly summary: string;
       readonly formatPartial: (succeeded: number, failed: number) => string;
       readonly onUndo?: (() => void) | undefined;
+      readonly onFailed?: (() => void) | undefined;
       readonly onLeave?: (() => void) | undefined;
     }) {
-      const { targets, text, summary, formatPartial, onUndo, onLeave } = input;
+      const { targets, text, summary, formatPartial, onUndo, onFailed, onLeave } = input;
       const trimmed = text.trim();
       if (targets.length === 0 || !trimmed) return;
       const runSubset = async (
@@ -1897,14 +1893,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedTargets.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Failed to send batch feedback.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedTargets.length),
           succeeded,
           failed: failedTargets.length,
           failedCloses: failedTargets.map((target) => target.versionId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to send batch feedback.")),
           retry: () => runSubset(failedTargets, succeeded),
         };
       };
@@ -1916,6 +1911,7 @@ export function createForkInboxActions(
         staysOpen: true,
         closes: [],
         onUndo,
+        onFailed,
         onLeave,
         dispatch: () => runSubset(targets, 0),
       });
@@ -1963,14 +1959,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedUpdates.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Failed to mark updates read.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedUpdates.length),
           succeeded,
           failed: failedUpdates.length,
           failedCloses: failedUpdates.map(forkInboxUpdateId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to mark updates read.")),
           retry: () => runSubset(failedUpdates, succeeded),
         };
       };
@@ -2023,14 +2018,13 @@ export function createForkInboxActions(
         }
         for (const environmentId of envs) await client.refresh(environmentId);
         if (failedUpdates.length === 0) return SENT;
-        if (succeeded === 0) return refused(firstError ?? m(msg("Failed to rate updates.")));
         return {
           type: "partial",
           summary: formatPartial(succeeded, failedUpdates.length),
           succeeded,
           failed: failedUpdates.length,
           failedCloses: failedUpdates.map(forkInboxUpdateId),
-          error: firstError,
+          error: firstError ?? m(msg("Failed to rate updates.")),
           retry: () => runSubset(failedUpdates, succeeded),
         };
       };

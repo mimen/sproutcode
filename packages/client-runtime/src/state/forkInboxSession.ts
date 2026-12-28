@@ -113,6 +113,8 @@ export interface ForkInboxSubmission<Job> {
   readonly batch?: boolean | undefined;
   /** Called when taken back during the Undo window to restore selection, focus, and Ask draft. */
   readonly onUndo?: (() => void) | undefined;
+  /** Called when a batch submission fails completely after the Undo window (e.g. restore Ask draft without overwriting newer edits). */
+  readonly onFailed?: (() => void) | undefined;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
@@ -483,6 +485,7 @@ export function createForkInboxSession<Job = never>(options: {
         }));
       }
       reopen(outcome.failedCloses, outcome.error);
+      if (outcome.succeeded === 0) submission.onFailed?.();
       return;
     }
     entry.uncertain ||= outcome.type === "unknown";

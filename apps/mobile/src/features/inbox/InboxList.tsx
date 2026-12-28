@@ -225,27 +225,43 @@ export function InboxList(props: {
   const toggleBatchOpen = (batchId: string) =>
     setBatchState((current) => {
       const next = new Set(current.expandedBatches);
-      if (!next.delete(batchId)) next.add(batchId);
-      return { ...current, expandedBatches: next };
+      const collapsing = next.delete(batchId);
+      if (!collapsing) next.add(batchId);
+      return {
+        ...current,
+        expandedBatches: next,
+        ...(collapsing
+          ? {
+              selection: clearBatchSelection(current.selection, batchId),
+              activeBatchId: current.activeBatchId === batchId ? null : current.activeBatchId,
+            }
+          : {}),
+      };
     });
 
   const onCheckItem = (batchId: string, itemId: string, versionId: string) =>
     setBatchState((current) => {
-      const next = toggleBatchItemSelection(current.selection, batchId, itemId, versionId);
+      const singleGroupBase = current.selection[batchId]
+        ? { [batchId]: current.selection[batchId] }
+        : {};
+      const next = toggleBatchItemSelection(singleGroupBase, batchId, itemId, versionId);
       return {
         ...current,
         selection: next,
-        activeBatchId: next[batchId] ? batchId : (Object.keys(next)[0] ?? null),
+        activeBatchId: next[batchId] ? batchId : null,
       };
     });
 
   const onToggleSelectAll = (batchId: string, members: readonly BatchMemberRef[]) =>
     setBatchState((current) => {
-      const next = toggleBatchSelectAll(current.selection, batchId, members);
+      const singleGroupBase = current.selection[batchId]
+        ? { [batchId]: current.selection[batchId] }
+        : {};
+      const next = toggleBatchSelectAll(singleGroupBase, batchId, members);
       return {
         ...current,
         selection: next,
-        activeBatchId: next[batchId] ? batchId : (Object.keys(next)[0] ?? null),
+        activeBatchId: next[batchId] ? batchId : null,
       };
     });
 
@@ -254,7 +270,7 @@ export function InboxList(props: {
     reconciledSelection[effectiveBatchState.activeBatchId] &&
     expandedBatches.has(effectiveBatchState.activeBatchId)
       ? effectiveBatchState.activeBatchId
-      : (Object.keys(reconciledSelection).find((id) => expandedBatches.has(id)) ?? null);
+      : null;
   const barBatch = barBatchId ? (visibleBatchMap.get(barBatchId) ?? null) : null;
   const barSelectedEntries =
     barBatch && barBatch.kind !== "updates"
@@ -270,19 +286,42 @@ export function InboxList(props: {
     setBatchState((current) => ({
       ...current,
       selection: clearBatchSelection(current.selection, batchId),
+      activeBatchId: current.activeBatchId === batchId ? null : current.activeBatchId,
       ...(restoreAsk
         ? { askDrafts: { ...current.askDrafts, [batchId]: EMPTY_MOBILE_ASK_DRAFT } }
         : {}),
     }));
-    return () => {
-      setBatchState((current) => ({
-        ...current,
-        expandedBatches: new Set([...current.expandedBatches, batchId]),
-        ...(picked
-          ? { selection: { ...current.selection, [batchId]: picked }, activeBatchId: batchId }
-          : {}),
-        ...(restoreAsk ? { askDrafts: { ...current.askDrafts, [batchId]: restoreAsk } } : {}),
-      }));
+    return {
+      onUndo: () => {
+        setBatchState((current) => ({
+          ...current,
+          expandedBatches: new Set([...current.expandedBatches, batchId]),
+          ...(picked ? { selection: { [batchId]: picked }, activeBatchId: batchId } : {}),
+          ...(restoreAsk
+            ? {
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: current.askDrafts[batchId]?.text.trim()
+                    ? current.askDrafts[batchId]
+                    : restoreAsk,
+                },
+              }
+            : {}),
+        }));
+      },
+      onFailed: restoreAsk
+        ? () => {
+            setBatchState((current) => ({
+              ...current,
+              askDrafts: {
+                ...current.askDrafts,
+                [batchId]: current.askDrafts[batchId]?.text.trim()
+                  ? current.askDrafts[batchId]
+                  : restoreAsk,
+              },
+            }));
+          }
+        : undefined,
     };
   };
   const toggle = (set: typeof setUnfolded, id: string) =>
@@ -647,11 +686,11 @@ export function InboxList(props: {
             setBatchState((current) => ({
               ...current,
               selection: clearBatchSelection(current.selection, barBatch.id),
-              askDrafts: { ...current.askDrafts, [barBatch.id]: EMPTY_MOBILE_ASK_DRAFT },
+              activeBatchId: current.activeBatchId === barBatch.id ? null : current.activeBatchId,
             }))
           }
           onAnswer={(optionLabel) => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchAnswer({
               entries: barSelectedEntries,
               optionLabel,
@@ -662,7 +701,7 @@ export function InboxList(props: {
             });
           }}
           onShipPullRequests={(shipLabel) => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchShipPullRequests({
               entries: barSelectedEntries,
               shipLabel,
@@ -674,7 +713,7 @@ export function InboxList(props: {
             });
           }}
           onSnoozePreset={(snoozedUntil) => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchSnooze({
               entries: barSelectedEntries,
               snoozedUntil,
@@ -685,7 +724,7 @@ export function InboxList(props: {
             });
           }}
           onDismiss={() => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchDismiss({
               entries: barSelectedEntries,
               summary: gt`${{ count: String(barSelectedEntries.length) }} dismissed`,
@@ -695,7 +734,7 @@ export function InboxList(props: {
             });
           }}
           onMarkUpdatesRead={() => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchAcknowledgeUpdates({
               updates: barSelectedUpdates,
               summary: gt`${{ count: String(barSelectedUpdates.length) }} read`,
@@ -705,7 +744,7 @@ export function InboxList(props: {
             });
           }}
           onUpdatesLess={() => {
-            const onUndo = captureUndo(barBatch.id);
+            const { onUndo } = captureUndo(barBatch.id);
             inboxActions.batchRateUpdatesLess({
               updates: barSelectedUpdates,
               summary: gt`${{ count: String(barSelectedUpdates.length) }} less like this`,
@@ -716,7 +755,11 @@ export function InboxList(props: {
           }}
           onAskSubmit={(text) => {
             const priorDraft = effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_MOBILE_ASK_DRAFT;
-            const onUndo = captureUndo(barBatch.id, { ...priorDraft, open: true, text });
+            const { onUndo, onFailed } = captureUndo(barBatch.id, {
+              ...priorDraft,
+              open: true,
+              text,
+            });
             const targets =
               barBatch.kind === "updates"
                 ? updateBatchAskTargets(barSelectedUpdates)
@@ -728,6 +771,7 @@ export function InboxList(props: {
               formatPartial: (ok, fail) =>
                 gt`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`,
               onUndo,
+              onFailed,
             });
           }}
         />

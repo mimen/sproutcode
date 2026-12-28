@@ -417,21 +417,42 @@ export function InboxBatchEntryItemRow(props: {
         <View className="flex-row items-center gap-2">
           <InboxKindIcon category={entry.category} via={entry.via} />
           <View className="min-w-0 flex-1">
-            <AppText numberOfLines={1} textRole="body" className="font-t3-medium text-foreground">
+            <AppText textRole="body" className="font-t3-medium text-foreground">
               {entry.title}
             </AppText>
-            <View className="flex-row items-center gap-2">
-              <AppText
-                numberOfLines={1}
-                textRole="footnote"
-                className="min-w-0 flex-1 text-foreground-muted"
-              >
-                {batchKind === "pr" && pr ? `${pr.repository}#${pr.number} · ${bot}` : bot}
-              </AppText>
+            <View className="mt-0.5 flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
+              {batchKind === "pr" && pr ? (
+                <View className="min-w-0 flex-1 flex-row items-center">
+                  <AppText
+                    numberOfLines={1}
+                    textRole="footnote"
+                    className="shrink text-foreground-muted"
+                  >
+                    {pr.repository}
+                  </AppText>
+                  <AppText
+                    textRole="footnote"
+                    className="shrink-0 font-t3-medium text-foreground-muted"
+                  >
+                    {`#${pr.number}`}
+                  </AppText>
+                </View>
+              ) : (
+                <AppText
+                  numberOfLines={1}
+                  textRole="footnote"
+                  className="min-w-0 flex-1 text-foreground-muted"
+                >
+                  {bot}
+                </AppText>
+              )}
               {gate ? (
                 <AppText
                   textRole="footnote"
-                  className={gate.ok ? "text-adaptive-emerald-600-400" : "text-foreground-muted"}
+                  className={cn(
+                    "shrink-0",
+                    gate.ok ? "text-adaptive-emerald-600-400" : "text-foreground-muted",
+                  )}
                 >
                   {gate.ok ? gt`Ready` : prGateLabel(gate.code, gt)}
                 </AppText>
@@ -571,7 +592,7 @@ export function InboxMobileBatchBar(props: {
           <View className="gap-1.5">
             {scopeChanged ? (
               <AppText textRole="footnote" className="text-warning-foreground">
-                {gt`Selection changed (${{ count: String(askScope.count) }} selected). Tap again to confirm.`}
+                {gt`Selection changed (${{ count: String(askScope.count) }} selected). Confirm selection before sending.`}
               </AppText>
             ) : null}
             <View className="flex-row items-center gap-2">
@@ -624,7 +645,7 @@ export function InboxMobileBatchBar(props: {
                 )}
               >
                 <AppText textRole="footnote" className="font-t3-medium text-primary-foreground">
-                  {scopeChanged ? gt`Confirm` : sendLabel}
+                  {scopeChanged ? gt`Confirm selection` : sendLabel}
                 </AppText>
               </Pressable>
               <Pressable
@@ -648,9 +669,13 @@ export function InboxMobileBatchBar(props: {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => props.onAnswer(primaryOption)}
-                className="min-h-[44px] items-center justify-center rounded-full bg-primary px-3.5 active:opacity-70"
+                className="min-h-[44px] shrink items-center justify-center rounded-full bg-primary px-3.5 active:opacity-70"
               >
-                <AppText textRole="footnote" className="font-t3-medium text-primary-foreground">
+                <AppText
+                  numberOfLines={1}
+                  textRole="footnote"
+                  className="font-t3-medium text-primary-foreground"
+                >
                   {formatOption(primaryOption)}
                 </AppText>
               </Pressable>

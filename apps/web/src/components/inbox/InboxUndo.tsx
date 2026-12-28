@@ -148,7 +148,14 @@ export function UndoStatus({
           className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
         >
           <AlertCircleIcon aria-hidden className="size-3.5 shrink-0 text-destructive-foreground" />
-          <span className="min-w-0 truncate font-medium text-foreground">{failure.summary}</span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="shrink-0 font-medium text-foreground">{failure.summary}</span>
+            {failure.error && (
+              <span dir="auto" className="min-w-0 truncate text-muted-foreground">
+                {failure.error}
+              </span>
+            )}
+          </span>
           <Button
             size="xs"
             variant="ghost-muted"

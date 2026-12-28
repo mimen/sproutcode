@@ -70,8 +70,8 @@ export function InboxToast(props: {
         <Toast
           key={failure.id}
           message={failure.summary}
+          {...(failure.error ? { description: failure.error } : {})}
           tone="danger"
-          singleLine
           action={{
             label: gt`Retry`,
             onPress: () => void inboxSession.retryPartial(failure.id),

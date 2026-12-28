@@ -454,21 +454,49 @@ export function InboxNitroBatchEntryRow(props: {
       >
         <InboxKindIcon category={entry.category} via={entry.via} />
         <View layout={{ flex: 1, minWidth: 0 }}>
-          <Text
-            fontSize={16}
-            lineHeight={21}
-            fontWeight="medium"
-            color={theme.foreground}
-            numberOfLines={1}
-          >
+          <Text fontSize={16} lineHeight={21} fontWeight="medium" color={theme.foreground}>
             {entry.title}
           </Text>
-          <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text fontSize={14} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
-              {batchKind === "pr" && pr ? `${pr.repository}#${pr.number} · ${bot}` : bot}
-            </Text>
+          <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+            {batchKind === "pr" && pr ? (
+              <View
+                layout={{
+                  flex: 1,
+                  minWidth: 0,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
+              >
+                <Text
+                  fontSize={13}
+                  color={theme.muted}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 1 }}
+                >
+                  {pr.repository}
+                </Text>
+                <Text
+                  fontSize={13}
+                  fontWeight="medium"
+                  color={theme.muted}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 0 }}
+                >
+                  {`#${pr.number}`}
+                </Text>
+              </View>
+            ) : (
+              <Text fontSize={14} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
+                {bot}
+              </Text>
+            )}
             {gate ? (
-              <Text fontSize={13} color={gate.ok ? theme.online : theme.muted} numberOfLines={1}>
+              <Text
+                fontSize={13}
+                color={gate.ok ? theme.online : theme.muted}
+                numberOfLines={1}
+                layout={{ flexShrink: 0 }}
+              >
                 {gate.ok ? m(msg("Ready")) : nitroGateLabel(gate.code, m)}
               </Text>
             ) : null}
@@ -724,12 +752,12 @@ export function InboxNitroBatchBar(props: {
                 }}
               >
                 <Text fontSize={14} fontWeight="medium" color={theme.primaryForeground}>
-                  {scopeChanged ? m(msg("Confirm")) : sendLabel}
+                  {scopeChanged ? m(msg("Confirm selection")) : sendLabel}
                 </Text>
                 <MenuOverlay
                   items={[]}
                   onSelect={() => {}}
-                  accessibilityTitle={scopeChanged ? m(msg("Confirm")) : sendLabel}
+                  accessibilityTitle={scopeChanged ? m(msg("Confirm selection")) : sendLabel}
                   onPress={submitAsk}
                 />
               </View>
@@ -900,15 +928,16 @@ export function InboxNitroBatchStatusStack() {
             paddingVertical: 6,
           }}
         >
-          <Text
-            fontSize={14}
-            fontWeight="medium"
-            color={theme.danger}
-            numberOfLines={1}
-            layout={{ flex: 1 }}
-          >
-            {failure.summary}
-          </Text>
+          <View layout={{ flex: 1, minWidth: 0 }}>
+            <Text fontSize={14} fontWeight="medium" color={theme.danger} numberOfLines={1}>
+              {failure.summary}
+            </Text>
+            {failure.error ? (
+              <Text fontSize={12} color={theme.muted} numberOfLines={2}>
+                {failure.error}
+              </Text>
+            ) : null}
+          </View>
           <View
             layout={{
               minHeight: 36,
