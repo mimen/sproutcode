@@ -41,13 +41,13 @@ export function forkInboxMoves(
       (thread.settledOverride === "settled" ? thread.settledAt : thread.unsettledAt);
     if (movedAt) moved += Date.parse(movedAt);
     if (thread.archivedAt !== null) continue;
+    if (!thread.botId && thread.settledOverride === "settled") continue;
+    const { pendingRuntimeRequest: request, activeRunId, inboxStamp } = thread.source;
+    if (inboxStamp) asking.push(`${thread.id}:${inboxStamp}`);
     if (!thread.botId) {
-      if (thread.settledOverride === "settled") continue;
-      const { pendingRuntimeRequest: request, activeRunId, inboxStamp } = thread.source;
       // Servers without the stamp name only the newest request, and never say that it changed.
       const asks = !inboxStamp && request?.id.startsWith("fork:inbox:") === true;
-      if (inboxStamp) asking.push(`${thread.id}:${inboxStamp}`);
-      else if (asks) asking.push(request.id);
+      if (asks) asking.push(request.id);
       // A run moves its thread with every step, and none of those steps are the Inbox's.
       if (activeRunId !== null && !asks) continue;
     }
