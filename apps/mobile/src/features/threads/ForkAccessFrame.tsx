@@ -389,34 +389,35 @@ export function AccessFact(props: {
       </AccessLabelled>
     );
   const choice = (
-    // Reaches into the row's own padding, so the row stays as it was.
-    <View
-      className={cn("min-h-[44px] flex-row items-center gap-2 self-start", !stacked && "-my-2")}
-    >
+    <View className="min-h-[44px] flex-row items-center gap-2">
       <AppText className="shrink font-t3-medium text-base text-foreground">{picked.label}</AppText>
       <SymbolView name="chevron.down" size={12} tintColorClassName="accent-foreground-muted" />
     </View>
   );
   return (
     <AccessLabelled label={row.label}>
-      {props.disabled ? (
-        <View className="opacity-60">{choice}</View>
-      ) : (
-        <Menu
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={`${row.label}, ${picked.label}`}
-          title={row.label}
-          actions={options.map(({ value, label }) => ({
-            id: value,
-            title: label,
-            state: value === picked.value ? "on" : "off",
-          }))}
-          onPressAction={({ nativeEvent }) => props.onPick(nativeEvent.event)}
-        >
-          {choice}
-        </Menu>
-      )}
+      {/* Reaches into the row's own padding, so the row stays as it was. Around the menu, which
+          takes touches only within its own frame. */}
+      <View className={cn("self-start", !stacked && "-my-2")}>
+        {props.disabled ? (
+          <View className="opacity-60">{choice}</View>
+        ) : (
+          <Menu
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${row.label}, ${picked.label}`}
+            title={row.label}
+            actions={options.map(({ value, label }) => ({
+              id: value,
+              title: label,
+              state: value === picked.value ? "on" : "off",
+            }))}
+            onPressAction={({ nativeEvent }) => props.onPick(nativeEvent.event)}
+          >
+            {choice}
+          </Menu>
+        )}
+      </View>
     </AccessLabelled>
   );
 }

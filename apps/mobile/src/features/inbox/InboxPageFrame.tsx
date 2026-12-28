@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { createContext, useState } from "react";
+import { createContext, useMemo, useRef, useState } from "react";
 import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -17,6 +17,7 @@ import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { PageScroller } from "../../state/use-fork-field-in-view";
 import { InboxSwipeArea, InboxSwipedPage } from "./InboxSwipe";
 
 /** UIKit fills the right of the bar from the screen edge inward, so the menu has to come first. */
@@ -59,6 +60,16 @@ export function InboxPageFrame({
     replyHeight +
     (props.pinned && !props.raised ? pinnedHeight : 0) +
     (props.talk ? talkHeight : 0);
+  const ownRef = useRef<ScrollViewInstance>(null);
+  const pageRef = scrollRef ?? ownRef;
+  const offset = useRef(0);
+  const scroller = useMemo(
+    () => ({
+      covered,
+      scroll: (by: number) => pageRef.current?.scrollTo({ y: offset.current + by, animated: true }),
+    }),
+    [covered, pageRef],
+  );
   return (
     <>
       <AppBar
@@ -86,13 +97,16 @@ export function InboxPageFrame({
         <InboxSwipedPage>
           <InboxSwipeArea>
             <NativeScrollView
-              ref={scrollRef}
+              ref={pageRef}
               className="flex-1 bg-screen"
               contentInsetAdjustmentBehavior="automatic"
               automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
-              onScroll={props.onScroll}
+              onScroll={(event) => {
+                offset.current = event.nativeEvent.contentOffset.y;
+                props.onScroll?.(event);
+              }}
               scrollEventThrottle={32}
               contentContainerStyle={{
                 width: "100%",
@@ -111,7 +125,9 @@ export function InboxPageFrame({
                   {props.facts}
                 </View>
               ) : null}
-              <InboxCovered value={covered}>{props.children}</InboxCovered>
+              <InboxCovered value={covered}>
+                <PageScroller value={scroller}>{props.children}</PageScroller>
+              </InboxCovered>
             </NativeScrollView>
           </InboxSwipeArea>
           <KeyboardStickyView

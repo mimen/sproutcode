@@ -44,6 +44,7 @@ import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { useDeadlinePassed, useThreadListNow } from "../../state/threadList.ts";
 import { threadEnvironment } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
+import { useOnScreen } from "../../ui/forkSecretReveal.ts";
 import { SecureTextField } from "../../ui/SecureTextField.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { confirmAlert } from "../../ui/uikit.ts";
@@ -518,6 +519,7 @@ function Digits(props: {
 }) {
   const theme = useTheme();
   const { value } = props;
+  const onScreen = useOnScreen();
   return (
     <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       {BOXES.map((index) => (
@@ -538,7 +540,7 @@ function Digits(props: {
           }}
         >
           <Text fontSize={24} fontWeight="medium" color={theme.foreground}>
-            {value[index] ?? ""}
+            {onScreen ? (value[index] ?? "") : ""}
           </Text>
         </View>
       ))}

@@ -381,3 +381,55 @@ it.effect("a turn cut by a restart goes on while its card stays open", () =>
     Story.projection(threadId, (p) => assert.deepEqual(statuses(p), ["pending"])),
   ),
 );
+
+it.effect(
+  "a card moves its thread's row while the turn goes on, and an ordinary step does not",
+  () =>
+    Effect.suspend(() => {
+      const stamps: Array<string | undefined> = [];
+      const note = Story.shell(threadId, (shell) => void stamps.push(shell.inboxStamp));
+      const look = (access: ForkSecretCardAsk["access"]) =>
+        change(printer, (session) => ({
+          type: "ask",
+          session,
+          change: true,
+          card: { label: "Printer key", reason: "To print labels.", access },
+        }));
+      return accessStory(
+        Story.runningTurn(threadId, "Print the labels"),
+        note,
+        Story.when(ask(printer, { label: "Printer key", access: { enter: "none" } })),
+        note,
+        Story.advance("1 second"),
+        Story.when(press),
+        Story.call(Provider.steerTurn, { threadId }),
+        Story.succeed(Provider.steerTurn),
+        note,
+        Story.advance("1 second"),
+        note,
+        // A number to tap, then an error.
+        Story.when(look({ enter: "none", show: { label: "Tap this number", number: "58" } })),
+        note,
+        Story.advance("1 second"),
+        Story.when(look({ error: "That did not work." })),
+        note,
+        Story.when(
+          change(printer, (session) => ({
+            type: "withdraw",
+            session,
+            revision: 4,
+            done: "Printed",
+          })),
+        ),
+        note,
+        Story.shell(threadId, (shell) => {
+          assert.equal(shell.status, "running");
+          const [before, asked, pressed, waited, number, error, closed] = stamps;
+          assert.isUndefined(before);
+          assert.isUndefined(closed);
+          assert.equal(waited, pressed);
+          assert.equal(new Set([asked, pressed, number, error]).size, 4);
+        }),
+      );
+    }),
+);

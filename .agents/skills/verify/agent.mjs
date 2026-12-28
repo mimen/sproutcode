@@ -77,19 +77,25 @@ async function workOn(server, text) {
     .replaceAll(/ Save it there yourself\..*$/gm, "");
   const picked = [...own.matchAll(/^([A-Z][\w ]{1,23}): (.+)$/gm)].map(([line]) => line);
   const next = NodePath.join(home, "next");
-  for (let tries = 0; !NodeFS.existsSync(next); tries += 1) {
-    if (tries > 600) return `${got} GAVE UP`;
-    await new Promise((done) => setTimeout(done, 100));
-  }
+  const linger = NodePath.join(home, "linger");
   const id = /turn-item:secret-request:[0-9a-f]+/.exec(text)[0];
-  const calls = NodeFS.readFileSync(next, "utf8").split("\n").filter(Boolean);
-  NodeFS.rmSync(next);
   const said = [];
-  for (const call of calls) {
-    const [name, args] = JSON.parse(call.replaceAll("$ID", id));
-    if (args.revision === "$REV") args.revision = Number(/revision (\d+) and/.exec(text)[1]);
-    said.push(await callT3Tool(server, name, args));
-  }
+  // While "linger" is there, the same turn takes one "next" after another.
+  do {
+    for (let tries = 0; !NodeFS.existsSync(next); tries += 1) {
+      if (said.length > 0 && !NodeFS.existsSync(linger))
+        return [got, ...picked, ...said].join(" | ");
+      if (tries > 600) return `${got} GAVE UP`;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    const calls = NodeFS.readFileSync(next, "utf8").split("\n").filter(Boolean);
+    NodeFS.rmSync(next);
+    for (const call of calls) {
+      const [name, args] = JSON.parse(call.replaceAll("$ID", id));
+      if (args.revision === "$REV") args.revision = Number(/revision (\d+) and/.exec(text)[1]);
+      said.push(await callT3Tool(server, name, args));
+    }
+  } while (NodeFS.existsSync(linger));
   return [got, ...picked, ...said].join(" | ");
 }
 

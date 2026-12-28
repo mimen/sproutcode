@@ -48,17 +48,18 @@ import {
   PLAIN_INPUT_CLASS_NAME,
   PLAIN_INPUT_LINE_STYLE,
 } from "../../components/ui/AppText";
+import { useOnScreen } from "../../components/ui/forkSecretReveal";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
 import type { SecretTextInputHandle } from "../../components/ui/SecretTextInput.types";
 import { useDeadlinePassed } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { useCardTyping } from "../../state/fork-card-typing";
 import { refreshForkWaiting } from "../../state/fork-inbox";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
+import { useForkFieldInView } from "../../state/use-fork-field-in-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   AccessButton,
@@ -248,9 +249,9 @@ function OpenCard({
   const now = useThreadListNow([{ snoozedUntil: until }]);
   const snoozed = until !== null && Date.parse(until) > Date.parse(now);
   const stacked = useAccessStacked();
-  // A page scrolls to its field by itself.
+  // In a thread the composer goes while someone types, which a card that fits does not need.
   const inView = (field: ReactNode) =>
-    stacked && !onPage ? (
+    stacked || onPage ? (
       <KeepInView threadKey={scopedThreadKey(environmentId, item.threadId)} cardId={item.id}>
         {field}
       </KeepInView>
@@ -504,14 +505,14 @@ function OpenCard({
   );
 }
 
-/** With large text the card is taller than the space above the keyboard. */
+/** With large text the card is taller than the space above the keyboard and the reply bar. */
 function KeepInView(props: {
   readonly threadKey: string;
   readonly cardId: string;
   readonly children: ReactNode;
 }) {
   const field = useRef<ComponentRef<typeof View>>(null);
-  const typing = useCardTyping(props.threadKey, props.cardId, field);
+  const typing = useForkFieldInView(props.threadKey, props.cardId, field);
   return (
     <View ref={field} collapsable={false} onFocus={typing.start} onBlur={typing.stop}>
       {props.children}
@@ -529,6 +530,7 @@ function Digits(props: {
   readonly onChange: (digits: string) => void;
 }) {
   const { value } = props;
+  const onScreen = useOnScreen();
   const [focused, setFocused] = useState(false);
   return (
     <View>
@@ -553,7 +555,7 @@ function Digits(props: {
               className="font-t3-medium text-2xl text-foreground"
               style={{ fontVariant: ["tabular-nums"] }}
             >
-              {value[index] ?? ""}
+              {onScreen ? (value[index] ?? "") : ""}
             </AppText>
           </View>
         ))}
@@ -563,7 +565,7 @@ function Digits(props: {
         ref={props.onMount}
         accessibilityLabel={props.label}
         className="absolute inset-0"
-        style={{ opacity: 0.02 }}
+        style={{ opacity: 0.02, color: "transparent" }}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"

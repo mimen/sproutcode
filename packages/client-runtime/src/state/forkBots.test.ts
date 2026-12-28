@@ -15,9 +15,11 @@ import {
   forkAttachmentQuestionId,
   forkPriorDrafts,
   forkBackgroundActions,
+  forkInboxMoves,
   forkQuestionsPrompt,
   isForkCommaDraftSnoozed,
 } from "./forkBots.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 
 const now = DateTime.makeUnsafe("2026-11-23T00:00:00.000Z");
@@ -218,4 +220,33 @@ describe("forkQuestionsPrompt", () => {
     expect(forkQuestionsPrompt(null)).toBe("/q");
     expect(forkQuestionsPrompt(undefined)).toBe("/q");
   });
+});
+
+it("reads the Inbox again when a running thread's card changes, and not at every step", () => {
+  const environmentId = EnvironmentId.make("primary");
+  const moves = (updatedAt: string, source: Partial<EnvironmentThreadShell["source"]>) =>
+    JSON.stringify(
+      forkInboxMoves(
+        [
+          {
+            environmentId,
+            id: threadId,
+            botId: null,
+            archivedAt: null,
+            settledOverride: null,
+            unsettledAt: null,
+            updatedAt,
+            source: { pendingRuntimeRequest: null, activeRunId: "run", ...source },
+          } as unknown as EnvironmentThreadShell,
+        ],
+        environmentId,
+      ),
+    );
+  const asked = { inboxStamp: "2026-11-23T00:00:00.000Z@3" };
+  const before = moves("2026-11-23T00:00:00.000Z", asked);
+  expect(moves("2026-11-23T00:00:09.000Z", asked)).toBe(before);
+  expect(moves("2026-11-23T00:00:09.000Z", { inboxStamp: "2026-11-23T00:00:09.000Z@3" })).not.toBe(
+    before,
+  );
+  expect(moves("2026-11-23T00:00:09.000Z", {})).not.toBe(before);
 });

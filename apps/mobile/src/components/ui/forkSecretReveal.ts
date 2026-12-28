@@ -1,28 +1,35 @@
-// fork: access-card. What the eye of a masked field shows.
+// fork: access-card. What a field with something secret in it shows.
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 
-import { isAppActive, subscribeAppState } from "../../lib/appState";
+import { useAppActive } from "../../lib/appState";
 
 /**
- * Hides the value again as soon as the app stops being active. The system then takes a picture of
- * the screen for the app switcher and keeps it on disk.
+ * False from the moment the app stops being active. The system then takes a picture of the screen
+ * for the app switcher and keeps it on disk.
  */
-export function useSecretRevealed() {
-  const [revealed, setRevealed] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the system tells when the app leaves the screen
+export function useOnScreen() {
+  const active = useAppActive();
+  const [focused, setFocused] = useState(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the system tells when the window loses focus
   useEffect(() => {
-    if (!revealed) return;
-    const hide = () => setRevealed(false);
-    const stops = [subscribeAppState(() => isAppActive() || hide())];
     // Android pauses the app only after its window has lost focus, which is closer to the picture.
-    if (Platform.OS === "android") {
-      const blur = AppState.addEventListener("blur", hide);
-      stops.push(() => blur.remove());
-    }
+    if (Platform.OS !== "android") return;
+    const stops = [
+      AppState.addEventListener("blur", () => setFocused(false)),
+      AppState.addEventListener("focus", () => setFocused(true)),
+    ];
     return () => {
-      for (const stop of stops) stop();
+      for (const stop of stops) stop.remove();
     };
-  }, [revealed]);
-  return [revealed, setRevealed] as const;
+  }, []);
+  return active && focused;
+}
+
+/** The eye of a masked field. It closes for good when the app leaves the screen. */
+export function useSecretRevealed() {
+  const onScreen = useOnScreen();
+  const [revealed, setRevealed] = useState(false);
+  if (revealed && !onScreen) setRevealed(false);
+  return [revealed && onScreen, setRevealed] as const;
 }

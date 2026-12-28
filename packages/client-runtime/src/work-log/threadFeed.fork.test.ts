@@ -273,7 +273,26 @@ describe("buildThreadFeed", () => {
     const messages = (cardId: string) =>
       buildThreadFeed([card, answer(cardId)]).filter((entry) => entry.type === "message");
     expect(messages("card")).toHaveLength(0);
-    // Its card is outside the loaded page.
-    expect(messages("another")).toHaveLength(1);
+    // Its card is outside the loaded page. The message is written for the agent, with where the
+    // value is, so it stays hidden there too.
+    expect(messages("another")).toHaveLength(0);
+    for (const answered of [
+      card,
+      { ...card, item: { ...card.item, forkAccess: { line: "Labels" } } },
+    ])
+      for (const entries of [
+        buildThreadFeed([answered, answer("card")]),
+        deriveThreadFeedPresentation(
+          buildThreadFeed([answered, answer("card")]),
+          null,
+          new Set(),
+          new Set(),
+          null,
+          false,
+          undefined,
+          { toolCallVisibility: "zen", revealedMessageId: null },
+        ),
+      ])
+        expect(entries.some((entry) => threadFeedEntryMatchesSource(entry, "card"))).toBe(true);
   });
 });
