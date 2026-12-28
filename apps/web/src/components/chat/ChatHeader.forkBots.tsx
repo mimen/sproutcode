@@ -9,7 +9,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useThreadShell } from "../../state/entities";
 import { useForkBot } from "../../state/forkBots";
-import { ForkBotIcon } from "../Sidebar.forkBots";
+import { ForkBotIcon } from "../ForkBotIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   WorkspaceBreadcrumbItem,

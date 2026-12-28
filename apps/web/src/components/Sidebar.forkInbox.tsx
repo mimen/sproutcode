@@ -5,6 +5,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { InboxIcon, SunIcon } from "lucide-react";
 import { useForkInbox } from "../state/forkInbox";
+import { BotsSidebarItem } from "./bots/BotsSidebarItem";
 import { useInboxDelivery } from "./inbox/inboxDelivery";
 import { Badge } from "./ui/badge";
 import { SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
@@ -53,6 +54,7 @@ export function SidebarInbox({ count }: { count: number }) {
           </Badge>
         )}
       </SidebarMenuButton>
+      <BotsSidebarItem onNavigate={closeMobile} />
     </div>
   );
 }

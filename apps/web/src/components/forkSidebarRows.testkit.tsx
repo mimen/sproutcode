@@ -1,6 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
@@ -17,8 +17,6 @@ import "~/components/ChatView";
 import "~/index.css";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { ForkBotRowLayoutRow } from "~/components/settings/ForkBotRowLayout";
-import { SidebarRowLayoutRow } from "~/components/settings/SidebarRowLayoutRow";
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -78,24 +76,44 @@ const rowOf = (title: string) =>
     .element()
     .closest<HTMLElement>("[data-thread-item], li")!;
 
-it("keeps open bot chats in their own section", async () => {
-  const bot = ThreadId.make("bot-labels");
+it("lists a bot among the threads once the user messages it, and the rest on the Bots page", async () => {
+  const labels = ThreadId.make("bot-labels");
+  await using _app = await openApp([
+    thread("plain", "Plan the trip"),
+    thread("bot-chat", "Tour manager", {
+      botId: "tour-manager",
+      botChatAt: "2026-03-17T19:12:28.000Z",
+    }),
+    thread("bot-labels", "Label manager", { botId: "label-manager" }),
+    thread("owned", "Listen to demos", { ownerBotThreadId: labels }),
+  ]);
+  const item = page.getByTestId("sidebar-bots");
+  await expect.element(item, { timeout: 5_000 }).toBeVisible();
+  await expect.element(page.getByText("Tour manager").first()).toBeVisible();
+  await expect.element(page.getByText("Listen to demos").first()).toBeVisible();
+  expect(page.getByText("Label manager").elements()).toHaveLength(0);
+
+  await userEvent.click(item);
+  await userEvent.click(page.getByRole("link", { name: "Label manager" }));
+  await expect
+    .element(page.getByRole("button", { name: "Thread actions for Label manager" }))
+    .toBeVisible();
+});
+
+it("shows a bot that waits on the user in Needs you, messaged or not", async () => {
   await using _app = await openApp([
     thread("plain", "Plan the trip"),
     thread("bot-labels", "Label manager", {
       botId: "label-manager",
-      botChatAt: "2026-03-17T19:12:28.000Z",
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("request:approve"),
+        kind: "command",
+        createdAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
+      },
     }),
-    thread("owned", "Listen to demos", { ownerBotThreadId: bot }),
   ]);
-  const heading = page.getByTestId("sidebar-bots-header");
-  await expect.element(page.getByText("Plan the trip").first()).toBeVisible();
-  await expect.element(heading, { timeout: 5_000 }).toBeVisible();
+  await expect.element(page.getByTestId("sidebar-needs-header"), { timeout: 5_000 }).toBeVisible();
   await expect.element(page.getByText("Label manager").first()).toBeVisible();
-  const order = [heading.element(), rowOf("Label manager")];
-  expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  // An ordinary thread stays in the ordinary list.
-  expect(rowOf("Plan the trip")).not.toBe(rowOf("Label manager"));
 });
 
 it("offers a thread's bot entries in its row's menu and in its header's", async () => {
@@ -175,133 +193,6 @@ it("marks an open thread's title in its header too", async () => {
       expect.objectContaining({ threadId: "drifted", regenerateTitle: true }),
     ),
   );
-});
-
-const SETTINGS_KEY = "t3code:client-settings:v1";
-const savedSettings = () =>
-  JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<ClientSettings>;
-const forgetSettings = () => ({
-  [Symbol.dispose]: () => localStorage.removeItem(SETTINGS_KEY),
-});
-const HIDDEN_THREAD_ITEMS = [
-  "projectIcon",
-  "pin",
-  "owner:compact",
-  "environment:wide",
-  "branch:wide",
-  "terminals",
-  "subagents",
-  "pullRequest",
-  "issues",
-];
-const THREAD_ROWS = {
-  sidebarRowLayout: {
-    top: ["projectName", "time:wide"],
-    middle: ["title:wrap"],
-    bottom: ["agents"],
-    hidden: HIDDEN_THREAD_ITEMS,
-    keep: [],
-  },
-  sidebarRowLayoutSetAt: "2026-01-01T00:00:00.000Z",
-};
-const HIDDEN_BOT_ITEMS = [
-  "botNextRun",
-  "botGroup",
-  "agents",
-  "projectName",
-  "branch:wide",
-  "pullRequest",
-  "botHubReport",
-];
-
-const button = (name: string) => page.getByRole("button", { name, exact: true });
-const line = (name: string) => page.getByRole("group", { name, exact: true });
-/** Waits until the editor shows an item in this line. */
-const waitForLine = (item: string, to: string) =>
-  vi.waitFor(
-    () => {
-      const chip = document.querySelector<HTMLElement>(`[aria-label="Move ${item}"]`);
-      expect(chip?.dataset.layoutItemLine).toBe(to);
-    },
-    { timeout: 5_000 },
-  );
-/** Sends the arrow key to the item itself, because the app moves focus around while rows redraw. */
-async function moveItem(item: string, key: "ArrowUp" | "ArrowDown", to: string) {
-  const chip = button(`Move ${item}`).element();
-  chip.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-  await waitForLine(item, to);
-}
-
-it("saves what Settings, Bots, Customize moves and hides, and leaves the thread rows alone", async () => {
-  using _settings = forgetSettings();
-  await using _app = await openApp([thread("plain", "Plan the trip")], THREAD_ROWS, {
-    path: "/settings/bots",
-  });
-  await userEvent.click(button("Customize"));
-  await waitForLine("Status line", "hidden");
-  await moveItem("Status line", "ArrowUp", "bottom");
-  for (const to of ["middle", "bottom", "hidden"]) await moveItem("Inbox", "ArrowDown", to);
-  await vi.waitFor(() =>
-    expect(savedSettings().forkBotRowLayoutV2).toEqual({
-      top: ["botIcon", "title:truncate", "spacer", "pin", "time:wide"],
-      middle: [],
-      bottom: ["botStatus"],
-      hidden: ["botAsks", ...HIDDEN_BOT_ITEMS],
-      keep: [],
-    }),
-  );
-  expect(savedSettings()).toMatchObject(THREAD_ROWS);
-});
-
-it("keeps the two row editors' layouts apart, whichever control saves, and across a reload", async () => {
-  using _settings = forgetSettings();
-  await page.viewport(1400, 900);
-  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, ...THREAD_ROWS });
-  const botRows = {
-    top: ["botIcon", "title:truncate", "botAsks", "spacer", "pin", "time:compact"],
-    middle: [],
-    bottom: ["botStatus", "spacer"],
-    hidden: HIDDEN_BOT_ITEMS,
-    keep: ["middle", "bottom"],
-  };
-  const editors = (
-    <>
-      <ForkBotRowLayoutRow />
-      <SidebarRowLayoutRow />
-    </>
-  );
-  {
-    await using _screen = await render(editors);
-    await userEvent.click(button("Customize").first());
-    await waitForLine("Status line", "hidden");
-    await userEvent.dragAndDrop(button("Move Status line"), line("Bottom"));
-    await waitForLine("Status line", "bottom");
-    await userEvent.click(button("Spacer"));
-    await userEvent.click(button("Show Time and status as"));
-    await userEvent.click(page.getByRole("menuitemradio", { name: "Icon only" }));
-    await userEvent.click(page.getByRole("radio", { name: "Same height" }));
-    await vi.waitFor(() => expect(savedSettings().forkBotRowLayoutV2).toEqual(botRows));
-    expect(savedSettings()).toMatchObject(THREAD_ROWS);
-
-    await userEvent.click(button("Done"));
-    await expect.element(line("Hidden"), { timeout: 5_000 }).not.toBeInTheDocument();
-    await userEvent.click(button("Customize").last());
-    await waitForLine("Provider", "bottom");
-    await moveItem("Provider", "ArrowDown", "hidden");
-    await vi.waitFor(() =>
-      expect(savedSettings().sidebarRowLayout).toEqual({
-        ...THREAD_ROWS.sidebarRowLayout,
-        bottom: [],
-        hidden: ["agents", ...HIDDEN_THREAD_ITEMS],
-      }),
-    );
-    expect(savedSettings().forkBotRowLayoutV2).toEqual(botRows);
-  }
-
-  __resetClientSettingsPersistenceForTests();
-  await using _reloaded = await render(editors);
-  await userEvent.click(button("Customize").first());
-  await waitForLine("Status line", "bottom");
 });
 
 it("snoozes a row until a time typed in words", async () => {

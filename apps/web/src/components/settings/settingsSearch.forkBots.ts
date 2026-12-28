@@ -30,14 +30,6 @@ export const FORK_BOTS_SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hub token bearer 1password op reference")],
   },
   {
-    id: "fork-bot-rows",
-    title: msg("Bot rows"),
-    to: "/settings/bots",
-    searchTerms: [
-      msg("customize layout sidebar bot row asks status line next run group hide move"),
-    ],
-  },
-  {
     id: "fork-bots-map",
     title: msg("Bots map"),
     to: "/settings/bots",

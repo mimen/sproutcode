@@ -8,8 +8,6 @@ import {
   type SidebarRowItemId as UpstreamSidebarRowItemId,
 } from "@t3tools/shared/sidebarRowLayout";
 
-import type { ForkBotRowItemId } from "./forkBotRowLayout.ts";
-
 export {
   SIDEBAR_ROW_LINES,
   type DefaultStoredSidebarRowLayout,
@@ -19,7 +17,7 @@ export {
   type StoredSidebarRowLayout,
 } from "@t3tools/shared/sidebarRowLayout";
 
-export type SidebarRowItemId = UpstreamSidebarRowItemId | "pin" | "owner" | ForkBotRowItemId;
+export type SidebarRowItemId = UpstreamSidebarRowItemId | "pin" | "owner";
 
 /** Time and status also takes an icon-only form. */
 export const SIDEBAR_ROW_ITEM_FORMS: Partial<

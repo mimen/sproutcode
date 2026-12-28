@@ -1508,7 +1508,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     forkItems, // fork: bots
     forkLayoutKey, // fork: bots
     needsYou, // fork: bots
-    botsSection, // fork: bots
+    forkInbox, // fork: bots
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
@@ -1545,7 +1545,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // fork: bots
   const { searchableThreads, forkRow, withForkBotMenu } = ForkSidebar.useRows(
-    { needsYou, botsSection, projectByKey, rowLayout },
+    { needsYou, forkInbox, projectByKey, rowLayout },
     { threads: upstreamSearchableThreads, dropping: optimisticDrop !== null },
   );
 
@@ -1944,11 +1944,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (readRouteThreadKey(router) !== threadKey) return null;
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
-    const settledKeys = ForkSidebar.passedOver(
-      settledThreadKeysRef.current,
-      sectionByThreadKey,
-      threadKey,
-    ); // fork: bots
+    const settledKeys = settledThreadKeysRef.current;
     const snoozedKeys = snoozedThreadKeysRef.current;
     const anchorKey = routeThreadKey === threadKey ? routeRowThreadKey : null;
     const currentIndex = orderedKeys.indexOf(anchorKey ?? threadKey);
@@ -3876,7 +3872,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onClearSearch={clearThreadSearch}
             />
             {/* fork: inbox */}
-            <SidebarInbox count={botsSection.inboxTotal} />
+            <SidebarInbox count={forkInbox.total} />
             {scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
@@ -4385,10 +4381,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       // fork: bots
-                      const forkMarker = forkSectionMarker(item.marker, needsYou, {
-                        section: botsSection,
-                        onOpenThread: navigateToThread,
-                      });
+                      const forkMarker = forkSectionMarker(item.marker, needsYou);
                       if (forkMarker !== null) {
                         items.push(forkMarker);
                         continue;

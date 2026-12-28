@@ -14,7 +14,7 @@ import {
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import { needsUserInput } from "@t3tools/client-runtime/state/thread-status"; // fork: inbox
-import { dropsAboveThreads } from "./Sidebar.forkBots.logic"; // fork: bots
+import { dropsAboveThreads } from "./Sidebar.forkNeedsYou.logic"; // fork: bots
 import * as React from "react";
 import { type M, mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
@@ -211,14 +211,11 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 
 // Snoozed rows cannot accept drops without a wake time. Working rows only drag out as chat context.
 
-export type SidebarSection = ThreadListSection | "bots" | "needs"; // fork: bots
+export type SidebarSection = ThreadListSection | "needs"; // fork: bots
 
 const SIDEBAR_MARKER_PREFIX = "sidebar-marker-";
 
 export type SidebarListMarker =
-  | "bots-header" // fork: bots
-  | "bots-end" // fork: bots
-  | `bot-group:${string}` // fork: bots
   | "needs-header" // fork: bots
   | "pinned-header"
   | "active-placeholder"
@@ -347,7 +344,7 @@ export function resolveSidebarDropTarget(
   let listsGroup = active.kind === "group" || active.group !== undefined;
   let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
-    if (item.kind === "thread" && (item.section === "bots" || item.section === "needs")) continue; // fork: bots
+    if (item.kind === "thread" && item.section === "needs") continue; // fork: bots
     if (item.kind === "marker") {
       if (item.marker === "pinned-divider") currentSection = "active";
       else if (

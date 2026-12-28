@@ -65,11 +65,15 @@ try {
     new URL(cold.url()).pathname,
   );
 
-  // Where each name starts, read off the screen. A group that starts further right than the lone bot
-  // above it looks like that bot's child, whatever the code calls it.
+  // Read while a thread is open: the Bots page has an address of its own.
+  const environment = new URL(page.url()).pathname.split("/")[1];
+
+  // Where each name starts, read off the screen. A group below a lone bot that starts further right
+  // looks like that bot's child, whatever the code calls it.
   await page
-    .getByText("All bots", { exact: true })
-    .or(page.getByText("Show all"))
+    .getByTestId("sidebar-bots")
+    // Before the Bots page, every bot was in a panel beside the sidebar.
+    .or(page.getByText("All bots", { exact: true }))
     .first()
     .click({ timeout: 3000 })
     .catch(() => undefined);
@@ -82,18 +86,16 @@ try {
       .first()
       .boundingBox({ timeout: 4000 })
       .catch(() => null);
-    return box ? Math.round(box.x) : null;
+    return box && { x: Math.round(box.x), y: Math.round(box.y) };
   };
   const [lone, group] = [await start("Bot Doctor"), await start("Finance")];
   right(
     "a group of bots doesn't look nested under the bot above it",
-    lone !== null && group !== null && group <= lone + 4,
+    lone !== null && group !== null && (group.y < lone.y || group.x <= lone.x + 4),
     { "Bot Doctor starts at": lone, "Finance starts at": group },
   );
 
-  await page.goto(
-    `http://127.0.0.1:${port}/${new URL(page.url()).pathname.split("/")[1]}/${threads["expense-organizer"]}`,
-  );
+  await page.goto(`http://127.0.0.1:${port}/${environment}/${threads["expense-organizer"]}`);
   const box = page.locator("[contenteditable=true], textarea").filter({ visible: true }).last();
   await box.click({ timeout: 15_000 });
   const ask = {

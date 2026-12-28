@@ -273,7 +273,9 @@ When a project thread has context worth keeping, choose **Bots → Make this thr
 
 #### Bots
 
-A bot's brief lives in a folder you choose. Find bots in the sidebar on desktop and web or in the Bots tab on mobile. Open **All bots** beside the sidebar to search by name or browse a group. Each team has its own heading, even when its lead reports to another bot. <!-- features: bots bot-rails bots-tab -->
+A bot's brief lives in a folder you choose. Open **Bots** in the sidebar on desktop and web, or the Bots tab on mobile, to find one by name or by group. Message a bot and it joins your threads until you settle it. <!-- features: bots bots-tab -->
+
+The dots beside **Bots** show how many agents are running. The page lists what they're working on and which bot is behind it, including helpers its threads started.
 
 - Group bots under a parent and open the map to see which bots hand work to each other.
 - Open **Bots** in a thread's menu to choose collaborators. Collaborators share a thread. Each gets one note about new activity on its next run. <!-- features: owner-item collab -->
