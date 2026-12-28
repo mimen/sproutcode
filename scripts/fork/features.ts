@@ -61,6 +61,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       "apps/server/stories/ForkSecretCards.story.ts",
       `${server}/secrets/forkSecretCardAnswer.test.ts`,
+      `${server}/mcp/forkSecretCards.test.ts`,
+      `${runtime}/work-log/threadFeed.fork.test.ts`,
       `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
     ],
