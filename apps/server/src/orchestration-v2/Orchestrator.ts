@@ -20553,7 +20553,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // fork: inbox, comma-drafts, title-drift
         if (Fork.isForkRecordCommand(command)) {
           yield* dispatchForkRecord(command, emit(events, command), mapDispatchError(command));
-          // fork: secure-cards. A card's answer and the message that carries it share one commit.
+          // fork: secure-cards. See cardWake.
           const asError = mapDispatchError(command);
           const wake = yield* asError(Fork.cardWake(command, projectionStore, providerSessions));
           if (wake) yield* dispatchMessage(wake.message, events, effects, wake.options);
