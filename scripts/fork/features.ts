@@ -102,6 +102,20 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [`${v2}/ThreadFind.test.ts`],
   },
   {
+    id: "inbox-updates",
+    does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
+    labels: ["inbox-updates"],
+    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    also: [
+      "packages/contracts/src/forkUpdates.test.ts",
+      `${runtime}/state/forkInboxUpdates.test.ts`,
+      `${runtime}/state/forkInboxStream.test.ts`,
+      "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
+      "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
+      "apps/server/stories/ForkInboxTalk.story.ts",
+    ],
+  },
+  {
     id: "inbox-status",
     does: "A thread with an open question still reads as Working, and counts in the Inbox.",
     labels: ["inbox"],
@@ -124,14 +138,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-web",
-    does: "Questions are cards on the web and desktop, and the composer answers the one attached to it.",
+    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/threadRequests.test.ts`,
       `${web}/inbox/InboxCalendar.browser.test.tsx`,
       `${web}/inbox/inboxEntryMenu.test.ts`,

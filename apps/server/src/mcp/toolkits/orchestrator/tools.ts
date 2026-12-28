@@ -62,7 +62,8 @@ import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "../../ThreadMetadataMcpService.ts";
-import * as ForkTools from "./forkToolDescriptions.ts"; // fork: scheduled-task-gate-script, bots, secure-cards
+import { forkScheduleTaskDescription, forkThreadSendDescription } from "./forkToolDescriptions.ts"; // fork: scheduled-task-gate-script, bots
+import { forkRequestSecretDescription } from "./forkToolDescriptions.ts"; // fork: secure-cards
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -411,15 +412,15 @@ export const OrchestratorToolkit = Toolkit.make(
   TaskCancelTool,
   WorkflowStopTool,
   BackgroundWaitTool,
-  ForkTools.forkScheduleTaskDescription(ScheduleTaskTool), // fork: scheduled-task-gate-script
+  forkScheduleTaskDescription(ScheduleTaskTool), // fork: scheduled-task-gate-script
   ListScheduledTasksTool,
   DeleteScheduledTaskTool,
-  ForkTools.forkRequestSecretDescription(RequestSecretTool), // fork: secure-cards
+  forkRequestSecretDescription(RequestSecretTool), // fork: secure-cards
   CreateThreadsTool,
   ThreadListTool,
   ThreadReadTool,
   ThreadUpdateTool,
-  ForkTools.forkThreadSendDescription(ThreadSendTool), // fork: bots
+  forkThreadSendDescription(ThreadSendTool), // fork: bots
   ThreadWaitTool,
   ThreadInterruptTool,
   ThreadForceStopTool,

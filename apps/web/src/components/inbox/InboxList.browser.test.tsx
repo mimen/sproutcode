@@ -1,5 +1,6 @@
 import "~/index.css";
 
+import { placeForkInbox } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -167,9 +168,8 @@ describe("InboxList right-click menu", () => {
           selected={null}
           settled={null}
           onSelect={() => {}}
-          updates={[]}
-          updatesOpen={false}
-          onUpdates={() => {}}
+          placed={placeForkInbox({ open: [openEntry], updates: [] }, NOW_MS)}
+          onUpdate={() => {}}
           onEntryContextMenu={makeContextMenuHandler(onAction)}
         />
       </div>,
@@ -225,6 +225,10 @@ describe("InboxList right-click menu", () => {
           }}
           bots={bots}
           selected={null}
+          quiet={[]}
+          asked={[]}
+          onUpdate={() => {}}
+          onReadQuiet={() => {}}
           onSelect={() => {}}
           onWake={() => {}}
           onTakeBack={() => {}}

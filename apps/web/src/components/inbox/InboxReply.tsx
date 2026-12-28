@@ -4,6 +4,7 @@ import { ArrowUpIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import type { DraftId } from "../../composerDraftStore";
+import { ComposerBanner } from "../chat/ComposerBanner";
 import { ComposerSurface, composerMainSurfaceClassName } from "../chat/ComposerSurface";
 import { ForkInboxComposer } from "../chat/ForkInboxComposer";
 
@@ -23,6 +24,10 @@ export function InboxReply(props: {
   /** Names what it replies to, inside the box, where that is not the page itself. */
   about?: ReactNode;
   autoFocus?: boolean;
+  /** In place of "Reply to". */
+  placeholder?: string | undefined;
+  /** What can be done without words, on top of the box. */
+  choices?: ReactNode;
 }) {
   const gt = useGT();
   const formRef = useRef<HTMLFormElement>(null);
@@ -34,6 +39,11 @@ export function InboxReply(props: {
   return (
     <ComposerSurface.Shell>
       <ComposerSurface.Host>
+        {props.choices && (
+          <ComposerBanner.Attachment>
+            <ComposerBanner.Root>{props.choices}</ComposerBanner.Root>
+          </ComposerBanner.Attachment>
+        )}
         <form
           ref={formRef}
           data-chat-composer-form="true"
@@ -53,7 +63,7 @@ export function InboxReply(props: {
                 environmentId={props.threadRef.environmentId}
                 threadId={props.threadRef.threadId}
                 ariaLabel={label}
-                placeholder={label}
+                placeholder={props.placeholder ?? label}
                 disabled={props.disabled}
                 value={props.value}
                 onChange={props.onChange}

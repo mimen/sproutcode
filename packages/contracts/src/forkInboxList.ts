@@ -4,8 +4,9 @@ import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./
 import { ForkBotItemId } from "./forkBots.ts";
 import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
-import { ForkBotItemDue, ForkBotUpdate, ForkInboxFactFields } from "./forkInboxFacts.ts";
+import { ForkBotItemDue, ForkInboxFactFields } from "./forkInboxFacts.ts";
 import { ForkInboxTalkRun } from "./forkInboxTalk.ts";
+import { ForkOpenedUpdate, ForkUpdateRowFields, ForkUpdateVerdict } from "./forkUpdates.ts";
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 
 /** Starts the `botId` of a thread that is no bot. Installed apps drop a list with a row without one. */
@@ -56,7 +57,7 @@ export const ForkInboxRow = Schema.Struct({
 export type ForkInboxRow = typeof ForkInboxRow.Type;
 
 export const ForkInboxUpdateRow = Schema.Struct({
-  ...ForkBotUpdate.fields,
+  ...ForkUpdateRowFields,
   threadId: ThreadId,
   botId: TrimmedNonEmptyString,
 });
@@ -73,6 +74,8 @@ export const ForkInboxListResult = Schema.Struct({
   today: Schema.optional(ForkTodayRow),
   rows: Schema.Array(ForkInboxRow),
   updates: Schema.Array(ForkInboxUpdateRow),
+  /** What the user wants more or less of, newest first. */
+  verdicts: Schema.optional(Schema.Array(ForkUpdateVerdict)),
   /** Unread only. Absent from a server without them. */
   briefings: Schema.optional(Schema.Array(ForkInboxBriefingRow)),
   /** Open entries past the size limit, which the list has to admit to. */
@@ -110,6 +113,8 @@ export const ForkInboxItemInput = Schema.Struct({ threadId: ThreadId, key: Trimm
 /** Everything one entry shows once opened, or null when no such version exists any more. */
 export const ForkInboxItemResult = Schema.Struct({
   item: Schema.NullOr(OrchestrationV2TurnItem),
+  /** In place of `item`, for a key made by `forkUpdateKey`. */
+  update: Schema.optional(ForkOpenedUpdate),
   /** `live`, `message` or `not_resumable`; absent on a draft or secret. */
   responseCapability: Schema.optional(Schema.Literals(["live", "message", "not_resumable"])),
   /** What the bot said before a question that carries no context of its own. */

@@ -65,6 +65,40 @@ export function useForkAnswerFiles(
     keys,
     blocked: preparing || (hasFiles && !environment?.serverConfig),
     counts,
+    ...answerFiles(ref, entries),
+  };
+}
+
+/** The files of an answer as they are now, for a press that has no component of its own. */
+export function readForkAnswerFiles(
+  ref: ScopedThreadRef,
+  requestId: RuntimeRequestId,
+  questionIds: readonly string[],
+) {
+  const { draftsByThreadKey } = useComposerDraftStore.getState();
+  return answerFiles(
+    ref,
+    questionIds.map((id) => {
+      const key = forkAnswerDraftId(ref.environmentId, ref.threadId, requestId, id);
+      const draft = draftsByThreadKey[key] ?? null;
+      return { key, id, draft, files: draft ? [...draft.images, ...draft.files] : [] };
+    }),
+  );
+}
+
+type Draft = ReturnType<typeof useComposerDraftStore.getState>["draftsByThreadKey"][string] | null;
+
+function answerFiles(
+  ref: ScopedThreadRef,
+  entries: readonly {
+    readonly key: DraftId;
+    readonly id: string;
+    readonly draft: Draft;
+    readonly files: (NonNullable<Draft>["images"][number] | NonNullable<Draft>["files"][number])[];
+  }[],
+) {
+  const { environmentId } = ref;
+  return {
     clear() {
       for (const { key, draft } of entries) {
         if (

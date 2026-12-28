@@ -77,13 +77,9 @@ const UpstreamPanel = memo(function ComposerPendingUserInputPanel({
 });
 
 // fork: inbox
-export const ComposerPendingUserInputPanel = ({
-  forkInline,
-  forkReadingContext,
-  ...props
-}: PendingUserInputPanelProps & Fork.ForkQuestionPlace) => (
-  <Fork.ForkQuestionPanel panel={UpstreamPanel} {...{ props, forkInline, forkReadingContext }} />
-);
+export const ComposerPendingUserInputPanel = (
+  props: PendingUserInputPanelProps & Fork.ForkQuestionPlace,
+) => <Fork.ForkQuestionPanel panel={UpstreamPanel} props={props} />;
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   prompt,

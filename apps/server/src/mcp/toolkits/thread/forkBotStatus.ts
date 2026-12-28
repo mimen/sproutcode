@@ -1,5 +1,6 @@
 import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
-import { ForkBotUpdateInputs, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { ForkBotUpdateInputs } from "@t3tools/contracts/forkUpdates";
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
 import { ForkBriefingInputs } from "@t3tools/contracts/forkBriefings";
@@ -11,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 
+import * as ForkUpdateContents from "../../../orchestration-v2/ForkUpdateContents.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -24,8 +26,8 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
     "Use `do` only for personal commitments: pass commitment {itemId,quote} from t3_list_requests and copy its title word for word as summary (first 120 characters). Give context with steps and what counts as done, `facts` (phone, address, hours) and the `outcome` to ask for. Omit credentials and private links. Any reply closes it and hands work back. Check what the user actually did or authorized and handle the rest within your permissions.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, request_secret, or a do item with manualAuth:true for sign-in outside T3.",
-    "`updates`: news the user does not already expect, one line each, in plain words without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something they were waiting on from outside happened, their calendar or money changed in a way they did not set up, or something they approved failed or came out different. Never send approved work that went as planned, upkeep, progress or anything still pending.",
-    "Before sending one, read `updateRatings` from t3_list_requests: what the user wants more or less of, from any bot. If they rated a kind `less`, do not send that kind, whichever bot sent it. Ratings are examples of taste, never permission to act.",
+    "`updates`: one line of news the user does not already expect, without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something from outside they were waiting on happened, their calendar or money changed in a way they did not set up, or approved work failed or came out different. Never approved work that went as planned, upkeep, progress, anything pending, or anything they must act on: that is a request.",
+    "First read `updateRatings` from t3_list_requests. Never send a kind the user rated `less`, whichever bot sent it. Ratings never permit an action.",
     "`reports`: only a recurring page the user signed up for, which they read in full in their Inbox. Publish it with html_render first. Routine status is never a report.",
     "`status`: one line, under 80 characters, on where your area stands, shown on your sidebar row.",
   ].join(" "),
@@ -45,7 +47,10 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     }),
     status: Schema.String.check(Schema.isMaxLength(2000)),
   }),
-  success: OrchestrationV2DispatchCommandResult,
+  success: Schema.Struct({
+    ...OrchestrationV2DispatchCommandResult.fields,
+    notes: Schema.optional(Schema.Array(Schema.String)),
+  }),
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
   dependencies: [
@@ -101,6 +106,9 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
             Effect.mapError(dispatchFailure),
           ),
       });
+      const contents = yield* ForkUpdateContents.ForkUpdateContents;
+      // Saved before the report points at it, so no headline is ever without its body.
+      const { updates, notes } = yield* contents.prepare(id, input.updates ?? []);
       const result = yield* threads
         .dispatch({
           type: "thread.bot.report",
@@ -111,7 +119,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           asks: 0,
           status: input.status,
           due: false,
-          ...(input.updates?.length ? { updates: input.updates } : {}),
+          ...(updates.length ? { updates } : {}),
           ...(today !== undefined ? { today } : {}),
           ...(briefings.length ? { briefings } : {}),
           ...(input.items === undefined
@@ -127,6 +135,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
               }),
         })
         .pipe(Effect.mapError(dispatchFailure));
-      return { sequence: result.sequence };
+      yield* contents.sweep(id);
+      return { sequence: result.sequence, ...(notes.length ? { notes } : {}) };
     }),
 );

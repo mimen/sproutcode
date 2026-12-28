@@ -3,6 +3,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkInboxThreadSource, isForkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 import type { ForkTodayRow } from "@t3tools/contracts/forkToday";
+import type { ForkUpdateVerdict } from "@t3tools/contracts/forkUpdates";
 import type { ForkBot } from "@t3tools/contracts/forkBots";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,12 @@ import { effectiveSnoozed } from "./threadSettled.ts";
 const newestUpdateFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
   right.at.localeCompare(left.at) || left.id.localeCompare(right.id);
 
+/** What a read needs of an entry. An update takes this shape through `forkInboxUpdateItem`. */
+type ForkInboxReadable = Pick<
+  ForkInboxEntry,
+  "environmentId" | "threadId" | "key" | "type" | "talk"
+>;
+
 type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
   "inboxList" | "inboxItem" | "inboxHistory" | "inboxBriefings"
@@ -52,7 +59,7 @@ export function createForkInboxListAtoms(input: {
   const { queries } = input;
   const listAtom = (environmentId: EnvironmentId) =>
     queries.inboxList({ environmentId, input: {} });
-  const itemAtom = (entry: ForkInboxEntry | ForkInboxHistoryEntry) =>
+  const itemAtom = (entry: Pick<ForkInboxReadable, "environmentId" | "threadId" | "key">) =>
     queries.inboxItem({
       environmentId: entry.environmentId,
       input: { threadId: entry.threadId, key: entry.key },
@@ -61,6 +68,7 @@ export function createForkInboxListAtoms(input: {
   const inboxAtom = Atom.make((get) => {
     const entries: ForkInboxEntry[] = [];
     const updates: ForkInboxUpdateEntry[] = [];
+    const verdicts: ForkUpdateVerdict[] = [];
     const briefings: ForkInboxBriefingEntry[] = [];
     const issues: (ForkTodayRow & { readonly environmentId: EnvironmentId })[] = [];
     let more = 0;
@@ -73,6 +81,7 @@ export function createForkInboxListAtoms(input: {
         issues.push({ ...value.today, environmentId });
       for (const row of value?.rows ?? []) entries.push({ ...row, environmentId });
       for (const update of value?.updates ?? []) updates.push({ ...update, environmentId });
+      verdicts.push(...(value?.verdicts ?? []));
       for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
       more += value?.more ?? 0;
       const answered =
@@ -119,6 +128,7 @@ export function createForkInboxListAtoms(input: {
       ...(putOff.length ? { putOff } : {}),
       ...(issues.length ? { issues: issues.sort(byNewest) } : {}),
       updates: updates.sort(newestUpdateFirst),
+      ...(verdicts.length ? { verdicts } : {}),
       briefings: briefings.sort(byNewest),
       more,
       reach: forkInboxReach(machines),
@@ -204,7 +214,7 @@ export function createForkInboxListAtoms(input: {
      * Reads an entry again now, and every few seconds while its bot has it: what the bot is doing
      * changes without anything on the thread's own row changing. Only for the entry on screen.
      */
-    watchItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry): () => void {
+    watchItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxReadable): () => void {
       const item = itemAtom(entry);
       registry.refresh(item);
       if (!entry.talk?.waitingSince) return () => undefined;
@@ -233,7 +243,7 @@ export function createForkInboxListAtoms(input: {
       };
     },
     /** Reads an entry a finger is moving towards, so it is there when the page arrives. */
-    warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxEntry): void {
+    warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxReadable): void {
       if (entry.type === "wait") return;
       const release = registry.mount(itemAtom(entry));
       setTimeout(release, WARM_MS);
@@ -305,7 +315,7 @@ export function forkInboxUpdatesPage(
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, putOff, updates, briefings, more, reach, issues }: ForkInboxData,
+  { entries, putOff, updates, verdicts, briefings, more, reach, issues }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
   held?: ForkInboxHeld,
@@ -333,6 +343,7 @@ export function viewForkInbox(
     updates: closed.size
       ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
       : updates,
+    ...(verdicts ? { verdicts } : {}),
     /** Unread reports. They ask nothing, so no count of what is open includes them. */
     briefings: closed.size
       ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))

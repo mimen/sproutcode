@@ -35,7 +35,7 @@ import {
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { InboxFilterIcon, InboxFilterPicker } from "./InboxFilter";
-import { inboxFilterShortcut, opensInboxFilter } from "./inboxShortcuts";
+import { inboxCommandOf, inboxShortcut } from "./inboxShortcuts";
 
 type Choices<T extends string> = readonly (readonly [T, string])[];
 
@@ -137,7 +137,8 @@ export function InboxListTop(props: {
   };
   const filterable = props.open.length > 0 || filters.length > 0;
   const onKeyDown = useStableCallback((event: globalThis.KeyboardEvent) => {
-    if (!filterable || !opensInboxFilter(event, keybindings)) return;
+    if (!filterable || inboxCommandOf(event, keybindings, { updateOpen: false }) !== "inbox.filter")
+      return;
     event.preventDefault();
     pick(null, null);
   });
@@ -171,7 +172,7 @@ export function InboxListTop(props: {
     props.onSearch("");
     setSearching(false);
   };
-  const shortcut = inboxFilterShortcut(keybindings);
+  const shortcut = inboxShortcut(keybindings, "inbox.filter");
   const word = searching ? "sr-only" : "sr-only @3xs/list:not-sr-only";
   return (
     <>

@@ -26,6 +26,16 @@ import {
 import { forkInboxItemRequestId, isForkInboxItemRequest } from "@t3tools/contracts/forkInbox";
 import { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import { ForkOffered } from "@t3tools/contracts/forkCalendar";
+import {
+  findForkUpdate,
+  type ForkBotUpdate,
+  type ForkOpenedUpdate,
+  type ForkUpdateContent,
+  forkUpdateRow,
+  type ForkUpdateVerdict,
+  forkUpdateVerdicts,
+  isForkUpdateKey,
+} from "@t3tools/contracts/forkUpdates";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -50,6 +60,7 @@ import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard } from "./ForkSecretCards.ts";
 import { talkRunOf } from "./ForkInboxTalk.ts";
+import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
   inboxItemCategory,
@@ -93,6 +104,19 @@ function rowTalk(json: string | null): Pick<ForkInboxRow, "talk"> {
   if (!talk) return {};
   const { id, waitingSince, news } = talk;
   return { talk: { id, ...(waitingSince ? { waitingSince } : {}), ...(news ? { news } : {}) } };
+}
+
+const VERDICT_LIMIT = 200;
+/** The last word on each kind of news from each bot, newest first. */
+function newestVerdicts(verdicts: readonly ForkUpdateVerdict[]) {
+  const known = new Set<string>();
+  return verdicts
+    .toSorted((left, right) => right.at.localeCompare(left.at))
+    .filter(({ botId, kind }) => {
+      const about = `${botId}\n${kind?.toLowerCase() ?? ""}`;
+      return !known.has(about) && known.add(about);
+    })
+    .slice(0, VERDICT_LIMIT);
 }
 
 const awake = (until: string | null | undefined, nowMs: number) =>
@@ -201,9 +225,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     };
   };
 
-  const botReports = (which: Statement.Fragment) => sql<BotRow>`
+  // The list shows rows alone. What the user cleared never leaves the server.
+  const listedReport = sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates')`;
+  const wholeReport = sql`json_extract(t.payload_json, '$.botReport')`;
+  const botReports = (which: Statement.Fragment, report = wholeReport) => sql<BotRow>`
     SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
-      coalesce(json_extract(t.payload_json, '$.botReport'), 'null') AS report
+      coalesce(${report}, 'null') AS report
     FROM orchestration_v2_projection_threads t
     WHERE ${keptThread} AND ${isBot} AND ${which}
     ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
@@ -214,7 +241,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     const nowMs = DateTime.toEpochMillis(now);
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
-      botReports(sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`),
+      botReports(
+        sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`,
+        listedReport,
+      ),
       sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           ${sourceId} AS "botId", r.created_at AS at,
@@ -270,6 +300,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
 
     const rows: Array<ForkInboxRow> = [];
     const updates: Array<ForkInboxListResult["updates"][number]> = [];
+    const verdicts: Array<ForkUpdateVerdict> = [];
     const briefings: Array<ForkInboxBriefingRow> = [];
     const asked = new Set<string>();
     const started = new Set<ThreadId>();
@@ -302,7 +333,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         today = { ...decoded.today, threadId, botId };
       if (decoded?.resolvedItems?.length)
         resolved.set(id, new Set(decoded.resolvedItems.map(({ itemId }) => itemId)));
-      for (const update of decoded?.updates ?? []) updates.push({ ...update, threadId, botId });
+      for (const update of decoded?.updates ?? [])
+        updates.push({ ...forkUpdateRow(update), threadId, botId });
+      if (decoded) verdicts.push(...forkUpdateVerdicts(decoded));
       for (const briefing of unreadForkBriefings(decoded?.briefings))
         briefings.push({ ...briefing, threadId, botId });
       for (const item of decoded?.items ?? []) {
@@ -374,6 +407,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         startedThreadId && open.has(startedThreadId) ? { ...row, startedThreadId } : row,
       ),
       updates,
+      ...(verdicts.length ? { verdicts: newestVerdicts(verdicts) } : {}),
       ...(briefings.length ? { briefings } : {}),
       more: [questions, drafts, secrets].reduce(
         (sum, source) => sum + Math.max(0, source.length - LIMIT),
@@ -481,10 +515,48 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       : { key: asked?.key };
   });
 
+  const openUpdate = Effect.fn("ForkInboxIndex.openUpdate")(function* (
+    threadId: ThreadId,
+    update: ForkBotUpdate,
+  ) {
+    const { content: _content, earlier = [], detail: _type, ...row } = update;
+    const contents = yield* readForkUpdateContents(sql, threadId, [
+      update.id,
+      ...earlier.map(({ id }) => id),
+    ]).pipe(
+      Effect.tapError((cause) => Effect.logWarning("inbox: update content unread", { cause })),
+      Effect.orElseSucceed(() => new Map<string, ForkUpdateContent>()),
+    );
+    return {
+      ...row,
+      ...contents.get(update.id),
+      ...(earlier.length
+        ? {
+            earlier: earlier.map((entry) => {
+              const body = contents.get(entry.id)?.body;
+              return body ? { ...entry, body } : entry;
+            }),
+          }
+        : {}),
+    } satisfies ForkOpenedUpdate;
+  });
+
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
     const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
     const report = bot && Option.getOrUndefined(decodeReport(bot.report));
+    if (isForkUpdateKey(input.key)) {
+      const update = findForkUpdate(report, input.key);
+      if (!update) return { item: null } satisfies ForkInboxItemResult;
+      const { awaiting, waitingSince } = update.talk ?? {};
+      const run = waitingSince && awaiting ? yield* talkRun(threadId, awaiting) : undefined;
+      return {
+        item: null,
+        update: yield* openUpdate(threadId, update),
+        ...(run ? { talkRun: run } : {}),
+        talks: true,
+      } satisfies ForkInboxItemResult;
+    }
     const about = (
       question: OrchestrationV2UserInputQuestion | undefined,
       key: string,

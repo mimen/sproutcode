@@ -289,9 +289,12 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
-- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to go to it in the conversation.
+- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to read it in the conversation and answer it on the composer.
+- A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request.
+- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. Typed words go to the agent and leave the question open.
 - A password, key or code an agent asks for has no time limit. The secure card stays open after the agent's turn, through other messages and restarts, until you answer or decline it or the agent takes it back. Your answer wakes the agent. <!-- features: secure-cards -->
 - Pick **Quick** in the filter for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
+- Updates that need nothing from you share the list with requests. Up to five recent ones sit under **Good to know**, one about an open request sits beside it, and the rest wait in **Quiet updates**. On desktop and web, each opens with its text, picture, video, file, chart or payment, and one key deals with it: `Space` for **Got it**, `P` for lower priority, `L` for less like this, `M` for more. Type to ask about it, and it comes back with the answer. <!-- features: inbox-updates -->
 - On desktop and web, **Filter** (or `F`) narrows the Inbox to a department, bot, thread, project or machine. **Group** and **Sort** arrange what is left, with a bot's own threads under it. What you set shows as chips above the list. Reports, snoozed items and History are under **More**.
 - On desktop and web, drag the edge of the list to make it wider or narrower. The app remembers the width.
 - Rate a bot's reports to help it decide what to send next.

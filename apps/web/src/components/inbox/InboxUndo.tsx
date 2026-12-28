@@ -2,45 +2,79 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxUndoesIn } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { useGT } from "gt-react";
-import { Undo2Icon } from "lucide-react";
+import { ArrowDownIcon, CheckIcon, ThumbsDownIcon, ThumbsUpIcon, Undo2Icon } from "lucide-react";
 
-import { isMacPlatform } from "../../lib/utils";
+import { cn } from "../../lib/utils";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 import { inboxSession } from "./inboxSession";
+import { inboxShortcut } from "./inboxShortcuts";
+import { standingInboxDone, undoInbox, useInboxUpdateDone } from "./inboxUpdateDone";
+
+const ICONS = {
+  gotIt: <CheckIcon aria-hidden className="size-3.5 shrink-0" />,
+  lower: <ArrowDownIcon aria-hidden className="size-3.5 shrink-0" />,
+  less: <ThumbsDownIcon aria-hidden className="size-3.5 shrink-0" />,
+  more: <ThumbsUpIcon aria-hidden className="size-3.5 shrink-0" />,
+};
 
 /** One line about what was just done, for as long as it can be taken back. */
-export function UndoStatus({ reading }: { reading: ForkInboxBriefingEntry | null }) {
+export function UndoStatus({
+  reading,
+  keys = false,
+}: {
+  reading: ForkInboxBriefingEntry | null;
+  /** The page has a key for it. */
+  keys?: boolean;
+}) {
   const gt = useGT();
-  const latest = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
-  // The report that is open says it itself, beside the question.
-  const said = useAtomValue(
-    inboxSession.stateAtom,
-    (state) => reading !== null && forkInboxUndoesIn(reading, state),
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const done = standingInboxDone(
+    useInboxUpdateDone((state) => state.done),
+    session,
   );
-  // An update marked less offers its own Undo, in its row.
-  if (!latest || said || latest.kind === "less") return null;
-  const text = {
-    answer: gt`Answered`,
-    dismiss: gt`Dismissed`,
-    send: gt`Sending`,
-    reply: gt`Reply sent`,
-    thread: gt`Thread started`,
-    more: gt`More like this`,
-    done: gt({ context: "a task the user finished" })`Done`,
-  }[latest.kind];
+  const latest = session.pending.at(-1);
+  // The report that is open says it itself, beside the question.
+  const isSaid = reading !== null && forkInboxUndoesIn(reading, session);
+  if (!done && (!latest || isSaid)) return null;
+  const text =
+    latest &&
+    {
+      answer: gt`Answered`,
+      dismiss: gt`Dismissed`,
+      send: gt`Sending`,
+      reply: gt`Reply sent`,
+      thread: gt`Thread started`,
+      more: gt`More like this`,
+      less: gt`Less like this`,
+      lower: gt`Lower priority`,
+      done: gt({ context: "a task the user finished" })`Done`,
+    }[latest.kind];
+  const held = latest?.held ? gt`Sends when reconnected` : null;
+  const said = done ? done.text : (held ?? text);
+  const about = done ? (held ?? done.about) : latest?.label;
+  const key = keys ? inboxShortcut(keybindings, "inbox.undo") : null;
   return (
     <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <span dir="auto" className="min-w-0 truncate">
-        {latest.held ? gt`Sends when reconnected` : text} · {latest.label}
+      {done && ICONS[done.choice]}
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span
+          className={cn("font-medium text-foreground", about ? "shrink-0" : "min-w-0 truncate")}
+        >
+          {said}
+        </span>
+        {about && (
+          <span dir="auto" className="min-w-0 truncate">
+            {about}
+          </span>
+        )}
       </span>
-      <Button
-        size="xs"
-        variant="outline"
-        title={isMacPlatform(navigator.platform) ? "⌘Z" : "Ctrl+Z"}
-        onClick={() => inboxSession.undoLatest()}
-      >
+      <Button size="xs" variant="ghost-muted" onClick={() => undoInbox(session)}>
         <Undo2Icon />
         {gt`Undo`}
+        {key && <Kbd>{key}</Kbd>}
       </Button>
     </div>
   );

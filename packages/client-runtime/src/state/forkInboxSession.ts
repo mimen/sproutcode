@@ -25,6 +25,7 @@ export type ForkInboxSubmissionKind =
   | "thread"
   | "more"
   | "less"
+  | "lower"
   | "done";
 
 /** What the user did with a question, for whoever still shows it. */
@@ -100,6 +101,11 @@ export interface ForkInboxSubmission<Job> {
    * promise stands for one still being prepared, null for one that cannot be sent.
    */
   readonly job?: Job | Promise<Job | null> | undefined;
+  /**
+   * The words alone, stored as not sent until `job` is known. If the app closes before that, they
+   * come back with this reason and wait for the user, since they may mean little without the files.
+   */
+  readonly unready?: { readonly job: Job; readonly reason: string } | null | undefined;
 }
 
 export interface ForkInboxSavedSubmission<Job> {
@@ -153,6 +159,8 @@ interface Waiting<Job> {
   uncertain?: boolean;
   unclear?: number;
   pressedAt: number | undefined;
+  /** Set once the user took it back on the server: it must not be repeated. Called when it is over. */
+  onDropped?: () => void;
 }
 
 /** Words that leave at once are answered, not taken back: stopping the bot is their undo. */
@@ -276,9 +284,11 @@ export function createForkInboxSession<Job = never>(options: {
     }));
     if (!holding) return;
     const saved = Array.from(waiting).flatMap(
-      ([id, { submission, job, attempted, phase, error, uncertain, pressedAt }]) =>
-        job === undefined ||
-        (phase === "failed" && !holding.keepsRefused && submission.kind !== "send")
+      ([id, { submission, job: made, attempted, phase, error, uncertain, pressedAt }]) => {
+        const unready = made === undefined && holding.keepsRefused ? submission.unready : null;
+        const job = made ?? unready?.job;
+        return job === undefined ||
+          (phase === "failed" && !holding.keepsRefused && submission.kind !== "send")
           ? []
           : [
               {
@@ -290,12 +300,15 @@ export function createForkInboxSession<Job = never>(options: {
                 ...(submission.message ? { message: submission.message } : {}),
                 ...(submission.submitted ? { submitted: submission.submitted } : {}),
                 job,
-                attempted,
+                attempted: unready ? false : attempted,
                 ...(submission.kind === "send" ? { pressedAt } : {}),
-                ...(phase === "failed" ? { refused: error ?? "" } : {}),
+                ...(phase === "failed" || unready
+                  ? { refused: (phase === "failed" && error) || (unready?.reason ?? "") }
+                  : {}),
                 ...(phase === "failed" && uncertain ? { unconfirmed: true as const } : {}),
               },
-            ],
+            ];
+      },
     );
     // One write at a time, so an older list never lands on a newer one.
     stored = stored.catch(() => undefined).then(() => holding.save(saved));
@@ -403,6 +416,10 @@ export function createForkInboxSession<Job = never>(options: {
       return returnLate();
     }
     const outcome = await submission.dispatch(isSend ? sendBy(entry) : undefined);
+    if (entry.onDropped) {
+      finish(id, entry);
+      return entry.onDropped();
+    }
     entry.uncertain ||= outcome.type === "unknown";
     if (outcome.type === "sent") return finish(id, entry);
     // Sent again, the person could get it twice.
@@ -520,17 +537,32 @@ export function createForkInboxSession<Job = never>(options: {
       takeBack(...latest);
       return true;
     },
-    /** Takes back what closed only this version, unless it may have left already. */
-    undo(closed: string) {
+    /** Takes back what closed exactly these versions, unless it may have left already. */
+    undo(...closed: readonly string[]) {
       const found = [...waiting].findLast(
         ([, entry]) =>
           canTakeBack(entry) &&
-          entry.submission.closes.length === 1 &&
-          entry.submission.closes[0] === closed,
+          entry.submission.closes.length === closed.length &&
+          entry.submission.closes.every((id) => closed.includes(id)),
       );
       if (!found) return false;
       takeBack(...found);
       return true;
+    },
+    /**
+     * Stops repeating what closed exactly these versions and may have left already. Resolves once no
+     * attempt is on its way, so what takes it back on the server comes after it.
+     */
+    async drop(...closed: readonly string[]) {
+      const found = [...waiting].filter(
+        ([, { phase, submission }]) =>
+          phase !== "failed" &&
+          submission.closes.length === closed.length &&
+          submission.closes.every((id) => closed.includes(id)),
+      );
+      for (const [id, entry] of found)
+        if (entry.phase !== "sending") finish(id, entry);
+        else await new Promise<void>((resolve) => (entry.onDropped = resolve));
     },
     /**
      * Sends what waits out its undo window. With `ending`, the app may be gone before a reply, which

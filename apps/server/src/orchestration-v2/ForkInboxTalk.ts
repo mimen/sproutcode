@@ -167,15 +167,7 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   send: ForkInboxTalkSend,
   store: Store,
 ) {
-  if (
-    command.createdBy !== "user" ||
-    command.senderThreadId ||
-    command.linkedSender ||
-    command.guestMessageId ||
-    command.scheduledTaskId ||
-    command.notification
-  )
-    return yield* Effect.fail("Only the user can reply to an Inbox item.");
+  yield* onlyFromUser(command);
   const { threadId } = command;
   const item = yield* findTalkItem(threadId, send, store);
   if (!item) return { events: [], text: command.text };
@@ -190,26 +182,50 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
     };
   }
   const open = isOpen(item);
+  const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
+  const next = yield* askedTalk(command, send, talk, talkRevision(item), now);
+  return {
+    events: [updated({ ...item, forkTalk: next }, now)],
+    text: messageText(item, send, open),
+  };
+});
+
+export const onlyFromUser = (
+  command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
+) =>
+  command.createdBy !== "user" ||
+  command.senderThreadId ||
+  command.linkedSender ||
+  command.guestMessageId ||
+  command.scheduledTaskId ||
+  command.notification
+    ? Effect.fail("Only the user can reply to an Inbox item.")
+    : Effect.void;
+
+/** An exchange with the user's new words in it, and with the bot from now on. */
+export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
+  command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
+  send: ForkInboxTalkSend,
+  previous: ForkInboxTalk,
+  revision: number,
+  now: DateTime.Utc,
+) {
   if (!send.text.trim() && command.attachments.length === 0)
     return yield* Effect.fail("Write something before sending.");
   const at = DateTime.formatIso(now);
-  const { news: _news, ...talk } = item.forkTalk ?? { id: talkKey(item), messages: [] };
-  const next: ForkInboxTalk = {
+  const { news: _news, ...talk } = previous;
+  return {
     ...say(talk, {
       id: command.messageId,
       from: "user",
       text: send.text.trim(),
       at,
-      revision: Math.min(send.revision ?? talkRevision(item), talkRevision(item)),
+      revision: Math.min(send.revision ?? revision, revision),
       ...(command.attachments.length ? { attachments: command.attachments } : {}),
     }),
     awaiting: command.messageId,
     waitingSince: at,
-  };
-  return {
-    events: [updated({ ...item, forkTalk: next }, now)],
-    text: messageText(item, send, open),
-  };
+  } satisfies ForkInboxTalk;
 });
 
 const isOpen = (item: TalkItem) =>
@@ -246,13 +262,23 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
 });
 
 /** What the bot did to an item the user wrote about, for the item to carry back. */
-export function withBotWord<T extends TalkItem>(
-  item: T,
-  word: { readonly reply?: string | undefined; readonly news: "changed" | "replied" | null },
-  now: DateTime.Utc,
-): T {
+export function withBotWord<T extends TalkItem>(item: T, word: BotWord, now: DateTime.Utc): T {
   const { forkTalk } = item;
-  if (!forkTalk) return item;
+  return forkTalk ? { ...item, forkTalk: botSaid(forkTalk, talkRevision(item), word, now) } : item;
+}
+
+interface BotWord {
+  readonly reply?: string | undefined;
+  readonly news: "changed" | "replied" | null;
+}
+
+/** An exchange once the bot said or did something. */
+export function botSaid(
+  forkTalk: ForkInboxTalk,
+  revision: number,
+  word: BotWord,
+  now: DateTime.Utc,
+): ForkInboxTalk {
   const { waitingSince: _since, awaiting, news, ...talk } = forkTalk;
   const reply = word.reply?.trim();
   const said = reply
@@ -261,19 +287,16 @@ export function withBotWord<T extends TalkItem>(
         from: "bot",
         text: reply,
         at: DateTime.formatIso(now),
-        revision: talkRevision(item),
+        revision,
       })
     : talk;
   // Only what the user asked for comes back as news. A bot tidying its own item stays quiet.
   const fresh = awaiting ? word.news : (news ?? null);
   return {
-    ...item,
-    forkTalk: {
-      ...said,
-      // Until the bot says something, the last words of its run will do.
-      ...(awaiting && !reply ? { awaiting } : {}),
-      ...(fresh ? { news: fresh } : {}),
-    },
+    ...said,
+    // Until the bot says something, the last words of its run will do.
+    ...(awaiting && !reply ? { awaiting } : {}),
+    ...(fresh ? { news: fresh } : {}),
   };
 }
 
@@ -468,23 +491,38 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
   store: Store,
 ) {
   const item = yield* findTalkItem(threadId, { requestId }, store);
-  const talk = item?.forkTalk;
-  if (!item || !talk?.awaiting) return [];
+  if (!item?.forkTalk) return [];
+  const now = yield* DateTime.now;
+  const forkTalk = yield* returnedTalk(threadId, item.forkTalk, talkRevision(item), store, now);
+  return forkTalk ? [updated({ ...item, forkTalk }, now)] : [];
+});
+
+/** An exchange once the run that had it is over, or undefined while nothing changes. */
+export const returnedTalk = Effect.fn("ForkInboxTalk.returned")(function* (
+  threadId: ThreadId,
+  talk: ForkInboxTalk,
+  revision: number,
+  store: Pick<Store, "getThreadRecords" | "getMessagesById">,
+  now: DateTime.Utc,
+): Effect.fn.Return<
+  ForkInboxTalk | undefined,
+  | Effect.Error<ReturnType<Store["getThreadRecords"]>>
+  | Effect.Error<ReturnType<Store["getMessagesById"]>>
+> {
+  if (!talk.awaiting) return undefined;
   const message = (yield* store.getMessagesById(threadId, [talk.awaiting])).get(talk.awaiting);
   const run = message && (yield* readTalkRun(threadId, message, store));
-  const now = yield* DateTime.now;
   const unfinished = talk.messages.at(-1)?.from === "t3";
   if (run && !isOver(run)) {
-    if (talk.waitingSince || !unfinished) return [];
+    if (talk.waitingSince || !unfinished) return undefined;
     // T3 picked the work up again after a restart or a usage limit, so the bot has it after all.
     const { news: _news, ...rest } = talk;
-    const forkTalk = {
+    return {
       ...rest,
       messages: talk.messages.slice(0, -1),
       waitingSince:
         talk.messages.findLast(({ from }) => from === "user")?.at ?? DateTime.formatIso(now),
     };
-    return [updated({ ...item, forkTalk }, now)];
   }
   // A message the run never read goes out again with the next one.
   if (
@@ -492,7 +530,7 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
     (run.status === "completed" || run.status === "failed") &&
     (yield* isUnread(threadId, run, talk.awaiting, store))
   )
-    return [];
+    return undefined;
   if (run?.status === "completed") {
     const returns = talk.waitingSince !== undefined || unfinished;
     const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
@@ -504,28 +542,21 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
       .toSorted((a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt))
       .at(-1)
       ?.text.trim();
-    const back = withBotWord(
-      item,
+    const back = botSaid(
+      talk,
+      revision,
       { reply: words?.slice(0, MAX_BOT_WORDS), news: returns ? "replied" : null },
       now,
     );
-    const { awaiting: _done, ...forkTalk } = back.forkTalk!;
-    return [
-      updated(
-        {
-          ...back,
-          // The change came back before these words did, and may have been seen since.
-          forkTalk: { ...forkTalk, ...(!returns && talk.news ? { news: talk.news } : {}) },
-        },
-        now,
-      ),
-    ];
+    const { awaiting: _done, ...rest } = back;
+    // The change came back before these words did, and may have been seen since.
+    return { ...rest, ...(!returns && talk.news ? { news: talk.news } : {}) };
   }
   // It already changed, so an unfinished run takes nothing from the user; clear awaiting once over.
   if (!talk.waitingSince) {
-    if (run?.status === "queued" || talk.news === "unfinished") return [];
+    if (run?.status === "queued" || talk.news === "unfinished") return undefined;
     const { awaiting: _done, ...rest } = talk;
-    return [updated({ ...item, forkTalk: rest }, now)];
+    return rest;
   }
   const { waitingSince: _since, ...rest } = talk;
   const note =
@@ -536,33 +567,25 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
         : (yield* ranOut(threadId, run, store))
           ? "limited"
           : "failed";
-  return [
-    updated(
-      {
-        ...item,
-        // `awaiting` stays: a retry of the run can still answer.
-        forkTalk: {
-          ...say(rest, {
-            id: `t3:${run?.id ?? talk.awaiting}`,
-            from: "t3",
-            text: "",
-            at: DateTime.formatIso(now),
-            revision: talkRevision(item),
-            note,
-          }),
-          news: "unfinished",
-        },
-      },
-      now,
-    ),
-  ];
+  return {
+    // `awaiting` stays: a retry of the run can still answer.
+    ...say(rest, {
+      id: `t3:${run?.id ?? talk.awaiting}`,
+      from: "t3",
+      text: "",
+      at: DateTime.formatIso(now),
+      revision,
+      note,
+    }),
+    news: "unfinished",
+  };
 });
 
 const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* (
   threadId: ThreadId,
   run: OrchestrationV2Run,
   messageId: MessageId,
-  store: Store,
+  store: Pick<Store, "getThreadRecords">,
 ) {
   if (run.userMessageId === messageId) return false;
   const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
@@ -577,7 +600,7 @@ const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* (
 const ranOut = Effect.fn("ForkInboxTalk.ranOut")(function* (
   threadId: ThreadId,
   run: OrchestrationV2Run,
-  store: Store,
+  store: Pick<Store, "getThreadRecords">,
 ) {
   const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
     turnItemRunIds: [run.id],

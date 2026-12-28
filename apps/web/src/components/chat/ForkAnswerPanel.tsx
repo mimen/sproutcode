@@ -1,0 +1,249 @@
+import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
+import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { Link } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { cn } from "../../lib/utils";
+import type { PendingUserInput } from "../../session-logic";
+import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
+import { InboxNews } from "../inbox/InboxTalk";
+import { Button } from "../ui/button";
+import { ComposerBanner } from "./ComposerBanner";
+import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
+import { ForkAnswerUndo } from "./ForkAnswerUndo";
+import { useForkInputColor } from "./forkInputColor";
+import { skipsChat } from "./forkRequestPlace";
+import { ForkPriorDrafts } from "./ForkPriorDrafts";
+import { ForkRequestActions } from "./ForkRequestRow";
+import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
+import { sendsChoice } from "./useForkThreadAnswers";
+import { usePendingUserInputDraft } from "./usePendingThreadRequests";
+
+type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
+
+/** The request the composer has open, on top of it: its question, its options and the way around. */
+export function ForkAnswerPanel({ questions }: { questions: Questions }) {
+  const { current, request, isBlocked } = questions;
+  const undo = <ForkAnswerUndo />;
+  // One that closed elsewhere stays while the composer holds words for it.
+  if (isBlocked || (!current && !request)) return <Bar>{undo}</Bar>;
+  return (
+    <Bar>
+      <Header questions={questions} />
+      {!questions.isShelved && (
+        <>
+          <Notice questions={questions} />
+          {request && current?.onComposer ? (
+            <Question key={request.questions[0]!.id} questions={questions} request={request} />
+          ) : (
+            current && <Elsewhere item={current} />
+          )}
+        </>
+      )}
+      {undo}
+    </Bar>
+  );
+}
+
+const Bar = ({ children }: { children: ReactNode }) => (
+  <ComposerBanner.Attachment className="not-has-[[data-fork-answer-line]]:hidden">
+    <ComposerBanner.Root variant="info" data-fork-answer-panel>
+      {children}
+    </ComposerBanner.Root>
+  </ComposerBanner.Attachment>
+);
+
+function Header({ questions }: { questions: Questions }) {
+  const gt = useGT();
+  const color = useForkInputColor();
+  const kinds = useInboxKinds();
+  const { current, request, items, isShelved } = questions;
+  const question = request?.questions[0];
+  const category = current?.entry.category ?? "decision";
+  const topic = current?.topic || question?.header || kinds(category).one;
+  const answered = items.find((item) => item.news && item.key !== current?.key);
+  return (
+    <div data-fork-answer-line className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
+      <button
+        type="button"
+        aria-label={gt`Show ${{ topic }} in the chat`}
+        onClick={() => current && questions.onOpen(current)}
+        className={cn(
+          "flex min-w-0 shrink items-center gap-1.5 rounded font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          color,
+        )}
+      >
+        <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
+        <span dir="auto" className="truncate">
+          {topic}
+        </span>
+      </button>
+      {isShelved && (
+        <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
+          {question?.question ?? current?.entry.title}
+        </span>
+      )}
+      <span className="ms-auto flex shrink-0 items-center gap-0.5">
+        {answered && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            title={answered.entry.title}
+            onClick={() => questions.onOpen(answered)}
+          >
+            <InboxNews news={answered.news} />
+          </Button>
+        )}
+        {request && question && !isShelved && questions.canOperate && skipsChat(question) && (
+          <ForkRequestActions questions={questions} request={request} />
+        )}
+        {items.length > 1 && (
+          <>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt`Previous request`}
+              onClick={() => questions.onStep(-1)}
+            >
+              <ChevronLeftIcon />
+            </Button>
+            <span aria-live="polite">
+              <ComposerBanner.Count>
+                {items.findIndex(({ key }) => key === current?.key) + 1}/{items.length}
+              </ComposerBanner.Count>
+            </span>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={gt`Next request`}
+              onClick={() => questions.onStep(1)}
+            >
+              <ChevronRightIcon />
+            </Button>
+            <span aria-hidden className="mx-1.5 h-3.5 w-px bg-border" />
+          </>
+        )}
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={isShelved ? gt`Open request` : gt`Fold request`}
+          aria-expanded={!isShelved}
+          onClick={() => questions.onShelve(!isShelved)}
+        >
+          {isShelved ? <ChevronUpIcon /> : <ChevronDownIcon />}
+        </Button>
+        <ComposerBanner.Dismiss
+          type="button"
+          aria-label={gt`Back to the chat`}
+          title={gt`Back to the chat`}
+          onClick={questions.leave}
+        />
+      </span>
+    </div>
+  );
+}
+
+/** The question changed or closed while the user was writing. */
+function Notice({ questions }: { questions: Questions }) {
+  const gt = useGT();
+  const { conflict, request } = questions;
+  if (!conflict || !request) return null;
+  const isRevised = conflict.kind === "revised";
+  return (
+    <div
+      role="status"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1.5 text-xs text-warning-foreground"
+    >
+      <span className="min-w-0">
+        {isRevised
+          ? gt`This question changed while you were writing`
+          : conflict.kind === "answered"
+            ? gt`Already answered somewhere else. Your reply was not sent`
+            : gt`This question was closed. Your reply was not sent`}
+      </span>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        onClick={() =>
+          isRevised ? questions.onUseNewVersion() : questions.onMoveToMessage(request.requestId)
+        }
+      >
+        {isRevised ? gt`Reply to the new version` : gt`Move to message`}
+      </Button>
+    </div>
+  );
+}
+
+function Question({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const gt = useGT();
+  const threadRef = questions.threadRef!;
+  const question = request.questions[0]!;
+  const { activePendingDraftAnswers: drafts } = usePendingUserInputDraft({
+    environmentId: threadRef.environmentId,
+    activeThreadId: threadRef.threadId,
+    activePendingUserInput: request,
+    supportsQuestionAttachments: questions.supportsAttachments,
+  });
+  const draft = drafts[question.id];
+  const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  const hasWords = Boolean(draft?.customAnswer?.trim());
+  return (
+    <>
+      <ComposerPendingUserInputPanel
+        forkBare
+        pendingUserInputs={[{ ...request, dismissible: false }]}
+        cwd={questions.cwd}
+        threadRef={threadRef}
+        disabled={!questions.canOperate || questions.conflict !== null}
+        respondingRequestIds={[]}
+        // The words beside a choice do not take its place, as they do in a provider's form.
+        answers={{ [question.id]: { selectedOptionValues: picked } }}
+        questionIndex={0}
+        onToggleOption={(questionId, value) => questions.onPick(request, questionId, value)}
+        onAdvance={() => {}}
+        onDismiss={() => {}}
+      />
+      <div className="px-5.5 empty:hidden">
+        <ForkPriorDrafts
+          inThread
+          threadRef={threadRef}
+          requestId={request.requestId}
+          question={question}
+        />
+      </div>
+      {picked.length > 0 && hasWords && (
+        <p role="status" data-fork-sends className="px-5.5 pb-1.5 text-xs text-muted-foreground">
+          {sendsChoice(question)
+            ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
+            : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One whose content and buttons are somewhere else. */
+function Elsewhere({ item }: { item: ForkRequestItem }) {
+  const gt = useGT();
+  return (
+    <div className="flex items-center gap-2 px-4 pb-1.5 text-xs text-muted-foreground">
+      {item.itemId ? (
+        gt`Answer it in the chat`
+      ) : (
+        <Button
+          size="xs"
+          variant="outline"
+          render={<Link to="/bots/questions" search={{ item: forkInboxEntryId(item.entry) }} />}
+        >
+          {gt`Open in Inbox`}
+        </Button>
+      )}
+    </div>
+  );
+}
