@@ -33,7 +33,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { placeForkRequests } from "../../forkRequestEntries";
 import type { PendingUserInput, TimelineEntry } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
-import { readForkInboxRow } from "../../state/forkInbox";
+import { readForkInboxRow, refreshForkInbox } from "../../state/forkInbox";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { inboxSession } from "../inbox/inboxSession";
@@ -189,7 +189,8 @@ export function useForkQuestions(
     const item = items.find((one) => one.key === key);
     if (item && isReportedQuestion(item.entry))
       void readReportedItem(item.entry).then((isRead) => {
-        if (!isRead) return;
+        // The panel links to the Inbox instead. One that is gone leaves the list, and closes with it.
+        if (!isRead) return void refreshForkInbox(item.entry.environmentId);
         drawReportedItem(item.entry);
         goTo(key);
       });
