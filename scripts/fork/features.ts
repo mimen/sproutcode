@@ -135,6 +135,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
     also: [
       `${runtime}/state/forkAnswering.test.ts`,
+      "apps/web/src/forkRequestEntries.test.ts",
       `${runtime}/state/threadRequests.test.ts`,
       `${web}/inbox/InboxCalendar.browser.test.tsx`,
       `${web}/inbox/inboxClicks.browser.test.ts`,

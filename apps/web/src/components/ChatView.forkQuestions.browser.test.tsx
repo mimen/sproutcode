@@ -12,6 +12,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { INBOX_SETTLE_MS, isInboxSettling } from "~/components/inbox/inboxClicks";
+import { collectThreadFindRanges, revealFolded } from "~/components/chat/threadFindHighlights";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
@@ -420,7 +421,167 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await expect.element(page.getByRole("link", { name: "Open in Inbox" })).toBeVisible();
   await page.viewport(1440, 900);
   await userEvent.click(box.getByRole("button", { name: /Read the report/ }));
+  await userEvent.click(page.getByRole("link", { name: "Open in Inbox" }));
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/bots/questions"));
+});
+
+it("a bot's item that was never in the chat is read, drawn at its end and answered there", async () => {
+  await page.viewport(1440, 900);
+  const name = "bot-item";
+  const { asks, thread } = threadAskingAbout(name, ["Fee"]);
+  const requestId = RuntimeRequestId.make("fork:inbox:item:renewal");
+  const asked = asks[0]!.item;
+  const reported = {
+    ...asked,
+    id: TurnItemId.make(`item:${requestId}`),
+    ordinal: 0,
+    requestId,
+    questions: [
+      {
+        ...asked.questions[0]!,
+        id: "decision-1",
+        header: "Renewal",
+        question: "Renew the design tool?",
+        forkContext: "It renews on Monday.\n\nNobody has opened it since August.",
+        forkFacts: { confirm: false },
+      },
+    ],
+  };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [
+        {
+          key: requestId,
+          threadId: name,
+          botId: `thread:${name}`,
+          type: "question",
+          itemId: "renewal",
+          reported: true,
+          title: "Renew the design tool",
+          category: "decision",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item: reported, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  await refreshForkInbox(ENVIRONMENT_ID);
+  const rows = () => document.querySelectorAll('[data-fork-request$=":item:renewal"]');
+  const line = page
+    .getByRole("region", { name: "Requests" })
+    .getByRole("button", { name: /Renew the design tool/ });
+  await expect.element(line, { timeout: 5_000 }).toBeVisible();
+  expect(rows()).toHaveLength(0);
+
+  await userEvent.click(line);
+  await expect.element(page.getByText("Nobody has opened it since August.")).toBeVisible();
+  await expect.element(openRequest("Renewal")).toBeVisible();
+  // Going back to the chat leaves it there, and asked or not it is one row.
+  await userEvent.click(page.getByRole("button", { name: "Back to the chat" }));
+  expect(rows()).toHaveLength(1);
+  await userEvent.click(line);
+  await userEvent.click(page.getByRole("button", { name: /Fifteen/ }));
+  await vi.waitFor(() => expect(rows()[0]?.textContent).toContain("You chose Fifteen"));
+  inboxSession.flush();
+  await vi.waitFor(() =>
+    expect(
+      dispatchedCommands().filter(({ type }) => type === "runtime-request.respond"),
+    ).toMatchObject([{ requestId, answers: { "decision-1": "Fifteen" } }]),
+  );
+  updateFakeThread({
+    ...thread,
+    items: [
+      ...thread.items,
+      {
+        ...reported,
+        ordinal: 9,
+        status: "completed" as const,
+        questionAnswer: {
+          requestId,
+          answers: { "decision-1": "Fifteen" },
+          attachmentsByQuestionId: {},
+          questionTextById: { "decision-1": "Renew the design tool?" },
+        },
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(rows()[0]?.textContent).toContain("You chose Fifteen"));
+  expect(rows()).toHaveLength(1);
+});
+
+it("an answered context folds and find opens it, while open ones and what replaced them show in full", async () => {
+  await page.viewport(1440, 900);
+  const name = "folded-contexts";
+  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue"]);
+  const [fee, venue] = asks.map(({ item }) => item) as [
+    (typeof asks)[number]["item"],
+    (typeof asks)[number]["item"],
+  ];
+  const long = (words: string) => `${"The hall is by the water. ".repeat(60)}\n\n${words}`;
+  const answered = {
+    ...fee,
+    status: "completed" as const,
+    questions: [{ ...fee.questions[0]!, forkContext: long("The deposit is a hundred.") }],
+    questionAnswer: {
+      requestId: fee.requestId,
+      answers: { Fee: "Fifteen" },
+      attachmentsByQuestionId: {},
+      questionTextById: { Fee: "Fee?" },
+    },
+  };
+  const later = "2030-01-01T00:00:00.000Z";
+  const rewritten = {
+    ...venue,
+    forkPriorQuestions: [{ ...venue.questions[0]!, forkContext: long("The barn has no heating.") }],
+    questions: [
+      {
+        ...venue.questions[0]!,
+        id: "Venue-2",
+        question: "Book the loft?",
+        forkRevision: 2,
+        forkContext: long("The loft has heating."),
+        forkAuthor: { driver: "codex", at: later } as never,
+      },
+    ],
+  };
+  using _environment = installFakeEnvironment(
+    [
+      {
+        ...thread,
+        items: [...thread.items.slice(0, 2), answered, rewritten],
+        runtimeRequests: thread.runtimeRequests.slice(1),
+      },
+    ],
+    { acceptCommands: true },
+  );
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const passage = (topic: string) =>
+    document.querySelector<HTMLElement>(`[data-fork-request$=":${topic}"]`)!;
+  const more = (of: Element) =>
+    [...of.querySelectorAll("button")].filter(({ textContent }) => textContent === "Show more");
+  await vi.waitFor(() => expect(more(passage("Fee"))).toHaveLength(1));
+  expect(passage("Fee").offsetHeight).toBeLessThan(260);
+  expect(passage("Fee").textContent).toContain("You chose Fifteen");
+
+  // The old decision stays where it was, folded. The new one is open, so it never folds.
+  const replaced = document.querySelector<HTMLElement>("[data-fork-replaced]")!;
+  expect(replaced.textContent).toContain("Replaced");
+  expect(more(replaced)).toHaveLength(1);
+  expect(replaced.compareDocumentPosition(passage("Venue"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(more(passage("Venue"))).toHaveLength(0);
+  expect(passage("Venue").offsetHeight).toBeGreaterThan(260);
+
+  const container = document.body;
+  const [match] = collectThreadFindRanges(container, "The deposit is a hundred");
+  expect(revealFolded(match!.range, container)).toBe(true);
+  await expect.poll(() => passage("Fee").querySelector("[data-thread-find-fold]")).toBeNull();
+  expect(revealFolded(match!.range, container)).toBe(false);
 });
 
 it("a message draft saves edits, gives the agent's words back, and shows where it went", async () => {
