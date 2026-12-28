@@ -1,3 +1,4 @@
+import { statedAccess } from "@t3tools/contracts/forkAccessCard";
 import { type RunId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import type { ForkInboxUpdate } from "@t3tools/contracts/forkInbox";
@@ -15,10 +16,15 @@ import {
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import * as Metrics from "../observability/Metrics.ts";
-import { isStandingSecretCard, secretCardFor } from "../orchestration-v2/ForkSecretCards.ts";
+import {
+  isStandingSecretCard,
+  isUnconfirmedCard,
+  secretCardFor,
+} from "../orchestration-v2/ForkSecretCards.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { dispatchFailure, newCommandId } from "./threadAccess.ts";
@@ -65,7 +71,7 @@ export const askForSecret = Effect.fn("ForkSecretCards.ask")(function* (
     ...(placeholder === undefined ? {} : { placeholder }),
     ...(fields === undefined ? {} : { fields }),
     ...(fields !== undefined || input.delivery === "file" ? { delivery: "file" } : {}),
-    access: input.card ?? {},
+    access: statedAccess(input.card ?? {}),
   };
   yield* threads
     .dispatch({
@@ -139,13 +145,29 @@ export const withdrawSecretCard = Effect.fn("ForkSecretCards.withdraw")(function
   return { requestId: input.requestId, open: false };
 });
 
-/** The open cards an agent may still revise or withdraw. */
-export const openSecretCards = (items: ReadonlyArray<OrchestrationV2TurnItem>, nowMs: number) =>
-  items.filter(isStandingSecretCard).map((card) => ({
+/** As long as the value itself is kept. After that, nobody wonders how it went. */
+const CONFIRM_MS = 24 * 60 * 60_000;
+
+/** The cards an agent may still revise or close. */
+export const openSecretCards = (items: ReadonlyArray<OrchestrationV2TurnItem>, nowMs: number) => [
+  ...items.filter(isUnconfirmedCard).flatMap((card) =>
+    nowMs - DateTime.toEpochMillis(card.updatedAt) < CONFIRM_MS
+      ? [
+          {
+            requestId: RuntimeRequestId.make(card.id),
+            revision: card.forkRevision,
+            label: card.label,
+            unconfirmed: true,
+          },
+        ]
+      : [],
+  ),
+  ...items.filter(isStandingSecretCard).map((card) => ({
     requestId: RuntimeRequestId.make(card.id),
     revision: card.forkRevision,
     label: card.label,
     ...(card.forkSnoozedUntil && Date.parse(card.forkSnoozedUntil) > nowMs
       ? { snoozedUntil: card.forkSnoozedUntil }
       : {}),
-  }));
+  })),
+];

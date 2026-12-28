@@ -175,6 +175,7 @@ it.effect("one sign-in stays one card through its steps, and never hangs on its 
         revision: 1,
         secretStatus: "saved",
         choices: [["", "once"]],
+        handed: true,
         wake: "[Secret saved · Google]",
       })),
     ),
@@ -248,5 +249,78 @@ it.effect("one sign-in stays one card through its steps, and never hangs on its 
       })),
     ),
     Story.rejected("OrchestratorDispatchError", /no longer open/),
+  ),
+);
+
+it.effect("a value nobody confirmed stops asking, and either side can take the card up again", () =>
+  accessStory(
+    Story.runningTurn(threadId, "Print the labels"),
+    Story.when(ask(printer, { label: "Printer key", access: { saveIn: ["Agents vault"] } })),
+    Story.when(
+      change(printer, () => ({
+        type: "answer",
+        revision: 1,
+        secretStatus: "saved",
+        handed: true,
+        wake: "[Secret saved · Printer key]",
+      })),
+    ),
+    Story.call(Provider.steerTurn, { threadId }),
+    Story.succeed(Provider.steerTurn),
+    // What the agent does with the value is no new step.
+    Story.when(
+      change(printer, (session) => ({
+        type: "ask",
+        session,
+        change: true,
+        card: {
+          label: "Printer key",
+          reason: "To print labels.",
+          access: { waiting: "Trying it" },
+        },
+      })),
+    ),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.projection(threadId, (p) => {
+      const item = card(p, printer);
+      assert.equal(item.secretStatus, "cancelled");
+      assert.isTrue(item.forkAccess?.unconfirmed);
+      assert.deepEqual(item.forkAccess?.saveIn, ["Agents vault"]);
+    }),
+    Story.shell(threadId, (shell) => assert.isNull(shell.pendingRuntimeRequest)),
+    // The user tries again: the card asks, and nobody is woken for that.
+    Story.when(change(printer, () => ({ type: "reopen", revision: 4 }))),
+    Story.projection(threadId, (p) => {
+      const item = card(p, printer);
+      assert.equal(item.secretStatus, "pending");
+      assert.isUndefined(item.forkAccess?.unconfirmed);
+      assert.lengthOf(p.runs, 1);
+    }),
+    Story.when(change(printer, () => ({ type: "reopen", revision: 5 }))),
+    Story.rejected("OrchestratorDispatchError", /changed or closed/),
+    Story.when(
+      change(printer, () => ({
+        type: "answer",
+        revision: 5,
+        secretStatus: "saved",
+        handed: true,
+        wake: "[Secret saved · Printer key]",
+      })),
+    ),
+    Story.turnStarts(threadId),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.projection(threadId, (p) => assert.deepEqual(statuses(p), ["cancelled"])),
+    // The agent says later how it went.
+    Story.when(Thread.send(threadId, "Did the key work?")),
+    Story.turnStarts(threadId),
+    Story.when(
+      change(printer, (session) => ({ type: "withdraw", session, revision: 7, done: "Printed" })),
+    ),
+    Story.projection(threadId, (p) => {
+      const item = card(p, printer);
+      assert.equal(item.secretStatus, "saved");
+      assert.equal(item.forkAccess?.done, "Printed");
+      assert.isUndefined(item.forkAccess?.unconfirmed);
+    }),
   ),
 );

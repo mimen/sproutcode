@@ -102,6 +102,7 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
       const choices = answer === undefined || !access ? [] : accessChoices(access, picked);
       // Only a card without a value takes a bare press, or the user would think they had entered one.
       if (
+        act === "reopen" ||
         choices === undefined ||
         (act !== undefined && !access) ||
         (act === "press" && access?.enter !== "none") ||
@@ -144,6 +145,7 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
             secretStatus,
             choices,
             ...(act === "vault" ? { vault: true } : {}),
+            ...(values === undefined ? {} : { handed: true }),
             wake:
               answer === undefined
                 ? forkSecretDeclinedNote(card)
@@ -160,4 +162,20 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
     // A client that leaves mid-answer must not delete a value whose message is already on its way.
     Effect.uninterruptible,
   );
+});
+
+/** Lets the user fill in a card again whose value was never confirmed. */
+export const reopenSecretCard = Effect.fn("SecretRequests.reopenCard")(function* (
+  dispatch: ThreadManagementService["Service"]["dispatch"],
+  { id, threadId }: Pick<SecretCard, "id" | "threadId">,
+  revision: number | undefined,
+) {
+  const now = yield* Clock.currentTimeMillis;
+  yield* dispatch({
+    type: "fork.secret-card.record",
+    commandId: CommandId.make(`secret-card:${id}:${revision}:reopen:${now}`),
+    threadId,
+    turnItemId: id,
+    change: { type: "reopen", revision: revision ?? 1 },
+  }).pipe(Effect.mapError((cause) => new SecretRequestError({ reason: "changed", cause })));
 });

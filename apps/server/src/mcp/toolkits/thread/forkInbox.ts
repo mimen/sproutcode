@@ -142,6 +142,7 @@ export const inboxTools = [
             revision: Schema.Number,
             label: Schema.String,
             snoozedUntil: Schema.optional(Schema.String),
+            unconfirmed: Schema.optional(Schema.Boolean),
           }),
         ),
       ),

@@ -251,6 +251,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly label: string;
           readonly enter: string | null;
           readonly valueLabel: string | null;
+          readonly runsOutAt: string | null;
           readonly access: number;
           readonly revision: number | null;
           readonly snoozedUntil: string | null;
@@ -262,6 +263,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.label') AS label,
           json_extract(i.payload_json, '$.forkAccess.enter') AS enter,
           json_extract(i.payload_json, '$.forkAccess.valueLabel') AS "valueLabel",
+          json_extract(i.payload_json, '$.forkAccess.expiresAt') AS "runsOutAt",
           json_type(i.payload_json, '$.forkAccess') IS NOT NULL AS access,
           json_extract(i.payload_json, '$.forkRevision') AS revision,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
@@ -360,6 +362,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         category: "access",
         createdAt: secret.at,
         ...(secret.revision ? { version: String(secret.revision) } : {}),
+        ...(secret.runsOutAt ? { runsOutAt: secret.runsOutAt } : {}),
         ...awake(secret.snoozedUntil, nowMs),
       });
     // Once the thread the user took it into is finished, the request is theirs to close again.

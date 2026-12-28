@@ -57,19 +57,30 @@ const asked = {
   error: Schema.optional(words(200)),
 };
 
+/** Models send "" for nothing, most of all to clear what an earlier change set. */
+const clearable = (max: number) => Schema.optional(Schema.String.check(Schema.isMaxLength(max)));
+
 export const ForkAccessAsk = Schema.Struct({
   ...asked,
+  error: clearable(200),
   // Not a time: models rarely know what time it is, and a past one would open an expired card.
   expiresIn: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 24 * 60 * 60 })),
   ).annotate({
     description: "Seconds left. Counts down. Only for something already started.",
   }),
-  waiting: Schema.optional(words(60)).annotate({
+  waiting: clearable(60).annotate({
     description: "What you or the user's phone is doing now. Replaces the button.",
   }),
 });
 export type ForkAccessAsk = typeof ForkAccessAsk.Type;
+
+/** The ask without the fields that say nothing. */
+export const statedAccess = ({ error, waiting, ...look }: ForkAccessAsk): ForkAccessAsk => ({
+  ...look,
+  ...(error?.trim() ? { error: error.trim() } : {}),
+  ...(waiting?.trim() ? { waiting: waiting.trim() } : {}),
+});
 
 /** What `request_secret` takes beside upstream's own fields. */
 export const ForkAccessInput = {
@@ -82,7 +93,7 @@ export const ForkAccessInput = {
   }),
 };
 
-/** What the card keeps. `line`, `waiting`, `released` and `done` are the server's. */
+/** What the card keeps. What follows `asked` is the server's. */
 export const ForkAccessCard = Schema.Struct({
   ...asked,
   /** Set by the server's clock from the agent's `expiresIn`. */
@@ -97,16 +108,23 @@ export const ForkAccessCard = Schema.Struct({
       until: IsoDateTime,
     }),
   ),
+  /** The agent has a value for what the card asks now, so it must not ask for it again by itself. */
+  handed: Schema.optional(Schema.Boolean),
   /** The agent stopped without a result, so the card can be used again. */
   released: Schema.optional(Schema.Boolean),
+  /** The agent got a value and stopped without a word. The card is closed until someone reopens it. */
+  unconfirmed: Schema.optional(Schema.Boolean),
   done: Schema.optional(Schema.String),
 });
 export type ForkAccessCard = typeof ForkAccessCard.Type;
 
-/** An answer that carries no value. `again` asks for a new prompt after one ran out. */
+/**
+ * An answer that carries no value. `again` asks for a new prompt after one ran out. `reopen` lets
+ * the user give a value again that was sent and never confirmed, and tells the agent nothing yet.
+ */
 export const ForkAccessAct = Schema.Struct({
   type: Schema.Literal("act"),
-  act: Schema.Literals(["press", "vault", "again"]),
+  act: Schema.Literals(["press", "vault", "again", "reopen"]),
 });
 export type ForkAccessAct = typeof ForkAccessAct.Type;
 

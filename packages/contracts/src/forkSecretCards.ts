@@ -109,6 +109,8 @@ export const ForkSecretCardCommand = Schema.Struct({
     }),
     /** The agent's turn ended, so a card that still waits for it can be used again. */
     Schema.Struct({ type: Schema.Literal("release") }),
+    /** The user wants to give a value again that was never confirmed. */
+    Schema.Struct({ type: Schema.Literal("reopen"), revision: PositiveInt }),
     Schema.Struct({
       type: Schema.Literal("answer"),
       revision: PositiveInt,
@@ -117,6 +119,8 @@ export const ForkSecretCardCommand = Schema.Struct({
       wake: TrimmedNonEmptyString,
       choices: Schema.optional(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
       vault: Schema.optional(Schema.Boolean),
+      /** The answer carried a value, not only a press. */
+      handed: Schema.optional(Schema.Boolean),
     }),
   ]),
 });
@@ -153,8 +157,8 @@ const picked = (choices: Choices) =>
   );
 
 /** The card shows that the agent is at work, so the agent has to say how it went. */
-const next = (card: NotedCard) =>
-  `The card is still open and shows you are working on it. Act now. When it worked, close it: t3_update_request with this requestId, revision ${(card.forkRevision ?? 1) + 1} and settledAs, in a few words. Otherwise request_secret with this requestId and card.error, or the next step. If you end your turn first, the user can press again.`;
+const next = (card: NotedCard, handed: boolean) =>
+  `The card is still open and shows you are working on it. Act now. When it worked, close it: t3_update_request with this requestId, revision ${(card.forkRevision ?? 1) + 1} and settledAs, in a few words. Otherwise request_secret with this requestId and card.error, or the next step. ${handed ? 'If you end your turn first, the user reads "Sent, not confirmed". You can still close or change it later.' : "If you end your turn first, the user can press again."}`;
 
 /** What the agent reads once its card is filled. `handed` names each ref or file by its field. */
 export function forkSecretSavedNote(
@@ -172,11 +176,12 @@ export function forkSecretSavedNote(
           "One use, within 24 hours. Pass it to the T3 tool that needs it. You never see the value.",
         ]),
     ...picked(choices),
-    ...(card.forkAccess ? [next(card)] : []),
+    ...(card.forkAccess ? [next(card, true)] : []),
   ].join("\n");
 }
 
-const PRESSED: Record<ForkAccessAct["act"], (button: string) => string> = {
+type Press = Exclude<ForkAccessAct["act"], "reopen">;
+const PRESSED: Record<Press, (button: string) => string> = {
   press: (button) => `The user pressed ${button}. Nothing has started yet: start it now.`,
   vault: () =>
     "The user says it is in 1Password. Look for it. If several items match, offer them as a row with options.",
@@ -184,16 +189,12 @@ const PRESSED: Record<ForkAccessAct["act"], (button: string) => string> = {
 };
 
 /** What the agent reads when the user pressed a button that carries no value. */
-export const forkAccessPressedNote = (
-  card: NotedCard,
-  act: ForkAccessAct["act"],
-  choices: Choices,
-) =>
+export const forkAccessPressedNote = (card: NotedCard, act: Press, choices: Choices) =>
   [
     head("Access pressed", card),
     PRESSED[act](card.forkAccess?.button ?? "Open"),
     ...picked(choices),
-    next(card),
+    next(card, false),
   ].join("\n");
 
 export const forkSecretDeclinedNote = (card: NotedCard) =>

@@ -39,6 +39,15 @@ export const isStandingSecretCard = (
   item.forkRevision !== undefined &&
   item.secretStatus === "pending";
 
+/** Whether the agent got a value for the card and never said how it went. */
+export const isUnconfirmedCard = (
+  item: OrchestrationV2TurnItem,
+): item is SecretCard & { readonly forkRevision: number; readonly forkAccess: ForkAccessCard } =>
+  item.type === "secret_request" &&
+  item.forkRevision !== undefined &&
+  item.secretStatus === "cancelled" &&
+  item.forkAccess?.unconfirmed === true;
+
 /** The same rule in SQL, for turn item `i` whose run is `run`. A card without a revision ends with its run. */
 export const openSecretCard = (sql: SqlClient.SqlClient) => sql`(
   json_extract(i.payload_json, '$.secretStatus') = 'pending'
@@ -83,6 +92,8 @@ const updated = (item: SecretCard, now: DateTime.Utc): NewEvent => ({
 const settled = ({
   waiting: _waiting,
   released: _released,
+  handed: _handed,
+  unconfirmed: _unconfirmed,
   expiresAt: _expires,
   error: _error,
   show: _show,
@@ -104,6 +115,14 @@ const closed = (
     },
     now,
   );
+
+/** Asks again on a card that was closed without a result. */
+const reopened = <Card extends SecretCard>(card: Card) => ({
+  ...card,
+  status: "waiting" as const,
+  secretStatus: "pending" as const,
+  completedAt: null,
+});
 
 /** The thread's cards, without those of a turn the user rolled back. */
 const threadSecretCards = Effect.fn("ForkSecretCards.read")(function* (
@@ -145,12 +164,21 @@ const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => 
   const kept = open?.forkAccess && isAccessTouchUp(access) ? open : undefined;
   const {
     error: _error,
-    show: _show,
-    expiresAt: _expires,
+    expiresAt,
     waiting: _waiting,
     released: _released,
+    handed: _handed,
+    unconfirmed: _unconfirmed,
     ...before
   }: Partial<ForkAccessCard> = kept?.forkAccess ?? {};
+  // Saying what it does with the value is no new step. An error, a code or a prompt is.
+  const handed =
+    (open?.forkAccess?.handed === true || open?.forkAccess?.unconfirmed === true) &&
+    waiting !== undefined &&
+    look.enter === undefined &&
+    look.show === undefined &&
+    look.error === undefined &&
+    expiresIn === undefined;
   // A prompt to answer elsewhere takes the place of what was typed before it.
   const elsewhere = look.show !== undefined && look.enter === undefined && before.enter !== "none";
   const forkAccess: ForkAccessCard = {
@@ -163,6 +191,9 @@ const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => 
       : before),
     ...look,
     line: reason,
+    ...(handed ? { handed } : {}),
+    // A new prompt has its own time. An error about the last one does not stop its clock.
+    ...(expiresAt !== undefined && look.show === undefined ? { expiresAt } : {}),
     ...(expiresIn === undefined ? {} : { expiresAt: after(now, expiresIn * 1000) }),
     ...(waiting === undefined ? {} : { waiting: { text: waiting, until: waitUntil(now) } }),
   };
@@ -215,10 +246,15 @@ const answered = (
   const {
     error: _error,
     released: _released,
-    expiresAt: _expires,
-    show: _show,
+    handed: _handed,
+    expiresAt,
+    show,
     ...access
   } = withAccessChoices(card.forkAccess, answer.choices ?? []);
+  // The code or number stays while it is good, since the agent may only say that it failed.
+  const current =
+    !card.forkAccess.released &&
+    (expiresAt === undefined || Date.parse(expiresAt) > DateTime.toEpochMillis(now));
   const { forkSnoozedUntil: _snoozed, ...awake } = card;
   return updated(
     {
@@ -226,6 +262,9 @@ const answered = (
       forkRevision: card.forkRevision + 1,
       forkAccess: {
         ...access,
+        ...(current && show ? { show } : {}),
+        ...(current && expiresAt ? { expiresAt } : {}),
+        ...(answer.handed ? { handed: true } : {}),
         waiting: {
           ...(answer.vault ? { vault: true } : access.busy ? { text: access.busy } : {}),
           until: waitUntil(now),
@@ -238,7 +277,7 @@ const answered = (
 
 type Store = Pick<
   ProjectionStoreV2Shape,
-  "getThreadRecords" | "getRunningTurnContext" | "getNextTurnItemOrdinal"
+  "getThread" | "getThreadRecords" | "getRunningTurnContext" | "getNextTurnItemOrdinal"
 >;
 
 const LIVE_RUNS: ReadonlyArray<OrchestrationV2Run["status"]> = [
@@ -266,6 +305,26 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
       ? [answered({ ...card, forkAccess, forkRevision }, change, now)]
       : [closed(card, change.secretStatus, now)];
   }
+  if (change.type === "reopen") {
+    const card = cards.find((candidate) => candidate.id === turnItemId);
+    const { forkAccess: access } = card ?? {};
+    // The app also says "not confirmed" when an agent has kept a value for too long.
+    if (
+      !card ||
+      !access ||
+      !(isUnconfirmedCard(card) || (isStandingSecretCard(card) && access.handed)) ||
+      card.forkRevision !== change.revision
+    )
+      return yield* Effect.fail("This secure card changed or closed.");
+    if ((yield* store.getThread(threadId)).archivedAt !== null)
+      return yield* Effect.fail("This thread is archived.");
+    return [
+      updated(
+        { ...reopened(card), forkRevision: change.revision + 1, forkAccess: settled(access) },
+        now,
+      ),
+    ];
+  }
   if (change.type === "release") {
     const card = cards.find((candidate) => candidate.id === turnItemId);
     if (!card || !isStandingSecretCard(card) || !card.forkAccess?.waiting) return [];
@@ -276,6 +335,19 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
     });
     if (runs.some((run) => LIVE_RUNS.includes(run.status))) return [];
     const { waiting: _waiting, ...forkAccess } = card.forkAccess;
+    if (forkAccess.handed) {
+      const { payload, ...event } = closed(card, "cancelled", now);
+      return [
+        {
+          ...event,
+          payload: {
+            ...payload,
+            forkRevision: card.forkRevision + 1,
+            forkAccess: { ...settled(card.forkAccess), unconfirmed: true },
+          },
+        } as NewEvent,
+      ];
+    }
     return [
       updated(
         {
@@ -297,7 +369,11 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
     return yield* Effect.fail("The requesting session is no longer running.");
   if (change.type === "withdraw") {
     const card = cards.find((candidate) => candidate.id === turnItemId);
-    if (!card || !isStandingSecretCard(card) || card.forkRevision !== change.revision)
+    if (
+      !card ||
+      !(isStandingSecretCard(card) || isUnconfirmedCard(card)) ||
+      card.forkRevision !== change.revision
+    )
       return yield* Effect.fail(
         "This secure card changed or closed. List open requests before withdrawing.",
       );
@@ -314,12 +390,13 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
     ];
   }
   const card = secretCardFor(cards, turnItemId, change.card);
-  if (change.change && !(card && isStandingSecretCard(card)))
+  const unconfirmed = change.change && card !== undefined && isUnconfirmedCard(card);
+  if (change.change && !unconfirmed && !(card && isStandingSecretCard(card)))
     return yield* Effect.fail("That card is no longer open. Leave out requestId to ask anew.");
   if (card) {
     const ask = asked(change.card, now, card);
     // A retry of an ask the user already answered, or of the same words, changes nothing.
-    if (!isStandingSecretCard(card) || sameAsk(card, ask)) return [];
+    if (!unconfirmed && (!isStandingSecretCard(card) || sameAsk(card, ask))) return [];
     const {
       url: _url,
       placeholder: _hint,
@@ -327,8 +404,8 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
       fields: _fields,
       forkAccess: _look,
       ...kept
-    } = card;
-    return [updated({ ...kept, ...ask, forkRevision: card.forkRevision + 1 }, now)];
+    } = unconfirmed ? reopened(card) : card;
+    return [updated({ ...kept, ...ask, forkRevision: (card.forkRevision ?? 0) + 1 }, now)];
   }
   return [
     updated(

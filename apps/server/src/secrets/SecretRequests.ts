@@ -33,6 +33,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { checkSecretCard, makeSecretCardAnswer } from "./forkSecretCardAnswer.ts"; // fork: secure-cards
+import { reopenSecretCard } from "./forkSecretCardAnswer.ts"; // fork: access-card
 
 const SECRET_REF_PREFIX = "secret-ref:";
 const storeName = (ref: SecretRef) => `secret-request-${ref.slice(SECRET_REF_PREFIX.length)}`;
@@ -180,6 +181,9 @@ const make = Effect.gen(function* () {
     if (item?.type !== "secret_request" || item.runId === null || item.nodeId === null) {
       return yield* new SecretRequestError({ reason: "not_found" });
     }
+    // fork: access-card
+    if (input.answer.type === "act" && input.answer.act === "reopen")
+      return yield* reopenSecretCard(threadManagement.dispatch, item, input.forkRevision);
     yield* checkSecretCard(item, input.forkRevision); // fork: secure-cards
     if (item.secretStatus !== "pending") {
       return yield* new SecretRequestError({ reason: "already_answered" });
