@@ -59,7 +59,10 @@ const fieldNames = (item: SecretRequestItem): ReadonlyArray<FieldName> =>
  */
 function answerValues(
   item: SecretRequestItem,
-  answer: Exclude<SecretRequestAnswerInput["answer"], { readonly type: "decline" }>,
+  answer: Exclude<
+    SecretRequestAnswerInput["answer"],
+    { readonly type: "decline" | "act" }
+  > /* fork: access-card */,
 ): ReadonlyArray<readonly [FieldName, string]> | undefined {
   if (item.fields === undefined)
     return "secret" in answer ? [[undefined, answer.secret]] : undefined;
@@ -191,6 +194,9 @@ const make = Effect.gen(function* () {
     ) {
       return yield* new SecretRequestError({ reason: "agent_stopped" });
     }
+    // fork: access-card
+    if (input.answer.type === "act")
+      return yield* answerCard(item, records.thread.projectId, input.answer, input.forkChoices);
     // Overwrite before recording under answerLock so retries replace stale values from failed attempts.
     const values =
       input.answer.type === "decline"
@@ -199,7 +205,8 @@ const make = Effect.gen(function* () {
           ? [[undefined, yield* readReference(input.answer.reference)] as const]
           : (answerValues(item, input.answer) ??
             (yield* new SecretRequestError({ reason: "fields_mismatch" })));
-    if (standing) return yield* answerCard(item, records.thread.projectId, values); // fork: secure-cards
+    if (standing)
+      return yield* answerCard(item, records.thread.projectId, values, input.forkChoices); // fork: secure-cards
     const removeField = (field: FieldName) =>
       refFor(input.threadId, item.id, field).pipe(
         Effect.flatMap((ref) => store.remove(storeName(ref))),

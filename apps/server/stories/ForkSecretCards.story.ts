@@ -13,6 +13,12 @@ import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import type { CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 const story = Story.make({ name: "fork-secret-cards", continueThreadsAfterServerUpdate: false });
+/** With the fork's own jobs, which let go of a card once the turn that had it is over. */
+const accessStory = Story.make({
+  name: "fork-access-cards",
+  continueThreadsAfterServerUpdate: false,
+  forkBots: true,
+});
 const threadId = Thread.ref("lanterns");
 
 let sent = 0;
@@ -150,5 +156,97 @@ it.effect("a snoozed card stays answerable, and archiving its thread closes it f
     Story.when(Thread.unarchive(threadId)),
     Story.when(answer(printer)),
     Story.rejected("OrchestratorDispatchError", /changed or closed/),
+  ),
+);
+
+it.effect("one sign-in stays one card through its steps, and never hangs on its agent", () =>
+  accessStory(
+    Story.runningTurn(threadId, "Update the box office page"),
+    Story.when(
+      ask(printer, {
+        label: "Google",
+        reason: "boxoffice@afterhours.example",
+        access: { saveIn: ["Agents vault"] },
+      }),
+    ),
+    Story.when(
+      change(printer, () => ({
+        type: "answer",
+        revision: 1,
+        secretStatus: "saved",
+        choices: [["", "once"]],
+        wake: "[Secret saved · Google]",
+      })),
+    ),
+    Story.call(Provider.steerTurn, { threadId }),
+    Story.succeed(Provider.steerTurn),
+    // Answered, it stays open and shows that the agent has it.
+    Story.projection(threadId, (p) => {
+      const { forkAccess, forkRevision, secretStatus } = card(p, printer);
+      assert.equal(secretStatus, "pending");
+      assert.equal(forkRevision, 2);
+      assert.isDefined(forkAccess?.waiting);
+      assert.deepEqual(forkAccess?.saveIn, ["once", "Agents vault"]);
+    }),
+    // The next step changes the same card, whatever the retry key or words.
+    Story.when(
+      change(printer, (session) => ({
+        type: "ask",
+        session,
+        change: true,
+        card: {
+          label: "Google",
+          reason: "boxoffice@afterhours.example",
+          access: { enter: "code" },
+        },
+      })),
+    ),
+    Story.when(answer(printer, "saved", 3)),
+    Story.call(Provider.steerTurn, { threadId }),
+    Story.succeed(Provider.steerTurn),
+    Story.projection(threadId, (p) => {
+      assert.lengthOf(statuses(p), 1);
+      assert.equal(card(p, printer).forkAccess?.enter, "code");
+      assert.isUndefined(card(p, printer).forkAccess?.saveIn);
+      // Each answer reached the agent as its own message.
+      assert.lengthOf(
+        p.messages.filter((m) => m.id.startsWith("async-answer:")),
+        2,
+      );
+    }),
+    // The agent ends its turn without saying how it went.
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.projection(threadId, (p) => {
+      const { forkAccess, secretStatus } = card(p, printer);
+      assert.equal(secretStatus, "pending");
+      assert.isUndefined(forkAccess?.waiting);
+      assert.isTrue(forkAccess?.released);
+    }),
+    // Another account of the same service is not this sign-in.
+    Story.when(Thread.send(threadId, "Now the other account")),
+    Story.turnStarts(threadId),
+    Story.when(ask(courier, { label: "Google", reason: "tickets@afterhours.example", access: {} })),
+    Story.projection(threadId, (p) => assert.deepEqual(statuses(p), ["pending", "pending"])),
+    Story.when(
+      change(printer, (session) => ({
+        type: "withdraw",
+        session,
+        revision: 5,
+        done: "Signed in",
+      })),
+    ),
+    Story.projection(threadId, (p) => {
+      assert.deepEqual(statuses(p), ["saved", "pending"]);
+      assert.equal(card(p, printer).forkAccess?.done, "Signed in");
+    }),
+    Story.when(
+      change(printer, (session) => ({
+        type: "ask",
+        session,
+        change: true,
+        card: { label: "Google", reason: "To print labels.", access: { error: "No." } },
+      })),
+    ),
+    Story.rejected("OrchestratorDispatchError", /no longer open/),
   ),
 );

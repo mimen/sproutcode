@@ -12,6 +12,7 @@ import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryReactor.ts";
 import * as ForkCrashResumeReactor from "../../src/orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkReactor.ts";
+import * as ForkAccessCardReactor from "../../src/orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkOneShotSettleReactor from "../../src/orchestration-v2/ForkOneShotSettleReactor.ts";
 import * as ForkTitleDriftReactor from "../../src/orchestration-v2/ForkTitleDriftReactor.ts";
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
@@ -81,10 +82,19 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
       yield* oneShots.start();
       const titles = yield* ForkTitleDriftReactor.ForkTitleDriftReactor;
       yield* titles.start();
+      const accessCards = yield* ForkAccessCardReactor.ForkAccessCardReactor;
+      yield* accessCards.start();
       current = {
         scope,
         drain: Effect.all(
-          [reactor.drain, talk.drain, crashes.drain, oneShots.drain, titles.drain],
+          [
+            reactor.drain,
+            talk.drain,
+            crashes.drain,
+            oneShots.drain,
+            titles.drain,
+            accessCards.drain,
+          ],
           {
             discard: true,
           },
@@ -97,6 +107,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
             ForkBotRetryReactor.makeLayer().pipe(Layer.provide(ForkBotLimits.layer)),
             ForkInboxTalkReactor.layer,
             ForkOneShotSettleReactor.layer,
+            ForkAccessCardReactor.layer,
             ForkTitleDriftReactor.layer.pipe(
               Layer.provide([
                 Layer.succeed(TextGeneration.TextGeneration, {

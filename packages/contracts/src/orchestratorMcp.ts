@@ -36,6 +36,7 @@ import {
   ThreadPullRequestKey,
   ThreadPullRequestLinkSource,
 } from "./threadPullRequest.ts";
+import { ForkAccessInput } from "./forkAccessCard.ts"; // fork: access-card
 import { ForkSecretCardAsked } from "./forkSecretCards.ts"; // fork: secure-cards
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
@@ -1209,6 +1210,7 @@ const RequestSecretFields = Schema.Array(
   );
 
 export const OrchestratorMcpRequestSecretInput = Schema.Struct({
+  ...ForkAccessInput, // fork: access-card
   label: TrimmedNonEmptyString.annotate({
     description: "Card title, such as 'GitHub webhook secret'.",
   }),

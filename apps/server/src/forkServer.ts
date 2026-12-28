@@ -7,6 +7,7 @@ import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
+import * as ForkAccessCardReactor from "./orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts";
 import * as ForkBotInboxReactor from "./orchestration-v2/ForkBotInboxReactor.ts";
 import * as ForkBotLimits from "./orchestration-v2/ForkBotLimits.ts";
@@ -41,6 +42,9 @@ const started = <I, S extends { readonly start: () => Effect.Effect<void, never,
   );
 
 const jobs = Layer.mergeAll(
+  started(ForkAccessCardReactor.ForkAccessCardReactor).pipe(
+    Layer.provide(ForkAccessCardReactor.layer),
+  ),
   started(ForkOneShotSettleReactor.ForkOneShotSettleReactor).pipe(
     Layer.provide(ForkOneShotSettleReactor.layer),
   ),

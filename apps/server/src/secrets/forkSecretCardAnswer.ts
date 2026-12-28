@@ -1,6 +1,15 @@
 // Answers a secure card that outlived its run. Upstream's cards hand their ref to a waiting tool call.
 import { CommandId, type SecretRef, type ThreadId } from "@t3tools/contracts/baseSchemas";
-import { forkSecretDeclinedNote, forkSecretSavedNote } from "@t3tools/contracts/forkSecretCards";
+import {
+  accessChoices,
+  type ForkAccessAct,
+  type ForkAccessChoices,
+} from "@t3tools/contracts/forkAccessCard";
+import {
+  forkAccessPressedNote,
+  forkSecretDeclinedNote,
+  forkSecretSavedNote,
+} from "@t3tools/contracts/forkSecretCards";
 import { SecretRequestError } from "@t3tools/contracts/secretRequest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -84,14 +93,29 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
     function* (
       card: SecretCard,
       projectId: string,
-      values: ReadonlyArray<readonly [FieldName, string]> | undefined,
+      answer: ReadonlyArray<readonly [FieldName, string]> | ForkAccessAct | undefined,
+      picked?: ForkAccessChoices,
     ) {
-      const { threadId, id, forkRevision: revision = 1 } = card;
+      const { threadId, id, forkRevision: revision = 1, forkAccess: access } = card;
+      const act = answer !== undefined && "act" in answer ? answer.act : undefined;
+      const values = answer === undefined || "act" in answer ? undefined : answer;
+      const choices = answer === undefined || !access ? [] : accessChoices(access, picked);
+      // Only a card without a value takes a bare press, or the user would think they had entered one.
+      if (
+        choices === undefined ||
+        (act !== undefined && !access) ||
+        (act === "press" && access?.enter !== "none") ||
+        (act === "vault" && access?.vault !== true)
+      )
+        return yield* new SecretRequestError({ reason: "fields_mismatch" });
+      // The next step of a sign-in must not replace the value the agent still uses for this one.
+      const refFor = (name: FieldName) =>
+        refs.refFor(threadId, access ? `${id}#${revision}` : id, name);
       const savedAt = yield* Clock.currentTimeMillis;
-      const secretStatus = values === undefined ? "declined" : "saved";
+      const secretStatus = answer === undefined ? "declined" : "saved";
       const clear = Effect.forEach(values ?? [], ([name]) =>
         Effect.gen(function* () {
-          const ref = yield* refs.refFor(threadId, id, name);
+          const ref = yield* refFor(name);
           yield* refs.removeLogged(refs.storeName(ref));
           if (files.dir !== undefined)
             yield* fileSystem
@@ -103,7 +127,7 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
       );
       yield* Effect.gen(function* () {
         const handed = yield* Effect.forEach(values ?? [], ([name, value]) =>
-          refs.refFor(threadId, id, name).pipe(
+          refFor(name).pipe(
             Effect.flatMap((ref) => hand(card, ref, { projectId, value, savedAt })),
             Effect.map((where) => [name, where] as const),
           ),
@@ -118,10 +142,14 @@ export const makeSecretCardAnswer = Effect.fnUntraced(function* <EncodeError>(
             type: "answer",
             revision,
             secretStatus,
+            choices,
+            ...(act === "vault" ? { vault: true } : {}),
             wake:
-              values === undefined
+              answer === undefined
                 ? forkSecretDeclinedNote(card)
-                : forkSecretSavedNote(card, handed),
+                : act === undefined
+                  ? forkSecretSavedNote(card, handed, choices)
+                  : forkAccessPressedNote(card, act, choices),
           },
         }).pipe(
           Effect.mapError((cause) => new SecretRequestError({ reason: "record_failed", cause })),

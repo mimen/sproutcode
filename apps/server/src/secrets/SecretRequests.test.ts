@@ -16,6 +16,8 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ForkAccessCard } from "@t3tools/contracts/forkAccessCard"; // fork: access-card
+import type { SecretRequestAnswerInput } from "@t3tools/contracts/secretRequest"; // fork: access-card
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
@@ -132,6 +134,7 @@ const withService = <A, E>(
     readonly runStatus?: "running" | "completed";
     readonly failedRecords?: number;
     readonly forkRevision?: number;
+    readonly forkAccess?: ForkAccessCard;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
   } = {},
 ) =>
@@ -400,6 +403,7 @@ const withService = <A, E>(
           ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
           ...(options.fields === undefined ? {} : { fields: options.fields }),
           ...(options.forkRevision === undefined ? {} : { forkRevision: options.forkRevision }),
+          ...(options.forkAccess === undefined ? {} : { forkAccess: options.forkAccess }),
           secretStatus: "pending",
         },
       });
@@ -522,6 +526,63 @@ it.effect("an open file card hands over one private file per answered field", ()
       ],
     },
   ),
+);
+
+// fork: access-card
+it.effect(
+  "a card takes only a choice it offers, and each step of a sign-in keeps its own file",
+  () =>
+    withService(
+      ({ service, dispatched }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const refused = (answer: Partial<SecretRequestAnswerInput>) =>
+            service
+              .answer({
+                threadId,
+                turnItemId,
+                answer: { type: "save", secret: "lantern-pass-7" },
+                ...answer,
+              })
+              .pipe(
+                Effect.flip,
+                Effect.map((error) => error.reason),
+              );
+          assert.equal(
+            yield* refused({ forkChoices: { "": "Someone else's vault" } }),
+            "fields_mismatch",
+          );
+          assert.equal(yield* refused({ forkChoices: { Account: "root" } }), "fields_mismatch");
+          // A press would tell the agent that a value was given.
+          assert.equal(
+            yield* refused({ answer: { type: "act", act: "press" } }),
+            "fields_mismatch",
+          );
+          assert.equal(
+            yield* refused({ answer: { type: "act", act: "vault" } }),
+            "fields_mismatch",
+          );
+          assert.isFalse(dispatched.some(({ type }) => type === "fork.secret-card.record"));
+
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            forkChoices: { "": "once" },
+            answer: { type: "save", secret: "lantern-pass-7" },
+          });
+          const text = wakeText(dispatched);
+          assert.include(text, "Save in: nowhere, use it once");
+          assert.include(text, `revision ${openCard.forkRevision + 1} and settledAs`);
+          const file = /^file: (.+)$/m.exec(text)![1]!;
+          assert.equal(yield* fs.readFileString(file), "lantern-pass-7");
+          assert.notInclude(JSON.stringify(dispatched), "lantern-pass-7");
+        }).pipe(Effect.provide(NodeServices.layer)),
+      {
+        ...openCard,
+        delivery: "file",
+        forkAccess: { line: "Install the audio driver", saveIn: ["Agents vault"] },
+      },
+    ),
 );
 
 it.effect("a secret provider reference is read once and saved like a typed value", () =>

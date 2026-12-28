@@ -1,3 +1,10 @@
+import {
+  ACCESS_WAIT_MS,
+  accessCardProse,
+  type ForkAccessCard,
+  isAccessTouchUp,
+  withAccessChoices,
+} from "@t3tools/contracts/forkAccessCard";
 import { MessageId, type ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxSnooze } from "@t3tools/contracts/forkInbox";
 import {
@@ -9,6 +16,7 @@ import {
 import type {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
+  OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
@@ -47,6 +55,21 @@ export const standingSecretCard = (sql: SqlClient.SqlClient) => sql`(
       WHERE asked.run_id = card.run_id AND asked.status = 'rolled_back')
   ORDER BY card.updated_at DESC, card.turn_item_id DESC LIMIT 1)`;
 
+/** How the Inbox lists a card. Its own name is only who it is for. */
+export const secretCardTitle = (card: {
+  readonly label: string;
+  readonly access: number;
+  readonly enter: string | null;
+  readonly valueLabel: string | null;
+}) =>
+  card.enter === "none"
+    ? `Access to ${card.label}`
+    : card.enter === "code"
+      ? `Code for ${card.label}`
+      : card.access && card.valueLabel
+        ? `${card.valueLabel} for ${card.label}`
+        : `Enter ${card.label}`;
+
 const updated = (item: SecretCard, now: DateTime.Utc): NewEvent => ({
   type: "turn-item.updated",
   threadId: item.threadId,
@@ -56,6 +79,16 @@ const updated = (item: SecretCard, now: DateTime.Utc): NewEvent => ({
   payload: { ...item, updatedAt: now },
 });
 
+/** What a card shows while it waits for someone, which means nothing once it is closed. */
+const settled = ({
+  waiting: _waiting,
+  released: _released,
+  expiresAt: _expires,
+  error: _error,
+  show: _show,
+  ...access
+}: ForkAccessCard) => access;
+
 const closed = (
   { forkSnoozedUntil: _snoozed, ...item }: SecretCard,
   secretStatus: "saved" | "declined" | "cancelled",
@@ -64,6 +97,7 @@ const closed = (
   updated(
     {
       ...item,
+      ...(item.forkAccess && { forkAccess: settled(item.forkAccess) }),
       status: secretStatus === "saved" ? "completed" : "cancelled",
       secretStatus,
       completedAt: now,
@@ -90,28 +124,128 @@ const threadSecretCards = Effect.fn("ForkSecretCards.read")(function* (
   );
 });
 
-const asked = ({ label, reason, url, placeholder, delivery, fields }: ForkSecretCardAsk) => ({
-  title: label,
-  label,
-  reason,
-  ...(url === undefined ? {} : { url }),
-  ...(placeholder === undefined ? {} : { placeholder }),
-  ...(delivery === undefined ? {} : { delivery }),
-  ...(fields === undefined ? {} : { fields }),
-});
+const waitUntil = (now: DateTime.Utc) =>
+  DateTime.formatIso(DateTime.add(now, { milliseconds: ACCESS_WAIT_MS }));
+
+/** What an ask puts on the card. A small change to an open card keeps its rows and fields. */
+const asked = (ask: ForkSecretCardAsk, now: DateTime.Utc, open?: SecretCard) => {
+  const { label, reason, url, placeholder, delivery, fields, access } = ask;
+  const title = { title: label, label };
+  if (access === undefined)
+    return {
+      ...title,
+      reason,
+      ...(url === undefined ? {} : { url }),
+      ...(placeholder === undefined ? {} : { placeholder }),
+      ...(delivery === undefined ? {} : { delivery }),
+      ...(fields === undefined ? {} : { fields }),
+    };
+  const { waiting, ...look } = access;
+  const kept = open?.forkAccess && isAccessTouchUp(access) ? open : undefined;
+  const {
+    error: _error,
+    show: _show,
+    expiresAt: _expires,
+    waiting: _waiting,
+    released: _released,
+    ...before
+  }: Partial<ForkAccessCard> = kept?.forkAccess ?? {};
+  // A prompt to answer elsewhere takes the place of what was typed before it.
+  const elsewhere = look.show !== undefined && look.enter === undefined && before.enter !== "none";
+  const forkAccess: ForkAccessCard = {
+    ...(elsewhere
+      ? {
+          ...(before.icon && { icon: before.icon }),
+          ...(before.where && { where: before.where }),
+          enter: "none" as const,
+        }
+      : before),
+    ...look,
+    line: reason,
+    ...(waiting === undefined ? {} : { waiting: { text: waiting, until: waitUntil(now) } }),
+  };
+  const link = url ?? kept?.url;
+  const hint = placeholder ?? kept?.placeholder;
+  const to = delivery ?? kept?.delivery;
+  // An empty list shows an older app that there is nothing to type.
+  const inputs = forkAccess.enter === "none" ? [] : (fields ?? kept?.fields);
+  return {
+    ...title,
+    reason: accessCardProse(reason, { ...forkAccess, waiting }),
+    ...(link === undefined ? {} : { url: link }),
+    ...(hint === undefined ? {} : { placeholder: hint }),
+    ...(to === undefined ? {} : { delivery: to }),
+    ...(inputs === undefined ? {} : { fields: inputs }),
+    forkAccess,
+  };
+};
+
+const topicOf = (card: SecretCard) =>
+  forkSecretCardTopic(card.label, card.forkAccess?.line ?? card.reason);
 
 /** The card an ask is about: its own on a retry, else the open one for the same thing. */
-export const secretCardFor = (cards: ReadonlyArray<SecretCard>, id: string, label: string) =>
+export const secretCardFor = (
+  cards: ReadonlyArray<SecretCard>,
+  id: string,
+  { label, reason }: Pick<ForkSecretCardAsk, "label" | "reason">,
+) =>
   cards.find((card) => card.id === id) ??
   cards.findLast(
-    (card) =>
-      isStandingSecretCard(card) && forkSecretCardTopic(card.label) === forkSecretCardTopic(label),
+    (card) => isStandingSecretCard(card) && topicOf(card) === forkSecretCardTopic(label, reason),
   );
+
+const sameAsk = (card: SecretCard, next: ReturnType<typeof asked>) => {
+  const { title, label, reason, url, placeholder, delivery, fields, forkAccess } = card;
+  const shown = { title, label, reason, url, placeholder, delivery, fields, forkAccess };
+  return (
+    canonicalJsonDigest(shown) ===
+    canonicalJsonDigest({ ...shown, forkAccess: undefined, ...blank, ...next })
+  );
+};
+const blank = { url: undefined, placeholder: undefined, delivery: undefined, fields: undefined };
+
+/** An answer leaves the card open and shows that its agent is at work on it. */
+const answered = (
+  card: SecretCard & { readonly forkAccess: ForkAccessCard; readonly forkRevision: number },
+  answer: Extract<ForkSecretCardCommand["change"], { type: "answer" }>,
+  now: DateTime.Utc,
+) => {
+  const {
+    error: _error,
+    released: _released,
+    expiresAt: _expires,
+    show: _show,
+    ...access
+  } = withAccessChoices(card.forkAccess, answer.choices ?? []);
+  const { forkSnoozedUntil: _snoozed, ...awake } = card;
+  return updated(
+    {
+      ...awake,
+      forkRevision: card.forkRevision + 1,
+      forkAccess: {
+        ...access,
+        waiting: {
+          ...(answer.vault ? { vault: true } : access.busy ? { text: access.busy } : {}),
+          until: waitUntil(now),
+        },
+      },
+    },
+    now,
+  );
+};
 
 type Store = Pick<
   ProjectionStoreV2Shape,
   "getThreadRecords" | "getRunningTurnContext" | "getNextTurnItemOrdinal"
 >;
+
+const LIVE_RUNS: ReadonlyArray<OrchestrationV2Run["status"]> = [
+  "queued",
+  "preparing",
+  "starting",
+  "running",
+  "waiting",
+];
 
 export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
   command: ForkSecretCardCommand,
@@ -125,7 +259,31 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
     const card = cards.find((candidate) => candidate.id === turnItemId);
     if (!card || !isStandingSecretCard(card) || card.forkRevision !== change.revision)
       return yield* Effect.fail("This secure card changed or closed.");
-    return [closed(card, change.secretStatus, now)];
+    const { forkAccess, forkRevision } = card;
+    return forkAccess && change.secretStatus === "saved"
+      ? [answered({ ...card, forkAccess, forkRevision }, change, now)]
+      : [closed(card, change.secretStatus, now)];
+  }
+  if (change.type === "release") {
+    const card = cards.find((candidate) => candidate.id === turnItemId);
+    if (!card || !isStandingSecretCard(card) || !card.forkAccess?.waiting) return [];
+    // Read again here, where nothing else can start: another turn may already have the answer.
+    const { runs } = yield* store.getThreadRecords(threadId, ["runs"], {
+      runStatuses: LIVE_RUNS,
+      messageRoles: [],
+    });
+    if (runs.some((run) => LIVE_RUNS.includes(run.status))) return [];
+    const { waiting: _waiting, ...forkAccess } = card.forkAccess;
+    return [
+      updated(
+        {
+          ...card,
+          forkRevision: card.forkRevision + 1,
+          forkAccess: { ...forkAccess, released: true },
+        },
+        now,
+      ),
+    ];
   }
   const { run, providerThread, providerTurn } = yield* store.getRunningTurnContext(threadId);
   if (
@@ -141,23 +299,39 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
       return yield* Effect.fail(
         "This secure card changed or closed. List open requests before withdrawing.",
       );
-    return [closed(card, "cancelled", now)];
+    return [
+      change.done === undefined
+        ? closed(card, "cancelled", now)
+        : closed(
+            card.forkAccess
+              ? { ...card, forkAccess: { ...card.forkAccess, done: change.done } }
+              : card,
+            "saved",
+            now,
+          ),
+    ];
   }
-  const card = secretCardFor(cards, turnItemId, change.card.label);
+  const card = secretCardFor(cards, turnItemId, change.card);
+  if (change.change && !(card && isStandingSecretCard(card)))
+    return yield* Effect.fail("That card is no longer open. Leave out requestId to ask anew.");
   if (card) {
+    const ask = asked(change.card, now, card);
     // A retry of an ask the user already answered, or of the same words, changes nothing.
-    if (
-      !isStandingSecretCard(card) ||
-      canonicalJsonDigest(asked(card)) === canonicalJsonDigest(asked(change.card))
-    )
-      return [];
-    const { url: _url, placeholder: _hint, delivery: _to, fields: _fields, ...kept } = card;
-    return [updated({ ...kept, ...asked(change.card), forkRevision: card.forkRevision + 1 }, now)];
+    if (!isStandingSecretCard(card) || sameAsk(card, ask)) return [];
+    const {
+      url: _url,
+      placeholder: _hint,
+      delivery: _to,
+      fields: _fields,
+      forkAccess: _look,
+      ...kept
+    } = card;
+    return [updated({ ...kept, ...ask, forkRevision: card.forkRevision + 1 }, now)];
   }
   return [
     updated(
       {
-        ...asked(change.card),
+        ...asked(change.card, now),
         type: "secret_request",
         id: turnItemId,
         threadId,
@@ -236,7 +410,12 @@ export const cardWake = Effect.fn("ForkSecretCards.wake")(function* (
     type: "message.dispatch",
     commandId,
     threadId,
-    messageId: MessageId.make(forkSecretAnswerMessageId(turnItemId)),
+    messageId: MessageId.make(
+      forkSecretAnswerMessageId(
+        turnItemId,
+        card?.type === "secret_request" && card.forkAccess ? change.revision : undefined,
+      ),
+    ),
     text: change.wake,
     attachments: [],
     createdBy: "user",
