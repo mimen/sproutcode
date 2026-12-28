@@ -117,10 +117,10 @@ export async function startApp() {
     /** Every file the server wrote that holds one of the values, and whether the browser kept one. */
     const leaks = async (values) => {
       const found = [];
-      // A short code turns up inside the long numbers of a timestamp, so it has to stand alone.
+      // A short code turns up inside a timestamp or behind a duration's point, so it has to stand alone.
       const holds = (text, value) =>
         /^\d+$/.test(value)
-          ? new RegExp(`(?<!\\d)${value}(?!\\d)`).test(text)
+          ? new RegExp(`(?<![\\d.])${value}(?!\\d)`).test(text)
           : text.includes(value);
       const look = (folder) => {
         for (const entry of NodeFS.readdirSync(folder, { withFileTypes: true })) {
