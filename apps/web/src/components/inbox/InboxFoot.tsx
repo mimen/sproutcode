@@ -142,14 +142,9 @@ export function InboxFoot(props: {
             onClick={() => toggle("quiet")}
           />
           {open.has("quiet") && (
-            <Button
-              size="xs"
-              variant="ghost-muted"
-              title={gt`Got it, all ${{ count: quiet.length }}`}
-              onClick={props.onReadQuiet}
-            >
+            <Button size="xs" variant="ghost-muted" onClick={props.onReadQuiet}>
               <CheckIcon />
-              {gt`Got it`}
+              {gt`Got it, all ${{ count: quiet.length }}`}
             </Button>
           )}
         </div>
