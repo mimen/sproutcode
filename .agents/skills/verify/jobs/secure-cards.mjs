@@ -6,7 +6,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
-import * as NodeURL from "node:url";
 
 const tools = process.env.PROOF_TOOLS ?? NodePath.join(NodeOS.homedir(), ".cache/proof/tools");
 const { chromium } = await import(NodePath.join(tools, "node_modules/playwright-core/index.mjs"));
@@ -21,10 +20,13 @@ const VALUES = { printer: "lantern-printer-7391", parts: "lantern-parts-5520" };
 const hash = (value) => NodeCrypto.createHash("sha256").update(value).digest("hex").slice(0, 12);
 
 const port = 20_000 + 2 * Math.floor(Math.random() * 12_000);
-const launch = NodeURL.fileURLToPath(new URL("../launch.mjs", import.meta.url));
-const app = NodeChildProcess.spawn(process.execPath, [launch, String(port)], {
-  stdio: ["ignore", "pipe", "inherit"],
-});
+const app = NodeChildProcess.spawn(
+  process.execPath,
+  [".agents/skills/verify/launch.mjs", String(port)],
+  {
+    stdio: ["ignore", "pipe", "inherit"],
+  },
+);
 let said = "";
 app.stdout.on("data", (chunk) => (said += chunk));
 const until = async (test, seconds) => {

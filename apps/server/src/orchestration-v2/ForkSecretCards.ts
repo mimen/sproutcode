@@ -72,7 +72,7 @@ const closed = (
   );
 
 /** The thread's cards, without those of a turn the user rolled back. */
-export const threadSecretCards = Effect.fn("ForkSecretCards.read")(function* (
+const threadSecretCards = Effect.fn("ForkSecretCards.read")(function* (
   threadId: ThreadId,
   store: Pick<ProjectionStoreV2Shape, "getThreadRecords">,
 ) {
