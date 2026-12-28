@@ -22,7 +22,7 @@ export function forkRecoveryMessageIds(
 }
 
 /**
- * Queued answers to leave alone. A hold waits for a turn to end or for the user to review it, and
+ * The user's own queued answers, to leave alone. A hold waits for a turn to end or for the user to review it, and
  * with no turn cut off nothing would ever let an answer go. `ForkQueuedAnswerReactor` sends it.
  */
 export const forkUnheldMessageIds = (
@@ -31,5 +31,9 @@ export const forkUnheldMessageIds = (
   cutTurns: number,
 ): ReadonlySet<MessageId> =>
   new Set(
-    continues && cutTurns === 0 ? messages.filter(isForkInboxAnswer).map(({ id }) => id) : [],
+    continues && cutTurns === 0
+      ? messages.flatMap((message) =>
+          message.createdBy === "user" && isForkInboxAnswer(message) ? [message.id] : [],
+        )
+      : [],
   );

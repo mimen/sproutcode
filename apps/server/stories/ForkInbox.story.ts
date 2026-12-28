@@ -1843,3 +1843,31 @@ it.effect("keeps an answer in sight when threads do not go on after a restart", 
     Story.emit(Provider.turnCompleted(threadId)),
   );
 });
+
+it.effect("leaves an answer in a queue the user paused", () => {
+  const askId = CommandId.make("before-stop");
+  return Story.make({
+    name: "fork-inbox-paused",
+    continueThreadsAfterServerUpdate: true,
+    forkBots: true,
+  })(
+    Story.runningTurn(threadId, "Prepare the mix"),
+    Story.when(command(askId, { type: "ask", questions: [question] })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.when(Thread.send(threadId, "And the cover")),
+    Story.call(Provider.startTurn, { threadId }),
+    Story.when(
+      Thread.respond(threadId, forkInboxRequestId(askId, 0), {
+        answers: { "decision-1": "The second mix" },
+      }),
+    ),
+    Story.when(Thread.stop(threadId)),
+    Story.reconcile("shutdown", { abortInFlightCalls: true }),
+    Story.reconcile("startup"),
+    Story.projection(threadId, (p) => {
+      const last = p.runs.at(-1);
+      assert.equal(last?.status, "queued");
+      assert.isTrue(last?.queueHeld);
+    }),
+  );
+});
