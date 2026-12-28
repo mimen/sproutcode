@@ -275,6 +275,7 @@ async function openAsking(name: string, topics: readonly string[]) {
     [Symbol.asyncDispose]: async () => {
       // The session outlives the page, and with it an answer that can still be undone.
       while (inboxSession.undoLatest());
+      await settled();
       await app[Symbol.asyncDispose]();
       environment[Symbol.dispose]();
     },
@@ -981,7 +982,6 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
     [...session().submitted]
       .filter(([version]) => version.includes(thread.id))
       .flatMap(([, sent]) => sent.answers ?? []);
-  const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
   const option = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}`) });
   const send = page.getByRole("button", { name: "Send reply" });
   const write = async (words: string) => {
@@ -1024,6 +1024,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await send.click();
   await vi.waitFor(() => expect(session().outgoing.at(-1)?.text).toBe("Rename it first"));
   expect(answers()).toEqual([{ "decision-1": "Forty" }]);
+  // The window outlives a test too, and would hold back the first click of the next one.
+  await settled();
 });
 
 it("an answered update is read once it opens, and keeps its place until something else is open", async () => {
