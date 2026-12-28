@@ -161,6 +161,12 @@ export interface ForkInboxGroup<T> {
   /** A section, a category, a bot's key, or `other` for kinds and bots with a single item. */
   readonly key: string;
   readonly entries: readonly T[];
+  /** Entries of the deeper groups that follow, which its count includes. */
+  readonly nested?: readonly T[];
+  /** Under the group before it. */
+  readonly depth?: 1;
+  /** Drawn without a heading. */
+  readonly bare?: true;
 }
 
 export const forkInboxBotKey = (entry: {
@@ -211,7 +217,13 @@ export function groupForkInbox<T extends ForkInboxEntry>(
 }
 
 export type ForkInboxLine<T> =
-  | { readonly type: "group"; readonly id: string; readonly key: string; readonly count: number }
+  | {
+      readonly type: "group";
+      readonly id: string;
+      readonly key: string;
+      readonly count: number;
+      readonly depth?: 1;
+    }
   | {
       readonly type: "entry";
       readonly id: string;
@@ -245,12 +257,16 @@ export function forkInboxLines<T extends ForkInboxEntry>(
 ): ForkInboxLine<T>[] {
   const lines: ForkInboxLine<T>[] = [];
   for (const group of groups) {
-    lines.push({
-      type: "group",
-      id: `group:${group.key}`,
-      key: group.key,
-      count: group.entries.filter((entry) => forkInboxEntryId(entry) !== options.closed).length,
-    });
+    if (!group.bare)
+      lines.push({
+        type: "group",
+        id: `group:${group.key}`,
+        key: group.key,
+        count: [...group.entries, ...(group.nested ?? [])].filter(
+          (entry) => forkInboxEntryId(entry) !== options.closed,
+        ).length,
+        ...(group.depth ? { depth: group.depth } : {}),
+      });
     const shown = new Map<string, number>();
     const folded = new Map<string, T[]>();
     const kept: T[] = [];

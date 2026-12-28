@@ -1,28 +1,38 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
   forkInboxHeld,
   viewForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
+  forkInboxKeyThread,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  deriveProjectGroupLabel,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
+import { useMessages } from "gt-react";
 import { useEffect } from "react";
 
 import { inboxSession } from "../components/inbox/inboxSession";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { useClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { useProject, useProjects, useThreadWorkspace } from "./entities";
 import { forkBotsEnvironment, useForkBotsByKey } from "./forkBots";
 import { environmentSummaries } from "./presentation";
 import { useEnvironmentQuery } from "./query";
@@ -39,6 +49,8 @@ const noPastReportsAtom = Atom.make({
   failed: false,
   briefings: [] as readonly ForkInboxBriefingEntry[],
 });
+
+export const forkInboxDataAtom = atoms.inboxAtom;
 
 /** Everything bots want from the user on every machine, without what this tab already answered. */
 export function useForkInbox() {
@@ -91,9 +103,15 @@ export const useForkPastReports = (
 
 export const useForkInboxHistory = () => useAtomValue(atoms.historyAtom);
 
-/** Reads the list again, and resolves once it shows what was just done. */
+/** Reads the list again. Resolves false when it could not be read. */
 export const refreshForkInbox = (environmentId: EnvironmentId) =>
   atoms.refresh(appAtomRegistry, environmentId);
+
+/** An entry as the list last read has it. */
+export const readForkInboxRow = (entry: Parameters<typeof forkInboxEntryId>[0]) =>
+  appAtomRegistry
+    .get(atoms.inboxAtom)
+    .entries.find((row) => forkInboxEntryId(row) === forkInboxEntryId(entry)) ?? null;
 
 /** An entry's content, for something done to it from the list. */
 export const readForkInboxItem = (entry: ForkInboxEntry) => atoms.readItem(appAtomRegistry, entry);
@@ -104,6 +122,41 @@ export function useInboxBots() {
     useForkBotsByKey(),
     useAtomValue(environmentThreadShells.threadShellsAtom),
   );
+}
+
+/** Where each entry comes from, for the filter and the groups. */
+export function useInboxPlaces() {
+  const bots = useForkBotsByKey();
+  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const projects = useProjects();
+  const projectGrouping = useClientSettings(selectProjectGroupingSettings);
+  const machines = useAtomValue(environmentSummaries.environmentsAtom);
+  const m = useMessages();
+  return createForkInboxPlaces({ shells, bots, projects, projectGrouping, machines, m });
+}
+
+/** The project an ordinary thread belongs to, by its `forkInboxBotKey`, as the sidebar groups it. */
+export function useInboxProject(source: string) {
+  const threadRef = forkInboxKeyThread(source);
+  const projectId = useThreadWorkspace(threadRef)?.projectId;
+  const project = useProject(
+    threadRef && projectId ? scopeProjectRef(threadRef.environmentId, projectId) : null,
+  );
+  const settings = useClientSettings(selectProjectGroupingSettings);
+  const projects = useProjects();
+  if (!project) return null;
+  const key = deriveLogicalProjectKeyFromSettings(project, settings);
+  return {
+    key,
+    project,
+    label: deriveProjectGroupLabel({
+      groupKey: key,
+      representative: project,
+      members: projects.filter(
+        (other) => deriveLogicalProjectKeyFromSettings(other, settings) === key,
+      ),
+    }),
+  };
 }
 
 export const inboxThreadRef = (entry: Pick<ForkInboxEntry, "environmentId" | "threadId">) =>

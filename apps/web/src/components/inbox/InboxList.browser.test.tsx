@@ -1,8 +1,10 @@
 import "~/index.css";
 
+import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { mSource } from "gt-react";
 import type { MouseEvent } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -12,6 +14,7 @@ import { dismissContextMenu } from "../../contextMenuFallback";
 import { readLocalApi } from "../../localApi";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { buildInboxEntryMenuItems, type InboxEntryMenuActionId } from "./inboxEntryMenu";
+import { InboxFoot } from "./InboxFoot";
 import { InboxList } from "./InboxList";
 
 const ENV_ID = EnvironmentId.make("environment-local");
@@ -34,6 +37,18 @@ const bots = {
   of: () => undefined,
   name: () => "Scheduler",
 } as never;
+
+const places = createForkInboxPlaces({
+  shells: [],
+  bots: new Map(),
+  projects: [],
+  projectGrouping: {
+    sidebarProjectGroupingMode: "repository",
+    sidebarProjectGroupingOverrides: {},
+  },
+  machines: [],
+  m: mSource,
+});
 
 const PRESETS = [
   {
@@ -145,20 +160,17 @@ describe("InboxList right-click menu", () => {
           }}
           bots={bots}
           search=""
-          quickOnly={false}
-          onQuickOnly={() => {}}
           grouping="priority"
-          onGrouping={() => {}}
+          sort="due"
+          places={places}
+          filters={[]}
           selected={null}
           settled={null}
           onSelect={() => {}}
           updates={[]}
           updatesOpen={false}
           onUpdates={() => {}}
-          onWake={() => {}}
-          onTakeBack={() => {}}
           onEntryContextMenu={makeContextMenuHandler(onAction)}
-          notice={null}
         />
       </div>,
     );
@@ -199,7 +211,7 @@ describe("InboxList right-click menu", () => {
 
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
-        <InboxList
+        <InboxFoot
           inbox={{
             open: [],
             bots: [],
@@ -212,25 +224,18 @@ describe("InboxList right-click menu", () => {
             reach: { pending: false, unreached: [] },
           }}
           bots={bots}
-          search=""
-          quickOnly={false}
-          onQuickOnly={() => {}}
-          grouping="priority"
-          onGrouping={() => {}}
           selected={null}
-          settled={null}
           onSelect={() => {}}
-          updates={[]}
-          updatesOpen={false}
-          onUpdates={() => {}}
           onWake={() => {}}
           onTakeBack={() => {}}
           onEntryContextMenu={makeContextMenuHandler(onAction)}
-          notice={null}
+          history={false}
+          onHistory={() => {}}
         />
       </div>,
     );
 
+    await userEvent.click(screen.getByRole("button", { name: "More", exact: true }));
     await userEvent.click(screen.getByRole("button", { name: /Snoozed/i }));
     await userEvent.click(page.getByRole("button", { name: /Review holiday schedule/i }), {
       button: "right",

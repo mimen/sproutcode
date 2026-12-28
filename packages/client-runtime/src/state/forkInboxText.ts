@@ -75,6 +75,20 @@ export function forkInboxDueLabel(
   return time && (soon || full) ? `${day} ${time}` : day;
 }
 
+/** The same in a header, where it has to say what the date is. */
+export function forkInboxDueSentence(
+  due: string,
+  options: Omit<Parameters<typeof forkInboxDueLabel>[1], "full"> & { readonly expired?: boolean },
+) {
+  const { nowMs, m, expired } = options;
+  const at = new Date(forkBotItemDueMs(due));
+  if (!expired && due.length <= 10 && at.toDateString() === new Date(nowMs).toDateString())
+    return m(msg("Due today"));
+  const date = forkInboxDueLabel(due, options);
+  if (expired) return m(msg`Expired ${{ date }}`);
+  return at.getTime() < nowMs ? m(msg`Was due ${{ date }}`) : m(msg`Due ${{ date }}`);
+}
+
 export type ForkInboxOutcomeTone = "done" | "quiet" | "warn" | "late";
 export interface ForkInboxOutcomeLabel {
   readonly label: string;

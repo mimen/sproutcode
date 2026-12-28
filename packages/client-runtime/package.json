@@ -204,6 +204,7 @@
     "./state/fork-title-drift": "./src/state/forkTitleDrift.ts",
     "./state/fork-today": "./src/state/forkToday.ts",
     "./state/fork-inbox-briefings": "./src/state/forkInboxBriefings.ts",
+    "./state/fork-inbox-filter": "./src/state/forkInboxFilter.ts",
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
     "./state/fork-natural-snooze": "./src/state/forkNaturalSnooze.ts",
     "./state/fork-inbox-actions": "./src/state/forkInboxActions.ts",

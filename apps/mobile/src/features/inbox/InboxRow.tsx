@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxReturned } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -13,7 +15,7 @@ import { AppText } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
-import type { InboxBots } from "../../state/fork-inbox-list";
+import { type InboxBots, inboxSession } from "../../state/fork-inbox-list";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import {
   InboxDue,
@@ -98,6 +100,7 @@ export function InboxEntryRow(props: {
 }) {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const menu = useInboxEntryMenu({
     entry,
     bots,
@@ -138,7 +141,11 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bot}
           end={
-            props.working || entry.talk?.waitingSince ? (
+            returned ? (
+              <AppText textRole="footnote" className="text-danger-foreground">
+                {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+              </AppText>
+            ) : props.working || entry.talk?.waitingSince ? (
               <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
             ) : entry.talk?.news ? (
               <InboxNews news={entry.talk.news} />

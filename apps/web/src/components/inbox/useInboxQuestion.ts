@@ -23,7 +23,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { useInboxOutcomes } from "./inboxSession";
-import { useInboxExchange } from "./InboxTalk";
+import { useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useThreadCwd } from "./useThreadCwd";
 
@@ -76,6 +76,7 @@ export function useInboxQuestion(input: {
     dismissible: false,
   };
   const exchange = useInboxExchange(entry, item);
+  const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
   const working = exchange.workingSince !== null;
   const answerable = canOperate && request.responseCapability !== "not_resumable" && !working;
@@ -105,7 +106,10 @@ export function useInboxQuestion(input: {
     Object.fromEntries(
       item.questions.map(({ id }) => [
         id,
-        { ...drafts[id], attachmentCount: files.counts[id] ?? 0 },
+        // Words drawn as said are not part of an answer picked beside them.
+        box.hidden
+          ? { ...drafts[id], customAnswer: "" }
+          : { ...drafts[id], attachmentCount: files.counts[id] ?? 0 },
       ]),
     ),
   );
@@ -117,22 +121,30 @@ export function useInboxQuestion(input: {
   const say = () => {
     if (!single) return;
     const words = drafts[single.id]?.customAnswer ?? "";
-    actions.say(entry, item, words, async () => {
-      const prepared = await files.prepare(draftKey, stored, { [single.id]: words });
-      if ("error" in prepared) return prepared;
-      files.clear();
-      type(single, "");
-      const said = prepared.answers[single.id];
-      return {
-        text: typeof said === "string" ? said : words,
-        attachments: prepared.attachmentsByQuestionId?.[single.id] ?? [],
-      };
-    });
+    actions.say(
+      entry,
+      item,
+      words,
+      async () => {
+        const prepared = await files.prepare(draftKey, stored, { [single.id]: words });
+        if ("error" in prepared) return prepared;
+        const said = prepared.answers[single.id];
+        return {
+          text: typeof said === "string" ? said : words,
+          attachments: prepared.attachmentsByQuestionId?.[single.id] ?? [],
+        };
+      },
+      () => {
+        files.clear();
+        const now = usePendingUserInputAnswers.getState()[draftKey]?.[single.id]?.customAnswer;
+        if (now === words) type(single, "");
+      },
+    );
     if (input.onSaid) input.onSaid(entry);
     else onClosed(entry);
   };
-  const typed = single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
-  const typedFiles = single ? (files.counts[single.id] ?? 0) : 0;
+  const typed = box.hidden ? "" : single ? (drafts[single.id]?.customAnswer?.trim() ?? "") : "";
+  const typedFiles = box.hidden ? 0 : single ? (files.counts[single.id] ?? 0) : 0;
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
     if (!single || !answerable || files.blocked) return;
@@ -157,6 +169,7 @@ export function useInboxQuestion(input: {
     canOperate,
     answerable,
     exchange,
+    box,
     run,
     onStop: run ? () => void actions.stop(entry, run) : undefined,
     before: forkInboxBefore(item),

@@ -239,7 +239,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `packages/provider-muse/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-opencode/src/server/adapter.ts` | bots: carries `botInstructions` into the system prompt |
 | `packages/provider-opencode/src/server/v2/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
-| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views |
+| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-inbox-filter`, how the Inbox is filtered, grouped and sorted; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views |
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots: give `forkCommands.ts` upstream's own sender; inbox: `startTurn` passes `forkInboxTalk` and `forkBotResolutions`, `respondToThreadUserInput` passes `forkOffer` and `forkRevision` |
@@ -275,7 +275,7 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator |
 | `apps/server/src/provider/AgentContextBudget.test.ts` | comma-drafts: mocks `CommaDrafts` |
 | `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate |
-| `packages/client-runtime/src/state/server.ts` | comma-drafts: `actOnCommaDraft` and `getCommaDraftHistory` commands |
+| `packages/client-runtime/src/state/server.ts` | comma-drafts: adds the commands of `forkCommaDraftCommand.ts` |
 | `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
 | `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible and link delayed replies to visible decision cards |
@@ -448,6 +448,9 @@ When both sides add imports, use Git's diff3 conflict style and try `node script
 | `knip.jsonc` | branding: pair the CommonJS build helpers with their declaration files, and name the wordmark the bundler swaps in; fork-rules: register the proof command as a Knip entry point |
 | `packages/client-runtime/src/githubStarPrompt.ts` | branding: point the source link at the fork |
 | `packages/shared/src/cliRelease.ts` | branding: link to the fork for desktop downloads |
+| `packages/contracts/src/keybindings.ts` | inbox: the `inbox.filter` command |
+| `packages/shared/src/keybindings.ts` | inbox: `F` opens the Inbox filter while its page is open |
+| `apps/web/src/components/settings/KeybindingsSettings.logic.ts` | inbox: the filter command's name |
 | `scripts/export-brand-icons.ts` | branding: keep upstream icon generation separate from the fork artwork |
 | `scripts/lib/brand-assets.ts` | branding: resolve every channel to the Pixel artwork |
 | `t3.json` | branding: show the Pixel icon in the project list |

@@ -189,6 +189,7 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen && !isMac" },
   { key: "mod+alt+3", command: "usage.period.month", when: "usagePageOpen && isMac" },
   { key: "mod+alt+4", command: "usage.period.quarter", when: "usagePageOpen && isMac" },
+  { key: "f", command: "inbox.filter", when: "inboxPageOpen && !editableFocus" }, // fork: inbox
 ];
 
 function normalizeKeyToken(token: string): string {

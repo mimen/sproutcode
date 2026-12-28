@@ -11,7 +11,12 @@ import { useGT, useMessages } from "gt-react";
 
 import { randomUUID } from "../../lib/utils";
 import { readThreadShell } from "../../state/entities";
-import { inboxThreadRef, readForkInboxItem, refreshForkInbox } from "../../state/forkInbox";
+import {
+  inboxThreadRef,
+  readForkInboxItem,
+  readForkInboxRow,
+  refreshForkInbox,
+} from "../../state/forkInbox";
 import { readForkTimes } from "../../state/forkTimes";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
@@ -75,6 +80,9 @@ export function useInboxActions(): InboxActions {
       }),
       readThread: readThreadShell,
       refresh: refreshForkInbox,
+      listed: readForkInboxRow,
+      undoesReplies: true,
+      holds: true,
       readItem: readForkInboxItem,
       readTimes: (target, item) => {
         const { changed, windows } = readForkTimes(target, item);

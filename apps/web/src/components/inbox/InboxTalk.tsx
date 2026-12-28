@@ -39,7 +39,10 @@ type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
 type Bots = ReturnType<typeof useInboxBots>;
 
 /** The entry as its exchange knows it: a card that replaced another has the first one's. */
-const talkEntry = <T extends Entry>(entry: T, item: ForkInboxTalkItem | null) => ({
+const talkEntry = <T extends Parameters<typeof forkInboxTalkId>[0]>(
+  entry: T,
+  item: ForkInboxTalkItem | null,
+) => ({
   ...entry,
   talk: item?.forkTalk ? { id: item.forkTalk.id } : undefined,
 });
@@ -51,6 +54,31 @@ export function useInboxExchange(entry: Entry, item: ForkInboxTalkItem | null): 
     item,
     outgoing.filter((message) => message.about === about),
   );
+}
+
+/**
+ * Words stay in the reply box for as long as they can be undone. They are drawn as said by then, so
+ * the box looks empty, and is locked while they leave.
+ */
+export function useInboxReplyBox(
+  entry: Parameters<typeof forkInboxTalkId>[0],
+  item: ForkInboxTalkItem | null,
+  text: string,
+) {
+  const about = forkInboxTalkId(talkEntry(entry, item));
+  const phase = useAtomValue(
+    inboxSession.stateAtom,
+    (state) =>
+      state.outgoing.findLast(
+        (message) =>
+          message.about === about && message.phase !== "sent" && message.text === text.trim(),
+      )?.phase,
+  );
+  return {
+    value: phase === undefined ? text : "",
+    locked: phase === "sending" || phase === "held",
+    hidden: phase !== undefined,
+  };
 }
 
 /** Its bot sent it back. The same mark in the list and beside the title. */

@@ -11,6 +11,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 const SENT: ForkInboxOutcome = { type: "sent" };
+const sends = { explain: (_job: string, _label: string, why: string) => why, giveBack: () => {} };
 
 it("sends each answer once, takes back the last, and returns what did not go out", async () => {
   const sent: string[] = [];
@@ -79,6 +80,7 @@ function phone() {
         },
         reachable: () => network.up,
         replay: dispatch,
+        sends,
         stillOpen: (closes) => closes.some((id) => network.open.has(id)),
         retryMs: 5_000,
       },
@@ -238,6 +240,7 @@ it("does not persist refused messages to disk or auto-replay them on relaunch", 
     holding: {
       reachable: () => true,
       replay: async () => SENT,
+      sends,
       stillOpen: () => true,
       save: async (entries) => {
         saved.push(entries);
@@ -260,4 +263,141 @@ it("does not persist refused messages to disk or auto-replay them on relaunch", 
   expect(registry.get(session.stateAtom).outgoing).toMatchObject([{ phase: "failed" }]);
   expect(saved.at(-1)).toEqual([]);
   first.kill();
+});
+
+it("keeps what is still being prepared or was refused through a restart, in the undo window too", async () => {
+  let disk: readonly ForkInboxSavedSubmission<string>[] = [];
+  const sent: string[] = [];
+  const left: string[] = [];
+  const start = (outcome: ForkInboxOutcome = SENT) => {
+    const registry = AtomRegistry.make();
+    let alive = true;
+    const dispatch = async (job: string) => {
+      sent.push(job);
+      return outcome;
+    };
+    const session = createForkInboxSession<string>({
+      registry,
+      windowMs: 1_000,
+      holding: {
+        save: async (submissions) => {
+          if (alive) disk = JSON.parse(JSON.stringify(submissions));
+        },
+        reachable: () => true,
+        replay: dispatch,
+        sends,
+        stillOpen: () => true,
+        keepsRefused: true,
+      },
+    });
+    return {
+      session,
+      state: () => registry.get(session.stateAtom),
+      say: (text: string) =>
+        session.submit({
+          kind: "reply",
+          label: text,
+          closes: [],
+          undoTo: "version",
+          message: { about: "item", messageId: text, text, at: "2027-01-01T12:00:00.000Z" },
+          job: Promise.resolve(text),
+          onLeave: () => left.push(text),
+          dispatch: () => dispatch(text),
+        }),
+      kill: () => {
+        alive = false;
+        vi.clearAllTimers();
+      },
+    };
+  };
+
+  const first = start();
+  first.say("undone");
+  first.say("tomorrow");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(disk).toMatchObject([{ job: "undone" }, { job: "tomorrow", attempted: false }]);
+  first.session.undoLatest();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(disk).toMatchObject([{ job: "undone" }]);
+  first.session.undoLatest();
+  first.say("tomorrow");
+  await vi.advanceTimersByTimeAsync(100);
+  first.kill();
+  expect(sent).toEqual([]);
+
+  const second = start({ type: "refused", error: "Not allowed." });
+  second.session.restore(disk);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual(["tomorrow"]);
+  expect(second.state().outgoing).toMatchObject([{ text: "tomorrow", phase: "failed" }]);
+  second.kill();
+
+  // Refused once, it is the user's to send again.
+  const third = start();
+  third.session.restore(disk);
+  third.session.resume();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sent).toEqual(["tomorrow"]);
+  expect(third.state().outgoing).toMatchObject([
+    { text: "tomorrow", phase: "failed", error: "Not allowed.", editable: true },
+  ]);
+  third.session.retry(third.state().outgoing[0]!.id);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual(["tomorrow", "tomorrow"]);
+  expect(disk).toEqual([]);
+  // The box keeps words while they can be undone, and lets go once they are on their way.
+  expect(left).toEqual([]);
+  third.say("later");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(left).toEqual(["later"]);
+});
+
+it("stops repeating what the server keeps failing on, but never what is out of reach", async () => {
+  const registry = AtomRegistry.make();
+  let up = true;
+  let calls = 0;
+  const attempt = async (): Promise<ForkInboxOutcome> => {
+    calls += 1;
+    return { type: "unknown", error: "Something broke." };
+  };
+  const session = createForkInboxSession<string>({
+    registry,
+    windowMs: 1_000,
+    holding: {
+      save: async () => {},
+      reachable: () => up,
+      replay: attempt,
+      sends,
+      stillOpen: () => true,
+      unclearAttempts: 2,
+      retryMs: 1_000,
+    },
+  });
+  const state = () => registry.get(session.stateAtom);
+  session.submit({
+    kind: "reply",
+    label: "a",
+    closes: [],
+    job: "a",
+    message: { about: "item", messageId: "a", text: "a", at: "2027-01-01T12:00:00.000Z" },
+    dispatch: attempt,
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state().outgoing).toMatchObject([{ phase: "held" }]);
+  up = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(state().outgoing).toMatchObject([{ phase: "held" }]);
+  expect(calls).toBe(1);
+  up = true;
+  session.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  // It may have arrived, so it can only be sent again as it is.
+  expect(state().outgoing).toMatchObject([
+    { phase: "failed", error: "Something broke.", editable: false },
+  ]);
+  session.submit({ kind: "answer", label: "b", closes: ["b"], job: "b", dispatch: attempt });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(state().closed.size).toBe(0);
+  expect(state().errors.get("b")).toBe("Something broke.");
+  expect(calls).toBe(4);
 });

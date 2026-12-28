@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxReturned } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -7,7 +9,7 @@ import type { ReactNode } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
-import type { InboxBots } from "../../state/forkInboxList.ts";
+import { type InboxBots, inboxSession } from "../../state/forkInboxList.ts";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -79,6 +81,7 @@ export function InboxEntryRow(props: {
   const { entry, bots, nowMs } = props;
   const m = useMessages();
   const theme = useTheme();
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const menu = useInboxEntryMenu({
     entry,
     bots,
@@ -94,7 +97,11 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bots.name(forkInboxBotKey(entry))}
           end={
-            props.working || entry.talk?.waitingSince ? (
+            returned ? (
+              <Text fontSize={14} lineHeight={20} color={theme.danger} numberOfLines={1}>
+                {returned === "unsent" ? m(msg("Not sent")) : m(msg("Not confirmed"))}
+              </Text>
+            ) : props.working || entry.talk?.waitingSince ? (
               <ActivityIndicator layout={{ width: 20, height: 20 }} />
             ) : entry.talk?.news ? (
               <InboxNews news={entry.talk.news} />

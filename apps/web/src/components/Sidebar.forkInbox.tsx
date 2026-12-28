@@ -5,11 +5,13 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { InboxIcon, SunIcon } from "lucide-react";
 import { useForkInbox } from "../state/forkInbox";
+import { useInboxDelivery } from "./inbox/inboxDelivery";
 import { Badge } from "./ui/badge";
 import { SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
 
 /** What is open now, by bot thread. The Inbox page shows the same entries under the same count. */
 export function useForkInboxCounts() {
+  useInboxDelivery();
   const { open, nowMs } = useForkInbox();
   return countInboxByThread(
     open.map(({ environmentId, threadId, due }) => ({

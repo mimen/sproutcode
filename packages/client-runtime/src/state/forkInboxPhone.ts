@@ -16,6 +16,7 @@ import {
   type ForkInboxClient,
   type ForkInboxJob,
   forkInboxJobMachines,
+  forkInboxSends,
   type ForkInboxNotice,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
@@ -95,7 +96,27 @@ export function createForkInboxPhone(input: {
           ),
         );
       },
-      replay: (job, submission) => replayForkInboxJob(client, job, submission),
+      replay: (job, submission, sendBy) => replayForkInboxJob(client, job, submission, sendBy),
+      sends: forkInboxSends(client, (job) => {
+        if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;
+        const { action, expected, written } = job;
+        const edits = commaDraftEdits(job.environmentId, {
+          ...expected,
+          ...written,
+          subject: written.subject,
+          threadId: job.threadId,
+          id: job.turnItemId,
+        });
+        // The edit is dropped when nothing shows it, and the user may not look for hours.
+        registry.mount(edits);
+        if (registry.get(edits) !== null) return;
+        registry.set(edits, {
+          version: expected.draftUpdatedAt,
+          text: action.text,
+          subject: action.subject ?? written.subject ?? "",
+          originalSubject: written.subject,
+        });
+      }),
       stillOpen: (closes) => {
         const { entries, briefings } = registry.get(list.inboxAtom);
         return (
