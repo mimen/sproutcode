@@ -130,7 +130,7 @@ export function useInboxEntryMenu(input: {
         null)
       : null;
 
-    const canSnooze = entry !== null && canSnoozeForkInboxEntry(entry);
+    const canSnooze = entry !== null && canSnoozeForkInboxEntry(entry, now.getTime());
     const snoozePresets = canSnooze
       ? resolveSnoozePresets(now, timestampFormat, target.environmentId, m).filter(
           (preset) => preset.id !== "indefinite",

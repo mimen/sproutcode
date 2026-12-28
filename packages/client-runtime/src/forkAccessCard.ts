@@ -64,12 +64,20 @@ export function accessProduct(text: string) {
   return icon && name ? { icon, name } : undefined;
 }
 
+const SITE = /\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i;
+
 /** A product's own logo where the app has it, never a stand-in that looks like one. */
-export const accessIcon = (
-  named: string | undefined,
-  label: string,
-  fallback: "globe" | "key" = "globe",
-): AccessIcon => (named && known(named)) || known(label) || fallback;
+export const accessIcon = ({
+  label,
+  reason,
+  url,
+  forkAccess: access,
+}: Pick<SecretRequestItem, "label" | "reason" | "url" | "forkAccess">): AccessIcon =>
+  (access?.icon && known(access.icon)) ||
+  known(`${label} ${url ?? ""}`) ||
+  (access && (access.enter === "none" || url || SITE.test(access.line ?? reason))
+    ? "globe"
+    : "key");
 
 export interface AccessOption {
   readonly value: string;
@@ -143,8 +151,10 @@ export function accessView(item: SecretRequestItem, nowMs: number, m: M = mSourc
   const enter = access?.enter ?? "value";
   const link = secretRequestLink({ url: item.url, reason: line });
   const expiresAt = access?.expiresAt === undefined ? undefined : Date.parse(access.expiresAt);
-  const expired = expiresAt !== undefined && expiresAt <= nowMs;
   const waits = access?.waiting;
+  // A code that was sent in time is no longer running out.
+  const sent = access?.handed === true && waits !== undefined;
+  const expired = !sent && expiresAt !== undefined && expiresAt <= nowMs;
   const waiting = waits !== undefined && !expired && Date.parse(waits.until) > nowMs;
   const stopped = access?.released === true || (waits !== undefined && !waiting && !expired);
   const inputs =
@@ -167,7 +177,7 @@ export function accessView(item: SecretRequestItem, nowMs: number, m: M = mSourc
     value: choices[0]?.label ?? "",
     ...(choices.length > 1 ? { options: choices } : {}),
   });
-  const show = expired || stopped ? undefined : access?.show;
+  const show = expired || stopped || sent ? undefined : access?.show;
   const rows =
     show && enter !== "code"
       ? []
@@ -217,18 +227,22 @@ export function accessView(item: SecretRequestItem, nowMs: number, m: M = mSourc
               act: "press" as const,
             };
   return {
-    icon: accessIcon(access?.icon, `${item.label} ${item.url ?? ""}`, access ? "globe" : "key"),
+    icon: accessIcon(item),
     name: item.label,
     line,
     longLine: access === undefined || line.length > 60,
     where: access?.where,
-    link: link && !opens ? { label: access?.linkLabel ?? link.host, href: link.href } : undefined,
+    // Without its button, a card still has to lead to the page its code belongs to.
+    link:
+      link && (!opens || !button)
+        ? { label: access?.linkLabel ?? link.host, href: link.href }
+        : undefined,
     inputs,
     code: enter === "code",
     heading:
       show?.label ?? (enter === "code" && inputs.length > 0 ? m(msg("6-digit code")) : undefined),
     number: show?.number,
-    expiresAt: expired ? undefined : expiresAt,
+    expiresAt: expired || sent ? undefined : expiresAt,
     rows,
     error:
       access?.error ??
@@ -283,6 +297,33 @@ export function accessAnswer(
 /** The digits of what was typed or pasted, as far as they fit. */
 export const accessDigits = (text: string) => text.replace(/\D/g, "").slice(0, CODE_LENGTH);
 
+/**
+ * Whether the agent got a value and never said how it went, or has kept it for too long. That is
+ * neither done nor a reason to ask for the value again.
+ */
+export const accessUnconfirmed = (
+  { forkAccess: access, secretStatus }: Pick<SecretRequestItem, "forkAccess" | "secretStatus">,
+  nowMs: number,
+) =>
+  secretStatus === "cancelled"
+    ? access?.unconfirmed === true
+    : secretStatus === "pending" &&
+      access?.handed === true &&
+      access.waiting !== undefined &&
+      Date.parse(access.waiting.until) <= nowMs;
+
 /** How a closed card reads after its name. */
-export const accessDone = (item: Pick<SecretRequestItem, "forkAccess">, otherwise: string) =>
-  item.forkAccess?.done ?? otherwise;
+export const accessDone = (
+  item: Pick<SecretRequestItem, "forkAccess">,
+  otherwise: string,
+  m: M = mSource,
+) =>
+  item.forkAccess?.unconfirmed || item.forkAccess?.waiting
+    ? m(msg("Sent, not confirmed"))
+    : (item.forkAccess?.done ?? otherwise);
+
+/** Whether a prepared command signs in somewhere. Its button then says so. */
+export const accessSignsIn = (title: string, command: string) =>
+  /\b(?:sign(?:ing)?[ -]?in|log(?:ging)?[ -]?in|login|auth(?:enticate|orize)?|connect)\b/i.test(
+    `${title} ${command}`,
+  );

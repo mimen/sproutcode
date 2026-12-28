@@ -5,6 +5,7 @@ import {
   accessDigits,
   accessDone,
   accessIcon,
+  accessUnconfirmed,
   accessView,
   CODE_LENGTH,
 } from "@t3tools/client-runtime/fork-access-card";
@@ -76,41 +77,94 @@ export function ForkAccessCard(props: {
   readonly page?: boolean;
 }) {
   const { item } = props;
-  const gt = useGT();
   const m = useMessages();
   const display = secretRequestDisplay(item, props.visibility, m);
-  if (display.kind === "pending") return <OpenCard {...props} />;
+  const now = useNowAfterDeadlines(accessDeadlines(item).filter((at) => at !== null));
+  if (display.kind === "pending")
+    return accessUnconfirmed(item, now) ? (
+      <ClosedCard {...props} outcome="ended" label="" />
+    ) : (
+      <OpenCard {...props} />
+    );
   if (display.kind === "pending-elsewhere" || !item.forkAccess)
     return <SecretRequestCard {...props} />;
-  const saved = display.outcome === "saved";
+  return <ClosedCard {...props} outcome={display.outcome} label={display.label} />;
+}
+
+function ClosedCard(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+  readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
+  readonly outcome: "saved" | "declined" | "ended";
+  readonly label: string;
+}) {
+  const { environmentId, item } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "reopen secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const now = useNowAfterDeadlines(accessDeadlines(item).filter((at) => at !== null));
+  const unconfirmed = accessUnconfirmed(item, now);
+  const saved = props.outcome === "saved" && !unconfirmed;
+  const access = item.forkAccess;
+  const reopen = async () => {
+    const input = accessAnswer(item, { type: "reopen" }, {});
+    if (!input || pending) return;
+    setPending(true);
+    setFailure(null);
+    const result = await answer({ environmentId, input }).finally(() => setPending(false));
+    if (result._tag === "Success") void refreshForkInbox(environmentId);
+    else if (!isAtomCommandInterrupted(result))
+      setFailure(secretRequestFailureMessage(squashAtomCommandFailure(result), m));
+  };
   return (
     <section
       data-v2-item-type={item.type}
-      className={cn(
-        DRAFT_SHEET,
-        "flex min-h-11 max-w-[36rem] items-center gap-2.5 py-2 pr-3 pl-3.5 text-sm",
-      )}
+      data-access-closed=""
+      aria-label={item.label}
+      className={cn(DRAFT_SHEET, "max-w-[36rem] text-sm")}
     >
-      <AccessLogo
-        icon={accessIcon(item.forkAccess.icon, `${item.label} ${item.url ?? ""}`)}
-        className="size-4"
-      />
-      <span dir="auto" className="min-w-0 truncate font-medium">
-        {item.label}
-      </span>
-      <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
-        {item.forkAccess.line}
-      </span>
-      <span
-        role="status"
-        className={cn(
-          "flex min-w-0 shrink-0 items-center gap-1.5",
-          saved ? "text-success-foreground" : "text-muted-foreground",
-        )}
-      >
-        {saved ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
-        <span className="truncate">{accessDone(item, saved ? gt`Done` : display.label)}</span>
-      </span>
+      <div className="flex min-h-11 items-center gap-2.5 py-1.5 pr-2 pl-3.5">
+        <AccessLogo icon={accessIcon(item)} className="size-4" />
+        <span dir="auto" className="min-w-0 shrink-0 truncate font-medium">
+          {item.label}
+        </span>
+        <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
+          {access?.line}
+        </span>
+        <span
+          role="status"
+          className={cn(
+            "flex max-w-[60%] min-w-0 shrink-0 items-center gap-1.5 pr-1.5",
+            saved ? "text-success-foreground" : "text-muted-foreground",
+          )}
+        >
+          {saved ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
+          <span className="truncate">{accessDone(item, saved ? gt`Done` : props.label, m)}</span>
+        </span>
+        {unconfirmed && props.visibility === "local" ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            disabled={pending || !canOperate}
+            onClick={() => void reopen()}
+          >
+            <T>Try again</T>
+          </Button>
+        ) : null}
+      </div>
+      {failure ? (
+        <p role="alert" className="px-3.5 pb-2.5 text-destructive-foreground">
+          {failure}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -257,7 +311,7 @@ function OpenCard({
   const press = () => {
     const { button } = view;
     if (!button || disabled) return;
-    if (!ready) return focusEmpty();
+    if (!ready) return;
     if (button.act !== "save") {
       // In the click, or the browser blocks the page.
       if (button.href) void ensureLocalApi().shell.openExternal(button.href);
@@ -273,8 +327,7 @@ function OpenCard({
       ref={formRef}
       data-v2-item-type={item.type}
       autoComplete="off"
-      // A row clips at its own box, and the shadow falls outside the card.
-      className={cn("min-w-0", !page && "px-px pb-5")}
+      className="min-w-0"
       onSubmit={(event) => {
         event.preventDefault();
         press();
@@ -342,7 +395,7 @@ function OpenCard({
             </Button>
             {view.button ? (
               <span className="ml-1">
-                <Button type="submit" disabled={disabled}>
+                <Button type="submit" disabled={disabled || !ready}>
                   {view.button.label}
                   {view.button.opens ? <ArrowUpRightIcon aria-hidden /> : null}
                 </Button>

@@ -11,7 +11,7 @@ import {
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { accessProduct } from "@t3tools/client-runtime/fork-access-card";
+import { accessProduct, accessSignsIn } from "@t3tools/client-runtime/fork-access-card";
 import { useGT } from "gt-react";
 import {
   CheckIcon,
@@ -336,7 +336,11 @@ function ActionCard({
           ) : (
             <span className="ml-1">
               <Button type="button" disabled={disabled || !permitted || expired} onClick={run}>
-                {phase === "idle" ? gt`Run in terminal` : gt`Retry`}
+                {phase !== "idle"
+                  ? gt`Retry`
+                  : accessSignsIn(title, action.command)
+                    ? gt`Sign in`
+                    : gt`Run in terminal`}
               </Button>
             </span>
           )}
@@ -380,14 +384,11 @@ function CommandStrip({ action }: { action: Action }) {
         className="flex w-full cursor-pointer items-center gap-2 rounded pt-2 pb-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <SquareTerminalIcon aria-hidden className="size-4 shrink-0" />
-        <code
-          className={cn(
-            "min-w-0 flex-1 text-xs",
-            open ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
-          )}
-        >
-          {action.command}
-        </code>
+        {open ? (
+          <span className="min-w-0 flex-1 text-xs font-medium">{gt`Commands`}</span>
+        ) : (
+          <code className="min-w-0 flex-1 truncate text-xs">{action.command}</code>
+        )}
         <Chevron aria-hidden className="size-3.5 shrink-0" />
       </button>
       {open ? (

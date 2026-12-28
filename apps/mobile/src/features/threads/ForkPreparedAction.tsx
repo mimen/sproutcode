@@ -1,9 +1,10 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, useMessages } from "gt-react-native";
-import { accessProduct } from "@t3tools/client-runtime/fork-access-card";
+import { accessProduct, accessSignsIn } from "@t3tools/client-runtime/fork-access-card";
 import { type ReactNode, useState } from "react";
 import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { AppText } from "../../components/ui/AppText";
 import { useDeadlinePassed } from "../../lib/clock";
@@ -106,7 +107,9 @@ function ActionCard({
       ? m(msg("Open terminal"))
       : launch.failed
         ? m(msg("Retry"))
-        : m(msg("Run in terminal"));
+        : accessSignsIn(title, action.command)
+          ? m(msg("Sign in"))
+          : m(msg("Run in terminal"));
   const product = accessProduct(`${title} ${action.command}`);
   const problem = expired
     ? m(msg("Expired. Ask for a new request."))
@@ -160,10 +163,13 @@ function CommandStrip({ action }: { readonly action: ActionProps["action"] }) {
       >
         <SymbolView name="apple.terminal" size={15} tintColorClassName="accent-foreground-muted" />
         <AppText
-          className="min-w-0 flex-1 font-mono text-xs leading-5 text-foreground-muted"
+          className={cn(
+            "min-w-0 flex-1 text-xs leading-5 text-foreground-muted",
+            open ? "font-t3-medium" : "font-mono",
+          )}
           numberOfLines={1}
         >
-          {action.command}
+          {open ? m(msg("Commands")) : action.command}
         </AppText>
         <SymbolView
           name={open ? "chevron.up" : "chevron.down"}

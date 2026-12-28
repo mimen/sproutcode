@@ -6,6 +6,7 @@ import {
   accessDone,
   accessIcon,
   accessNow,
+  accessUnconfirmed,
   accessView,
   CODE_LENGTH,
 } from "@t3tools/client-runtime/fork-access-card";
@@ -81,16 +82,12 @@ export function ForkAccessCard(props: {
   readonly onPage?: () => void;
 }) {
   const m = useMessages();
-  const theme = useTheme();
   const { item, visibility } = props.projectedItem;
   if (item.type !== "secret_request") return null;
-  const display = secretRequestDisplay(
-    item,
-    item.threadId === props.projectedItem.sourceThreadId ? visibility : "inherited",
-    m,
-  );
+  const local = item.threadId === props.projectedItem.sourceThreadId;
+  const display = secretRequestDisplay(item, local ? visibility : "inherited", m);
   if (display.kind === "pending")
-    return <OpenCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
+    return <LocalCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
   const saved = display.kind === "answered" && display.outcome === "saved";
   if (display.kind === "pending-elsewhere" || !item.forkAccess)
     return (
@@ -100,40 +97,96 @@ export function ForkAccessCard(props: {
       />
     );
   return (
+    <ClosedCard
+      environmentId={props.environmentId}
+      item={item}
+      local={local && visibility === "local"}
+      saved={saved}
+      label={display.label}
+    />
+  );
+}
+
+type Local = {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+};
+
+function LocalCard(props: Local & { readonly onPage: (() => void) | undefined }) {
+  const deadlines = accessDeadlines(props.item);
+  const passed = [useDeadlinePassed(deadlines[0]), useDeadlinePassed(deadlines[1])] as const;
+  return accessUnconfirmed(props.item, accessNow(deadlines, passed)) ? (
+    <ClosedCard {...props} local saved={false} label="" />
+  ) : (
+    <OpenCard {...props} />
+  );
+}
+
+function ClosedCard({
+  environmentId,
+  item,
+  ...props
+}: Local & { readonly local: boolean; readonly saved: boolean; readonly label: string }) {
+  const m = useMessages();
+  const theme = useTheme();
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const unconfirmed = item.forkAccess?.unconfirmed === true || item.secretStatus === "pending";
+  const reopen = async () => {
+    const input = accessAnswer(item, { type: "reopen" }, {});
+    if (!input || pending) return;
+    setPending(true);
+    setFailure(null);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.answerSecretRequest,
+      { environmentId, input },
+      quiet,
+    );
+    setPending(false);
+    if (result._tag === "Success") refreshInbox(environmentId);
+    else if (!isAtomCommandInterrupted(result))
+      setFailure(secretRequestFailureMessage(squashAtomCommandFailure(result), mNow));
+  };
+  return (
     <View
-      layout={{
-        minHeight: 48,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderWidth: 1,
-      }}
+      layout={{ paddingHorizontal: 14, paddingVertical: 2, borderWidth: 1 }}
       style={{ background: theme.card, cornerRadius: 16, borderColor: theme.border }}
     >
-      <AccessLogo
-        icon={accessIcon(item.forkAccess.icon, `${item.label} ${item.url ?? ""}`)}
-        size={16}
-      />
-      <Text
-        fontSize={14}
-        fontWeight="medium"
-        color={theme.foreground}
-        numberOfLines={1}
-        layout={{ flex: 1 }}
-      >
-        {item.label}
-      </Text>
-      {saved ? <Icon name="checkmark" size={13} color={theme.done} /> : null}
-      <Text
-        fontSize={14}
-        color={saved ? theme.done : theme.muted}
-        numberOfLines={1}
-        layout={{ flexShrink: 1 }}
-      >
-        {accessDone(item, saved ? m(msg("Done")) : display.label)}
-      </Text>
+      <View layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <AccessLogo icon={accessIcon(item)} size={16} />
+        <Text
+          fontSize={14}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={1}
+          layout={{ flex: 1 }}
+        >
+          {item.label}
+        </Text>
+        {props.saved ? <Icon name="checkmark" size={13} color={theme.done} /> : null}
+        <Text
+          fontSize={14}
+          color={props.saved ? theme.done : theme.muted}
+          numberOfLines={1}
+          layout={{ flexShrink: 1 }}
+        >
+          {accessDone(item, props.saved ? m(msg("Done")) : props.label, m)}
+        </Text>
+        {unconfirmed && props.local ? (
+          <AccessQuietButton
+            label={m(msg("Try again"))}
+            disabled={pending || !canOperate}
+            onPress={() => void reopen()}
+          />
+        ) : null}
+      </View>
+      {failure ? (
+        <Text fontSize={14} color={theme.danger} numberOfLines={0}>
+          {failure}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -165,6 +218,8 @@ function OpenCard({
   const values = useRef<Record<string, string>>({});
   const fields = useRef<Record<string, Field | null>>({});
   const [digits, setDigits] = useState("");
+  /** Whether there is enough to send. The values themselves stay out of React. */
+  const [filled, setFilled] = useState(false);
   const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -218,6 +273,7 @@ function OpenCard({
       values.current = {};
       reference.current = "";
       setDigits("");
+      setFilled(false);
       for (const field of Object.values(fields.current)) field?.clear();
     }
     if (result._tag === "Success") {
@@ -229,6 +285,14 @@ function OpenCard({
       setFailure(secretRequestFailureMessage(squashAtomCommandFailure(result), mNow));
   };
 
+  const checkFilled = () =>
+    setFilled(
+      source
+        ? reference.current.trim() !== ""
+        : (!view.code || (values.current[""] ?? "").length === CODE_LENGTH) &&
+            accessAnswer(item, { type: "save", values: values.current }, {}) !== null,
+    );
+  const ready = view.button?.act !== "save" || filled;
   const press = () => {
     const { button } = view;
     if (!button || disabled) return;
@@ -332,7 +396,7 @@ function OpenCard({
             <AccessButton
               label={view.button.label}
               opens={view.button.opens}
-              disabled={disabled}
+              disabled={disabled || !ready}
               onPress={press}
             />
           ) : (
@@ -354,6 +418,7 @@ function OpenCard({
                 setFailure(null);
                 setDigits(next);
                 values.current = { "": next };
+                checkFilled();
                 if (next.length === CODE_LENGTH) press();
               }}
             />
@@ -370,6 +435,7 @@ function OpenCard({
                   editable={!disabled}
                   onChangeText={(text) => {
                     values.current[input.key] = text;
+                    checkFilled();
                   }}
                   onSubmit={press}
                   onMount={(field) => {
@@ -390,6 +456,7 @@ function OpenCard({
                   onTextChanged={({ text }) => {
                     if (source) reference.current = text;
                     else values.current[input.key] = text;
+                    checkFilled();
                   }}
                   layout={{ height: 44 }}
                 />
@@ -412,6 +479,7 @@ function OpenCard({
           onPick={(value) => {
             setSourceId(value);
             setFailure(null);
+            setFilled(false);
           }}
         />
       ) : null}

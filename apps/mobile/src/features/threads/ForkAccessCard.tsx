@@ -6,6 +6,7 @@ import {
   accessDone,
   accessIcon,
   accessNow,
+  accessUnconfirmed,
   accessView,
   CODE_LENGTH,
 } from "@t3tools/client-runtime/fork-access-card";
@@ -83,36 +84,100 @@ export function ForkAccessCard(
   },
 ) {
   const m = useMessages();
-  const gt = useGT();
   const { item, visibility } = props.projectedItem;
   if (item.type !== "secret_request") return null;
   const local =
     props.projectedItem.sourceThreadId === props.threadId && item.threadId === props.threadId;
   const display = secretRequestDisplay(item, local ? visibility : "inherited", m);
+  if (display.kind === "pending-elsewhere") return <SecretRequestCard {...props} />;
   if (display.kind === "pending")
-    return <OpenCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
-  if (display.kind === "pending-elsewhere" || !item.forkAccess)
-    return <SecretRequestCard {...props} />;
-  const saved = display.outcome === "saved";
+    return <LocalCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
+  if (!item.forkAccess) return <SecretRequestCard {...props} />;
   return (
-    <View className="mb-3 min-h-12 flex-row items-center gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-2">
-      <AccessLogo
-        icon={accessIcon(item.forkAccess.icon, `${item.label} ${item.url ?? ""}`)}
-        size={16}
-      />
-      <AppText className="min-w-0 flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
-        {item.label}
-      </AppText>
-      {saved ? (
-        <SymbolView
-          name="checkmark.circle"
-          size={14}
-          tintColorClassName="accent-foreground-muted"
-        />
+    <ClosedCard
+      environmentId={props.environmentId}
+      item={item}
+      local={local && visibility === "local"}
+      saved={display.outcome === "saved"}
+      label={display.label}
+    />
+  );
+}
+
+type Local = {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+};
+
+function LocalCard(props: Local & { readonly onPage: (() => void) | undefined }) {
+  const deadlines = accessDeadlines(props.item);
+  const passed = [useDeadlinePassed(deadlines[0]), useDeadlinePassed(deadlines[1])] as const;
+  return accessUnconfirmed(props.item, accessNow(deadlines, passed)) ? (
+    <ClosedCard {...props} local saved={false} label="" />
+  ) : (
+    <OpenCard {...props} />
+  );
+}
+
+function ClosedCard({
+  environmentId,
+  item,
+  ...props
+}: Local & { readonly local: boolean; readonly saved: boolean; readonly label: string }) {
+  const m = useMessages();
+  const gt = useGT();
+  const answer = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "reopen secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const unconfirmed = item.forkAccess?.unconfirmed === true || item.secretStatus === "pending";
+  const reopen = async () => {
+    const input = accessAnswer(item, { type: "reopen" }, {});
+    if (!input || pending) return;
+    setPending(true);
+    setFailure(null);
+    const result = await answer({ environmentId, input }).finally(() => setPending(false));
+    if (result._tag === "Success") refreshForkWaiting(environmentId);
+    else if (!isAtomCommandInterrupted(result))
+      setFailure(secretRequestFailureMessage(squashAtomCommandFailure(result), m));
+  };
+  return (
+    <View className="mb-3 rounded-2xl border border-border bg-card px-3.5 py-1">
+      <View className="min-h-11 flex-row items-center gap-2.5">
+        <AccessLogo icon={accessIcon(item)} size={16} />
+        <AppText
+          className="min-w-0 flex-1 font-t3-medium text-sm text-foreground"
+          numberOfLines={1}
+        >
+          {item.label}
+        </AppText>
+        {props.saved ? (
+          <SymbolView
+            name="checkmark.circle"
+            size={14}
+            tintColorClassName="accent-foreground-muted"
+          />
+        ) : null}
+        <AppText className="max-w-[60%] text-sm text-foreground-muted" numberOfLines={1}>
+          {accessDone(item, props.saved ? gt`Done` : props.label, m)}
+        </AppText>
+        {unconfirmed && props.local ? (
+          <AccessQuietButton
+            label={gt`Try again`}
+            disabled={pending || !canOperate}
+            onPress={() => void reopen()}
+          />
+        ) : null}
+      </View>
+      {failure ? (
+        <AppText accessibilityRole="alert" className="pb-2 text-sm text-danger-foreground">
+          {failure}
+        </AppText>
       ) : null}
-      <AppText className="max-w-[60%] text-sm text-foreground-muted" numberOfLines={1}>
-        {accessDone(item, saved ? gt`Done` : display.label)}
-      </AppText>
     </View>
   );
 }
@@ -247,6 +312,13 @@ function OpenCard({
     }
   };
 
+  const ready =
+    view.button?.act !== "save" ||
+    (source
+      ? reference.trim() !== ""
+      : (!view.code || (values[""] ?? "").length === CODE_LENGTH) &&
+        accessAnswer(item, { type: "save", values }, {}) !== null);
+
   return (
     <AccessFrame
       icon={<AccessLogo icon={view.icon} size={32} />}
@@ -294,7 +366,7 @@ function OpenCard({
             <AccessButton
               label={view.button.label}
               opens={view.button.opens}
-              disabled={disabled}
+              disabled={disabled || !ready}
               onPress={() => press()}
             />
           ) : (

@@ -1,10 +1,13 @@
-import { T, useGT } from "gt-react";
+import { isProviderSignInActive } from "@t3tools/client-runtime/provider-sign-in";
+import { T, useGT, useMessages } from "gt-react";
 import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ForkSignInTarget } from "@t3tools/client-runtime/state/thread-requests";
-import { type ComponentProps, createContext, type ReactNode, use } from "react";
+import { type ComponentProps, type ContextType, createContext, type ReactNode, use } from "react";
 import { cn } from "../../lib/utils";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
 import type { SettingsRow } from "../settings/settingsLayout";
@@ -20,7 +23,13 @@ export interface AccessPlace {
 }
 
 const SignInCard = createContext<
-  | (AccessPlace & { readonly icon: ReactNode; readonly name: string; readonly where: string })
+  | (AccessPlace & {
+      readonly icon: ReactNode;
+      readonly name: string;
+      readonly where: string;
+      readonly account: string | undefined;
+      readonly target: Parameters<typeof serverEnvironment.providerAuthState>[0];
+    })
   | undefined
 >(undefined);
 
@@ -54,6 +63,8 @@ export function ForkInboxSignIn({ place, ...inbox }: ForkSignInTarget & { place?
         ...place,
         name,
         where: environment.label,
+        account: provider.auth.email?.trim(),
+        target: { environmentId, input: { instanceId: provider.instanceId } },
         icon: (
           <ProviderInstanceIcon
             driverKind={provider.driver}
@@ -80,12 +91,22 @@ export function ForkInboxSignIn({ place, ...inbox }: ForkSignInTarget & { place?
 /** Settings' account row, drawn as an access card. The sign-in itself is the same one. */
 export function ForkSignInRow(props: ComponentProps<typeof SettingsRow>) {
   const card = use(SignInCard);
-  if (!card) return null;
+  return card ? <SignInFrame {...props} card={card} /> : null;
+}
+
+function SignInFrame({
+  card,
+  ...props
+}: ComponentProps<typeof SettingsRow> & {
+  readonly card: NonNullable<ContextType<typeof SignInCard>>;
+}) {
+  const auth = useEnvironmentQuery(serverEnvironment.providerAuthState(card.target), useMessages());
   return (
     <AccessFrame
       icon={card.icon}
       name={card.name}
-      line={props.description}
+      // What the sign-in is doing, else whose account it is for.
+      line={isProviderSignInActive(auth.data) ? props.description : card.account}
       where={card.where}
       start={card.start}
       end={

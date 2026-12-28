@@ -50,6 +50,7 @@ export function ForkInboxSignIn({
     <AccessFrame
       icon={<ProviderIcon driver={provider.driver} size={28} />}
       name={name}
+      line={provider.auth.email?.trim()}
       where={environment.label}
       start={place.start}
       end={

@@ -364,7 +364,7 @@ export function forkInboxEntryMenu(input: {
   const { entry, nowMs, canOperate, actions, m } = input;
   const disabled = !canOperate;
   const now = new Date(nowMs).toISOString();
-  const canSnooze = canSnoozeForkInboxEntry(entry) && !entry.snoozedUntil;
+  const canSnooze = canSnoozeForkInboxEntry(entry, nowMs) && !entry.snoozedUntil;
   const presets = canSnooze
     ? resolveThreadListSnoozePresets(
         { secondary: "snooze", now, presets: input.presets },

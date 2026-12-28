@@ -1,7 +1,7 @@
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import type { DetailRoutes } from "../../routes.ts";
 import { msg } from "gt-i18n";
-import { accessProduct } from "@t3tools/client-runtime/fork-access-card";
+import { accessProduct, accessSignsIn } from "@t3tools/client-runtime/fork-access-card";
 import { type ReactNode, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
@@ -106,7 +106,9 @@ function ActionCard(props: ActionProps & { readonly title: string; readonly plac
       ? m(msg("Open terminal"))
       : launch.failed
         ? m(msg("Retry"))
-        : m(msg("Run in terminal"));
+        : accessSignsIn(title, action.command)
+          ? m(msg("Sign in"))
+          : m(msg("Run in terminal"));
   const product = accessProduct(`${title} ${action.command}`);
   const problem = expired
     ? m(msg("Expired. Ask for a new request."))
@@ -158,13 +160,13 @@ function CommandStrip({ action }: { readonly action: ActionProps["action"] }) {
       <View layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Icon name="apple.terminal" size={15} color={theme.muted} />
         <Text
-          font={monoFont}
+          {...(open ? { fontWeight: "medium" as const } : { font: monoFont })}
           fontSize={12}
           color={theme.muted}
           numberOfLines={1}
           layout={{ flex: 1 }}
         >
-          {action.command}
+          {open ? m(msg("Commands")) : action.command}
         </Text>
         <Icon name={open ? "chevron.up" : "chevron.down"} size={11} color={theme.muted} />
         <MenuOverlay

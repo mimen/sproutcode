@@ -6,7 +6,7 @@ import { V2LifecycleRow } from "./V2LifecycleRow";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
-import { ForkAccessCard as SecretRequestCard } from "./ForkAccessCard"; // fork: access-card
+import { ForkAccessRow as SecretRequestCard } from "./ForkAccessRow"; // fork: access-card
 import { ForkCommaDraftRow } from "./ForkCommaDraftRow"; // fork: comma-drafts
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 

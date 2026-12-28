@@ -680,7 +680,6 @@ function QuestionItem(
                 request={request}
                 disabled={!answerable}
                 place={{
-                  start: chat,
                   titled: true,
                   onDone: () => finish(true),
                   onDecline: () => {
