@@ -67,6 +67,7 @@ export function makeSubagentChildThread(input: {
     delegatedFrom: _delegatedFrom,
     launchedFrom: _launchedFrom,
     handoff: _handoff,
+    movedFrom: _movedFrom,
     group: _group,
     // fork: bots — bot state belongs only to the bot's own thread, never its subagents.
     botReport: _botReport,
