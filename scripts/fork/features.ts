@@ -75,9 +75,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     jobs: ["ForkAccessCardReactor"],
     tests: [
       "apps/server/stories/ForkSecretCards.story.ts",
-      `${server}/secrets/SecretRequests.test.ts`,
+      `${server}/secrets/forkSecretCardAnswer.test.ts`,
       `${runtime}/forkAccessCard.test.ts`,
     ],
+    also: ["apps/mobile/src/state/forkFieldInView.test.ts"],
   },
   {
     id: "flat-tabs",
