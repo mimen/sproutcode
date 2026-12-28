@@ -97,3 +97,28 @@ export const ForkSecretCardAsked = Schema.Struct({
   requestId: RuntimeRequestId,
   note: Schema.String,
 });
+
+export const FORK_SECRET_CARD_PENDING_NOTE =
+  "The card is open and stays open. Do other work, then end your turn. The answer arrives as a message that starts with [Secret saved or [Secret declined. Never poll or ask in chat.";
+
+interface NotedCard {
+  readonly id: string;
+  readonly label: string;
+  readonly delivery?: "file" | undefined;
+}
+const head = (outcome: string, card: NotedCard) =>
+  `[Secret ${outcome} · ${card.label.trim().replace(/\s+/g, " ")} · ${card.id}]`;
+
+/** What the agent reads once its card is filled. `handed` names each ref or file by its field. */
+export function forkSecretSavedNote(
+  card: NotedCard,
+  handed: ReadonlyArray<readonly [string | undefined, string]>,
+) {
+  if (card.delivery !== "file")
+    return `${head("saved", card)}\nsecretRef: ${handed[0]?.[1]}\nOne use, within 24 hours. Pass it to the T3 tool that needs it. You never see the value.`;
+  const files = handed.map(([name, file]) => `${name ?? "file"}: ${file}`);
+  return `${head("saved", card)}\n${files.join("\n")}\nRead it only inside commands and never print it. Deleted after 24 hours.`;
+}
+
+export const forkSecretDeclinedNote = (card: NotedCard) =>
+  `${head("declined", card)}\nThe user declined. Don't ask for it in chat or another way; say what's blocked and go on without it.`;

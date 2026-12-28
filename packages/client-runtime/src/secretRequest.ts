@@ -427,7 +427,7 @@ export type SecretRequestReply =
 export function secretRequestAnswerInput(
   item: Pick<
     SecretRequestItem,
-    "id" | "threadId" | "label" | "placeholder" | "fields" | "forkRevision"
+    "id" | "threadId" | "label" | "placeholder" | "fields" | "forkRevision" // fork: secure-cards
   >,
   answer: SecretRequestReply,
 ): SecretRequestAnswerInput | null {

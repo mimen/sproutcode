@@ -176,6 +176,7 @@ const handlers = {
     }),
   ),
   request_secret: McpToolAccess.actsAsCaller((input, activeRunId) =>
+    // fork: secure-cards
     Effect.gen(function* () {
       if (input.value === undefined) return yield* askForSecret(input, activeRunId); // fork: secure-cards
       const scope = yield* McpInvocationContext.McpInvocationContext;

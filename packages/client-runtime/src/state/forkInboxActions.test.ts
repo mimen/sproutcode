@@ -236,6 +236,52 @@ it("hands a question or a draft to the thread started on it, and leaves a secret
   ]);
 });
 
+it("snoozes a secure card that stays open, and has an older server ask again instead", async () => {
+  const { actions, sent } = app(false);
+  const until = "2027-01-02T09:00:00.000Z";
+  const card = { type: "secret_request", id: "card", label: "Printer key", reason: "Labels" };
+  await actions.snooze(entry, { ...card, forkRevision: 2 } as never, until);
+  expect(sent).toEqual([
+    {
+      name: "snoozeQuestion",
+      input: { threadId, requestId: "card", revision: 2, snoozedUntil: until },
+    },
+  ]);
+  await actions.snooze(entry, card as never, until);
+  expect(sent.slice(1).map(({ name }) => name)).toEqual([
+    "scheduleTask",
+    "startTurn",
+    "answerSecret",
+  ]);
+});
+
+it("keeps only a decline of a secure card on the device, never a value", async () => {
+  const { actions, sent, results, disk } = app(true);
+  const value = "lantern-key-42";
+  // The card's own inputs, had a caller ever passed them along.
+  const card = {
+    type: "secret_request",
+    id: "card",
+    threadId,
+    forkRevision: 2,
+    value,
+    values: { "": value },
+  };
+  results.answerSecret = [lost()];
+  actions.dismiss(entry, card as never);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(disk()).toHaveLength(1);
+  expect(JSON.stringify(disk())).not.toContain(value);
+  await vi.advanceTimersByTimeAsync(1_000);
+  // Held for its machine after a failed send.
+  expect(disk()).toHaveLength(1);
+  expect(JSON.stringify(disk())).not.toContain(value);
+  expect(sent[0]).toEqual({
+    name: "answerSecret",
+    input: { threadId, turnItemId: "card", forkRevision: 2, answer: { type: "decline" } },
+  });
+});
+
 it("without a store, brings back what found no connection, as the web app does", async () => {
   const { actions, sent, results, state, notify } = app(false);
   results.respond = [lost()];

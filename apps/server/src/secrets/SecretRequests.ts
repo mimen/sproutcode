@@ -276,32 +276,6 @@ const make = Effect.gen(function* () {
     }
   }, answerLock.withPermits(1));
 
-  // fork: secure-cards
-  const answerCard = makeSecretCardAnswer({
-    refFor,
-    fileFor: (ref) =>
-      filesDir === undefined
-        ? Effect.fail(new SecretRequestError({ reason: "store_failed" }))
-        : Effect.succeed(path.join(filesDir, ref.slice(SECRET_REF_PREFIX.length))),
-    store: (ref, stored) =>
-      encodeStored(stored).pipe(
-        Effect.orDie,
-        Effect.flatMap((encoded) => store.set(storeName(ref), new TextEncoder().encode(encoded))),
-        Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
-      ),
-    write: (file, value) => writeSecretFile(path.dirname(file), file, value),
-    discard: (ref) =>
-      Effect.andThen(
-        removeLogged(storeName(ref)),
-        filesDir === undefined
-          ? Effect.void
-          : fileSystem
-              .remove(path.join(filesDir, ref.slice(SECRET_REF_PREFIX.length)), { force: true })
-              .pipe(Effect.ignore),
-      ),
-    dispatch: threadManagement.dispatch,
-  });
-
   const savedRef: SecretRequests["Service"]["savedRef"] = Effect.fn("SecretRequests.savedRef")(
     function* (input) {
       const ref = yield* refFor(input.threadId, input.turnItemId);
@@ -384,6 +358,11 @@ const make = Effect.gen(function* () {
       Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
     );
   };
+
+  // fork: secure-cards
+  const files = { dir: filesDir, write: writeSecretFile };
+  const refs = { refFor, storeName, encodeStored, store, removeLogged };
+  const answerCard = yield* makeSecretCardAnswer(refs, files, threadManagement.dispatch);
 
   const saveToFile: SecretRequests["Service"]["saveToFile"] = Effect.fn(
     "SecretRequests.saveToFile",

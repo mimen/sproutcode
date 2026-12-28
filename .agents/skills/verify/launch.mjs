@@ -95,18 +95,32 @@ const env = {
   T3CODE_NO_BROWSER: "1",
   T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
 };
-const server = NodeChildProcess.spawn(
-  process.execPath,
-  [bin, "--mode", "web", "--host", "127.0.0.1", "--port", String(inner), "--base-dir", home],
-  { env, stdio: ["ignore", "inherit", "inherit"] },
-);
-const stop = () => server.kill("SIGTERM");
+const log = NodePath.join(home, "server.log");
+const start = () => {
+  const out = NodeFS.openSync(log, "a");
+  const child = NodeChildProcess.spawn(
+    process.execPath,
+    [bin, "--mode", "web", "--host", "127.0.0.1", "--port", String(inner), "--base-dir", home],
+    { env, stdio: ["ignore", out, out] },
+  );
+  child.on("exit", (code) => child === server && process.exit(code ?? 1));
+  return child;
+};
+let server;
+server = start();
+const stop = () => server?.kill("SIGTERM");
+// SIGHUP restarts the server on the same home, as an update does.
+process.on("SIGHUP", () => {
+  const old = server;
+  server = undefined;
+  old.once("exit", () => (server = start()));
+  old.kill("SIGTERM");
+});
 process.on("SIGTERM", () => {
   stop();
   process.exit(0);
 });
-process.on("exit", stop);
-server.on("exit", (code) => process.exit(code ?? 1));
+process.on("exit", () => server?.kill("SIGTERM"));
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 for (let tries = 0; ; tries += 1) {
@@ -198,6 +212,16 @@ for (const bot of [...BOTS, { id: null, title: "Fold the paper lanterns" }]) {
     }).catch((error) => console.log(String(error).slice(0, 200)));
 }
 NodeFS.writeFileSync(NodePath.join(home, "threads.json"), JSON.stringify(threads));
+// SIGUSR2 archives the thread named in the file "archive", as another device would.
+process.on("SIGUSR2", async () => {
+  const threadId = NodeFS.readFileSync(NodePath.join(home, "archive"), "utf8");
+  const send = await connect();
+  await send("orchestration.dispatchCommand", {
+    type: "thread.archive",
+    commandId: uuid(),
+    threadId,
+  });
+});
 
 // The app asks for the list of machines without cookies, so a slow list is slow for everyone for a moment.
 let listArrives = 0;

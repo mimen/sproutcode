@@ -217,12 +217,16 @@ export const closeSecretCards = Effect.fn("ForkSecretCards.close")(function* (
 /** The message an answered card sends its agent. It joins a running turn, or starts the next one. */
 export const secretCardWake = Effect.fn("ForkSecretCards.wake")(function* (
   command: { readonly type: string },
-  store: Pick<ProjectionStoreV2Shape, "getTurnItem" | "getRunningTurnContext">,
+  store: Pick<ProjectionStoreV2Shape, "getThread" | "getTurnItem" | "getRunningTurnContext">,
   sessions: Pick<ProviderSessionManagerV2Shape, "get">,
 ) {
   if (!isSecretCardCommand(command) || command.change.type !== "answer") return undefined;
   const { threadId, turnItemId, commandId, change } = command;
+  const { handoff } = yield* store.getThread(threadId);
+  if (handoff?.state === "departing" || handoff?.state === "departed")
+    return yield* Effect.fail("This thread moved to another machine. Answer the card there.");
   const card = yield* store.getTurnItem({ threadId, itemId: turnItemId });
+  const runId = card?.runId ?? undefined;
   const { run, providerThread, providerTurn } = yield* store.getRunningTurnContext(threadId);
   const session =
     run && providerTurn && providerThread?.providerSessionId
@@ -249,8 +253,9 @@ export const secretCardWake = Effect.fn("ForkSecretCards.wake")(function* (
     options: {
       preserveQueueHold: true,
       askingProviderThreadId: card?.providerThreadId ?? undefined,
-      answeredRunId: card?.runId ?? undefined,
+      answeredRunId: runId,
     },
+    runId,
   };
 });
 

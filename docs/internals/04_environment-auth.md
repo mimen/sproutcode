@@ -36,6 +36,11 @@ model.
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
   proof-key bound at upgrade. A successful handshake grants no extra authority: every RPC declares
   and checks its required scope in [`RpcAuthorization.ts`](../../apps/server/src/auth/RpcAuthorization.ts).
+- **A secure card outlives its run, and its answer is a message (fork).** `request_secret` returns at
+  once, so no provider's tool limit can close a card. The value is stored first; the card's closing
+  and the message that wakes the agent then share one commit, and that message holds a one-use ref or
+  an owner-only file path, never the value. `forkRevision` on the item marks such a card. Without it,
+  the card belongs to a call that still blocks and closes with its run.
 - **Secret references need `providers:manage`.** A request that names a secret for the server to
   read needs `providers:manage` on top of its method's scope, whether the reference is saved in
   settings or used once, as in a secret request answered with a reference. Typed values need only

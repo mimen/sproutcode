@@ -71,6 +71,11 @@ it.effect("a card outlives its turn, Stop and a restart, and its answer wakes th
       assert.notEqual(p.runs[0]?.status, "running");
       assert.deepEqual(statuses(p), ["pending", "pending"]);
     }),
+    // The thread list still says that the thread waits for the user.
+    Story.shell(threadId, (shell) => {
+      assert.include([printer, courier].map(String), String(shell.pendingRuntimeRequest?.id));
+      assert.isFalse(shell.pendingRuntimeRequest?.blocking);
+    }),
     Story.when(answer(printer)),
     Story.turnStarts(threadId),
     Story.projection(threadId, (p) => {

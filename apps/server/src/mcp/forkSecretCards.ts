@@ -1,7 +1,11 @@
 import { type RunId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import type { ForkInboxUpdate } from "@t3tools/contracts/forkInbox";
-import { type ForkSecretCardCommand, forkSecretCardId } from "@t3tools/contracts/forkSecretCards";
+import {
+  FORK_SECRET_CARD_PENDING_NOTE,
+  type ForkSecretCardCommand,
+  forkSecretCardId,
+} from "@t3tools/contracts/forkSecretCards";
 import {
   OrchestratorMcpFailure,
   type OrchestratorMcpRequestSecretInput,
@@ -90,7 +94,7 @@ export const askForSecret = Effect.fn("ForkSecretCards.ask")(function* (
   return {
     status: "pending" as const,
     requestId,
-    note: "The card is open and stays open. Do other work, then end your turn. The answer arrives as a message that starts with [Secret saved or [Secret declined. Never poll or ask in chat.",
+    note: FORK_SECRET_CARD_PENDING_NOTE,
   };
 });
 
