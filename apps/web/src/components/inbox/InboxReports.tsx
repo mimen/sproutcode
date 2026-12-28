@@ -235,7 +235,7 @@ export function InboxReport(props: {
           </>
         }
       />
-      <ScrollArea className="min-h-0 flex-1" observeContent>
+      <ScrollArea className="h-auto min-h-0 flex-initial" observeContent>
         <div className={`${INBOX_LANE} py-5`}>
           {error && (
             <p role="alert" className="text-sm text-destructive-foreground">

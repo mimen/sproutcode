@@ -205,8 +205,10 @@ function Frame(props: {
           </>
         ) : (
           <>
+            {/* As tall as what it holds, so the box follows the text and is only held at the bottom of
+                the window by text that is taller. */}
             <ScrollArea
-              className="min-h-0 flex-1"
+              className="h-auto min-h-0 flex-initial"
               observeContent
               scrollFade
               scrollFadePadding={false}
