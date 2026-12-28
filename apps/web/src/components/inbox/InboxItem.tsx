@@ -104,7 +104,6 @@ import {
   useTitleScrolledAway,
 } from "./InboxReader";
 import { InboxNews, InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
-import { InboxTint } from "./InboxTint";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
@@ -669,11 +668,7 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {text && (
-        <InboxTint before={before?.context ?? null}>
-          <InboxProse text={text} threadRef={threadRef} />
-        </InboxTint>
-      )}
+      {text && <InboxProse text={text} threadRef={threadRef} />}
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
@@ -955,11 +950,7 @@ function OtherItem(
       {asks?.forkContext ? (
         <InboxProse text={asks.forkContext} threadRef={threadRef} />
       ) : (
-        draft?.forkContext && (
-          <InboxTint before={before?.context ?? null}>
-            <InboxProse text={draft.forkContext} threadRef={threadRef} />
-          </InboxTint>
-        )
+        draft?.forkContext && <InboxProse text={draft.forkContext} threadRef={threadRef} />
       )}
       <ItemError entry={entry} />
       {draft && asks ? (

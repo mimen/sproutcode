@@ -1,4 +1,3 @@
-import "../forkInbox.css";
 import { countInboxByThread } from "@t3tools/client-runtime/state/fork-bots-section";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import { Link, useLocation } from "@tanstack/react-router";

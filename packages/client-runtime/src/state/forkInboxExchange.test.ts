@@ -3,7 +3,7 @@ import { forkInboxRequestId } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { expect, it } from "vite-plus/test";
 
-import { forkInboxBefore, forkInboxExchange, forkInboxTint } from "./forkInboxExchange.ts";
+import { forkInboxBefore, forkInboxExchange } from "./forkInboxExchange.ts";
 import {
   followForkInboxEntry,
   type ForkInboxEntry,
@@ -15,25 +15,6 @@ import {
   withClosedForkInboxEntry,
 } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
-
-const tinted = (before: string, after: string) =>
-  forkInboxTint(before, after)
-    .map(({ text, fresh }) => (fresh ? `[${text}]` : text))
-    .join("");
-
-it("tints what is new, whole sentences where most of one is", () => {
-  expect(
-    tinted(
-      "We can't make Vitess work this year, so please go ahead with New York. Would love to find another date for him.\n\nMilad",
-      "We can't make Vitess work in March, so please go ahead with New York. Would Saturday, October 30 work for him instead? It's our Freakuency show in San Diego.\n\nMilad",
-    ),
-  ).toBe(
-    "We can't make Vitess work [in March], so please go ahead with New York. [Would Saturday, October 30 work for him instead? It's our Freakuency show in San Diego.]\n\nMilad",
-  );
-  expect(tinted("Same words", "Same words")).toBe("Same words");
-  expect(tinted("Two lines. One more.", "Two lines.")).toBe("Two lines.");
-  expect(tinted("", "All new")).toBe("[All new]");
-});
 
 const version = (revision: number, picture: string): OrchestrationV2UserInputQuestion => ({
   id: `decision-${revision}`,

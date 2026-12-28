@@ -97,7 +97,6 @@ import { InboxReportItem } from "./InboxReportScreen";
 import { InboxNews, InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
-import { InboxTintedText, isPlainProse } from "./InboxTint";
 import { InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -395,22 +394,17 @@ type Talk = ReturnType<typeof useTalk>;
 const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkItem | null) =>
   inboxMessageDraftKey(about ? talkAbout(entry, about) : forkInboxVersionId(entry));
 
-/** The brief, with the words tinted that its bot changed since the user last wrote about it. */
+/** The brief for an Inbox item. */
 function Brief(props: {
   readonly text: string;
-  readonly before: Talk["before"];
   readonly environmentId: ForkInboxEntry["environmentId"];
   readonly threadId: ForkInboxEntry["threadId"];
   readonly workspaceRoot: string | null;
 }) {
-  const { text, before, ...place } = props;
+  const { text, ...place } = props;
   return (
     <View className="px-1 pb-3.5">
-      {before && isPlainProse(text) ? (
-        <InboxTintedText before={before.context} text={text} className="text-base" />
-      ) : (
-        <QuestionMarkdown value={text} {...place} />
-      )}
+      <QuestionMarkdown value={text} {...place} />
     </View>
   );
 }
@@ -590,7 +584,7 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {text ? <Brief text={text} before={talk.before} {...question.place} /> : null}
+      {text ? <Brief text={text} {...question.place} /> : null}
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
@@ -760,7 +754,6 @@ function OtherItem(
       {context?.trim() ? (
         <Brief
           text={context}
-          before={asks ? null : talk.before}
           environmentId={environmentId}
           threadId={threadId}
           workspaceRoot={workspaceRoot}
@@ -783,7 +776,6 @@ function OtherItem(
           environmentId={environmentId}
           projectedItem={projected(draft)}
           page={{
-            before: talk.before?.text ?? null,
             held: talk.working,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
