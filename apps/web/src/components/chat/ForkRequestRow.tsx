@@ -202,6 +202,7 @@ function Passage({
             request={request}
             disabled={!questions.canOperate || questions.answers.isLeaving(request)}
             place={{
+              titled: true,
               start: (
                 <ForkQuestionSnooze
                   size="sm"

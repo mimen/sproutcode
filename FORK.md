@@ -266,7 +266,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/provider/AgentContextBudget.test.ts` | bots: adds the fork's bytes from `forkAgentContextBudget.ts` to upstream's budget, change them there when fork instructions or tools change; inbox: `t3_ask_user` loads up front |
 | `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate |
 | `packages/client-runtime/src/state/server.ts` | comma-drafts: adds the commands of `forkCommaDraftCommand.ts` |
-| `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question; secure-cards: the answer's message stays behind its card |
+| `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question; secure-cards: the answer's message stays behind its card; access-card: an access card's preview is its own line |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
 | `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible, link delayed replies to visible requests, and leave out an open request whose short context is on the composer; secure-cards: the answer's message stays behind its card |
 | `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow`; access-card: draws `ForkAccessCard` for secret requests |
@@ -511,5 +511,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `scripts/mobile-native-client.ts` | branding: use `SproutCodeDev` workspace, scheme, and `.app` artifact name for the rebranded Expo iOS dev client |
 | `scripts/mobile-native-client.test.ts` | branding: verify `resolveArtifact` resolves cached `SproutCodeDev.app` for Expo iOS dev clients |
 | `scripts/scenarios/t3-mobile.ts` | branding: install the cached `SproutCodeDev.app` bundle in mobile scenarios |
+| `apps/mobile/src/components/ui/SecretTextInput.tsx` | access-card: a shown value hides when the app leaves the screen |
+| `apps/mobile/src/components/ui/SecretTextInput.android.tsx` | access-card: a shown value hides when the app leaves the screen |
+| `apps/mobile-nitro/src/ui/SecureTextField.tsx` | access-card: a shown value hides when the app leaves the screen, and a wider eye |
 
 <!-- prettier-ignore-end -->

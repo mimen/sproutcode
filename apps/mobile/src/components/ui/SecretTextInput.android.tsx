@@ -1,5 +1,5 @@
 import { requireNativeView } from "expo";
-import type { Ref } from "react";
+import type { Ref } from "react"; // fork: access-card
 import { processColor, View, type NativeSyntheticEvent, type ViewProps } from "react-native";
 
 import { cn } from "../../lib/cn";
