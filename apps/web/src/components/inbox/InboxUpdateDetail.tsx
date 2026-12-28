@@ -13,6 +13,7 @@ import { AudioPreview } from "../files/AudioPreview";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { inboxServiceIcon } from "./InboxServiceIcon";
 
 const BrowserDocumentFrame = lazy(() =>
   import("../files/BrowserDocumentFrame").then((module) => ({
@@ -157,8 +158,11 @@ function Payment({ detail }: { detail: ForkUpdateDetail }) {
           )}
         >
           {service && (
-            <span dir="auto" className="font-medium wrap-anywhere">
-              {service}
+            <span className="flex items-center gap-2 font-medium">
+              {inboxServiceIcon(service)}
+              <span dir="auto" className="min-w-0 wrap-anywhere">
+                {service}
+              </span>
             </span>
           )}
           <p className="text-3xl leading-none font-medium tracking-tight wrap-anywhere">{amount}</p>
