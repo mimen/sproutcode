@@ -3,7 +3,6 @@ import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { isOnComposerOnly } from "./components/chat/forkRequestPlace";
 import type { ForkReadItem } from "./components/chat/forkOpenedItems";
 import type { TimelineEntry } from "./session-logic";
 
@@ -39,7 +38,6 @@ function place(entry: WorkEntry, item: QuestionItem): Placed | null {
   const later: WorkEntry[] = [];
   for (const [index, { question, at }] of decisions.entries()) {
     const isCurrent = index === decisions.length - 1;
-    if (isCurrent && isOnComposerOnly(item)) continue;
     const isLater = index > 0 && at !== undefined && at > entry.createdAt;
     const createdAt = isLater ? at : entry.createdAt;
     const id = isCurrent ? entry.id : forkReplacedId(entry.id, question);
@@ -130,11 +128,7 @@ export function placeForkRequests(
     } else next?.push(entry);
   }
   for (const read of reported)
-    if (
-      read.openedAt !== null &&
-      !isOnComposerOnly(read.item) &&
-      !entries.some(({ id }) => id === read.item.id)
-    )
+    if (read.openedAt !== null && !entries.some(({ id }) => id === read.item.id))
       moving.push(localEntry(read, read.openedAt));
   if (moving.length === 0) return next ?? entries;
   next ??= [...entries];

@@ -1,10 +1,5 @@
 import { forkInboxLink } from "@t3tools/client-runtime/work-log/fork-inbox-links";
-import { forkInboxDecisions } from "@t3tools/contracts/forkInbox";
-import type {
-  OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2TurnItem,
-} from "@t3tools/contracts/orchestrationV2";
-import { isOnComposerOnly } from "./components/chat/forkRequestPlace";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { TimelineEntry } from "./session-logic";
 
 export { forkInboxPeers } from "@t3tools/client-runtime/work-log/fork-inbox-links";
@@ -23,9 +18,3 @@ export function forkInboxDelivery(
     entry: { id, createdAt, tone: "info", label: topic },
   };
 }
-
-/** One with older versions may still have those to show, which `placeForkRequests` sorts out. */
-export const forkHidesRequest = (item: OrchestrationV2TurnItem) =>
-  isOnComposerOnly(item) &&
-  item.type === "user_input_request" &&
-  forkInboxDecisions(item).length < 2;

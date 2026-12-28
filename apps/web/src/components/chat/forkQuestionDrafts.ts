@@ -37,7 +37,7 @@ import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 
-/** What each thread's composer has open. A thread opens on its chat, so nothing of it is kept. */
+/** What each thread's composer has open. Nothing of it is kept when the user leaves the thread. */
 export const useAnswering = create<Record<string, Answering<PendingUserInput> | undefined>>(
   () => ({}),
 );
