@@ -19,7 +19,10 @@ export interface Feature {
   readonly upstream?: { readonly path: string; readonly lines: RegExp };
   /** Tests that must fail once every one of those edits is gone. */
   readonly tests: ReadonlyArray<string>;
-  /** Its other tests. They cover the fork's own files, so the release check runs them too. */
+  /**
+   * Its other tests, which the release check runs too. They cover the fork's own files, or they are
+   * upstream's own for a file that the feature edits: those show whether an edit breaks upstream.
+   */
   readonly also?: ReadonlyArray<string>;
 }
 
@@ -63,6 +66,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /ProviderAuth|ProviderAccounts|ProvidersScreen|providerSetup|Terminal|\/terminal/,
     tests: [`${server}/provider/ForkInboxSignIn.test.ts`],
+    also: [`${server}/provider/ProviderAuthService.test.ts`],
   },
   {
     id: "inbox-pull-requests",
@@ -82,6 +86,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /ThreadFind|ThreadSearch/,
     tests: [`${v2}/ThreadFind.fork.test.ts`],
+    also: [`${v2}/ThreadFind.test.ts`],
   },
   {
     id: "inbox-status",
@@ -102,6 +107,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/MessagesTimeline.fork.logic.test.ts`,
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [`${runtime}/work-log/threadFeed.test.ts`, `${web}/chat/MessagesTimeline.logic.test.ts`],
   },
   {
     id: "inbox-web",
@@ -113,6 +119,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${runtime}/state/threadRequests.test.ts`,
       `${web}/inbox/InboxCalendar.browser.test.tsx`,
       `${web}/inbox/inboxEntryMenu.test.ts`,
       `${runtime}/state/forkInboxRequests.test.ts`,
@@ -215,6 +222,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
     ],
+    also: ["packages/provider-core/src/server/runtimeInstructions.test.ts"],
   },
   {
     id: "bots-sidebar",
@@ -312,7 +320,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ThreadSearch.test.ts`,
       `${server}/mcp/toolkits/core.fork.test.ts`,
     ],
-    also: [`${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`],
+    also: [
+      `${server}/mcp/toolkits/core.test.ts`,
+      `${server}/persistence/Migrations/069_ThreadMessageSearch.test.ts`,
+    ],
   },
   {
     id: "comma-drafts",
@@ -392,7 +403,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/server/stories/ForkDelegatedTasks.story.ts",
       "apps/server/stories/ForkQueueAndHolds.story.ts",
     ],
-    also: [`${v2}/forkFinalizationRetry.test.ts`],
+    also: [
+      "apps/server/stories/DelegatedTasks.story.ts",
+      "apps/server/stories/QueueAndHolds.story.ts",
+      `${v2}/forkFinalizationRetry.test.ts`,
+    ],
   },
   {
     id: "delegates-recover",
@@ -418,6 +433,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkArea3ServerReliability.test.ts`,
       `${server}/peer/handoff/HandoffGit.fork.test.ts`,
     ],
+    also: [`${server}/peer/handoff/HandoffGit.test.ts`],
   },
   {
     id: "once-task-retry",
@@ -428,6 +444,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
       `${server}/scheduledTasks/forkOnceTaskRetry.test.ts`,
     ],
+    also: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
   },
   {
     id: "stays-connected",
@@ -592,6 +609,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["auto-update"],
     tests: ["apps/desktop/src/updates/DesktopUpdates.fork.test.ts"],
     also: [
+      "apps/desktop/src/updates/DesktopUpdates.test.ts",
       "apps/desktop/src/electron/forkMacPrepareInstall.test.ts",
       "apps/desktop/src/updates/forkPendingInstall.test.ts",
     ],
@@ -635,6 +653,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
     tests: [`${server}/provider/antigravityAuthSupport.fork.test.ts`],
+    also: [`${server}/provider/antigravityAuthSupport.test.ts`],
   },
   {
     id: "natural-snooze",
