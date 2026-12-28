@@ -79,10 +79,7 @@ export const threadGroupEnvironmentIdsAtom = Atom.make((get) => {
   return next;
 });
 
-export const {
-  connectedEnvironmentIdsAtom,
-  environmentsAtom: environmentSummariesAtom, // fork: inbox
-} = createEnvironmentSummaryAtoms({
+export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });

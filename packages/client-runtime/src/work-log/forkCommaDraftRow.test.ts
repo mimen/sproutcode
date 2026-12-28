@@ -1,12 +1,16 @@
 import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import {
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2TurnItem,
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { buildThreadFeed, deriveThreadFeedPresentation } from "./threadFeed.ts";
+import {
+  buildThreadFeed,
+  deriveThreadFeedPresentation,
+  threadFeedEntryMatchesSource,
+} from "./threadFeed.ts";
 
 const threadId = ThreadId.make("thread-1");
 const at = DateTime.makeUnsafe("2026-12-01T10:00:00.000Z");
@@ -69,4 +73,22 @@ it("keeps a drafted message out of the folded work, named by who it is for", () 
     summary: "Draft to Sam Rivera",
     detail: "Soundcheck is at 4",
   });
+});
+
+it("finds a draft the jump pill points to", () => {
+  const item = row("comma-draft:1", 1, {
+    type: "comma_draft",
+    conversationId: "conversation",
+    draftId: "draft",
+    draftUpdatedAt: 1,
+    platform: "imessage",
+    recipientName: "Sam",
+    recipientAddress: "",
+    text: "Doors are at 9",
+    attachments: [],
+    url: "",
+    draftStatus: "open",
+  });
+  const feed = buildThreadFeed([item]);
+  expect(feed.some((entry) => threadFeedEntryMatchesSource(entry, item.sourceItemId))).toBe(true);
 });

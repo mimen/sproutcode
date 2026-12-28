@@ -522,12 +522,6 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
-  /** fork: inbox. The pending question is a card in the conversation; "held" cannot be sent. */
-  forkReply?: "open" | "held" | null;
-  forkReplyBar?: React.ReactNode;
-  forkInboxMenu?: React.ReactNode; // fork: inbox
-  onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
-  onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
   /** Runs on each edit of the message, but not of an answer to a question. */
   onPromptEdit: () => void;
   composerDraftTarget: ScopedThreadRef | DraftId;
@@ -686,6 +680,13 @@ export interface ChatComposerProps {
   setThreadError: (threadId: ThreadId | null, error: string | null) => void;
   onExpandImage: (preview: ExpandedImagePreview) => void;
   onFileOpen: (attachment: ChatFileAttachment) => void;
+
+  /** fork: inbox. The pending question is a card in the conversation; "held" cannot be sent. */
+  forkReply?: "open" | "held" | null;
+  forkReplyBar?: React.ReactNode;
+  forkInboxMenu?: React.ReactNode; // fork: inbox
+  onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
+  onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
 }
 
 const LazyComposerAddProviderDialog = lazy(() =>
@@ -3061,12 +3062,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       readonly staysInThread?: boolean;
     },
   ) => {
+    const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
+
     // fork: inbox
     if (forkReply === "held") {
       event?.preventDefault();
       return false;
     }
-    const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
     if (voiceInputActive && !options?.afterDictation) {
       event?.preventDefault();
       const queuedOwnerKey = attachmentTargetKey;

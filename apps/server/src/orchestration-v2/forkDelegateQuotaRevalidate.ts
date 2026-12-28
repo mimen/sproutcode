@@ -5,6 +5,9 @@ import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsage
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
+
+import type * as DelegateLaunches from "./DelegateLaunches.ts";
 
 export interface ForkServedTurn {
   readonly instanceId: ProviderInstanceId;
@@ -145,3 +148,23 @@ export const forkServedTurn = (
   rootTurn !== null && rootTurn.id === providerTurnId
     ? { instanceId: run.providerInstanceId, model: run.modelSelection.model, turn: rootTurn }
     : undefined;
+
+export const forkLaunchFinisher =
+  (
+    finish: DelegateLaunches.DelegateLaunches["Service"]["finish"],
+    input: {
+      readonly attempt: { readonly id: Parameters<typeof finish>[0] };
+      readonly run: Parameters<typeof forkServedTurn>[0];
+    },
+    latestRootProviderTurn: Ref.Ref<OrchestrationV2ProviderTurn | null>,
+  ) =>
+  (terminal: { readonly status: string; readonly providerTurnId: string } | null) =>
+    Ref.get(latestRootProviderTurn).pipe(
+      Effect.flatMap((rootTurn) =>
+        finish(
+          input.attempt.id,
+          terminal?.status === "completed",
+          forkServedTurn(input.run, terminal?.providerTurnId, rootTurn),
+        ),
+      ),
+    );

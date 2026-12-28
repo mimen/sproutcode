@@ -3,10 +3,10 @@ import { useMemo } from "react";
 import { useMessages } from "../../i18n/messages.ts";
 import { questionReplies } from "../../state/forkQuestionReplies.ts";
 import { type ForkComposerReply, ForkReplyBar } from "./ForkReplyBar.tsx";
-import { type ForkQuestions, sendQuestionAnswer } from "./useForkQuestions.tsx";
+import { type ForkQuestions, sendQuestionAnswer, useForkQuestions } from "./useForkQuestions.tsx";
 
 /** What the composer edits while a question is attached, or null for the thread's own message. */
-export function useForkComposerReply(questions: ForkQuestions): ForkComposerReply | null {
+function useForkComposerReply(questions: ForkQuestions): ForkComposerReply | null {
   const m = useMessages();
   return useMemo(() => {
     const { attached, draftKey, ref } = questions;
@@ -29,4 +29,14 @@ export function useForkComposerReply(questions: ForkQuestions): ForkComposerRepl
       },
     };
   }, [m, questions]);
+}
+
+export function useForkThreadRequests(
+  input: Parameters<typeof useForkQuestions>[0],
+  hasApproval: boolean,
+) {
+  const questions = useForkQuestions(input);
+  const reply = useForkComposerReply(questions);
+  const userInput = hasApproval ? null : (questions.forms[0] ?? null);
+  return { questions, reply, userInput };
 }
