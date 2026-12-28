@@ -749,6 +749,11 @@ function mail() {
           sent.push(value.input);
           return wire.result;
         },
+        respond: async (value: { readonly input: unknown }) => {
+          if (!alive) return new Promise(() => {});
+          sent.push(value.input);
+          return AsyncResult.success({ sequence: 1 });
+        },
       } as never,
       read: async () => disk,
       write: async (saved) => {
@@ -762,6 +767,10 @@ function mail() {
       send: () =>
         phone.actions.sendDraft(entry, item, { type: "send", text: "My words", seenMovedAt: null }),
       discard: () => phone.actions.dismiss(entry, item),
+      answer: () =>
+        phone.actions.answer({ ...entry, key: "asked" }, RuntimeRequestId.make("asked"), {
+          answers: { asked: "Yes" },
+        }),
       connect: () =>
         registry.set(machines, [{ environmentId, connectionState: "connected" }] as never[]),
       /** What the user sees of the draft: whether it is listed, what its row says, and its text. */
@@ -802,6 +811,21 @@ it("never sends a message to a person at a start more than a minute after the pr
   await vi.advanceTimersByTimeAsync(6_000);
   expect(sent).toMatchObject([{ action: { type: "send", text: "My words" } }]);
   expect(third.seen().row).toBeNull();
+});
+
+it("sends an answer pressed before a quit at the next start, and gives a message to a person back", async () => {
+  const { sent, start } = mail();
+  const first = start("offline");
+  first.answer();
+  first.send();
+  await vi.advanceTimersByTimeAsync(2_000);
+  await first.quit();
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(sent).toEqual([]);
+  const second = start("connected");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sent).toMatchObject([{ requestId: "asked", answers: { asked: "Yes" } }]);
+  expect(second.seen()).toEqual(RETURNED);
 });
 
 it("sends it at a start within the minute, once", async () => {

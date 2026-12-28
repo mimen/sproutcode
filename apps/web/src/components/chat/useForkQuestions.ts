@@ -7,16 +7,18 @@ import {
   questionReplyPosition,
   splitQuestions,
   takesReply,
-  userInputDraftKey,
   type QuestionReplyEvent,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { useAtomValue } from "@effect/atom-react";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import { useGT } from "gt-react";
-import { createContext, useLayoutEffect, useState, type RefObject } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import type { ComposerThreadTarget } from "../../composerDraftStore";
+import { inboxSession } from "../inbox/inboxSession";
+import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useThreadStructureValue } from "../../state/entities";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -34,9 +36,13 @@ import {
   requestHoldsText,
   scopeToRequest,
   useQuestionReplies,
-  useSentAnswers,
+  writeReply,
 } from "./forkQuestionDrafts";
 import type { ForkTaskClick } from "./forkThreadTask";
+import { useForkThreadAnswers } from "./useForkThreadAnswers";
+
+/** A sent answer lets go of the composer at once. */
+const LETS_GO: ReadonlySet<RuntimeRequestId> = new Set();
 
 type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 
@@ -55,25 +61,38 @@ export function useForkQuestions(input: {
   const nowMs = Date.parse(now);
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
   const { inline, forms } = splitQuestions(requests);
-  const awake = inline.filter((request) => !snoozedQuestionUntil(request.questions[0], nowMs));
   const state = useQuestionReplies((replies) =>
     threadKey === null ? NO_QUESTION_REPLY : (replies[threadKey] ?? NO_QUESTION_REPLY),
   );
-  const sent = useSentAnswers();
+  const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
+  const answers = useForkThreadAnswers({
+    threadRef,
+    loaded,
+    inline,
+    attached: state.attached,
+    savedModel: projection?.thread.modelSelection,
+  });
+  /** What the user is done with for now, whether it is on its way or with the agent. */
   const sending = new Set([
     ...respondingIds,
-    ...[...inline, ...(state.attached ? [state.attached] : [])].flatMap(({ requestId }) =>
-      threadRef && sent[userInputDraftKey(threadRef.environmentId, threadRef.threadId, requestId)]
-        ? [requestId]
-        : [],
+    ...[...inline, ...(state.attached ? [state.attached] : [])].flatMap((request) =>
+      answers.isLeaving(request) ? [request.requestId] : [],
     ),
   ]);
+  const live = inline.filter((request) => !sending.has(request.requestId));
+  const awake = live.filter((request) => !snoozedQuestionUntil(request.questions[0], nowMs));
   const [reveal, setReveal] = useState<{ readonly id: RuntimeRequestId } | null>(null);
 
   const holds = () => {
     const { attached } = threadRef ? readQuestionReply(threadRef) : NO_QUESTION_REPLY;
     return {
-      reply: Boolean(threadRef && attached && requestHoldsText(threadRef, attached)),
+      // Sent words stay in the box while they can be undone, and no longer hold the composer.
+      reply: Boolean(
+        threadRef &&
+        attached &&
+        !sending.has(attached.requestId) &&
+        requestHoldsText(threadRef, attached),
+      ),
       message: messageHoldsText(messageTarget),
     };
   };
@@ -88,15 +107,14 @@ export function useForkQuestions(input: {
     const { reply, message } = holds();
     send({
       type: "questions",
-      pending: inline,
+      pending: live,
       awake,
       holds: { reply, message: message || isTypingMessage(messageTarget) },
       composerTaken: approvalOpen || forms.length > 0,
-      sending,
+      sending: LETS_GO,
     });
   };
   const syncStable = useStableCallback(sync);
-  const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
   // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
   const pendingCards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards);
   const questionsKey = JSON.stringify([
@@ -141,6 +159,22 @@ export function useForkQuestions(input: {
   };
   const focus = () => input.composerRef.current?.focusAtEnd();
 
+  const { returned } = useAtomValue(inboxSession.stateAtom);
+  // An undo from before this chat opened must not move it.
+  const reopened = useRef(returned);
+  const reopen = useStableCallback((version: string) => {
+    const request = inline.find((one) => answers.versionOf(one) === version);
+    if (!request) return;
+    setReveal({ id: request.requestId });
+    if (takesReply(request)) attach(request);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Undo is pressed on a line or a key that knows no thread, and what it brought back opens where it was
+  useEffect(() => {
+    if (returned === reopened.current) return;
+    reopened.current = returned;
+    if (returned !== null) reopen(returned);
+  }, [returned, reopen]);
+
   return {
     threadRef,
     now,
@@ -154,6 +188,7 @@ export function useForkQuestions(input: {
     attached,
     conflict,
     sending,
+    answers,
     position: questionReplyPosition(state, awake),
     reveal,
     show: useStableCallback((id: RuntimeRequestId) => setReveal({ id })),
@@ -163,21 +198,41 @@ export function useForkQuestions(input: {
     onOpen: useStableCallback((request: PendingUserInput) => {
       setReveal({ id: request.requestId });
       if (approvalOpen || forms.length > 0 || !takesReply(request)) return;
+      if (sending.has(request.requestId)) return;
       if (attach(request)) focus();
     }),
     /** Answered or closed as far as this thread knows, whatever another list still says. */
     isOver: (key: string) =>
-      [...sending].some((id) => id === key) ||
+      answers.isGone(key) ||
+      inline.some((request) => request.requestId === key && sending.has(request.requestId)) ||
       projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
         true,
     onReply: useStableCallback((request: PendingUserInput) => {
-      if (!takesReply(request)) return;
+      if (!takesReply(request) || sending.has(request.requestId)) return;
       if (attach(request)) focus();
       else explainHeld();
     }),
     onStep: useStableCallback((by: 1 | -1) => {
       const { at } = send({ type: "step", by, pending: inline, awake, holds: holds() });
       if (at) setReveal({ id: at });
+    }),
+    submit: (
+      request: PendingUserInput,
+      resolved: ProviderUserInputAnswers,
+      task: ForkTaskClick | undefined,
+    ) => {
+      const draft = useComposerDraftStore.getState().getComposerDraft(messageTarget);
+      const pick =
+        typeof messageTarget !== "string" && draft?.modelSelectionExplicit && draft.activeProvider
+          ? draft.modelSelectionByProvider[draft.activeProvider]
+          : undefined;
+      return answers.submit(request, resolved, task, pick);
+    },
+    /** Puts words that did not go out back in the box. */
+    onEditReply: useStableCallback((request: PendingUserInput, words: string) => {
+      if (!threadRef) return;
+      writeReply(threadRef, request.requestId, request.questions[0]!, words);
+      if (attach(request)) focus();
     }),
     onClear: useStableCallback(() => {
       send({ type: "clear", pending: inline, awake });

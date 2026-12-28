@@ -28,7 +28,7 @@ import {
 } from "../../composerDraftStore";
 import { type ForkTaskClick, withForkTaskAnswers } from "./forkThreadTask"; // fork: inbox
 import { useForkCardAnswers, useForkQuestions } from "./useForkQuestions"; // fork: inbox
-import { replyWasKept, scopeToRequest, settleSentAnswer } from "./forkQuestionDrafts"; // fork: inbox
+import { scopeToRequest } from "./forkQuestionDrafts"; // fork: inbox
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   getUploadedAttachments,
@@ -527,19 +527,13 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
-      if (
-        result._tag === "Failure" &&
-        !isAtomCommandInterrupted(result) &&
-        !replyWasKept({ environmentId, threadId: activeThreadId }, requestId) // fork: inbox. The reply bar says so.
-      ) {
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(
           activeThreadId,
           thrownErrorMessage(error, m) ?? m(msg("Failed to submit user input.")),
         );
       }
-      if (result._tag === "Success" && pendingInput.responseMode === "message")
-        settleSentAnswer({ environmentId, threadId: activeThreadId }, requestId); // fork: inbox
       return result;
     };
     return prepareAndRespond().finally(() => {
@@ -550,6 +544,7 @@ export function usePendingThreadRequests(input: {
 
   const onDismissUserInput = async (requestId: RuntimeRequestId) => {
     if (!activeThreadId) return;
+    if (forkQuestions.answers.dismiss(requestId)) return; // fork: inbox
 
     setRespondingUserInputRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
@@ -786,6 +781,9 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (activePendingResolvedAnswers) {
+        // fork: inbox
+        if (forkQuestions.submit(activePendingUserInput, activePendingResolvedAnswers, taskClick))
+          return;
         void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
       }
       return;

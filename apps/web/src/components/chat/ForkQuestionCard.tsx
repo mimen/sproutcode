@@ -2,9 +2,11 @@ import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { forkInboxLabel, takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, CornerDownRightIcon } from "lucide-react";
+import { ChevronDownIcon, CircleCheckIcon, CornerDownRightIcon } from "lucide-react";
 import { use, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { useInboxBots } from "../../state/forkInbox";
+import { InboxTalk } from "../inbox/InboxTalk";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
@@ -68,7 +70,7 @@ export function ForkQuestionRow({ item, children }: { item: QuestionItem; childr
       {questions?.threadRef &&
         !request &&
         questions.attached?.requestId !== item.requestId &&
-        !questions.sending.has(item.requestId) && (
+        !questions.answers.isGone(item.requestId) && (
           <ForkUnsentReply
             threadRef={questions.threadRef}
             requestId={item.requestId}
@@ -94,7 +96,10 @@ function ForkQuestionCard({
   const timeline = use(TimelineRowCtx);
   const explained = use(ForkInboxJumps)?.passages.explained.has(request.requestId) ?? false;
   const attached = questions.attached?.requestId === request.requestId;
+  const { answers } = questions;
   const responding = questions.sending.has(request.requestId);
+  const exchange = answers.exchangeOf(request);
+  const error = answers.errorOf(request);
   const disabled = !questions.canOperate || responding;
   const context = question.forkContext;
   const topic = forkInboxLabel(request);
@@ -102,6 +107,7 @@ function ForkQuestionCard({
     const { target, currentTarget } = event;
     if (
       attached ||
+      responding ||
       !(target instanceof Element) ||
       !currentTarget.contains(target) ||
       target.closest("button, a, input, textarea, [role=button], [contenteditable]") ||
@@ -140,6 +146,26 @@ function ForkQuestionCard({
             disabled={disabled}
             context={explained ? context : undefined}
             attached={attached}
+            talk={
+              <>
+                {exchange.latest.length > 0 && (
+                  <QuestionTalk questions={questions} request={request} item={item} />
+                )}
+                {error && (
+                  <p role="alert" className="py-1 text-sm text-destructive-foreground">
+                    {error}
+                  </p>
+                )}
+              </>
+            }
+            status={
+              responding && (
+                <LeavingStatus
+                  as={answers.isWithAgent(request) ? "reply" : answers.doneAs(request)}
+                  held={answers.isHeld(request)}
+                />
+              )
+            }
           />
         </BackgroundThreadContext>
       </div>
@@ -155,6 +181,8 @@ export function QuestionBody({
   context,
   attached,
   footer,
+  talk,
+  status,
 }: {
   questions: Pick<
     ForkQuestions,
@@ -174,6 +202,10 @@ export function QuestionBody({
   attached: boolean;
   /** What a page around the card adds beside its answer button. */
   footer?: ReactNode;
+  /** What was said about it, under its options. */
+  talk?: ReactNode;
+  /** Stands in for the buttons once it was dealt with. */
+  status?: ReactNode;
 }) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
@@ -224,8 +256,11 @@ export function QuestionBody({
             question={question}
           />
         )}
+        {talk}
       </div>
-      {!question.forkSignInInstanceId && (
+      {status ? (
+        <div className="flex min-h-11 items-center border-t px-4 py-1.5">{status}</div>
+      ) : question.forkSignInInstanceId ? null : (
         <div className="flex min-h-11 items-center gap-2 border-t px-3 py-1.5">
           {footer}
           {replyable && !attached && (
@@ -268,15 +303,56 @@ export function QuestionBody({
                 disabled={disabled || !ready}
                 onClick={() => questions.onAnswer(request)}
               >
-                {questions.sending.has(request.requestId)
-                  ? gt`Submitting...`
-                  : gt({ context: "verb, sends the answer to a question" })`Answer`}
+                {gt({ context: "verb, sends the answer to a question" })`Answer`}
               </Button>
             )}
           </div>
         </div>
       )}
     </>
+  );
+}
+
+/** What the user did with the question, until the server has it or the agent is done. */
+function LeavingStatus(props: { as: "answer" | "dismiss" | "reply" | null; held: boolean }) {
+  const gt = useGT();
+  return (
+    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+      {props.as !== "reply" && <CircleCheckIcon aria-hidden className="size-3.5" />}
+      {props.held
+        ? gt`Sends when reconnected`
+        : props.as === "reply"
+          ? gt`With the agent`
+          : props.as === "dismiss"
+            ? gt`Dismissed`
+            : gt`Answered`}
+    </span>
+  );
+}
+
+/** The user's words about a question and what came of them, as the Inbox shows them. */
+function QuestionTalk({
+  questions,
+  request,
+  item,
+}: {
+  questions: ForkQuestions;
+  request: PendingUserInput;
+  item: QuestionItem;
+}) {
+  const bots = useInboxBots();
+  const entry = questions.answers.entryOf(request);
+  return (
+    entry && (
+      <InboxTalk
+        entry={entry}
+        item={item}
+        exchange={questions.answers.exchangeOf(request)}
+        run={undefined}
+        bots={bots}
+        onEdit={(words) => questions.onEditReply(request, words)}
+      />
+    )
   );
 }
 

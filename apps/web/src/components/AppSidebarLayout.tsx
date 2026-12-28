@@ -47,6 +47,7 @@ import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
+import { undoAnswerFromKey } from "./chat/ForkAnswerUndo"; // fork: inbox
 import { sproutLandscapeVariant } from "./SproutLandscape"; // fork: branding
 import {
   clampThreadSidebarWidth,
@@ -281,7 +282,7 @@ function registerThreadUndoCommands(
           return false;
         }
         if (isCommandPaletteOpen() || isModelPickerOpen()) return false;
-        if (!undoLatestThreadAction()) return false;
+        if (!undoAnswerFromKey(event) && !undoLatestThreadAction()) return false; // fork: inbox
         heldUndoKey = event.code;
         event.preventDefault();
         event.stopPropagation();

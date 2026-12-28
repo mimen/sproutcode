@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { ChatComposer } from "./ChatComposer";
+import { ForkAnswerUndo } from "./ForkAnswerUndo";
 import { ForkInboxMenu } from "./ForkInboxMenu";
 import { ForkReplyBar } from "./ForkReplyBar";
 import type { useForkQuestions } from "./useForkQuestions";
@@ -19,7 +20,12 @@ export function ForkChatComposer({
     <ChatComposer
       {...props}
       forkReply={attached ? (conflict ? "held" : "open") : null}
-      forkReplyBar={<ForkReplyBar questions={forkQuestions} />}
+      forkReplyBar={
+        <>
+          <ForkAnswerUndo />
+          <ForkReplyBar questions={forkQuestions} />
+        </>
+      }
       forkInboxMenu={isServerThread && <ForkInboxMenu questions={forkQuestions} />}
     />
   );
