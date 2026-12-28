@@ -1,6 +1,7 @@
 import "./forkSidebarRows.testkit";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
@@ -10,6 +11,13 @@ import "~/components/ChatView";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import type { createAppleSpeechVoiceInputPlatform } from "~/speech/browserVoiceInput";
 import { chooseAudioDestination } from "~/speech/voiceConsent";
+import { isInboxSettling } from "~/components/inbox/inboxClicks";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "~/hooks/useSettings";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   ENVIRONMENT_ID,
   answerRpc,
@@ -20,6 +28,7 @@ import {
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
+import { stubGlobal } from "../../test/render";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -99,7 +108,13 @@ function acceptUploads(): Disposable {
   };
 }
 
-function asking(name: string, topics: readonly string[], closed: readonly string[] = []) {
+function asking(
+  name: string,
+  topics: readonly string[],
+  closed: readonly string[] = [],
+  /** What one of the questions has beside the rest. */
+  more: Readonly<Record<string, object>> = {},
+) {
   const history = threadWithHistory(name, 1);
   const { messageId: _, ...base } = history.items[0] as Extract<
     (typeof history.items)[number],
@@ -120,6 +135,7 @@ function asking(name: string, topics: readonly string[], closed: readonly string
           options: [{ label: `${topic} yes`, description: "Go" }],
           forkRevision: 1,
           forkContext: `${topic}.\n\nMore about it.`,
+          ...more[topic],
         };
         const isOpen = open.includes(topic);
         return {
@@ -168,12 +184,23 @@ const showsFile = (name: string) => form().innerHTML.includes(name);
 const openByKey = () => userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
 const sendIt = () => userEvent.click(page.getByRole("button", { name: "Submit message" }));
 
-async function openThread(thread: ReturnType<typeof asking>) {
+async function openThread(
+  thread: ReturnType<typeof asking>,
+  settings: Partial<ClientSettings> = { forkSendOnPick: false },
+) {
   await page.viewport(1440, 900);
   const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  __setClientSettingsForTests({ ...getClientSettings(), ...settings });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Requests" })).toBeVisible();
-  return app;
+  return {
+    ...app,
+    [Symbol.asyncDispose]: async () => {
+      // The session outlives the page, and with it an answer that can still be undone.
+      while (inboxSession.undoLatest());
+      await app[Symbol.asyncDispose]();
+    },
+  };
 }
 
 async function paste(name: string) {
@@ -195,6 +222,11 @@ function holdImages() {
   held.images = ready.promise;
   return { ready: () => ready.resolve(), [Symbol.dispose]: () => (held.images = null) };
 }
+
+/** The moment after an answer in which no press counts. */
+const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
+const pending = () =>
+  appAtomRegistry.get(inboxSession.stateAtom).pending.map(({ kind, label }) => `${kind} ${label}`);
 
 const sent = () =>
   dispatchedCommands().filter(
@@ -241,6 +273,7 @@ it("a message and a reply each keep their own words and files, and send only tho
   expect([showsFile("message.png"), showsFile("reply-fee.png")]).toEqual([false, true]);
   await sendIt();
   await expect.element(page.getByText("Reply sent")).toBeVisible();
+  await settled();
   inboxSession.flush();
   await vi.waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0]).toMatchObject({
@@ -428,4 +461,114 @@ it("words dictated for a request that closes elsewhere are still there to use", 
   await expect.element(page.getByText("Your reply was not sent")).toBeVisible();
   await expect.element(page.getByText("Book the hall")).toBeVisible();
   await expect.element(editor).not.toHaveTextContent("Book");
+});
+
+const option = (topic: string) => page.getByRole("button", { name: new RegExp(`${topic} yes`) });
+
+it("picking the answer sends it and opens the next, and Undo brings it back", async () => {
+  const thread = asking("pick-sends", ["Fee", "Venue"]);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread, {});
+  await userEvent.click(row("Fee"));
+  await userEvent.click(option("Fee"));
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  expect(pending()).toEqual(["answer Fee"]);
+  await settled();
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  await expect.element(option("Fee")).toHaveAttribute("aria-pressed", "true");
+  expect(pending()).toEqual([]);
+
+  // Turned off, a pick waits for Send.
+  updateClientSettings({ forkSendOnPick: false });
+  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
+  await sendIt();
+  expect(pending()).toEqual(["answer Fee"]);
+});
+
+/** How long the panel waits before it sends a pick. */
+const PICK_DELAY_MS = 200;
+/** Picks an option, and tells which timers that started, so that no clock says nothing was sent. */
+async function pickedDelays(topic: string) {
+  const button = option(topic).element() as HTMLElement;
+  const schedule = window.setTimeout;
+  const delays: (number | undefined)[] = [];
+  using _timers = stubGlobal(
+    "setTimeout",
+    (run: () => void, delay?: number, ...rest: unknown[]) => {
+      delays.push(delay);
+      return schedule(run, delay, ...rest);
+    },
+  );
+  button.click();
+  await expect.element(option(topic)).toHaveAttribute("aria-pressed", "true");
+  return delays;
+}
+
+it.each([
+  [
+    "a pull request",
+    { forkFacts: { pullRequest: { repository: "mimen/tickets", number: 12, ships: ["Fee yes"] } } },
+  ],
+  ["several answers", { multiSelect: true }],
+  ["typed words", {}],
+  ["a file", {}],
+  ["a card in the chat", { forkTask: true }],
+] as const)("picking only selects with %s", async (kind, more) => {
+  using _uploads = acceptUploads();
+  const name = `pick-selects-${kind.replaceAll(" ", "-")}`;
+  const thread = asking(name, ["Fee", "Venue"], [], { Fee: more });
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread, {});
+  await userEvent.click(row("Fee"));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  if (kind === "typed words") await userEvent.keyboard("From May");
+  if (kind === "a file") {
+    await userEvent.click(editor);
+    await paste("fee.png");
+    await vi.waitFor(() => expect(showsFile("fee.png")).toBe(true));
+  }
+  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  expect(pending()).toEqual([]);
+});
+
+it("a second press after an answer sends neither the next request's stored choice nor the message", async () => {
+  const thread = asking("second-press", ["Fee", "Venue"]);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread);
+  await userEvent.click(editor);
+  await userEvent.keyboard("Not finished");
+  await userEvent.click(row("Venue"));
+  await userEvent.click(option("Venue"));
+  await userEvent.click(row("Fee"));
+  await userEvent.click(option("Fee"));
+
+  const arrow = () =>
+    page.getByRole("button", { name: "Submit message" }).element() as HTMLButtonElement;
+  const key = (init: KeyboardEventInit) =>
+    editor
+      .element()
+      .dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+  arrow().click();
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  await expect.element(option("Venue")).toHaveAttribute("aria-pressed", "true");
+  arrow().click();
+  key({ key: "Enter", code: "Enter" });
+  key({ key: "1", code: "Digit1", altKey: true });
+  expect(pending()).toEqual(["answer Fee"]);
+
+  // A key held down goes on being the same press.
+  key({ key: "Enter", code: "Enter", repeat: true });
+  expect(pending()).toEqual(["answer Fee"]);
+  await settled();
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  arrow().click();
+  await vi.waitFor(() => expect(pending()).toEqual(["answer Fee", "answer Venue"]));
+  await expect.element(editor).toHaveTextContent("Not finished");
+  arrow().click();
+  key({ key: "Enter", code: "Enter" });
+  await settled();
+  await expect.element(editor).toHaveTextContent("Not finished");
+  expect(sent().filter(({ text }) => text?.includes("Not finished"))).toEqual([]);
 });

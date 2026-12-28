@@ -99,6 +99,19 @@ export function followAnswering<R extends Request>(
   return closeAnswering(kept);
 }
 
+/**
+ * Whether picking an option is the whole answer, so it can go out at once. Not beside words or files,
+ * which may still be changing, and never for a pull request, whose approval needs a press of its own.
+ */
+export const sendsOnPick = (
+  question: Request["questions"][number],
+  draft: { readonly holdsWords: boolean; readonly onCard: boolean },
+) =>
+  !question.multiSelect &&
+  question.forkFacts?.pullRequest === undefined &&
+  !draft.holdsWords &&
+  !draft.onCard;
+
 const SHORT_CONTEXT = 160;
 
 /** One plain paragraph that fits beside its question, so the chat need not print it. */

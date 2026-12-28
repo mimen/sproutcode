@@ -531,7 +531,7 @@ export function usePendingThreadRequests(input: {
 
   const onDismissUserInput = async (requestId: RuntimeRequestId) => {
     if (!activeThreadId) return;
-    if (forkQuestions.answers.dismiss(requestId)) return; // fork: inbox
+    if (forkQuestions.dismiss(requestId)) return; // fork: inbox
 
     setRespondingUserInputRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],

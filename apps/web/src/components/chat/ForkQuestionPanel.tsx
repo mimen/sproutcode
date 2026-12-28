@@ -95,7 +95,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
       <Panel
         {...props}
         onToggleOption={
-          forkInline || forkBare || question.forkRevision ? selectOnly : onToggleOption
+          forkInline || (question.forkRevision && !forkBare) ? selectOnly : onToggleOption
         }
       />
     </ForkQuestionContext>

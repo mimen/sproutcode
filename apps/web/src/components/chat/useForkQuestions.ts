@@ -8,6 +8,7 @@ import {
   isSameQuestion,
   NOT_ANSWERING,
   openAnswering,
+  sendsOnPick,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -24,9 +25,12 @@ import { createContext, useEffect, useLayoutEffect, useRef, type RefObject } fro
 import { flushSync } from "react-dom";
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { getClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { PendingUserInput } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
+import { useOwnerWindow } from "../../lib/ownerWindow";
+import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { inboxSession } from "../inbox/inboxSession";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { showInChat } from "./forkChatPlace";
@@ -36,6 +40,7 @@ import {
   carryReply,
   moveReplyToMessage,
   pickOption,
+  readPicked,
   requestHoldsText,
   scopeToRequest,
   useAnswering,
@@ -78,6 +83,7 @@ export function useForkQuestions(
     environmentId,
     threadId: activeThreadId,
   };
+  const view = useOwnerWindow();
   const now = useNowMinute() + "Z";
   const nowMs = Date.parse(now);
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
@@ -224,6 +230,34 @@ export function useForkQuestions(
     if (returned !== null) reopen(returned);
   }, [returned, reopen]);
 
+  const isWholeAnswer = (request: PendingUserInput) => {
+    const question = request.questions[0]!;
+    return (
+      attached?.requestId === request.requestId &&
+      sendsOnPick(question, {
+        holdsWords: holdsWords(request),
+        onCard: isAnsweredOnCard(question),
+      })
+    );
+  };
+  const submit = (
+    request: PendingUserInput,
+    resolved: ProviderUserInputAnswers,
+    task: ForkTaskClick | undefined,
+  ) => {
+    // The next request can hold a choice from before, which a second press would send.
+    if (isInboxSettling(view)) return true;
+    const draft = useComposerDraftStore.getState().getComposerDraft(messageTarget);
+    const pick =
+      typeof messageTarget !== "string" && draft?.modelSelectionExplicit && draft.activeProvider
+        ? draft.modelSelectionByProvider[draft.activeProvider]
+        : undefined;
+    guard.onSend();
+    const isOurs = answers.submit(request, resolved, task, pick);
+    if (isOurs) spendInboxClicks(view, true);
+    return isOurs;
+  };
+
   return {
     threadRef,
     now,
@@ -277,21 +311,22 @@ export function useForkQuestions(
     }),
     onPick: useStableCallback((request: PendingUserInput, questionId: string, value: string) => {
       const question = request.questions.find(({ id }) => id === questionId);
-      if (threadRef && question) pickOption(threadRef, request.requestId, question, value);
-      return false;
+      if (!threadRef || !question || isInboxSettling(view)) return false;
+      pickOption(threadRef, request.requestId, question, value);
+      return getClientSettings().forkSendOnPick && isWholeAnswer(request);
     }),
-    submit: (
-      request: PendingUserInput,
-      resolved: ProviderUserInputAnswers,
-      task: ForkTaskClick | undefined,
-    ) => {
-      const draft = useComposerDraftStore.getState().getComposerDraft(messageTarget);
-      const pick =
-        typeof messageTarget !== "string" && draft?.modelSelectionExplicit && draft.activeProvider
-          ? draft.modelSelectionByProvider[draft.activeProvider]
-          : undefined;
-      guard.onSend();
-      return answers.submit(request, resolved, task, pick);
+    /** A moment after the pick, unless something was typed or came up in between. */
+    onSendPicked: useStableCallback((request: PendingUserInput) => {
+      const question = request.questions[0];
+      if (!threadRef || !question || conflict || !isWholeAnswer(request)) return;
+      const [picked] = readPicked(threadRef, request.requestId, question);
+      if (picked !== undefined) submit(request, { [question.id]: picked }, undefined);
+    }),
+    submit,
+    dismiss: (requestId: RuntimeRequestId) => {
+      const isOurs = answers.dismiss(requestId);
+      if (isOurs) spendInboxClicks(view, true);
+      return isOurs;
     },
     /** Puts words that did not go out back in the box. */
     onEditReply: useStableCallback((request: PendingUserInput, words: string) => {
