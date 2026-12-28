@@ -42,10 +42,7 @@ export interface CommandContext {
   readonly nextMessageId: (prefix: string) => MessageId;
 }
 
-type Built = Effect.Effect<
-  OrchestrationV2ServerCommand | import("@t3tools/contracts/forkInbox").ForkInboxCommand,
-  StepFailed
->; // fork: inbox
+type Built = Effect.Effect<OrchestrationV2ServerCommand, StepFailed>;
 
 interface CommandBuilderBase {
   readonly _tag: "CommandBuilder";

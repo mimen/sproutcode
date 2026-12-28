@@ -43,12 +43,13 @@ const root = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta
 /**
  * On a busy machine the browser sometimes can't import a test file, which says nothing about the
  * feature. Then all of them run once more, and that result counts: a loss that breaks the import
- * breaks it again.
+ * breaks it again. With nothing taken out, a test that failed beside the import is no such accident,
+ * so that first result stands.
  */
-function runLoaded(files: ReadonlyArray<string>) {
+function runLoaded(files: ReadonlyArray<string>, intact = false) {
   const run = runTests(root, files);
   const unloaded = run.errors.filter((error) => error.includes("Failed to import test file"));
-  if (unloaded.length === 0) return run;
+  if (unloaded.length === 0 || (intact && run.failed.length > 0)) return run;
   for (const error of unloaded) console.log(`Once more, because ${error}`);
   return runTests(root, files);
 }
@@ -70,7 +71,7 @@ function lostFeatures(only: ReadonlyArray<string>, byFile = false): boolean {
   const files = [...new Set(features.flatMap((feature) => feature.tests))];
   for (const path of files) if (!exists(path)) throw new Error("Missing test: " + path);
   if (!files.length) throw new Error("No tests selected");
-  const intact = runLoaded(files);
+  const intact = runLoaded(files, true);
   console.log(
     `Nothing removed: ${intact.passed.size} passed, ${intact.failed.length} failed, ${intact.seconds} s`,
   );

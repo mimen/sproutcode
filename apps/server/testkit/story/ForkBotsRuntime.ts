@@ -1,6 +1,6 @@
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 import { CALM_HOST_PRESSURE } from "@t3tools/contracts/resourceTelemetry";
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -19,14 +19,15 @@ import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStor
 import * as ProjectStore from "../../src/orchestration-v2/ProjectStore.ts";
 import type * as ThreadManagementService from "../../src/orchestration-v2/ThreadManagementService.ts";
 import * as HostResources from "../../src/resourceTelemetry/HostResources.ts";
-import type * as ServerSettings from "../../src/serverSettings.ts";
+import * as ServerSettings from "../../src/serverSettings.ts";
 import * as TextGeneration from "../../src/textGeneration/TextGeneration.ts";
+import * as ForkHarnessSettings from "../forkHarnessSettings.ts";
 
 type Services =
   | Orchestrator.OrchestratorV2
   | ProjectionStore.ProjectionStoreV2
   | ThreadManagementService.ThreadManagementService
-  | ServerSettings.ServerSettingsService
+  | ForkHarnessSettings.ForkHarnessSettings
   | SqlClient.SqlClient;
 
 /** Stories make threads without the project they name. */
@@ -53,9 +54,14 @@ export type StoryTitleModel = (input: TextGeneration.ThreadTitleGenerationInput)
 
 /** Runs the reactors that keep bots, their Inbox items, crashed runs and one-shot threads going, rebuilt from nothing when a story restarts the server. */
 export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
-  runtime: Context.Context<Services>,
+  harness: Context.Context<Services>,
   titleModel: StoryTitleModel = ({ previousTitle }) => previousTitle ?? "",
 ) {
+  const runtime = Context.add(
+    harness,
+    ServerSettings.ServerSettingsService,
+    Context.get(harness, ForkHarnessSettings.ForkHarnessSettings),
+  );
   const storyScope = yield* Effect.scope;
   let current:
     | {

@@ -24,7 +24,7 @@ export interface LostEdit {
 }
 
 /** Written by a generator that has its own check, so a merge rebuilds them. */
-const GENERATED = [/\.gen\.ts$/, /\/agentContextBudget\.json$/, /(^|\/)pnpm-lock\.yaml$/];
+const GENERATED = [/\.gen\.ts$/, /(^|\/)pnpm-lock\.yaml$/];
 export const isGenerated = (path: string) => GENERATED.some((pattern) => pattern.test(path));
 
 export function git(cwd: string, ...args: ReadonlyArray<string>): string {

@@ -10,7 +10,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ThreadManagementThreadNotFoundError } from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
 import { WorkflowAgentError, WorkflowAgents } from "./WorkflowAgents.ts";
 import * as WorkflowEngine from "./WorkflowEngine.ts";
 import { unavailable, WorkflowForge } from "./WorkflowForge.ts";
@@ -105,6 +108,28 @@ it.effect(
       assert.isTrue(Option.isNone(runGone));
       assert.strictEqual(denied._tag, "Failure");
     }),
+);
+
+it.effect("a linked workflow stops when its turn disappears on the other environment", () =>
+  Effect.gen(function* () {
+    const call = () =>
+      Effect.fail(new OrchestratorMcpFailure({ code: "run_not_found", message: "Gone." }));
+    const turn = { threadId: "thread-deleted", turnId: "run-missing" };
+    const outcome = yield* WorkflowAgentLinks.make.pipe(
+      Effect.flatMap((agents) => agents.result(turn, "env-b")),
+      Effect.provideService(PeerMcpClient.PeerMcpClient, { call }),
+      Effect.provideService(PeerLinks.PeerLinks, {} as PeerLinks.PeerLinks["Service"]),
+      Effect.result,
+    );
+    assert.strictEqual(outcome._tag, "Success");
+    if (outcome._tag === "Success") {
+      assert.deepStrictEqual(outcome.success, {
+        ending: "stopped",
+        detail: "Thread thread-deleted no longer exists.",
+        reply: "",
+      });
+    }
+  }),
 );
 
 it.effect("pruned webhook helper returns deterministic runId only for pruned skipped keys", () =>

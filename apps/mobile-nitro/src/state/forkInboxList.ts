@@ -34,14 +34,14 @@ import { readForkTimes } from "./forkTimes.ts";
 import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
-import { environmentSummariesAtom, useThreadListNow } from "./threadList.ts";
+import { useThreadListNow, workspaceConnections } from "./threadList.ts";
 import { environmentThreadShells, threadEnvironment } from "./threads.ts";
 
 const SAVED_FILE = "fork-inbox-submissions.json";
 
 export const inboxAtoms = createForkInboxListAtoms({
   queries: forkInbox,
-  machinesAtom: environmentSummariesAtom,
+  machinesAtom: workspaceConnections.environmentsAtom,
   shellsAtom: environmentThreadShells.threadShellsAtom,
 });
 
@@ -56,7 +56,7 @@ const run =
 const phone = createForkInboxPhone({
   registry: appAtomRegistry,
   list: inboxAtoms,
-  machinesAtom: environmentSummariesAtom,
+  machinesAtom: workspaceConnections.environmentsAtom,
   commands: {
     respond: run(threadEnvironment.respondToUserInput),
     dismiss: run(threadEnvironment.dismissUserInput),

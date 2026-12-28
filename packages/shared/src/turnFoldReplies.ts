@@ -285,10 +285,11 @@ export function selectRetainedTurnFoldAssistantIds(
   onUnread?: TurnFoldUnreadHandler,
   superseded?: ReadonlySet<string>,
 ): ReadonlySet<string> {
-  const retained = new Set(selectOpenQuestionReplyIds(entries, onUnread)); // fork: inbox
+  const retained = new Set<string>();
   let runReplyIndex = -1;
   let runNoteId: string | null = null;
   let userReplied = false;
+  for (const id of selectOpenQuestionReplyIds(entries, onUnread)) retained.add(id); // fork: inbox
   for (const [index, entry] of entries.entries()) {
     if (isAsyncAssistantReply(entry)) {
       retained.add(entry.id);

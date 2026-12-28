@@ -80,7 +80,6 @@ export const THREAD_SHELL_WIRE_POLICY = {
   latestRunRequestedAt: "null",
   latestRunStartedAt: "null",
   latestRunCompletedAt: "null",
-  latestRunAgentSent: "keep", // fork: bots
   latestRunStopRequested: { default: false },
   latestRunBackgroundWake: { default: false },
   latestRunQuiet: { default: false },
