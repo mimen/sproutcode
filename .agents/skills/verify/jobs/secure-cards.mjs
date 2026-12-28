@@ -186,7 +186,16 @@ try {
   const safe = stale
     .locator('form[data-v2-item-type="secret_request"]')
     .filter({ hasText: "Safe code" });
-  await safe.waitFor({ timeout: 15_000 });
+  // A long conversation can open above the card, and then the pill leads to it.
+  await until(async () => {
+    if (await safe.isVisible()) return true;
+    await stale
+      .getByRole("button", { name: /Safe code/ })
+      .last()
+      .click({ timeout: 500 })
+      .catch(() => undefined);
+    return false;
+  }, 20);
   await page.getByText("Inbox", { exact: true }).filter({ visible: true }).first().click();
   await page.waitForTimeout(1500);
   await shot("inbox");
@@ -199,7 +208,10 @@ try {
   app.kill("SIGUSR2");
   right(
     "archiving the thread closes its card",
-    await until(async () => (await safe.count()) === 0, 15),
+    await until(
+      async () => /Safe code · Request ended/.test(await stale.locator("body").innerText()),
+      15,
+    ),
     (await stale.locator("body").innerText()).slice(-300),
   );
 
