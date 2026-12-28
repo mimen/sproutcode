@@ -1,0 +1,9 @@
+export const FORK_INBOX_KEYBINDING_COMMANDS = [
+  "inbox.filter",
+  "inbox.gotIt",
+  "inbox.lowerPriority",
+  "inbox.lessLikeThis",
+  "inbox.moreLikeThis",
+  "inbox.write",
+  "inbox.undo",
+] as const;

@@ -22,6 +22,9 @@ export const ForkBotReportedDue = ForkBotItemDue.check(
   }),
 );
 
+/** Kept here, clear of `forkBots.ts`, which reads files that need it. */
+export const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
 /** What a request is about, when its own shape does not say. */
@@ -170,40 +173,6 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
     }).filter(([, value]) => value !== undefined && value !== false),
   );
 }
-
-/** One line a bot tells the user, with nothing to decide. */
-export const ForkBotUpdateInput = Schema.Struct({
-  text: text(160),
-  url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
-  kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
-    description:
-      'Up to 3 kinds of news it is, 1 to 3 words each, that the user could ask for less of, such as "Refunds".',
-  }),
-});
-export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
-
-export const ForkBotUpdate = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  text: Schema.String,
-  url: Schema.optional(Schema.String),
-  /** What its bot called it, offered as reasons to want less of it. */
-  kinds: Schema.optional(Schema.Array(Schema.String)),
-  at: IsoDateTime,
-});
-export type ForkBotUpdate = typeof ForkBotUpdate.Type;
-
-export const ForkUpdateRating = Schema.Literals(["more", "less"]);
-export type ForkUpdateRating = typeof ForkUpdateRating.Type;
-
-/** An update the user rated, with all it takes to put it back unread. */
-export const ForkRatedUpdate = Schema.Struct({
-  ...ForkBotUpdate.fields,
-  botId: TrimmedNonEmptyString,
-  rating: ForkUpdateRating,
-  reason: Schema.optional(Schema.String),
-  ratedAt: IsoDateTime,
-});
-export type ForkRatedUpdate = typeof ForkRatedUpdate.Type;
 
 const factLines = (facts: ForkInboxFacts["facts"]) =>
   facts?.length

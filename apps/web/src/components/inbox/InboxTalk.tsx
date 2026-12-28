@@ -7,7 +7,7 @@ import {
   forkInboxNewsLabel,
   forkInboxNoteLabel,
   type ForkInboxSaid,
-  type ForkInboxTalkItem,
+  type ForkInboxTalked,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxBotKey,
@@ -35,19 +35,22 @@ import { Spinner } from "../ui/spinner";
 import { inboxSession } from "./inboxSession";
 import { InboxSourceIcon } from "./InboxSource";
 
-type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
+type Entry = Pick<
+  ForkInboxEntry | ForkInboxHistoryEntry,
+  "environmentId" | "threadId" | "botId" | "key"
+>;
 type Bots = ReturnType<typeof useInboxBots>;
 
 /** The entry as its exchange knows it: a card that replaced another has the first one's. */
 const talkEntry = <T extends Parameters<typeof forkInboxTalkId>[0]>(
   entry: T,
-  item: ForkInboxTalkItem | null,
+  item: ForkInboxTalked | null,
 ) => ({
   ...entry,
   talk: item?.forkTalk ? { id: item.forkTalk.id } : undefined,
 });
 
-export function useInboxExchange(entry: Entry, item: ForkInboxTalkItem | null): ForkInboxExchange {
+export function useInboxExchange(entry: Entry, item: ForkInboxTalked | null): ForkInboxExchange {
   const about = forkInboxTalkId(talkEntry(entry, item));
   const outgoing = useAtomValue(inboxSession.stateAtom, (state) => state.outgoing);
   return forkInboxExchange(
@@ -62,7 +65,7 @@ export function useInboxExchange(entry: Entry, item: ForkInboxTalkItem | null): 
  */
 export function useInboxReplyBox(
   entry: Parameters<typeof forkInboxTalkId>[0],
-  item: ForkInboxTalkItem | null,
+  item: ForkInboxTalked | null,
   text: string,
 ) {
   const about = forkInboxTalkId(talkEntry(entry, item));
@@ -282,7 +285,7 @@ function Working(props: {
 /** What was said about the item, on top of the reply box: the last of it open, the rest folded. */
 export function InboxTalk(props: {
   entry: Entry;
-  item: ForkInboxTalkItem | null;
+  item: ForkInboxTalked | null;
   exchange: ForkInboxExchange;
   run: ForkInboxTalkRun | undefined;
   bots: Bots;

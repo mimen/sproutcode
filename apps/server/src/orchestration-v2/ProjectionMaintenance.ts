@@ -101,6 +101,7 @@ export const DELETED_THREAD_CONTENT_TABLES = [
   "mcp_app_model_context",
   // A legacy thread's transcript source; deleting it means the importer has nothing to restore.
   "projection_thread_messages",
+  "fork_update_contents", // fork: inbox-updates
 ] as const;
 
 type MetadataRow = {

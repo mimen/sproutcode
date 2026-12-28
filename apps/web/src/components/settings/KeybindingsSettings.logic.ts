@@ -30,6 +30,7 @@ import {
 import { getKeyboardLayoutMap } from "@t3tools/shared/keyboardLayout";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
+import { FORK_INBOX_COMMAND_LABELS } from "./forkInboxCommandLabels"; // fork: inbox
 
 // Rank every usage command; mixing rank and alphabetical comparisons makes order input-dependent.
 const usageCommandOrder = new Map<KeybindingCommand, number>(
@@ -655,7 +656,7 @@ const USAGE_COMMAND_LABELS: Record<
 };
 
 const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
-  "inbox.filter": msg("Inbox: Filter"), // fork: inbox
+  ...FORK_INBOX_COMMAND_LABELS, // fork: inbox
   "view.reopenClosed": msg("Reopen Closed Tab"),
   "preview.focusUrl": msg("Preview: Focus URL"),
   "preview.find": msg("Preview: Find on Page"),

@@ -14,17 +14,21 @@ import {
 } from "./forkBriefings.ts";
 import {
   ForkBotItemDue,
+  ForkBotItemId,
   ForkBotReportedDue,
-  ForkBotUpdate,
-  type ForkBotUpdateInput,
-  ForkRatedUpdate,
-  type ForkUpdateRating,
   ForkInboxFactFields,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
   forkReplyLink,
 } from "./forkInboxFacts.ts";
 import { ForkTodayIssue, type ForkTodayInput } from "./forkToday.ts";
+import {
+  addForkUpdates,
+  clearForkUpdates,
+  ForkBotReportUpdateFields,
+  type ForkBotUpdateSent,
+  forkUpdateState,
+} from "./forkUpdates.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import type {
   OrchestrationV2AppThread,
@@ -284,11 +288,6 @@ const FORK_BOT_STATUS_MAX_LENGTH = 80;
 /** How many queue items one report keeps, and how long each summary may be. */
 const FORK_BOT_MAX_ITEMS = 30;
 const FORK_BOT_ITEM_SUMMARY_MAX_LENGTH = 120;
-/** Unread updates one bot keeps, newest kept, and how many read ones it remembers. */
-const FORK_BOT_MAX_UPDATES = 20;
-const FORK_BOT_MAX_SEEN_UPDATES = 100;
-/** Ratings of one bot's updates, newest kept. */
-const FORK_BOT_MAX_RATED_UPDATES = 50;
 const DUE_SOON_MS = 48 * 60 * 60 * 1_000;
 
 /** When an item falls due: a bare date runs to the end of that local day. */
@@ -309,14 +308,12 @@ export const ForkTaskCommitment = Schema.Struct({
 });
 export type ForkTaskCommitment = typeof ForkTaskCommitment.Type;
 
-export const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
-
 /** When a snoozed ask returns to the user's questions. */
 const ForkBotSnoozedUntil = IsoDateTime.check(
   Schema.makeFilter((value) => !Number.isNaN(Date.parse(value)) || "Not a real date"),
 );
 
-export { ForkBotItemDue, ForkBotReportedDue };
+export { ForkBotItemDue, ForkBotItemId, ForkBotReportedDue };
 
 /** What `thread.bot.item.snooze` carries: the item, and its wake time or null to wake it now. */
 export const ForkBotItemSnoozeFields = {
@@ -509,14 +506,10 @@ export const ForkBotReport = Schema.Struct({
   items: Schema.optional(ForkBotItems),
   resolvedItems: Schema.optional(ForkBotResolutions),
   usedCommitments: Schema.optional(Schema.Array(Schema.String)),
-  /** What the bot told the user and they have not acknowledged, oldest first. */
-  updates: Schema.optional(Schema.Array(ForkBotUpdate)),
-  /** Ids of acknowledged updates, so reporting one again changes nothing. */
-  seenUpdates: Schema.optional(Schema.Array(Schema.String)),
-  /** Acknowledged updates the user wants more or less of, oldest rating first. Every bot reads them. */
-  ratedUpdates: Schema.optional(Schema.Array(ForkRatedUpdate)),
-  /** How many updates are unread, which is all a shell carries of them. */
+  ...ForkBotReportUpdateFields,
+  /** How many updates are unread, which with `updateState` is all a client gets with a thread. */
   updateCount: Schema.optional(NonNegativeInt),
+  updateState: Schema.optional(Schema.String),
   today: Schema.optional(ForkTodayIssue),
   /** The reports it wrote for the user, read ones too, oldest first. */
   briefings: Schema.optional(Schema.Array(ForkBriefing)),
@@ -597,7 +590,7 @@ function forkBotItemCounts(items: ReadonlyArray<ForkBotItem>, nowMs: number) {
  */
 export function forkBotReport(
   input: Pick<ForkBotReport, "asks" | "owed" | "status" | "due" | "items"> & {
-    readonly updates?: ReadonlyArray<typeof ForkBotUpdateInput.Type> | undefined;
+    readonly updates?: ReadonlyArray<ForkBotUpdateSent> | undefined;
     readonly today?: ForkTodayInput | null | undefined;
     readonly briefings?: ReadonlyArray<ForkBriefingIssue> | undefined;
   },
@@ -667,7 +660,7 @@ export function forkBotReport(
             .trimEnd()}…`
         : line.join(""),
     ...(items === undefined ? {} : { items }),
-    ...forkBotUpdates(input.updates ?? [], now, previous),
+    ...addForkUpdates(input.updates ?? [], now, previous),
     ...(today ? { today } : {}),
     ...(briefings.length ? { briefings } : {}),
     ...(withdrawnItems.length ? { withdrawnItems } : {}),
@@ -698,33 +691,6 @@ function forkBotWithdrawnItems(
   ].slice(-FORK_BOT_MAX_ITEMS);
 }
 
-function forkBotUpdates(
-  sent: ReadonlyArray<typeof ForkBotUpdateInput.Type>,
-  now: DateTime.Utc,
-  previous: ForkBotReport | null | undefined,
-): Pick<ForkBotReport, "updates" | "seenUpdates" | "ratedUpdates"> {
-  const updates = [...(previous?.updates ?? [])];
-  const known = new Set([...(previous?.seenUpdates ?? []), ...updates.map(({ id }) => id)]);
-  for (const { text, url, kinds } of sent) {
-    const line = text.replace(/\s+/g, " ").trim();
-    const id = canonicalJsonDigest([line.toLowerCase(), url ?? null]);
-    if (known.has(id)) continue;
-    known.add(id);
-    updates.push({
-      id,
-      text: line,
-      ...(url ? { url } : {}),
-      ...(kinds?.length ? { kinds } : {}),
-      at: DateTime.formatIso(now),
-    });
-  }
-  return {
-    ...(updates.length ? { updates: updates.slice(-FORK_BOT_MAX_UPDATES) } : {}),
-    ...(previous?.seenUpdates ? { seenUpdates: previous.seenUpdates } : {}),
-    ...(previous?.ratedUpdates ? { ratedUpdates: previous.ratedUpdates } : {}),
-  };
-}
-
 /** Only the user acknowledges an update, or is done with a briefing. */
 export function acknowledgeForkBotUpdates(
   report: ForkBotReport,
@@ -733,68 +699,7 @@ export function acknowledgeForkBotUpdates(
 ): ForkBotReport {
   const read = new Set(ids);
   const briefings = finishForkBriefings(report.briefings, read, now);
-  const finished = briefings === report.briefings ? report : { ...report, briefings };
-  const seen = (report.updates ?? []).flatMap(({ id }) => (read.has(id) ? [id] : []));
-  if (!seen.length) return finished;
-  const updates = report.updates!.filter(({ id }) => !read.has(id));
-  const { updates: _updates, ...rest } = finished;
-  return {
-    ...rest,
-    ...(updates.length ? { updates } : {}),
-    seenUpdates: [...(report.seenUpdates ?? []), ...seen].slice(-FORK_BOT_MAX_SEEN_UPDATES),
-  };
-}
-
-/**
- * Rates an update, which acknowledges it, or changes the rating it has. Null takes the rating back
- * and leaves the update unread again. An update another device already cleared cannot be rated.
- */
-export function rateForkBotUpdate(
-  report: ForkBotReport,
-  change: {
-    readonly botId: string;
-    readonly updateId: string;
-    readonly rating: ForkUpdateRating | null;
-    readonly reason?: string | undefined;
-  },
-  now: DateTime.Utc,
-): ForkBotReport {
-  const { botId, updateId, rating, reason } = change;
-  const rated = report.ratedUpdates?.find(({ id }) => id === updateId);
-  const others = (report.ratedUpdates ?? []).filter(({ id }) => id !== updateId);
-  if (rating === null) {
-    if (!rated) return report;
-    const { botId: _bot, rating: _rating, reason: _reason, ratedAt: _ratedAt, ...update } = rated;
-    const { ratedUpdates: _rated, ...rest } = report;
-    return {
-      ...rest,
-      ...(others.length ? { ratedUpdates: others } : {}),
-      updates: [...(report.updates ?? []), update]
-        .sort((left, right) => left.at.localeCompare(right.at))
-        .slice(-FORK_BOT_MAX_UPDATES),
-      seenUpdates: (report.seenUpdates ?? []).filter((id) => id !== updateId),
-    };
-  }
-  const update = rated ?? report.updates?.find(({ id }) => id === updateId);
-  if (!update) return report;
-  const { id, text, url, kinds, at } = update;
-  return {
-    ...acknowledgeForkBotUpdates(report, [updateId], now),
-    ratedUpdates: [
-      ...others,
-      {
-        id,
-        text,
-        ...(url ? { url } : {}),
-        ...(kinds ? { kinds } : {}),
-        at,
-        botId,
-        rating,
-        ...(reason ? { reason } : {}),
-        ratedAt: DateTime.formatIso(now),
-      },
-    ].slice(-FORK_BOT_MAX_RATED_UPDATES),
-  };
+  return clearForkUpdates(briefings === report.briefings ? report : { ...report, briefings }, read);
 }
 
 // Validate the entire undo batch against one report before accepting any reply.
@@ -852,12 +757,27 @@ export function forkBotSnoozeItem(
   return { ...rest, ...forkBotItemCounts(items, nowMs), items };
 }
 
-/** A report as a client gets it with its thread. The Inbox reads the briefings on their own. */
+/** A report as a client gets it with its thread. The Inbox reads briefings and updates on their own. */
 export function forkBotWireReport(report: ForkBotReport): ForkBotReport {
-  if (!report.briefings && !report.today) return report;
-  const { briefings, today: _today, withdrawnItems: _withdrawn, ...rest } = report;
+  const {
+    briefings,
+    today: _today,
+    withdrawnItems: _withdrawn,
+    updates,
+    seenUpdates: _seen,
+    pastUpdates: _past,
+    ratedUpdates: _rated,
+    loweredUpdates: _lowered,
+    ...rest
+  } = report;
   const briefingCount = unreadForkBriefings(briefings).length;
-  return briefingCount ? { ...rest, briefingCount } : rest;
+  const updateState = forkUpdateState({ updates });
+  return {
+    ...rest,
+    ...(briefingCount ? { briefingCount } : {}),
+    ...(updates?.length ? { updateCount: updates.length } : {}),
+    ...(updateState ? { updateState } : {}),
+  };
 }
 
 /** A report as every client's thread list carries it: the counts, never the queue's items. */
@@ -866,12 +786,9 @@ export function forkBotShellReport(report: ForkBotReport): ForkBotReport {
     items: _items,
     resolvedItems: _resolved,
     usedCommitments: _used,
-    updates,
-    seenUpdates: _seen,
-    ratedUpdates: _rated,
     ...counts
   } = forkBotWireReport(report);
-  return updates?.length ? { ...counts, updateCount: updates.length } : counts;
+  return counts;
 }
 
 /** One queue item and the bot thread that reported it. */

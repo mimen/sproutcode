@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 
 import { ONCE_RETRY_WINDOW_MS } from "../scheduledTasks/forkOnceRetry.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ForkUpdateContents from "./ForkUpdateContents.ts";
 
 /** Bot fields copied onto the newly imported thread record. */
 export const forkImportedBotThreadFields = (
@@ -151,7 +152,7 @@ const toUpsertSchedule = (
   return schedule;
 };
 
-/** Idempotently recreates migrated non-webhook bot schedules bound to the imported thread. */
+/** Idempotently brings over saved update contents and non-webhook schedules of the imported thread. */
 export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")(function* (
   imported: { readonly created: boolean; readonly threadId: ThreadId },
   projectId: ProjectId,
@@ -162,6 +163,8 @@ export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
 ) {
+  const contents = yield* ForkUpdateContents.ForkUpdateContents;
+  yield* contents.receive(imported.threadId, input.forkBot?.updateContents);
   const schedules = input.forkBot?.schedules;
   if (!schedules || schedules.length === 0) return;
   const schedulerOpt = yield* Effect.serviceOption(ScheduledTasks.ScheduledTaskService);

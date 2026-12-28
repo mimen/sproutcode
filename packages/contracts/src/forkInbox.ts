@@ -16,8 +16,8 @@ import {
   ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
-  ForkUpdateRating,
 } from "./forkInboxFacts.ts";
+import { ForkUpdateRating } from "./forkUpdates.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
 import {
@@ -62,6 +62,22 @@ export const ForkInboxAct = Schema.Struct({
       rating: Schema.NullOr(ForkUpdateRating),
       /** What they want less of. */
       reason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
+      /** They want less of everything this bot sends, not only of this kind. */
+      scope: Schema.optional(Schema.Literal("bot")),
+    }),
+    /** The user takes back having read these updates. */
+    Schema.Struct({
+      type: Schema.Literal("restore"),
+      updateIds: Schema.Array(TrimmedNonEmptyString).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(100),
+      ),
+    }),
+    /** The user gave this update lower priority, or takes that back. It stays unread. */
+    Schema.Struct({
+      type: Schema.Literal("lower"),
+      updateId: TrimmedNonEmptyString,
+      undo: Schema.optional(Schema.Literal(true)),
     }),
     /** The user took the request into a thread of their own, or back out of it with null. */
     Schema.Struct({

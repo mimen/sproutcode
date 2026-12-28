@@ -89,6 +89,20 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [`${v2}/ThreadFind.test.ts`],
   },
   {
+    id: "inbox-updates",
+    does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
+    labels: ["inbox-updates"],
+    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    also: [
+      "packages/contracts/src/forkUpdates.test.ts",
+      `${runtime}/state/forkInboxUpdates.test.ts`,
+      `${runtime}/state/forkInboxStream.test.ts`,
+      "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
+      "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
+      "apps/server/stories/ForkInboxTalk.story.ts",
+    ],
+  },
+  {
     id: "inbox-status",
     does: "A thread with an open question still reads as Working, and counts in the Inbox.",
     labels: ["inbox"],

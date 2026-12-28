@@ -88,7 +88,7 @@ export function createForkInboxAtoms<R, E>(
         thread.environmentId === environmentId &&
         (thread.botReport?.updateCount || thread.botReport?.briefingCount)
           ? [
-              `${thread.id}:${thread.botReport.updateCount ?? 0}:${thread.botReport.briefingCount ?? 0}`,
+              `${thread.id}:${thread.botReport.updateCount ?? 0}:${thread.botReport.briefingCount ?? 0}:${thread.botReport.updateState ?? ""}`,
             ]
           : [],
       );

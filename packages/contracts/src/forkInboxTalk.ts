@@ -10,7 +10,7 @@ import {
 } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkTimeWindow } from "./forkCalendar.ts";
-import { ForkBotItemId } from "./forkBots.ts";
+import { ForkBotItemId } from "./forkInboxFacts.ts";
 
 /**
  * Fork: the back and forth about one Inbox item, kept on the item. Typing never settles an item. The

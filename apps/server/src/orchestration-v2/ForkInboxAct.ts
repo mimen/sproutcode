@@ -5,7 +5,6 @@ import {
   forkBotItemDueMs,
   type ForkBotReport,
   forkBotResolution,
-  rateForkBotUpdate,
   resolveForkBotItems,
 } from "@t3tools/contracts/forkBots";
 import {
@@ -22,6 +21,11 @@ import {
   isForkInboxItemRequest,
 } from "@t3tools/contracts/forkInbox";
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import {
+  lowerForkUpdate,
+  rateForkUpdate,
+  restoreForkUpdates,
+} from "@t3tools/contracts/forkUpdates";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -35,6 +39,7 @@ import * as Effect from "effect/Effect";
 import { askAgain } from "./ForkInboxAgain.ts";
 import { recordLanded } from "./ForkInboxLanding.ts";
 import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
+import { isForkUpdateKey, returnUpdateTalk, seenUpdateTalk } from "./ForkUpdateTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 type Event = Omit<OrchestrationV2DomainEvent, "id">;
@@ -490,19 +495,34 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
     case "expire":
       return yield* expire(threadId, change.requestId, store, now);
     case "seen":
-      return yield* seenInboxTalk(threadId, change.requestId, store);
+      return isForkUpdateKey(change.requestId)
+        ? yield* seenUpdateTalk(yield* store.getThread(threadId), change.requestId)
+        : yield* seenInboxTalk(threadId, change.requestId, store);
     case "landed":
       return yield* recordLanded(threadId, change, store, now);
     case "return":
-      return yield* returnInboxTalk(threadId, change.requestId, store);
+      return isForkUpdateKey(change.requestId)
+        ? yield* returnUpdateTalk(threadId, change.requestId, store)
+        : yield* returnInboxTalk(threadId, change.requestId, store);
     case "acknowledge":
+    case "restore":
+    case "lower":
     case "rate": {
       const thread = yield* store.getThread(threadId);
-      if (!thread.botReport || (change.type === "rate" && !thread.botId)) return [];
-      const botReport =
-        change.type === "rate"
-          ? rateForkBotUpdate(thread.botReport, { ...change, botId: thread.botId! }, now)
-          : acknowledgeForkBotUpdates(thread.botReport, change.updateIds, now);
+      const { botId, botReport: report } = thread;
+      if (!report) return [];
+      const botReport = (() => {
+        switch (change.type) {
+          case "acknowledge":
+            return acknowledgeForkBotUpdates(report, change.updateIds, now);
+          case "restore":
+            return restoreForkUpdates(report, new Set(change.updateIds));
+          case "lower":
+            return botId ? lowerForkUpdate(report, { ...change, botId }, now) : report;
+          case "rate":
+            return botId ? rateForkUpdate(report, { ...change, botId }, now) : report;
+        }
+      })();
       // Another device got there first.
       return botReport === thread.botReport ? [] : [botSet({ ...thread, botReport }, now)];
     }

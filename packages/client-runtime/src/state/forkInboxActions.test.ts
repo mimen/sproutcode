@@ -12,6 +12,7 @@ import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
 import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -65,7 +66,11 @@ const lost = (outcomeUnknown?: true) =>
     ),
   );
 
-function app(holds: boolean, more: Partial<ForkInboxClient> = {}) {
+function app(
+  holds: boolean,
+  more: Partial<ForkInboxClient> = {},
+  holding: { readonly keepsRefused?: boolean } = {},
+) {
   const sent: { readonly name: string; readonly input: unknown }[] = [];
   const results: Record<string, unknown[]> = {};
   const command = (name: string) => async (value: { readonly input: unknown }) => {
@@ -112,6 +117,7 @@ function app(holds: boolean, more: Partial<ForkInboxClient> = {}) {
             stillOpen: () => true,
             sends: forkInboxSends(client, () => {}),
             retryMs: 1_000,
+            ...holding,
           },
         }
       : {}),
@@ -166,6 +172,60 @@ it("takes a rating back wherever it is, and sends only the last word on it befor
   await vi.advanceTimersByTimeAsync(1_000);
   expect(changes()).toEqual([rating, { type: "rate", updateId: "u", rating: null }]);
   expect(state().closed.size).toBe(0);
+});
+
+it("takes back clearing many updates at once and lower priority, sent or not", async () => {
+  const { actions, sent, state } = app(false);
+  const update = (id: string, thread = threadId) => ({
+    environmentId,
+    threadId: thread,
+    botId: "bot",
+    id,
+    text: id,
+    at: "2027",
+  });
+  const updates = [update("a"), update("b", ThreadId.make("other")), update("c")];
+  const changes = () => sent.map(({ input }) => (input as { readonly change: unknown }).change);
+  actions.acknowledge(updates, "3 updates");
+  expect(await actions.restoreUpdates(updates)).toBe(true);
+  actions.lower(updates[0]!);
+  expect(await actions.unlower(updates[0]!)).toBe(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(sent).toEqual([]);
+
+  actions.acknowledge(updates, "3 updates");
+  await vi.advanceTimersByTimeAsync(1_000);
+  sent.length = 0;
+  expect(await actions.restoreUpdates(updates)).toBe(true);
+  expect(changes()).toEqual([
+    { type: "restore", updateIds: ["a", "c"] },
+    { type: "restore", updateIds: ["b"] },
+  ]);
+  actions.lower(updates[0]!);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await actions.unlower(updates[0]!);
+  expect(changes().slice(2)).toEqual([
+    { type: "lower", updateId: "a" },
+    { type: "lower", updateId: "a", undo: true },
+  ]);
+  expect(state().closed.size).toBe(0);
+});
+
+it("asks about an update at once, and keeps the words when they do not go out", async () => {
+  const { actions, sent, results, state } = app(false);
+  const update = { environmentId, threadId, botId: "bot", id: "u", text: "Paid", at: "2027" };
+  results.startTurn = [lost()];
+  actions.ask({ ...update, story: "payout" }, "Who is owed?", {
+    text: "Who is owed?",
+    attachments: [],
+  });
+  expect(state().outgoing[0]).toMatchObject({ phase: "sending", text: "Who is owed?" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent[0]?.input).toMatchObject({
+    message: { text: "[Inbox reply · Paid]\nWho is owed?" },
+    forkInboxTalk: { requestId: "update:payout", text: "Who is owed?" },
+  });
+  expect(state().outgoing[0]).toMatchObject({ phase: "failed", error: "Connection lost." });
 });
 
 it("takes a report off the list when it is done, not when it is replied to", async () => {
@@ -898,3 +958,208 @@ it("still discards a draft whenever the connection is back", async () => {
   await vi.advanceTimersByTimeAsync(0);
   expect(sent).toMatchObject([{ action: { type: "discard" } }]);
 });
+
+/** A server that runs each command once, whatever the wire makes of its reply, and an app that quits. */
+function updatesApp() {
+  const ran = new Map<string, unknown>();
+  const cleared = new Set<string>();
+  const lowered = new Set<string>();
+  const asked: unknown[] = [];
+  /** What becomes of the next commands: they arrive with a reply, without one, or not at all. */
+  const wire: ("ok" | "reply lost" | "never arrived" | "refused")[] = [];
+  const made = { ids: 0 };
+  let disk: string | null = null;
+  const other = EnvironmentId.make("other");
+  const update = (id: string, environment = environmentId) => ({
+    environmentId: environment,
+    threadId,
+    botId: "bot",
+    id,
+    text: id,
+    at: "2027-01-01T12:00:00.000Z",
+  });
+  const all = [update("a"), update("b"), update("c", other)];
+  const start = (connected: readonly EnvironmentId[] = [environmentId, other]) => {
+    const registry = AtomRegistry.make();
+    const machineList = (ids: readonly EnvironmentId[]) =>
+      [environmentId, other].map((id) => ({
+        environmentId: id,
+        connectionState: ids.includes(id) ? "connected" : "offline",
+      })) as never[];
+    const machines = Atom.make(machineList(connected));
+    let alive = true;
+    const run = async (id: string, apply: () => void) => {
+      if (!alive) return new Promise(() => {});
+      const fate = wire.shift() ?? "ok";
+      if (fate === "never arrived") return lost(true);
+      if (fate === "refused") return AsyncResult.failure(Cause.fail(new Error("Not allowed.")));
+      if (!ran.has(id)) {
+        ran.set(id, true);
+        apply();
+      }
+      return fate === "ok" ? AsyncResult.success({ sequence: 1 }) : lost(true);
+    };
+    const phone = createForkInboxPhone({
+      registry,
+      machinesAtom: machines,
+      list: {
+        inboxAtom: Atom.make({ entries: [], updates: all, briefings: [] }),
+        refresh: async () => {},
+      } as never,
+      commands: {
+        newId: () => `id-${++made.ids}`,
+        messages: mSource,
+        readThread: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
+        startTurn: ({ input }: { input: { commandId: string } }) =>
+          run(input.commandId, () => void asked.push(input)),
+        actOnInbox: ({
+          input,
+        }: {
+          input: { commandId?: string; change: ForkInboxAct["change"] };
+        }) =>
+          run(input.commandId ?? `id-${++made.ids}`, () => {
+            const { change } = input;
+            if (change.type === "acknowledge") for (const id of change.updateIds) cleared.add(id);
+            if (change.type === "restore") for (const id of change.updateIds) cleared.delete(id);
+            if (change.type === "lower")
+              if (change.undo) lowered.delete(change.updateId);
+              else lowered.add(change.updateId);
+          }),
+      } as never,
+      read: async () => disk,
+      write: async (saved) => {
+        if (alive) disk = saved;
+      },
+    });
+    phone.install(() => () => {});
+    return {
+      actions: phone.actions,
+      session: phone.session,
+      state: () => registry.get(phone.session.stateAtom),
+      connect: () => registry.set(machines, machineList([environmentId, other])),
+      quit: async () => {
+        phone.session.flush(true);
+        await vi.advanceTimersByTimeAsync(0);
+        alive = false;
+      },
+    };
+  };
+  return { all, cleared, lowered, asked, wire, start };
+}
+
+it("sends what was done to updates once across a quit, and it can still be taken back", async () => {
+  const { all, cleared, lowered, asked, start } = updatesApp();
+  const first = start([]);
+  first.actions.acknowledge(all, "3 updates");
+  first.actions.lower(all[0]!);
+  first.actions.ask(all[1]!, "Who is owed?", { text: "Who is owed?", attachments: [] });
+  await first.quit();
+
+  const second = start([]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(second.state().pending.map(({ kind }) => kind)).toEqual(["answer", "lower"]);
+  expect(second.state().outgoing).toMatchObject([{ phase: "held", text: "Who is owed?" }]);
+  // Never sent, so undoing them needs no server.
+  expect(second.session.undoLatest()).toBe(true);
+  expect(await second.actions.restoreUpdates(all)).toBe(true);
+  second.connect();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([cleared.size, lowered.size, asked.length]).toEqual([0, 0, 1]);
+
+  second.actions.acknowledge(all, "3 updates");
+  second.actions.lower(all[0]!);
+  await second.quit();
+  const third = start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([cleared.size, lowered.size, asked.length]).toEqual([3, 1, 1]);
+  expect(await third.actions.restoreUpdates(all)).toBe(true);
+  expect(await third.actions.unlower(all[0]!)).toBe(true);
+  expect([cleared.size, lowered.size]).toEqual([0, 0]);
+});
+
+it.each(["never arrived", "reply lost"] as const)(
+  "undo wins over a repeat of what it takes back, when the first try %s",
+  async (fate) => {
+    const { all, cleared, lowered, wire, start } = updatesApp();
+    const { actions } = start();
+    const [one] = all as [(typeof all)[0]];
+    wire.push(fate);
+    actions.acknowledge([one], "a");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await actions.restoreUpdates([one])).toBe(true);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(cleared.size).toBe(0);
+
+    wire.push(fate);
+    actions.lower(one);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(await actions.unlower(one)).toBe(true);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(lowered.size).toBe(0);
+  },
+);
+
+it("restores what it can when one machine fails, and says why an update came back", async () => {
+  const { all, cleared, wire, start } = updatesApp();
+  const { actions, state } = start();
+  actions.acknowledge(all, "3 updates");
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(cleared.size).toBe(3);
+  wire.push("refused");
+  expect(await actions.restoreUpdates(all)).toBe(false);
+  expect([...cleared]).toEqual(["a", "b"]);
+
+  wire.push("never arrived", "refused");
+  actions.lower(all[0]!);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect([...state().errors.values()]).toEqual(["Not allowed."]);
+});
+
+it.each(["ask", "say"] as const)(
+  "keeps the words of a question whose files were not ready when the app quit (%s)",
+  async (how) => {
+    const web = () => app(true, { undoesReplies: true }, { keepsRefused: true });
+    const update = { environmentId, threadId, botId: "bot", id: "u", text: "Paid", at: "2027" };
+    const first = web();
+    let isReady = (_reply: { readonly text: string; readonly attachments: [] }) => {};
+    const files = () =>
+      new Promise<{ readonly text: string; readonly attachments: [] }>((done) => (isReady = done));
+    const write = (actions: typeof first.actions) =>
+      how === "ask"
+        ? actions.ask(update, "Who is owed?", files)
+        : actions.say(
+            entry,
+            { type: "user_input_request", questions: [] } as never,
+            "Who is owed?",
+            files,
+          );
+    write(first.actions);
+    first.session.flush(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first.sent).toEqual([]);
+    const left = JSON.parse(JSON.stringify(first.disk()));
+
+    const second = web();
+    second.session.restore(left);
+    await vi.advanceTimersByTimeAsync(60_000);
+    // It waits for the user: without its files it may not be what they meant to send.
+    expect(second.sent).toEqual([]);
+    const [back] = second.state().outgoing;
+    expect(back).toMatchObject({ phase: "failed", text: "Who is owed?", editable: true });
+    expect(back?.error).toContain("files");
+    expect(second.session.recall(back!.id)).toBe("Who is owed?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(second.disk()).toEqual([]);
+
+    // Once the files are ready it is stored whole, and an undone one is not stored at all.
+    const third = web();
+    write(third.actions);
+    isReady({ text: "Who is owed?", attachments: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(third.disk()).toMatchObject([{ job: { type: "message" } }]);
+    expect(third.disk()[0]).not.toHaveProperty("refused");
+    third.session.undoLatest();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(third.disk()).toEqual([]);
+  },
+);
