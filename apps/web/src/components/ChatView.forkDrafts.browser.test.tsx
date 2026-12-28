@@ -1,0 +1,431 @@
+import "./forkSidebarRows.testkit";
+import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/components/ChatView";
+import { inboxSession } from "~/components/inbox/inboxSession";
+import type { createAppleSpeechVoiceInputPlatform } from "~/speech/browserVoiceInput";
+import { chooseAudioDestination } from "~/speech/voiceConsent";
+import {
+  ENVIRONMENT_ID,
+  answerRpc,
+  dispatchedCommands,
+  installFakeEnvironment,
+  threadWithHistory,
+  updateFakeThread,
+  type FakeDriver,
+} from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
+
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
+
+/** Holds images in preparation, and what is spoken until a test says it. */
+const held = vi.hoisted(() => ({
+  images: null as Promise<void> | null,
+  speech: Promise.withResolvers<string>(),
+}));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Holds a real compression open, which has no other seam.
+vi.mock(import("~/lib/imageCompression"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    prepareImageForAttachment: async (...args) => {
+      await held.images;
+      return actual.prepareImageForAttachment(...args);
+    },
+  };
+});
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- A test browser has no speech engine to list.
+vi.mock(import("~/speech/appleSpeech"), async (original) => ({
+  ...(await original()),
+  useAppleSpeechLocales: () => ["en-US"],
+}));
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- A test browser has no microphone.
+vi.mock(import("~/speech/browserVoiceInput"), async (original) => ({
+  ...(await original()),
+  createAppleSpeechVoiceInputPlatform: () =>
+    ({
+      recorder: {
+        uri: "blob:speech",
+        prepareToRecordAsync: async () => {},
+        record() {},
+        stop: async () => {},
+      },
+      transcriber: {
+        prepare: async () => ({ locale: "en", transcribe: () => held.speech.promise }),
+      },
+      cancelRecording() {},
+      deleteRecording() {},
+    }) as unknown as ReturnType<typeof createAppleSpeechVoiceInputPlatform>,
+}));
+
+function acceptUploads(): Disposable {
+  let uploads = 0;
+  const mint = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () =>
+    Effect.sync(() => ({
+      attachmentId: `upload-${++uploads}`,
+      relativeUrl: "/upload",
+      expiresAt: 0,
+    })),
+  );
+  const verify = answerRpc(WS_METHODS.assetsCreateUrl, () =>
+    Effect.succeed({ relativeUrl: "/uploaded", expiresAt: 0 }),
+  );
+  const status = vi.spyOn(XMLHttpRequest.prototype, "status", "get").mockReturnValue(200);
+  const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
+    this: XMLHttpRequest,
+  ) {
+    queueMicrotask(() => this.dispatchEvent(new ProgressEvent("load")));
+  });
+  return {
+    [Symbol.dispose]: () => {
+      send.mockRestore();
+      status.mockRestore();
+      mint[Symbol.dispose]();
+      verify[Symbol.dispose]();
+    },
+  };
+}
+
+function asking(name: string, topics: readonly string[], closed: readonly string[] = []) {
+  const history = threadWithHistory(name, 1);
+  const { messageId: _, ...base } = history.items[0] as Extract<
+    (typeof history.items)[number],
+    { type: "user_message" }
+  >;
+  const open = topics.filter((topic) => !closed.includes(topic));
+  const requestId = (topic: string) => RuntimeRequestId.make(`fork:inbox:${name}:${topic}`);
+  return {
+    ...history,
+    items: [
+      ...history.items,
+      ...topics.map((topic, index) => {
+        const id = requestId(topic);
+        const question = {
+          id: topic,
+          header: topic,
+          question: `${topic}?`,
+          options: [{ label: `${topic} yes`, description: "Go" }],
+          forkRevision: 1,
+          forkContext: `${topic}.\n\nMore about it.`,
+        };
+        const isOpen = open.includes(topic);
+        return {
+          ...base,
+          type: "user_input_request" as const,
+          id: TurnItemId.make(`item:${id}`),
+          ordinal: index + 2,
+          requestId: id,
+          questions: [question],
+          responseMode: "message" as const,
+          status: isOpen ? ("waiting" as const) : ("completed" as const),
+          ...(isOpen
+            ? { completedAt: null }
+            : {
+                questionAnswer: {
+                  requestId: id,
+                  answers: { [topic]: `${topic} yes` },
+                  attachmentsByQuestionId: {},
+                  questionTextById: { [topic]: question.question },
+                },
+              }),
+        };
+      }),
+    ],
+    runtimeRequests: topics.map((topic) => ({
+      id: requestId(topic),
+      nodeId: NodeId.make(`node:${topic}`),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input" as const,
+      status: open.includes(topic) ? ("pending" as const) : ("resolved" as const),
+      responseCapability: { type: "message" as const },
+      createdAt: base.updatedAt,
+      resolvedAt: open.includes(topic) ? null : base.updatedAt,
+    })),
+  };
+}
+
+const editor = page.getByTestId("composer-editor");
+const requestOpen = (topic: string) =>
+  page.getByRole("button", { name: `Show ${topic} in the chat`, exact: true });
+const row = (topic: string) =>
+  page.getByRole("region", { name: "Requests" }).getByRole("button", { name: new RegExp(topic) });
+const form = () => document.querySelector<HTMLElement>("[data-chat-composer-form]")!;
+const showsFile = (name: string) => form().innerHTML.includes(name);
+const openByKey = () => userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
+const sendIt = () => userEvent.click(page.getByRole("button", { name: "Submit message" }));
+
+async function openThread(thread: ReturnType<typeof asking>) {
+  await page.viewport(1440, 900);
+  const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Requests" })).toBeVisible();
+  return app;
+}
+
+async function paste(name: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 4;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = `#${name.length.toString(16).padStart(2, "0")}8844`;
+  context.fillRect(0, 0, 4, 4);
+  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!)));
+  const clipboardData = new DataTransfer();
+  clipboardData.items.add(new File([blob], name, { type: "image/png" }));
+  editor
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+}
+
+function holdImages() {
+  const ready = Promise.withResolvers<void>();
+  held.images = ready.promise;
+  return { ready: () => ready.resolve(), [Symbol.dispose]: () => (held.images = null) };
+}
+
+const sent = () =>
+  dispatchedCommands().filter(
+    ({ type }) => type === "runtime-request.respond" || type === "message.dispatch",
+  ) as unknown as readonly {
+    readonly type: string;
+    readonly text?: string;
+    readonly answers?: Record<string, string>;
+    readonly forkInboxTalk?: { readonly text: string };
+    readonly attachments?: readonly { readonly name: string }[];
+    readonly attachmentsByQuestionId?: Record<string, readonly { readonly name: string }[]>;
+  }[];
+
+it("a message and a reply each keep their own words and files, and send only those", async () => {
+  using _uploads = acceptUploads();
+  const thread = asking("own-files", ["Fee", "Venue"]);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread);
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("For the chat ");
+  await paste("message.png");
+  await vi.waitFor(() => expect(showsFile("message.png")).toBe(true));
+
+  await userEvent.click(row("Fee"));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  await expect.element(editor).not.toHaveTextContent("For the chat");
+  expect(showsFile("message.png")).toBe(false);
+  await userEvent.keyboard("For the fee");
+  await paste("reply-fee.png");
+  await vi.waitFor(() => expect(showsFile("reply-fee.png")).toBe(true));
+
+  await userEvent.click(page.getByRole("button", { name: "Next request" }));
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  await expect.element(editor).not.toHaveTextContent("For the");
+  expect([showsFile("message.png"), showsFile("reply-fee.png")]).toEqual([false, false]);
+
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("For the chat"));
+  expect([showsFile("message.png"), showsFile("reply-fee.png")]).toEqual([true, false]);
+
+  await userEvent.click(row("Fee"));
+  await expect.element(editor).toHaveTextContent("For the fee");
+  expect([showsFile("message.png"), showsFile("reply-fee.png")]).toEqual([false, true]);
+  await sendIt();
+  await expect.element(page.getByText("Reply sent")).toBeVisible();
+  inboxSession.flush();
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+  expect(sent()[0]).toMatchObject({
+    forkInboxTalk: { text: "For the fee" },
+    attachments: [{ name: "reply-fee.png" }],
+  });
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(editor.element().textContent).toContain("For the chat"));
+  await sendIt();
+  await vi.waitFor(() => expect(sent()).toHaveLength(2));
+  expect(sent()[1]!.text).toContain("For the chat");
+  expect(sent()[1]!.attachments).toMatchObject([{ name: "message.png" }]);
+});
+
+it.each(["message", "reply"] as const)(
+  "a picture still being prepared for a %s lands there, whatever opens, arrives or closes",
+  async (owner) => {
+    using _uploads = acceptUploads();
+    using images = holdImages();
+    const name = `preparing-${owner}`;
+    const thread = asking(name, ["Fee", "Venue"]);
+    using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+    await using _app = await openThread(thread);
+
+    if (owner === "reply") {
+      await userEvent.click(row("Fee"));
+      await expect.element(requestOpen("Fee")).toBeVisible();
+    }
+    await userEvent.click(editor);
+    await userEvent.keyboard("Look at this ");
+    await paste("late.png");
+    await userEvent.click(row("Venue"));
+    await expect.element(requestOpen("Venue")).toBeVisible();
+    // The agent asks for more, and the open request is answered on another device.
+    updateFakeThread(asking(name, ["Fee", "Venue", "Crew"], ["Venue"]));
+    await expect.element(requestOpen("Venue")).not.toBeInTheDocument();
+    await userEvent.click(row("Crew"));
+    await expect.element(requestOpen("Crew")).toBeVisible();
+    images.ready();
+    await userEvent.keyboard("Unrelated");
+    await expect.element(editor).toHaveTextContent("Unrelated");
+    expect(showsFile("late.png")).toBe(false);
+
+    if (owner === "reply") await userEvent.click(row("Fee"));
+    else await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => {
+      expect(editor.element().textContent).toContain("Look at this");
+      expect(showsFile("late.png")).toBe(true);
+    });
+    await expect.element(editor).not.toHaveTextContent("Unrelated");
+  },
+);
+
+it.each([
+  ["message", "click"],
+  ["message", "key"],
+  ["reply", "click"],
+] as const)(
+  "words dictated for a %s stay with it when a request opens by %s",
+  async (owner, by) => {
+    held.speech = Promise.withResolvers<string>();
+    chooseAudioDestination({ kind: "device" });
+    using _off = { [Symbol.dispose]: () => chooseAudioDestination(null) };
+    const name = `dictation-${owner}-${by}`;
+    const thread = asking(name, ["Fee", "Venue"]);
+    using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+    await using _app = await openThread(thread);
+
+    if (owner === "reply") {
+      await userEvent.click(row("Venue"));
+      await userEvent.click(page.getByRole("button", { name: /Venue yes/ }));
+    }
+    await userEvent.click(editor);
+    await userEvent.keyboard("Typed");
+    await userEvent.click(page.getByRole("button", { name: "Start voice input" }));
+    await expect.element(page.getByRole("button", { name: /^Stop/ })).toBeVisible();
+
+    if (by === "key") await openByKey();
+    else await userEvent.click(row("Fee"));
+    await expect.element(requestOpen("Fee")).toBeVisible();
+    updateFakeThread(asking(name, ["Fee", "Venue", "Crew"]));
+    await expect.element(row("Crew")).toBeVisible();
+    await expect.element(editor).not.toHaveTextContent("Typed");
+
+    await userEvent.click(page.getByRole("button", { name: /^Stop/ }));
+    held.speech.resolve("and spoken");
+    if (owner === "reply") await userEvent.click(row("Venue"));
+    else {
+      await userEvent.click(editor);
+      await userEvent.keyboard("{Escape}");
+    }
+    await vi.waitFor(() => expect(editor.element().textContent).toMatch(/Typed\s?and spoken/));
+    if (owner === "reply")
+      await expect
+        .element(page.getByRole("button", { name: /Venue yes/ }))
+        .toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(row("Fee"));
+    await expect.element(requestOpen("Fee")).toBeVisible();
+    await expect.element(editor).not.toHaveTextContent("spoken");
+  },
+);
+
+it.each(["question", "approval"] as const)(
+  "a blocking %s that arrives mid-sentence waits, and takes no letter meant for the reply",
+  async (kind) => {
+    const name = `blocking-${kind}`;
+    const thread = asking(name, ["Fee"]);
+    using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+    await using _app = await openThread(thread);
+    await userEvent.click(row("Fee"));
+    await expect.element(requestOpen("Fee")).toBeVisible();
+    await userEvent.keyboard("Fifteen is ");
+
+    const id = RuntimeRequestId.make(`provider-${kind}`);
+    const [asked] = thread.items.slice(-1) as [object];
+    updateFakeThread({
+      ...thread,
+      items: [
+        ...thread.items,
+        {
+          ...asked,
+          id: TurnItemId.make(`item:${id}`),
+          ordinal: 9,
+          requestId: id,
+          ...(kind === "question"
+            ? {
+                responseMode: undefined,
+                questions: [
+                  {
+                    id: "deploy",
+                    header: "Deploy",
+                    question: "Deploy now?",
+                    options: [{ label: "Now", description: "Go" }],
+                  },
+                ],
+              }
+            : { type: "approval_request", requestKind: "command", prompt: "Deploy now?" }),
+        },
+      ],
+      runtimeRequests: [
+        ...thread.runtimeRequests,
+        {
+          ...thread.runtimeRequests[0]!,
+          id,
+          kind: kind === "question" ? "user_input" : "command",
+          responseCapability: { type: "live" as const },
+        },
+      ],
+    } as unknown as typeof thread);
+    await userEvent.keyboard("too much");
+    await expect.element(editor).toHaveTextContent("Fifteen is too much");
+    await expect.element(requestOpen("Fee")).toBeVisible();
+
+    // Once nobody is typing it comes first, with a box of its own.
+    await expect.element(requestOpen("Fee"), { timeout: 5_000 }).not.toBeInTheDocument();
+    await expect.element(editor).not.toHaveTextContent("Fifteen");
+    updateFakeThread(thread);
+    await expect.element(requestOpen("Fee")).toBeVisible();
+    await expect.element(editor).toHaveTextContent("Fifteen is too much");
+    await userEvent.click(editor);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(editor).not.toHaveTextContent("much");
+    expect(sent()).toEqual([]);
+  },
+);
+
+it("words dictated for a request that closes elsewhere are still there to use", async () => {
+  held.speech = Promise.withResolvers<string>();
+  chooseAudioDestination({ kind: "device" });
+  using _off = { [Symbol.dispose]: () => chooseAudioDestination(null) };
+  const name = "dictation-closed";
+  const thread = asking(name, ["Fee", "Venue"]);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread);
+  await userEvent.click(row("Venue"));
+  await userEvent.click(page.getByRole("button", { name: "Start voice input" }));
+  await userEvent.click(row("Fee"));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  updateFakeThread(asking(name, ["Fee", "Venue"], ["Venue"]));
+  await expect.element(row("Venue")).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("button", { name: /^Stop/ }));
+  held.speech.resolve("Book the hall");
+  await expect.element(page.getByText("Your reply was not sent")).toBeVisible();
+  await expect.element(page.getByText("Book the hall")).toBeVisible();
+  await expect.element(editor).not.toHaveTextContent("Book");
+});

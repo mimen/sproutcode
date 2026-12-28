@@ -44,6 +44,7 @@ import {
 import { isAnsweredOnCard, skipsChat } from "./forkRequestPlace";
 import type { ForkTaskClick } from "./forkThreadTask";
 import { useForkThreadInbox } from "./forkThreadInbox";
+import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { useForkThreadAnswers } from "./useForkThreadAnswers";
 
 /** One line of what the thread asks, in the order of the Inbox. */
@@ -69,7 +70,7 @@ export function useForkQuestions(
     readonly composerRef: RefObject<ChatComposerHandle | null>;
   },
   requests: readonly PendingUserInput[],
-  approvalOpen: boolean,
+  approvals: readonly { readonly requestId: string }[],
 ) {
   const { environmentId, activeThreadId, serverProjection: projection } = input;
   const messageTarget = input.composerDraftTarget;
@@ -175,7 +176,11 @@ export function useForkQuestions(
   );
 
   /** Something that blocks the run comes first. The request is back once it is dealt with. */
-  const isBlocked = approvalOpen || forms.length > 0;
+  const blocking = [...approvals, ...forms].map(({ requestId }) => requestId);
+  const guard = useComposerTypingGuard(`${threadKey}\nreply`, blocking);
+  const isAnswering = state.request !== null && !state.isShelved;
+  // Not in the middle of a word, whose rest would go into another box.
+  const isBlocked = blocking.some((id) => !isAnswering || !guard.heldRequestIds.has(id));
   const attached =
     state.request && !state.isShelved && !isBlocked && takesComposer(state.request)
       ? state.request
@@ -239,6 +244,7 @@ export function useForkQuestions(
     isBlocked,
     /** The question the composer's text and send button are for. */
     attached,
+    guard,
     /** What upstream's composer takes: that question, or else the forms that block the run. */
     inputs: attached ? [attached] : forms.length > 0 ? forms : NO_INPUTS,
     conflict,
@@ -284,6 +290,7 @@ export function useForkQuestions(
         typeof messageTarget !== "string" && draft?.modelSelectionExplicit && draft.activeProvider
           ? draft.modelSelectionByProvider[draft.activeProvider]
           : undefined;
+      guard.onSend();
       return answers.submit(request, resolved, task, pick);
     },
     /** Puts words that did not go out back in the box. */
@@ -317,6 +324,7 @@ export function useForkQuestions(
       (questionId: string, value: string) => {
         const question = attached?.questions.find(({ id }) => id === questionId);
         if (!threadRef || !attached || !question) return change(questionId, value);
+        guard.onDraftChange();
         writeReply(threadRef, attached.requestId, question, value);
         // Emptying a reply that can no longer be sent lets go of it.
         if (conflict) follow();

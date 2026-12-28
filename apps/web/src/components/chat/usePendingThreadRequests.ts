@@ -353,7 +353,7 @@ export function usePendingThreadRequests(input: {
       ? NO_PENDING_USER_INPUTS
       : derivePendingUserInputs(pendingRequests.userInputs);
   // fork: inbox. An async question is not a form. The composer answers the one that is open.
-  const forkQuestions = useForkQuestions(input, allUserInputs, pendingApprovals.length > 0);
+  const forkQuestions = useForkQuestions(input, allUserInputs, pendingApprovals);
   const pendingUserInputs = forkQuestions.inputs;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const activePendingRequestKey = userInputDraftKey(

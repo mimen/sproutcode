@@ -273,7 +273,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |
 | `packages/client-runtime/src/turnFoldReplies.test.ts` | inbox: an open question keeps the message before it out of the fold |
-| `apps/web/src/questionAttachments.ts` | inbox: keep an unsent reply when its question closes somewhere else |
+| `apps/web/src/questionAttachments.ts` | inbox: keep an unsent reply when its question closes somewhere else, and keep the choice beside dictated words |
 | `apps/web/test/fakeEnvironment.ts` | inbox: replace a served thread, as a server update would |
 | `apps/server/src/orchestration-v2/threadHistoryPaging.ts` | inbox: do not defer the message before an open question |
 | `apps/mobile-nitro/src/features/thread/AgentRequestCards.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: `SecretRequestCard` is exported and takes the header of an Inbox page |

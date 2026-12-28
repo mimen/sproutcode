@@ -9,6 +9,10 @@ import { ForkRequestsButton } from "./ForkRequestsButton";
 import type { useForkQuestions } from "./useForkQuestions";
 import { sendsChoice } from "./useForkThreadAnswers";
 
+const NO_APPROVALS: ComponentProps<typeof ChatComposer>["pendingApprovals"] = [];
+const isEditor = (target: EventTarget) =>
+  target instanceof Element && target.closest('[data-testid="composer-editor"]') !== null;
+
 /** The composer, with the request it answers on top of it. */
 export function ForkChatComposer({
   forkQuestions,
@@ -22,7 +26,7 @@ export function ForkChatComposer({
   readonly isServerThread: boolean;
 }) {
   const gt = useGT();
-  const { attached, conflict, threadRef } = forkQuestions;
+  const { attached, conflict, guard, threadRef } = forkQuestions;
   const question = attached?.questions[0];
   const isPicked = usePendingUserInputAnswers(
     (state) =>
@@ -39,6 +43,8 @@ export function ForkChatComposer({
     // Its own box would take the composer out of the layout around it.
     <div
       className="contents"
+      onFocusCapture={(event) => isEditor(event.target) && guard.onFocus()}
+      onBlurCapture={(event) => isEditor(event.target) && guard.onBlur()}
       onKeyDown={(event) => {
         // Menus, dictation and the editor's own popups take Escape first.
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
@@ -48,6 +54,8 @@ export function ForkChatComposer({
     >
       <ChatComposer
         {...props}
+        // One that waits for the user to finish typing a reply has not come up yet.
+        pendingApprovals={attached ? NO_APPROVALS : props.pendingApprovals}
         forkReply={attached ? (conflict ? "held" : "open") : null}
         forkReplyPlaceholder={
           isPicked && question && sendsChoice(question)

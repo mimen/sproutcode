@@ -29,6 +29,7 @@ import {
   useQuestionAttachmentPreparation,
 } from "../../questionAttachments";
 import type { PendingUserInput } from "../../session-logic";
+import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 
@@ -68,7 +69,16 @@ const decodeAnswerKey = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String, Schema.String])),
 );
 
-/** Every question version of the thread that has a stored answer or files. */
+function activeVoiceInputOwners() {
+  const owners: string[] = [];
+  hasActiveVoiceInputMatching((owner) => {
+    owners.push(owner);
+    return false;
+  });
+  return owners;
+}
+
+/** Every question version of the thread that has a stored answer, files or dictation. */
 function storedQuestions({ environmentId, threadId }: ScopedThreadRef) {
   const questions: { requestId: RuntimeRequestId; questionId: string }[] = [];
   for (const [key, answers] of Object.entries(usePendingUserInputAnswers.getState())) {
@@ -83,6 +93,8 @@ function storedQuestions({ environmentId, threadId }: ScopedThreadRef) {
   for (const key of new Set([
     ...Object.keys(useComposerDraftStore.getState().draftsByThreadKey),
     ...Object.keys(useQuestionAttachmentPreparation.getState().counts),
+    // One that is only spoken so far.
+    ...activeVoiceInputOwners(),
   ])) {
     if (!key.startsWith(prefix)) continue;
     const decoded = decodeQuestionKey(decodeURIComponent(key.slice(prefix.length)));
@@ -241,3 +253,14 @@ export function scopeToRequest<
     draftScope: { ...scope, activePendingUserInput: request },
   };
 }
+
+/** Words dictated for a request go beside what was picked. In a provider's form they replace it. */
+export const setSpokenAnswer = (
+  requestId: string,
+  question: PendingUserInputQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  text: string,
+): PendingUserInputDraftAnswer =>
+  requestId.startsWith("fork:inbox:")
+    ? { ...draft, customAnswer: text }
+    : setPendingUserInputCustomAnswer(question, draft, text);

@@ -130,6 +130,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths: /^apps\/web\//,
     tests: [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
