@@ -7,7 +7,6 @@ import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
-import { forkThreadAnswers } from "./forkThreadAnswers.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
 const environmentId = EnvironmentId.make("environment-a");
@@ -28,7 +27,7 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 /** One phone, whose app can be closed by the system and started again. */
-function device() {
+function device(entries: readonly object[] = []) {
   let disk: string | null = null;
   const sent: { readonly name: string; readonly input: unknown }[] = [];
   const refusals: string[] = [];
@@ -48,7 +47,7 @@ function device() {
     const phone = createForkInboxPhone({
       registry,
       list: {
-        inboxAtom: Atom.make({ entries: [], updates: [], briefings: [] }).pipe(Atom.keepAlive),
+        inboxAtom: Atom.make({ entries, updates: [], briefings: [] }).pipe(Atom.keepAlive),
         refresh: async () => true,
         readItem: async () => null,
       } as never,
@@ -79,7 +78,7 @@ function device() {
     return {
       phone,
       state,
-      answers: () => forkThreadAnswers(state(), ref),
+      answers: () => phone.answersInThread(state(), ref),
       connect: () => registry.set(machinesAtom, [{ environmentId, connectionState: "connected" }]),
       /** The system closes it from the background. */
       quit: async () => {
@@ -156,4 +155,22 @@ it("undoes an answer in its thread, and says there why one was refused", async (
   expect(sent).toMatchObject([{ name: "dismiss", input: { requestId: "q" } }]);
   expect(answers().isDone("q")).toBe(false);
   expect(answers().errorOf(request)).toBe("The question changed.");
+});
+
+it("knows a bot's reported item by the version its list gives it", async () => {
+  const listed = { ...ref, key: "q", version: "reported-1", title: "Which date?" };
+  for (const reported of [true, undefined]) {
+    const { start, refusals } = device([{ ...listed, reported }]);
+    const { phone, state, answers } = await start();
+    phone.answerInThread(ref, request, answer);
+    const [closed] = state().closed;
+    // A question of the thread's own has the version it shows, since the list can be behind.
+    expect(closed?.endsWith("\nreported-1")).toBe(reported === true);
+    phone.undo();
+    expect(answers().returnedOf([request])).toBe("q");
+    refusals.push("Not allowed.");
+    phone.answerInThread(ref, request, answer);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(answers().errorOf(request)).toBe("Not allowed.");
+  }
 });

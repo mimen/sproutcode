@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Snooze times and counts follow the device's own clock.
 
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import * as Atom from "effect/reactivity/Atom";
@@ -46,8 +47,12 @@ import {
   forkInboxVersionId,
   groupForkInbox,
 } from "./forkInboxList.ts";
-import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
-import { forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
+import {
+  createForkInboxSession,
+  type ForkInboxSavedSubmission,
+  type ForkInboxSessionState,
+} from "./forkInboxSession.ts";
+import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 import {
@@ -149,18 +154,21 @@ export function createForkInboxPhone(input: {
   const actions = createForkInboxActions(client, session);
   /** Versions answered in their thread, where an undo brings them back in place. */
   const inThread = new Set<string>();
+  const listedInThread = (ref: ScopedThreadRef, requestId: RuntimeRequestId) => {
+    const id = forkInboxEntryId({ ...ref, key: requestId });
+    return registry.get(list.inboxAtom).entries.find((entry) => forkInboxEntryId(entry) === id);
+  };
   const entryInThread = (ref: ScopedThreadRef, request: ThreadPendingUserInput) => {
-    const id = forkInboxEntryId({ ...ref, key: request.requestId });
-    const listed = registry
-      .get(list.inboxAtom)
-      .entries.find((entry) => forkInboxEntryId(entry) === id);
-    const entry = forkThreadEntry(ref, request, listed);
+    const entry = forkThreadEntry(ref, request, listedInThread(ref, request.requestId));
     inThread.add(forkInboxVersionId(entry));
     return entry;
   };
   return {
     session,
     actions,
+    /** What was done here with a thread's questions, for the state its screen drew. */
+    answersInThread: (state: ForkInboxSessionState, ref: ScopedThreadRef) =>
+      forkThreadAnswers(state, ref, (requestId) => listedInThread(ref, requestId)),
     /** Answers a question where it was asked. It leaves as an answer on its Inbox page does. */
     answerInThread: (
       ref: ScopedThreadRef,

@@ -38,7 +38,8 @@ export function forkThreadEntry(
     environmentId,
     threadId,
     key: request.requestId,
-    version: String(question?.forkRevision ?? ""),
+    // The list can be a version behind. A bot's reported item has none there, only another key.
+    version: listed?.reported ? listed.version : String(question?.forkRevision ?? ""),
   };
 }
 
@@ -60,10 +61,12 @@ export const forkThreadQuestionItem = (
 export function forkThreadAnswers(
   state: Pick<ForkInboxSessionState, "closed" | "errors" | "pending" | "returned">,
   ref: ScopedThreadRef,
+  /** The question as the list last read has it. */
+  listedOf: (requestId: RuntimeRequestId) => Partial<ForkInboxEntry> | null | undefined,
 ) {
   const idOf = (requestId: string) => `${forkInboxEntryId({ ...ref, key: requestId })}\n`;
   const versionOf = (request: ThreadPendingUserInput) =>
-    forkInboxVersionId(forkThreadEntry(ref, request, null));
+    forkInboxVersionId(forkThreadEntry(ref, request, listedOf(request.requestId)));
   return {
     /** Answered or dismissed, whichever version it was. */
     isDone: (requestId: string) =>

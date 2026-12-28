@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
-import { forkThreadAnswers } from "@t3tools/client-runtime/state/fork-thread-answers";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   forkInboxLabel,
@@ -29,7 +28,7 @@ import {
 } from "../../state/composerAttachments.ts";
 import { answerFiles, inboxAnswers, supportsAnswerFiles } from "../../state/forkAnswerFiles.ts";
 import { refreshInbox } from "../../state/forkInbox.ts";
-import { inboxSession } from "../../state/forkInboxList.ts";
+import { answersInThread, inboxSession } from "../../state/forkInboxList.ts";
 import {
   adoptSavedReply,
   carryReply,
@@ -91,7 +90,7 @@ export function useForkQuestions(input: {
   const ready = useAtomValue(questionReplies.readyAtom);
   const responding = useAtomValue(respondingRequestsAtom);
   const session = useAtomValue(inboxSession.stateAtom);
-  const answers = useMemo(() => forkThreadAnswers(session, ref), [session, ref]);
+  const answers = useMemo(() => answersInThread(session, ref), [session, ref]);
   const canOperate = useEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope);
   const canActOnDrafts = useAtomValue(
     serverEnvironment.actOnCommaDraft.permissionAtom(ref.environmentId),

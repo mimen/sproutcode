@@ -107,6 +107,7 @@ export const {
   session: inboxSession,
   actions: inboxActions,
   threadCountsAtom,
+  answersInThread,
   answerInThread,
   dismissInThread,
 } = phone;

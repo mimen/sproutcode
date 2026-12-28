@@ -7,7 +7,7 @@ import { Menu } from "../../components/ui/Menu";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { inboxActions, useForkInbox } from "../../state/fork-inbox-list";
 import type { ForkQuestions } from "../../state/use-fork-questions";
-import { InboxToast } from "../inbox/InboxToast";
+import { InboxThreadToast } from "../inbox/InboxToast";
 
 const SHOWN = 5;
 
@@ -19,7 +19,7 @@ export function ForkThreadInbox(props: {
 }) {
   return props.questions ? (
     <>
-      <InboxToast />
+      <InboxThreadToast />
       {props.isBlocked ? null : <Waiting questions={props.questions} />}
     </>
   ) : null;

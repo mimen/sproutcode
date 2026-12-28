@@ -108,6 +108,7 @@ export const {
   noticeAtom: inboxNoticeAtom,
   threadCountsAtom: inboxThreadCountsAtom,
   undo: undoInboxAnswer,
+  answersInThread,
   answerInThread,
   dismissInThread,
 } = phone;

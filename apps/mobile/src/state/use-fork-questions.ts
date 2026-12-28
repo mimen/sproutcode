@@ -10,7 +10,6 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { forkThreadAnswers } from "@t3tools/client-runtime/state/fork-thread-answers";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
@@ -45,7 +44,7 @@ import {
 } from "./fork-question-replies";
 import { letGoOfPick } from "./fork-answer-drafts";
 import { prepareAnswer } from "./fork-answer-files";
-import { answerInThread, dismissInThread, inboxSession } from "./fork-inbox-list";
+import { answerInThread, answersInThread, dismissInThread, inboxSession } from "./fork-inbox-list";
 import { useQueuedRunEdit } from "./queued-run-edit";
 import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
@@ -123,7 +122,7 @@ export function useForkQuestions(
     ]),
   );
   const shownRef = ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId };
-  const answers = forkThreadAnswers(session, shownRef);
+  const answers = answersInThread(session, shownRef);
   const open = openThreadQuestions({
     ref: shownRef,
     requests: userInputs,
