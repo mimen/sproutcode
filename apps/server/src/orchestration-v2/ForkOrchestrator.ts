@@ -26,7 +26,7 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
 export { isForkInboxAnswer } from "@t3tools/contracts/forkInbox";
-export { closeSecretCards, isStandingSecretCard, secretCardWake } from "./ForkSecretCards.ts";
+export { closeSecretCards, isStandingSecretCard, cardWake } from "./ForkSecretCards.ts";
 export { inboxPromotion } from "./ForkInboxAct.ts";
 export { readInboxAnswer } from "./ForkInboxAnswer.ts";
 export { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts";

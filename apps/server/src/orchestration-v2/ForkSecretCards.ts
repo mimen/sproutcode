@@ -215,7 +215,7 @@ export const closeSecretCards = Effect.fn("ForkSecretCards.close")(function* (
 });
 
 /** The message an answered card sends its agent. It joins a running turn, or starts the next one. */
-export const secretCardWake = Effect.fn("ForkSecretCards.wake")(function* (
+export const cardWake = Effect.fn("ForkSecretCards.wake")(function* (
   command: { readonly type: string },
   store: Pick<ProjectionStoreV2Shape, "getThread" | "getTurnItem" | "getRunningTurnContext">,
   sessions: Pick<ProviderSessionManagerV2Shape, "get">,
