@@ -19,14 +19,17 @@ Credential fields in Settings (provider env vars, source control tokens, usage k
 - T3 Code reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.
 - Removing a secret provider clears fields referencing it in T3 Code without touching 1Password.
 
-## When an agent asks for a secret
+## When an agent needs access
 
-When an agent calls `request_secret`, T3 Code displays a private card in the thread (web, desktop, and mobile) instead of asking you to paste into chat.
+When an agent needs something only you can give, it posts a private card in the thread and the Inbox (web, desktop, and mobile). It can ask for a password, key or code, or for a press: a sign-in, an approval on your phone, an unlock, a Mac permission or a captcha.
 
-- Enter a value (or pick a 1Password reference if configured and permitted) and click **Save securely**, or **Decline**.
-- There is no time limit. The card stays in the thread and the Inbox after the agent's turn ends, while you send other messages, and across a server restart. The agent keeps working and picks up again when you answer.
-- Snooze a card from the Inbox to deal with it later. It closes when you answer or decline it, the agent no longer needs it, or you archive the thread.
-- Values never appear in conversation history. For T3 tools, the secret is passed directly without exposing it to the agent; for shell commands, the card tells you that the value is written to a private temporary file readable by the agent's commands for ~24 hours.
+- Fill it in or press its button, or choose **Decline**. A six-digit code is sent on the last digit.
+- **Save in** says where the agent should keep a value. **Nowhere, use it once** is always one of the choices. The agent does the saving, with the access it has.
+- **It's in 1Password** tells the agent to look there instead.
+- The card stays open while the agent works, and shows what it is doing. If something fails or a sign-in has another step, the same card changes. If the agent stops without a result, you can press it again.
+- A prompt that runs out, such as one on your phone, starts only after you press.
+- There is no time limit on the card itself. It stays through other messages and a server restart, until the agent is done, you decline it, or you archive the thread. Snooze it to deal with it later.
+- Values never appear in conversation history. A T3 tool gets the value without the agent seeing it. For shell commands it is written to a private temporary file that the agent's commands can read for about 24 hours.
 
 ## When you paste API keys
 

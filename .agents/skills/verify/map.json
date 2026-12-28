@@ -42,6 +42,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+12"]
+    },
+    "access-card": {
+      "what": "One access card goes through every step of a sign-in, never hangs on its agent, and leaks nothing",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/access-card.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+17"]
     }
   }
 }

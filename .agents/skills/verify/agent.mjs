@@ -1,9 +1,11 @@
 // A stand-in coding agent, spoken to the way T3 Code speaks to any agent (ACP over stdin). It costs
 // nothing. "use <tool> <json>" makes it call one of T3 Code's own agent tools and repeat the answer.
-// Handed a secret, it uses it and says only a hash of it.
+// Handed a secret, it uses it and says only a hash of it. While the file "hold" is in its home, an
+// answered card keeps it at work until the file "next" says which tools to call, one JSON line each.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 
 const model = {
@@ -66,6 +68,29 @@ async function callT3Tool(server, name, args) {
   }
 }
 
+const home = process.env.HOME ?? "";
+/** Stays in its turn, as an agent does while it tries a password, then does what "next" says. */
+async function workOn(server, text) {
+  const got = /^\w+: \/.+$/m.test(text) ? await spendSecret(server, text) : "PRESSED";
+  const own = text.split("The card is still open")[0];
+  const picked = [...own.matchAll(/^([A-Z][\w ]{1,23}): (.+)$/gm)].map(([line]) => line);
+  const next = NodePath.join(home, "next");
+  for (let tries = 0; !NodeFS.existsSync(next); tries += 1) {
+    if (tries > 600) return `${got} GAVE UP`;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  const id = /turn-item:secret-request:[0-9a-f]+/.exec(text)[0];
+  const calls = NodeFS.readFileSync(next, "utf8").split("\n").filter(Boolean);
+  NodeFS.rmSync(next);
+  const said = [];
+  for (const call of calls) {
+    const [name, args] = JSON.parse(call.replaceAll("$ID", id));
+    if (args.revision === "$REV") args.revision = Number(/revision (\d+) and/.exec(text)[1]);
+    said.push(await callT3Tool(server, name, args));
+  }
+  return [got, ...picked, ...said].join(" | ");
+}
+
 /** What it does with an answered secure card: reads the file, or spends the ref on a T3 tool. */
 async function spendSecret(server, text) {
   if (text.startsWith("[Secret declined")) return "WENT ON WITHOUT IT";
@@ -83,6 +108,19 @@ async function spendSecret(server, text) {
     },
   });
   return `USED REF ${answer}`;
+}
+
+/** The card stays open until its agent says how it went. */
+async function spendAndClose(server, text) {
+  const used = await spendSecret(server, text);
+  const revision = /revision (\d+) and settledAs/.exec(text)?.[1];
+  if (revision)
+    await callT3Tool(server, "t3_update_request", {
+      requestId: /turn-item:secret-request:[0-9a-f]+/.exec(text)[0],
+      revision: Number(revision),
+      settledAs: "Saved",
+    });
+  return used;
 }
 
 for await (const line of NodeReadline.createInterface({ input: process.stdin })) {
@@ -111,12 +149,17 @@ for await (const line of NodeReadline.createInterface({ input: process.stdin }))
     const own = (servers.get(params.sessionId) ?? []).find((server) => server.name === "t3-code");
     // The instructions and an earlier turn can hold the same words, so only the newest line counts.
     const woke = text.search(
-      /\[Secret (?:saved|declined) · [^\n]+ · turn-item:[^\n]*(?![^]*\[Secret (?:saved|declined) · [^\n]+ · turn-item:)/,
+      /\[(?:Secret saved|Secret declined|Access pressed) · [^\n]+ · turn-item:[^\n]*(?![^]*\[(?:Secret saved|Secret declined|Access pressed) · [^\n]+ · turn-item:)/,
     );
     if (own && woke > text.lastIndexOf(`use ${tool}`))
       say(
         params.sessionId,
-        await spendSecret(own, text.slice(woke)).catch((error) => `COULD NOT USE IT ${error}`),
+        await (
+          NodeFS.existsSync(NodePath.join(home, "hold")) &&
+            !text.slice(woke).startsWith("[Secret declined")
+            ? workOn
+            : spendAndClose
+        )(own, text.slice(woke)).catch((error) => `COULD NOT USE IT ${error}`),
       );
     else if (!tool) say(params.sessionId, "Hello from the made-up agent.");
     else if (!own) say(params.sessionId, "TOOL REFUSED T3 Code gave this agent no tools");
@@ -125,6 +168,9 @@ for await (const line of NodeReadline.createInterface({ input: process.stdin }))
         params.sessionId,
         await callT3Tool(own, tool, JSON.parse(args)).catch((error) => `TOOL REFUSED ${error}`),
       );
+    // "linger" keeps the turn going, for a look at a card while its agent is at work.
+    while (NodeFS.existsSync(NodePath.join(home, "linger")))
+      await new Promise((done) => setTimeout(done, 100));
     send({ id, result: { stopReason: "end_turn" } });
   } else send({ id, error: { code: -32601, message: "Method not found" } });
 }
