@@ -286,8 +286,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     }
     return stops[0];
   };
-  const openAfter = (id: string) => {
-    spendInboxClicks();
+  const openAfter = (id: string, keys = false) => {
+    spendInboxClicks(window, keys);
     if (narrow) return show(undefined);
     const to = nextAfter(id);
     if (to) showStop(to);
@@ -298,10 +298,11 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     setInboxUpdateDone(null);
     const from = selection?.type === "entry" ? selection.from : undefined;
     if (from) {
-      spendInboxClicks();
+      spendInboxClicks(window, true);
       return showReport(from);
     }
-    openAfter(forkInboxEntryId(closed));
+    // The next question is answered with the same keys.
+    openAfter(forkInboxEntryId(closed), true);
   };
   const closeIfSelected = (closed: ForkInboxEntry) => {
     if (

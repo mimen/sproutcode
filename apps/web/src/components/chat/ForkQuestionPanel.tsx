@@ -204,7 +204,6 @@ function ForkQuestionMarkdown({
     return (
       <ChatMarkdown {...props} text={text} className={className} cwd={cwd} threadRef={threadRef} />
     );
-  if (fork.readingContext) return null;
   if (fork.bare)
     return (
       <>
@@ -215,7 +214,7 @@ function ForkQuestionMarkdown({
           cwd={cwd}
           threadRef={threadRef}
         />
-        {fork.question.forkContext && skipsChat(fork.question) && (
+        {fork.question.forkContext && !fork.readingContext && skipsChat(fork.question) && (
           <ChatMarkdown
             text={fork.question.forkContext}
             cwd={cwd}
@@ -225,6 +224,7 @@ function ForkQuestionMarkdown({
         )}
       </>
     );
+  if (fork.readingContext) return null;
   return (
     <ForkRequestContext
       question={text}

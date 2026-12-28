@@ -69,21 +69,20 @@ import { useThreadShell } from "../../state/entities";
 import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
 import { useForkTimes } from "../../state/forkTimes";
 import { useEnvironmentScope } from "../../state/session";
-import { usePendingUserInputAnswers } from "../../questionAttachments";
+import { moveDraftAttachments, usePendingUserInputAnswers } from "../../questionAttachments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { showInChat } from "../chat/forkChatPlace";
 import { CommaDraftCard } from "../chat/CommaDraftCard";
-import { ComposerPendingUserInputPanel } from "../chat/ComposerPendingUserInputPanel";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { ForkCredentialCard } from "../chat/ForkCredentialCard";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
-import { ForkInboxComposer } from "../chat/ForkInboxComposer";
 import { SnoozeMenu } from "../chat/ForkInboxSnooze";
 import { ForkPreparedAction } from "../chat/ForkPreparedAction";
-import { ForkPriorDrafts } from "../chat/ForkPriorDrafts";
+import { ForkPriorDrafts, ForkUnsentReply } from "../chat/ForkPriorDrafts";
+import { discardReply, useSentAnswers } from "../chat/forkQuestionDrafts";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { WorkspaceBreadcrumbItem, WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { Button } from "../ui/button";
@@ -94,6 +93,7 @@ import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
 import {
   CRUMB_LINK,
@@ -294,6 +294,22 @@ export function InboxProse(props: { text: string; threadRef: ScopedThreadRef }) 
   );
 }
 
+/** Leads to the bot's thread, to where this was asked. */
+function chatLink(entry: ForkInboxEntry | ForkInboxHistoryEntry, itemId: string) {
+  const threadRef = inboxThreadRef(entry);
+  // A reported item was never a message. Its thread opens where the bot last spoke.
+  const placed = !("reported" in entry && entry.reported);
+  return (
+    <Link
+      to="/$environmentId/$threadId"
+      params={buildThreadRouteParams(threadRef)}
+      onClick={() => {
+        if (placed) showInChat(threadRef, itemId);
+      }}
+    />
+  );
+}
+
 /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
 export function ShowInChat(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -301,23 +317,8 @@ export function ShowInChat(props: {
   children?: ReactNode;
 }) {
   const gt = useGT();
-  const threadRef = inboxThreadRef(props.entry);
-  // A reported item was never a message. Its thread opens where the bot last spoke.
-  const placed = !("reported" in props.entry && props.entry.reported);
   return (
-    <Button
-      size="xs"
-      variant="ghost-muted"
-      render={
-        <Link
-          to="/$environmentId/$threadId"
-          params={buildThreadRouteParams(threadRef)}
-          onClick={() => {
-            if (placed) showInChat(threadRef, props.itemId);
-          }}
-        />
-      }
-    >
+    <Button size="xs" variant="ghost-muted" render={chatLink(props.entry, props.itemId)}>
       {props.children ? null : <ArrowUpRightIcon />}
       {props.children ?? gt`Show in chat`}
       {props.children ? <ArrowUpRightIcon /> : null}
@@ -398,7 +399,7 @@ export function InboxItem(props: InboxItemProps) {
     return item.status === "waiting" ? (
       <QuestionItem key={item.requestId} {...props} detail={detail} item={item} />
     ) : (
-      <ClosedItem {...props} item={item} />
+      <ClosedItem {...props} item={item} whileOpen />
     );
   if (item?.type === "comma_draft" && item.forkSettledAs)
     return <SettledDraft {...props} item={item} />;
@@ -435,6 +436,8 @@ function ItemActions(props: {
   onTakeBack?: (() => void) | undefined;
   onThread?: (() => Promise<boolean>) | undefined;
   onDismiss?: (() => void) | undefined;
+  /** The message that asked, where no card has a link to it. */
+  askedIn?: string | undefined;
 }) {
   const gt = useGT();
   const [starting, setStarting] = useState(false);
@@ -475,6 +478,12 @@ function ItemActions(props: {
             <EllipsisIcon />
           </MenuTrigger>
           <MenuPopup align="end">
+            {props.askedIn && (
+              <MenuItem render={chatLink(props.entry, props.askedIn)}>
+                <ArrowUpRightIcon />
+                {gt`Show in chat`}
+              </MenuItem>
+            )}
             {onTakeBack && (
               <MenuItem onClick={onTakeBack}>
                 <Undo2Icon />
@@ -524,7 +533,6 @@ function QuestionItem(
   const { entry, item, detail, bots, actions, nowMs } = props;
   const gt = useGT();
   const threadRef = inboxThreadRef(entry);
-  const { environmentId, threadId } = threadRef;
   const bot = bots.name(forkInboxBotKey(entry));
   const { requestId } = item;
   const thread = useThreadShell(threadRef);
@@ -535,9 +543,9 @@ function QuestionItem(
     actions,
     onClosed: props.onClosed,
   });
-  const { single, facts, request, cwd, drafts, files, typed, typedFiles, outcome } = question;
-  const { answerable, answers, ready, select, type, send, finish, draftKey } = question;
-  const { exchange, before, talks, canOperate, say } = question;
+  const { single, facts, request, cwd, files, outcome, onReplyBox } = question;
+  const { answerable, type, finish, draftKey } = question;
+  const { exchange, before, talks, canOperate } = question;
   const task = single?.forkTask === true && !single.forkSignInInstanceId;
   const ownThread = isForkInboxThreadSource(entry.botId);
   const context = single?.forkContext
@@ -547,7 +555,13 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
-  const { text, picture } = splitForkInboxPicture(context);
+  // A card has the picture beside it.
+  const { text, picture } = onReplyBox
+    ? { text: context, picture: null }
+    : splitForkInboxPicture(context);
+  const answersHere =
+    talks ||
+    (request.responseCapability !== "not_resumable" && (onReplyBox || takesReply(request)));
   const chat = <ShowInChat entry={entry} itemId={item.id} />;
   const versions = item.forkPriorQuestions && item.forkPriorQuestions.length > 0 && (
     <Fold label={gt`Earlier versions`}>
@@ -608,6 +622,7 @@ function QuestionItem(
       actions={
         <ItemActions
           entry={entry}
+          askedIn={onReplyBox ? item.id : undefined}
           disabled={!canOperate || request.responseCapability === "not_resumable"}
           onSnooze={
             single?.forkRevision
@@ -638,28 +653,19 @@ function QuestionItem(
         />
       }
       reply={
-        <>
-          {single && (talks || takesReply(request)) ? (
-            <InboxReply
-              threadRef={threadRef}
-              draftId={files.keys[0]!}
-              bot={bot}
-              value={question.box.value}
-              onChange={(value) => type(single, value)}
-              ready={(typed !== "" || typedFiles > 0) && !files.blocked}
-              disabled={question.box.locked || (talks ? !canOperate : !answerable)}
-              onSend={() => (talks ? say() : task ? finish(false) : answers && send(answers))}
-              onStop={question.onStop}
-            />
-          ) : (
-            <MessageReply
-              entry={entry}
-              actions={actions}
-              bot={bot}
-              onSent={() => props.onClosed(entry)}
-            />
-          )}
-        </>
+        answersHere ? (
+          <InboxQuestionReply entry={entry} question={question} bot={bot} />
+        ) : (
+          <MessageReply
+            entry={entry}
+            actions={actions}
+            bot={bot}
+            onSent={() => props.onClosed(entry)}
+            choices={
+              onReplyBox && <InboxQuestionPanel entry={entry} question={question} bot={bot} />
+            }
+          />
+        )
       }
     >
       {props.notice}
@@ -674,7 +680,7 @@ function QuestionItem(
         onClosed={() => props.onClosed(entry)}
       />
       <ItemError entry={entry} />
-      {!calendar && (
+      {!calendar && !onReplyBox && (
         <div
           className={
             picture ? "grid items-start gap-4 md:grid-cols-[16rem_minmax(0,1fr)]" : "contents"
@@ -718,62 +724,14 @@ function QuestionItem(
                     supportsAttachments: question.supportsAttachments,
                     sending: new Set(),
                     conflict: null,
-                    onSelect: (_, id, value) => id === single.id && select(single, value),
+                    onSelect: () => false,
                     onDismiss: () => undefined,
                     onReply: () => undefined,
-                    onAnswer: () => ready && answers && send(answers),
+                    onAnswer: () => undefined,
                   }}
                 />
               </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {item.questions.map((question, index) => (
-                  <div
-                    key={question.id}
-                    className="min-w-0 overflow-hidden rounded-2xl border bg-card pb-3 shadow-xs"
-                  >
-                    <ComposerPendingUserInputPanel
-                      forkInline
-                      forkReadingContext
-                      pendingUserInputs={[{ ...request, questions: [request.questions[index]!] }]}
-                      cwd={cwd}
-                      threadRef={threadRef}
-                      disabled={!answerable}
-                      respondingRequestIds={[]}
-                      answers={drafts}
-                      questionIndex={0}
-                      onToggleOption={(_, value) => select(question, value)}
-                      onAdvance={() => {}}
-                      onDismiss={() => {}}
-                    />
-                    {question.allowCustomAnswer !== false && (
-                      <div className="px-4 pt-1">
-                        <ForkInboxComposer
-                          compact
-                          draftId={files.keys[index]!}
-                          draftIds={files.keys}
-                          environmentId={environmentId}
-                          threadId={threadId}
-                          disabled={!answerable}
-                          ariaLabel={gt`Other answer for ${{ header: question.header }}`}
-                          placeholder={gt`Write your own answer`}
-                          value={drafts[question.id]?.customAnswer ?? ""}
-                          onChange={(value) => type(question, value)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <Button
-                  size="sm"
-                  className="self-end"
-                  disabled={!ready}
-                  onClick={() => answers && send(answers)}
-                >
-                  {gt`Submit answers`}
-                </Button>
-              </div>
-            )}
+            ) : null}
             {task && single && (
               <ForkPriorDrafts
                 inThread
@@ -1278,6 +1236,40 @@ export function ClosedCard(props: {
   );
 }
 
+/** What was typed for a question that was closed somewhere else in the meantime. */
+function UnsentWords(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  item: ForkInboxQuestionItem;
+  about: ForkInboxTalkItem | null;
+}) {
+  const { entry, item } = props;
+  const threadRef = inboxThreadRef(entry);
+  const { requestId } = item;
+  const questionIds = item.questions.map(({ id }) => id);
+  const key = userInputDraftKey(threadRef.environmentId, threadRef.threadId, requestId);
+  const wasSent = useSentAnswers((sent) => sent[key] === true);
+  const from = useForkAnswerFiles(threadRef, requestId, questionIds).keys;
+  const messageKey = messageDraftKey(entry, props.about);
+  const [to] = useForkAnswerFiles(threadRef, MESSAGE_ID, [messageKey]).keys;
+  if (wasSent) return null;
+  return (
+    <ForkUnsentReply
+      threadRef={threadRef}
+      requestId={requestId}
+      onMove={() => {
+        const drafts = usePendingUserInputAnswers.getState();
+        const words = [
+          drafts[messageKey]?.[messageKey]?.customAnswer,
+          ...Object.values(drafts[key] ?? {}).map(({ customAnswer }) => customAnswer),
+        ];
+        editInboxMessage(messageKey, words.filter((said) => said?.trim()).join("\n\n"));
+        for (const files of from) moveDraftAttachments(files, to!);
+        discardReply(threadRef, requestId);
+      }}
+    />
+  );
+}
+
 /** A request that is over: how it ended, what was chosen, and every version it went through. */
 export function ClosedItem(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -1287,6 +1279,8 @@ export function ClosedItem(props: {
   actions: InboxActions;
   onBack: (() => void) | undefined;
   report?: ReactNode;
+  /** It was open here, so the user may have been writing about it. */
+  whileOpen?: boolean;
 }) {
   const { entry, item, bots } = props;
   const gt = useGT();
@@ -1337,7 +1331,12 @@ export function ClosedItem(props: {
           onEdit={(words) => editInboxMessage(messageDraftKey(entry, talked), words)}
         />
       }
-      reply={<MessageReply entry={entry} actions={props.actions} bot={bot} about={talked} />}
+      reply={
+        <>
+          {props.whileOpen && <UnsentWords entry={entry} item={item} about={talked} />}
+          <MessageReply entry={entry} actions={props.actions} bot={bot} about={talked} />
+        </>
+      }
       due={
         item.forkExpired &&
         question?.forkReportDue && (
