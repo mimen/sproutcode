@@ -84,7 +84,7 @@ import { ForkInboxComposer } from "../chat/ForkInboxComposer";
 import { SnoozeMenu } from "../chat/ForkInboxSnooze";
 import { ForkPreparedAction } from "../chat/ForkPreparedAction";
 import { ForkPriorDrafts } from "../chat/ForkPriorDrafts";
-import { QuestionBody } from "../chat/ForkQuestionCard";
+import { QuestionBody } from "../chat/ForkQuestionBody";
 import { WorkspaceBreadcrumbItem, WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";

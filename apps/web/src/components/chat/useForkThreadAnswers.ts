@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   type ForkInboxEntry,
@@ -7,7 +8,10 @@ import {
   forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  normalizeSelectedOptionValues,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   forkInboxLabel,
@@ -45,14 +49,33 @@ function selectForkOpenQuestions(projection: ThreadStructure | null) {
   );
 }
 
+/**
+ * Whether a choice goes out with the words typed beside it. "Ship it" approves only as it stands, so
+ * words about a pull request go to the agent on their own and approve nothing.
+ */
+export const sendsChoice = (question: PendingUserInput["questions"][number]) =>
+  question.forkFacts?.pullRequest === undefined;
+
+/** What the server's list calls it, for a request the list does not have yet. */
+const categoryOf = (question: PendingUserInput["questions"][number] | undefined) =>
+  question?.forkSignInInstanceId
+    ? "access"
+    : question?.forkTask
+      ? "task"
+      : question?.forkFacts?.pullRequest
+        ? "code"
+        : question?.forkCalendar
+          ? "date"
+          : "decision";
+
 /** A thread's question as its Inbox entry, whether or not the list has been read yet. */
 function entryOf(threadRef: ScopedThreadRef, request: PendingUserInput): ForkInboxEntry {
   const { environmentId, threadId } = threadRef;
   const key = request.requestId;
   return {
     type: "question",
-    title: forkInboxLabel(request) ?? "",
-    category: "decision",
+    title: request.questions[0]?.forkFacts?.title ?? forkInboxLabel(request) ?? "",
+    category: categoryOf(request.questions[0]),
     botId: forkInboxThreadSource(threadId),
     createdAt: request.createdAt,
     ...readForkInboxRow({ environmentId, threadId, key }),
@@ -153,6 +176,8 @@ export function useForkThreadAnswers(input: {
 
   return {
     exchangeOf,
+    /** What the agent did with the user's words, until the user looks. */
+    newsOf: (request: PendingUserInput) => loadedItem(request.requestId)?.forkTalk?.news,
     /** Answered, dismissed, or with the agent, as far as the user is concerned. */
     isLeaving: (request: PendingUserInput) => isGone(request.requestId) || isWithAgent(request),
     isWithAgent,
@@ -164,6 +189,12 @@ export function useForkThreadAnswers(input: {
       (isGone(request.requestId) ? ("answer" as const) : null),
     isHeld: (request: PendingUserInput) =>
       session.pending.some(({ closes, held }) => held && closes.includes(versionOf(request))),
+    /** The answer as it was given here, before the server shows it. */
+    answerOf: (request: PendingUserInput) =>
+      Object.values(session.submitted.get(versionOf(request))?.answers ?? {})
+        .flat()
+        .filter((said) => typeof said === "string")
+        .join(", "),
     /** Why it came back. */
     errorOf: (request: PendingUserInput) => session.errors.get(versionOf(request)) ?? null,
     /**
@@ -188,7 +219,14 @@ export function useForkThreadAnswers(input: {
       );
       const stored = usePendingUserInputAnswers.getState()[draftKey] ?? NO_DRAFTS;
       const files = readForkAnswerFiles(threadRef, request.requestId, [question.id]);
-      if (task?.done || !requestHoldsText(threadRef, request) || answersWords(request)) {
+      const picked = normalizeSelectedOptionValues(
+        question,
+        stored[question.id]?.selectedOptionValues,
+      );
+      const words = stored[question.id]?.customAnswer ?? "";
+      const both = sendsChoice(question) && picked.length > 0;
+      if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
+      if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
         const model = questionAnswerModel(request, input.savedModel, pick);
         actions.answer(
           subject,
@@ -201,7 +239,6 @@ export function useForkThreadAnswers(input: {
         );
         return true;
       }
-      const words = stored[question.id]?.customAnswer ?? "";
       actions.say(
         subject,
         itemOf(request),

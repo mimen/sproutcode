@@ -125,7 +125,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-web",
-    does: "Questions are cards on the web and desktop, and the composer answers the one attached to it.",
+    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
@@ -133,6 +133,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/threadRequests.test.ts`,
       `${web}/inbox/InboxCalendar.browser.test.tsx`,
       `${web}/inbox/inboxEntryMenu.test.ts`,

@@ -48,8 +48,8 @@ export function ForkAnswerUndo() {
   return (
     <div
       role="status"
-      data-fork-answer-undo
-      className="flex min-w-0 items-center gap-2 ps-4 pe-2 pt-1.5 text-xs text-muted-foreground"
+      data-fork-answer-line
+      className="flex min-w-0 items-center gap-2 ps-4 pe-2 py-0.5 text-xs text-muted-foreground"
     >
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className="shrink-0 font-medium text-foreground">

@@ -1,4 +1,4 @@
-import { forkInboxDelivery, forkInboxPeers } from "./forkInboxDelivery"; // fork: inbox
+import { forkHidesRequest, forkInboxDelivery, forkInboxPeers } from "./forkInboxDelivery"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { mSource, msg, plural, part } from "gt-react";
@@ -778,6 +778,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       continue;
     }
 
+    if (forkHidesRequest(item)) continue; // fork: inbox
     entries.push({
       id: item.id,
       kind: "work",

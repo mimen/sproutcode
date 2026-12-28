@@ -6,4 +6,5 @@ export const FORK_INBOX_KEYBINDING_COMMANDS = [
   "inbox.moreLikeThis",
   "inbox.write",
   "inbox.undo",
+  "inbox.openRequest",
 ] as const;
