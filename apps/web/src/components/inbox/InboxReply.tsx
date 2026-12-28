@@ -21,13 +21,13 @@ export function InboxReply(props: {
   onSend: () => void;
   /** Stops the bot, while it works on this and there is nothing to send. */
   onStop?: (() => void) | undefined;
-  /** Names what it replies to, inside the box, where that is not the page itself. */
-  about?: ReactNode;
   autoFocus?: boolean;
   /** In place of "Reply to". */
   placeholder?: string | undefined;
   /** What can be done without words, on top of the box. */
   choices?: ReactNode;
+  /** It takes one of the choices and no words. */
+  choicesOnly?: boolean;
 }) {
   const gt = useGT();
   const formRef = useRef<HTMLFormElement>(null);
@@ -54,7 +54,6 @@ export function InboxReply(props: {
             send();
           }}
         >
-          {props.about}
           <div className="flex items-end gap-1 py-1.5 pe-2">
             <div className="min-w-0 flex-1">
               <ForkInboxComposer
@@ -64,7 +63,7 @@ export function InboxReply(props: {
                 threadId={props.threadRef.threadId}
                 ariaLabel={label}
                 placeholder={props.placeholder ?? label}
-                disabled={props.disabled}
+                disabled={props.disabled || props.choicesOnly === true}
                 value={props.value}
                 onChange={props.onChange}
                 composerFormRef={formRef}

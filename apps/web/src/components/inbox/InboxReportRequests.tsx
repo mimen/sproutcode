@@ -1,23 +1,32 @@
 import type { ForkInboxBriefingRequest } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { forkInboxClosing } from "@t3tools/client-runtime/state/fork-inbox-text";
+import {
+  forkInboxClosing,
+  type ForkInboxQuestionItem,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react";
 import { AlarmClockIcon, InboxIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
-import { flushSync } from "react-dom";
 
 import type { useInboxBots } from "../../state/forkInbox";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
-import { ForkReplyTarget } from "../chat/ForkReplyTarget";
+import { isAnsweredOnCard } from "../chat/forkRequestPlace";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { useCalendarWords } from "./InboxCalendar";
-import { Changed, ClosedCard, InboxItemFacts, ItemError, ShowInChat } from "./InboxItem";
-import { InboxReply } from "./InboxReply";
+import {
+  Changed,
+  ClosedCard,
+  InboxItemFacts,
+  InboxProse,
+  ItemError,
+  ShowInChat,
+} from "./InboxItem";
+import { InboxQuestionReply } from "./InboxQuestionReply";
 import { inboxSession } from "./inboxSession";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
@@ -27,6 +36,14 @@ import { useInboxSeen } from "./useInboxSeen";
 type OpenRequest = Extract<ForkInboxBriefingRequest, { state: "open" }>;
 type ClosedRequest = Extract<ForkInboxBriefingRequest, { state: "closed" }>;
 const stay = () => undefined;
+
+/** What it is about, and what can be done with it, only fits on a page of its own. */
+const hasOwnPage = (question: ForkInboxQuestionItem["questions"][number]) =>
+  question.forkFacts?.pullRequest !== undefined || question.forkCalendar !== undefined;
+
+/** Its question and options go on the report's reply box. */
+export const goesOnReplyBox = (question: ForkInboxQuestionItem["questions"][number]) =>
+  !hasOwnPage(question) && !isAnsweredOnCard(question);
 
 /** How many of a report's questions are open, on its row. */
 export function InboxOpenRequests({ count }: { count: number }) {
@@ -134,6 +151,7 @@ function OpenCard(props: {
   onReply: () => void;
 }) {
   const { entry, item, detail, current } = props.request;
+  const { attached } = props;
   const gt = useGT();
   const m = useMessages();
   const question = useInboxQuestion({
@@ -144,19 +162,18 @@ function OpenCard(props: {
     onClosed: stay,
   });
   const card = useRef<HTMLElement>(null);
-  const { single, answers } = question;
+  const { single } = question;
   useInboxSeen(entry, props.actions);
   const { outgoing } = question.exchange.latest.at(-1) ?? {};
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- what the user just wrote is drawn under the card, which can be past the end of the page
   useEffect(() => {
     if (outgoing?.id) card.current?.scrollIntoView({ block: "nearest" });
   }, [outgoing?.id]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the reply box grows by the question it now holds, over the end of what was on screen
+  useEffect(() => {
+    if (attached) card.current?.scrollIntoView({ block: "nearest" });
+  }, [attached]);
   if (!single) return null;
-  const reply = () => {
-    flushSync(props.onReply);
-    // The box grows by the line that names the question, over the end of what was on screen.
-    card.current?.scrollIntoView({ block: "nearest" });
-  };
   const disabled = !question.answerable || !current;
   return (
     <Request
@@ -182,7 +199,7 @@ function OpenCard(props: {
       }
     >
       <ItemError entry={entry} />
-      {single.forkFacts?.pullRequest || single.forkCalendar ? (
+      {hasOwnPage(single) ? (
         // Its own page shows the pull request, or the week, with what can be done there.
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
@@ -192,13 +209,40 @@ function OpenCard(props: {
             {single.forkCalendar ? gt`Pick the times` : gt`Open the PR review`}
           </Button>
         </div>
+      ) : goesOnReplyBox(single) ? (
+        <>
+          {single.forkContext && (
+            <InboxProse text={single.forkContext} threadRef={question.threadRef} />
+          )}
+          <div className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
+            {!attached && (
+              <span dir="auto" className="me-auto min-w-0 font-medium wrap-anywhere">
+                {single.question}
+              </span>
+            )}
+            {!attached && question.canSubmit && (
+              <span className="text-xs text-muted-foreground">{gt`Not sent`}</span>
+            )}
+            <ShowInChat entry={entry} itemId={item.id} />
+            {!attached && (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!question.canOperate || !current}
+                onClick={props.onReply}
+              >
+                {gt({ context: "verb, puts the question on the reply box" })`Answer`}
+              </Button>
+            )}
+          </div>
+        </>
       ) : (
         <div className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-xs">
           {/* Several cards share the page, so the number keys belong to none of them. */}
           <BackgroundThreadContext value>
             <ForkCardChromeContext value={false}>
               <QuestionBody
-                attached={props.attached}
+                attached={attached}
                 request={question.request}
                 disabled={disabled}
                 context={single.forkContext}
@@ -209,13 +253,10 @@ function OpenCard(props: {
                   supportsAttachments: question.supportsAttachments,
                   sending: new Set(),
                   conflict: null,
-                  onSelect: (_, id, value) => id === single.id && question.select(single, value),
+                  onSelect: () => false,
                   onDismiss: stay,
-                  onReply: reply,
-                  onAnswer: (_, task) =>
-                    task
-                      ? question.finish(task.done)
-                      : question.ready && answers && question.send(answers),
+                  onReply: props.onReply,
+                  onAnswer: (_, task) => task && question.finish(task.done),
                 }}
               />
             </ForkCardChromeContext>
@@ -305,6 +346,8 @@ export function InboxRequestReply(props: {
   bot: string;
   actions: InboxActions;
   onShow: () => void;
+  /** It was answered or written about. */
+  onClosed: () => void;
   /** Points the box back at the report. */
   onClear: () => void;
 }) {
@@ -314,37 +357,15 @@ export function InboxRequestReply(props: {
     item,
     detail,
     actions: props.actions,
-    onClosed: props.onClear,
+    onClosed: props.onClosed,
   });
-  const { single, answers, files } = question;
-  if (!single) return null;
   return (
-    <InboxReply
-      threadRef={question.threadRef}
-      draftId={files.keys[0]!}
+    <InboxQuestionReply
+      entry={entry}
+      question={question}
       bot={props.bot}
-      value={question.box.value}
-      onChange={(value) => question.type(single, value)}
-      ready={(question.typed !== "" || question.typedFiles > 0) && !files.blocked}
-      disabled={
-        question.box.locked ||
-        (question.talks ? !question.canOperate : !question.answerable) ||
-        !current
-      }
-      onStop={question.onStop}
-      onSend={() =>
-        question.talks
-          ? question.say()
-          : single.forkTask
-            ? question.finish(false)
-            : answers && question.send(answers)
-      }
-      autoFocus
-      about={
-        <div className="pt-1.5">
-          <ForkReplyTarget topic={entry.title} onShow={props.onShow} onClear={props.onClear} />
-        </div>
-      }
+      disabled={!current}
+      pointed={{ onShow: props.onShow, onClear: props.onClear }}
     />
   );
 }

@@ -291,6 +291,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 
 - On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to read it in the conversation and answer it on the composer.
 - A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request.
+- The Inbox page answers the same way on desktop and web. You read the request, and its question and options sit on the reply box, with one button that sends what you picked and typed. Questions in a report and on Today work like this too.
 - Picking the answer sends it and opens the next request, with a few seconds to undo. Choices that pay, send, publish, delete, cancel, sign, book or give access wait for Send. So do pull requests, questions with several answers and anything with words or files. Turn it off under **Settings > Chat > Follow-ups**.
 - An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. Typed words go to the agent and leave the question open.
 - A password, key or code an agent asks for has no time limit. The secure card stays open after the agent's turn, through other messages and restarts, until you answer or decline it or the agent takes it back. Your answer wakes the agent. <!-- features: secure-cards -->

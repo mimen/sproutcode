@@ -36,6 +36,7 @@ import {
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { InboxKindIcon } from "../inbox/InboxFacts";
 import { InboxFilePane, useInboxFilePanel } from "../inbox/InboxFilePane";
+import { spendInboxClicks } from "../inbox/inboxClicks";
 import { InboxItem, MessageReply } from "../inbox/InboxItem";
 import { InboxEntryLine, walkInboxLines } from "../inbox/InboxList";
 import { useInboxUndoKeys } from "../inbox/InboxPage";
@@ -503,7 +504,10 @@ function TodayItem({
       nowMs={nowMs}
       actions={actions}
       onBack={back}
-      onClosed={back}
+      onClosed={() => {
+        spendInboxClicks(window, true);
+        back();
+      }}
     />
   );
 }
