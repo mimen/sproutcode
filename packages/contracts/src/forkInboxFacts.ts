@@ -57,6 +57,14 @@ const requestFacts = {
   category: Schema.optional(Schema.Literals(FORK_INBOX_CATEGORIES)),
 };
 
+/** Picking an option sends it only where the agent said false. Left out, the question waits for Send. */
+export const ForkInboxConfirmField = {
+  confirm: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "true if any option pays, sends, publishes, deletes, cancels, signs, books or gives access.",
+  }),
+};
+
 /** What the person needs to do a task, and what to ask for once it is done. */
 const taskFacts = {
   facts: Schema.optional(
@@ -124,6 +132,8 @@ export const ForkInboxPullRequestField = {
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
+  /** Absent where the agent did not say, so a client must not read that as no. */
+  confirm: Schema.optional(Schema.Boolean),
   /** Server time when this question first started following this conversation. */
   replySince: Schema.optional(NonNegativeInt),
   ...taskFacts,
@@ -160,6 +170,7 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
   const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
   return Object.fromEntries(
     Object.entries({
+      confirm: input.confirm,
       replyConversationId: input.replyConversationId,
       replySince: input.replySince,
       title,
@@ -170,8 +181,33 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       facts,
       outcome,
       pullRequest,
-    }).filter(([, value]) => value !== undefined && value !== false),
+    }).filter(([key, value]) => value !== undefined && (value !== false || key === "confirm")),
   );
+}
+
+type Asked = {
+  readonly question?: string | undefined;
+  readonly options?:
+    | ReadonlyArray<{ readonly label: string; readonly description: string }>
+    | undefined;
+};
+
+/** What a rewrite that does not say keeps. A "no" was about the old wording, so it goes with that. */
+export function keptConfirm(
+  before: (Asked & { readonly confirm?: boolean | undefined }) | undefined,
+  now: Asked,
+): { readonly confirm?: boolean } {
+  if (before?.confirm === undefined) return {};
+  const old = before.options ?? [];
+  const options = now.options ?? [];
+  const isSame =
+    before.question === now.question &&
+    old.length === options.length &&
+    old.every(
+      ({ label, description }, at) =>
+        label === options[at]!.label && description === options[at]!.description,
+    );
+  return before.confirm || isSame ? { confirm: before.confirm } : {};
 }
 
 const factLines = (facts: ForkInboxFacts["facts"]) =>

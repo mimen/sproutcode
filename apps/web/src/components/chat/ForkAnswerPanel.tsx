@@ -206,7 +206,7 @@ function Question({ questions, request }: { questions: Questions; request: Pendi
         answers={{ [question.id]: { selectedOptionValues: picked } }}
         questionIndex={0}
         onToggleOption={(questionId, value) => questions.onPick(request, questionId, value)}
-        onAdvance={() => {}}
+        onAdvance={() => questions.onSendPicked(request)}
         onDismiss={() => {}}
       />
       <div className="px-5.5 empty:hidden">
