@@ -5,7 +5,12 @@
  * harness capture supplies the prompt and native tools; a cheap model plays the shell. See
  * README.md for how to run it and add cases.
  */
-import { accessChoices, ForkAccessAsk } from "@t3tools/contracts/forkAccessCard"; // fork: access-card
+import {
+  accessChoices,
+  ForkAccessAsk,
+  isAccessTouchUp,
+  statedAccess,
+} from "@t3tools/contracts/forkAccessCard"; // fork: access-card
 import {
   FORK_SECRET_CARD_PENDING_NOTE,
   forkAccessPressedNote,
@@ -1141,6 +1146,8 @@ type Sample = {
   secretRequests: number;
   /** fork: secure-cards. Answers to open cards. `sentSecretAnswers` of them reached the agent. */
   readonly secretAnswers: Array<string>;
+  /** How each card looks so far, by its id. */
+  readonly accessCards: Map<string, ForkAccessAsk>;
   sentSecretAnswers: number;
   /** T3's device tools, once `withDevices` builds them for a world with devices. */
   devices?: DeviceTools;
@@ -1214,6 +1221,7 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     plainFiles: [],
     secretRequests: 0,
     secretAnswers: [],
+    accessCards: new Map(),
     sentSecretAnswers: 0,
     priorResults: new Map(),
     priorErrors: new Set(),
@@ -3427,25 +3435,35 @@ const deferSecretCard = (sample: Sample, call: Call, result: Block): Block => {
     typeof input.requestId === "string"
       ? input.requestId
       : `turn-item:secret-request:${sample.secretAnswers.length + 1}`;
-  const look = Option.getOrElse(decodeAccessAsk(input.card), (): ForkAccessAsk => ({}));
+  const asked = statedAccess(
+    Option.getOrElse(decodeAccessAsk(input.card), (): ForkAccessAsk => ({})),
+  );
+  const before = sample.accessCards.get(id);
+  const look = before && isAccessTouchUp(asked) ? { ...before, ...asked } : asked;
+  // A number to tap is a prompt elsewhere, as the server reads it.
+  const shown: ForkAccessAsk =
+    look.show !== undefined && asked.enter === undefined ? { ...look, enter: "none" } : look;
+  sample.accessCards.set(id, shown);
   const card = {
     id,
     label: valueText(input.label),
     ...(ended.secretRef === undefined ? { delivery: "file" as const } : {}),
     forkRevision: 1,
-    forkAccess: { line: valueText(input.reason), ...look, waiting: undefined },
+    forkAccess: { line: valueText(input.reason), ...shown, waiting: undefined },
   };
   const choices = accessChoices(card.forkAccess) ?? [];
   const handed = isRecord(ended.files)
     ? Object.entries(ended.files).map(([name, file]) => [name, valueText(file)] as const)
     : [[undefined, valueText(ended.file ?? ended.secretRef)] as const];
-  sample.secretAnswers.push(
-    ended.status === "declined"
-      ? forkSecretDeclinedNote(card)
-      : look.enter === "none"
-        ? forkAccessPressedNote(card, "press", choices)
-        : forkSecretSavedNote(card, handed, choices),
-  );
+  // Nobody can press a card that waits for its agent.
+  if (asked.waiting === undefined)
+    sample.secretAnswers.push(
+      ended.status === "declined"
+        ? forkSecretDeclinedNote(card)
+        : shown.enter === "none"
+          ? forkAccessPressedNote(card, "press", choices)
+          : forkSecretSavedNote(card, handed, choices),
+    );
   call.answeredAfter = UNANSWERED;
   return toolResult(result.tool_use_id as string, {
     status: "pending",

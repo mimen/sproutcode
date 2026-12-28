@@ -26,7 +26,7 @@ When an agent needs something only you can give, it posts a private card in the 
 - Fill it in or press its button, or choose **Decline**. A six-digit code is sent on the last digit.
 - **Save in** says where the agent should keep a value. **Nowhere, use it once** is always one of the choices. The agent does the saving, with the access it has.
 - **It's in 1Password** tells the agent to look there instead.
-- The card stays open while the agent works, and shows what it is doing. If something fails or a sign-in has another step, the same card changes. If the agent stops without a result, you can press it again.
+- The card stays open while the agent works, and shows what it is doing. If something fails or a sign-in has another step, the same card changes. If the agent stops without a result, you can press it again. If it already had your value, the card closes as **Sent, not confirmed** instead of asking for it again. **Try again** opens it.
 - A prompt that runs out, such as one on your phone, starts only after you press.
 - There is no time limit on the card itself. It stays through other messages and a server restart, until the agent is done, you decline it, or you archive the thread. Snooze it to deal with it later.
 - Values never appear in conversation history. A T3 tool gets the value without the agent seeing it. For shell commands it is written to a private temporary file that the agent's commands can read for about 24 hours.

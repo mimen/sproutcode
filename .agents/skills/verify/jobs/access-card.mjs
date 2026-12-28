@@ -8,6 +8,8 @@ import { startApp } from "./drive.mjs";
 
 const VALUES = {
   mac: "lantern-mac-4417",
+  printer: "lantern-printer-6650",
+  again: "lantern-again-8124",
   wrong: "lantern-wrong-9032",
   login: "lantern-login-2281",
   code: "730194",
@@ -62,6 +64,10 @@ try {
       busy: "Testing the password",
     },
   });
+  right(
+    "the button waits until there is something to send",
+    await card.getByRole("button", { name: "Continue" }).isDisabled(),
+  );
   await card.locator("input").fill(VALUES.wrong);
   await card.getByRole("button", { name: "Save in: Agents vault" }).click();
   await page.getByRole("menuitemradio", { name: "Nowhere, use it once" }).click();
@@ -95,6 +101,71 @@ try {
     (await words()).slice(-500),
   );
 
+  // The agent takes a password and ends its turn without a word. Nobody asks for it again.
+  const printer = {
+    label: "Label printer",
+    reason: "Print the paper labels",
+    delivery: "file",
+    card: { valueLabel: "Password", saveIn: ["Agents vault"] },
+  };
+  const row = page.locator("[data-access-closed]").filter({ hasText: "Label printer" }).last();
+  const leaveUnsaid = async (value) => {
+    await card.locator("input").fill(value);
+    await press("Continue");
+    await shows("The agent is working on it");
+    next();
+    return await until(
+      async () => (await row.allInnerTexts()).join().includes("Sent, not confirmed"),
+      40,
+    );
+  };
+  const waitingInbox = async () => (await words()).includes("Password for Label printer");
+  const newest = (field) =>
+    stored(
+      `SELECT ${field} AS found FROM orchestration_v2_projection_turn_items WHERE thread_id = ? AND type = 'secret_request' ORDER BY ordinal DESC LIMIT 1`,
+    );
+  await callTool("request_secret", printer);
+  const asked = await until(waitingInbox, 10);
+  right(
+    "a value nobody confirmed becomes one row that says so, and leaves the open requests",
+    asked &&
+      (await leaveUnsaid(VALUES.printer)) &&
+      (await card.count()) === 0 &&
+      (await until(async () => !(await waitingInbox()), 10)),
+    (await words()).slice(-500),
+  );
+  await shot("not-confirmed");
+  await callTool("t3_update_request", {
+    requestId: newest("turn_item_id"),
+    revision: newest("json_extract(payload_json, '$.forkRevision')"),
+    settledAs: "Labels printed",
+  });
+  right(
+    "the agent can still say how it went",
+    (await until(async () => (await row.innerText()).includes("Labels printed"), 20)) &&
+      status() === "saved" &&
+      (await row.getByRole("button", { name: "Try again" }).count()) === 0,
+    (await words()).slice(-500),
+  );
+  await callTool("request_secret", printer);
+  const second = await leaveUnsaid(VALUES.printer);
+  await row.getByRole("button", { name: "Try again" }).click();
+  const back = await until(async () => (await card.locator("input").count()) === 1, 10);
+  await shot("trying-again");
+  await card.locator("input").fill(VALUES.again);
+  await press("Continue");
+  await shows("The agent is working on it");
+  next(close("Labels printed twice"));
+  right(
+    "Try again opens the same card, and its new value reaches the agent",
+    second &&
+      back &&
+      (await seen(`USED FILE ${hash(VALUES.again)}`)) &&
+      (await seen("Labels printed twice")) &&
+      cards() === 3,
+    (await words()).slice(-500),
+  );
+
   // A login the user adds in 1Password. Two items match.
   const portal = ["Pier 17 venue portal", "portal.pier17.example"];
   await callTool("request_secret", {
@@ -124,7 +195,7 @@ try {
   next(close("Signed in"));
   right(
     "with two matches the user picks one, and the agent hears which",
-    (await seen("PRESSED | Use: Pier 17 (old)")) && status() === "saved" && cards() === 2,
+    (await seen("PRESSED | Use: Pier 17 (old)")) && status() === "saved" && cards() === 4,
     (await words()).slice(-500),
   );
 
@@ -186,11 +257,12 @@ try {
   );
   await card.locator("input").pressSequentially(VALUES.badCode);
   right("the last digit sends the code", await shows("The agent is working on it"), await words());
-  next(code({ error: "Google didn’t accept that code." }));
+  next(change(...google, { error: "Google didn’t accept that code." }));
   await shows("didn’t accept that code");
   right(
-    "a wrong code clears the boxes",
-    (await card.locator("input").inputValue()) === "",
+    "a wrong code clears the boxes, and the card still says where it was sent",
+    (await card.locator("input").inputValue()) === "" &&
+      /Code sent to the phone ending in 42[^]*left/.test(await card.innerText()),
     await card.locator("input").inputValue(),
   );
   await card.locator("input").pressSequentially(VALUES.code);

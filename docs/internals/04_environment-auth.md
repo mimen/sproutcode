@@ -45,6 +45,8 @@ model.
   fail, so an answer only sets `forkAccess.waiting`, and `forkRevision` tells the steps apart in the
   answer's message, ref and file. The waiting ends when the agent changes or closes the card, when its
   run ends, or at `waiting.until`, whichever comes first, so a lost agent never leaves a dead card.
+  A card whose value was handed over (`handed`) then closes as `unconfirmed` rather than asking for
+  it again: the value probably worked, and saying it did would hide a failure.
   The app stores no vault names and saves nothing itself; it reports what the user picked.
 - **Secret references need `providers:manage`.** A request that names a secret for the server to
   read needs `providers:manage` on top of its method's scope, whether the reference is saved in
