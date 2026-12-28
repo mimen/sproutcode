@@ -1,9 +1,10 @@
 import { forkInboxLink } from "@t3tools/client-runtime/work-log/fork-inbox-links";
+import { forkInboxDecisions } from "@t3tools/contracts/forkInbox";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { skipsChat } from "./components/chat/forkRequestPlace";
+import { isOnComposerOnly } from "./components/chat/forkRequestPlace";
 import type { TimelineEntry } from "./session-logic";
 
 export { forkInboxPeers } from "@t3tools/client-runtime/work-log/fork-inbox-links";
@@ -23,11 +24,8 @@ export function forkInboxDelivery(
   };
 }
 
-/** An open request whose short context sits beside its question on the composer. */
+/** One with older versions may still have those to show, which `placeForkRequests` sorts out. */
 export const forkHidesRequest = (item: OrchestrationV2TurnItem) =>
+  isOnComposerOnly(item) &&
   item.type === "user_input_request" &&
-  item.status === "waiting" &&
-  item.responseMode === "message" &&
-  item.questions.length === 1 &&
-  !item.forkTalk?.messages.length &&
-  skipsChat(item.questions[0]!);
+  forkInboxDecisions(item).length < 2;
