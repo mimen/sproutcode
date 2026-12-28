@@ -79,7 +79,7 @@ import {
 
 type Thread = EnvironmentThreadShell;
 // fork: bots. Only upstream's own sections group their threads.
-type Outline = AnyOutline & { readonly section: Exclude<SidebarSection, "bots" | "needs"> };
+type Outline = AnyOutline & { readonly section: Exclude<SidebarSection, "needs"> };
 interface AnyOutline {
   readonly id: string;
   readonly group: ThreadGroup;
@@ -163,7 +163,7 @@ function sidebarOutlines(
       groupIcons.set(thread.group.id, thread.group.icon);
   }
   for (const [section, threads] of sections) {
-    if (section === "bots" || section === "needs") continue; // fork: bots
+    if (section === "needs") continue; // fork: bots
     // fork: flat-settled. Settled rows never get group outlines.
     for (const [groupId, members] of threadGroups(section === "settled" ? [] : threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));

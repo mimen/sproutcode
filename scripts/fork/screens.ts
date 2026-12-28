@@ -51,17 +51,7 @@ const sidebarRow = (page: Page) =>
 
 const SCREENS: ReadonlyArray<Screen> = [
   { name: "home", size: DESKTOP, open: go("/"), shows: /Chief of staff/ },
-  {
-    name: "all-bots",
-    size: DESKTOP,
-    open: async (page, app) => {
-      await thread("plain")(page, app);
-      await composer(page).waitFor();
-      await page.getByText("All bots", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText("Finance", { exact: true }).filter({ visible: true }).first().click();
-    },
-    shows: /Finance[\s\S]*Expense Organizer/,
-  },
+  { name: "all-bots", size: DESKTOP, open: go("/bots"), shows: /Finance[\s\S]*Expense Organizer/ },
   { name: "bot-map", size: DESKTOP, open: go("/bots/map"), shows: /Expense Organizer/ },
   { name: "inbox", size: DESKTOP, open: go("/bots/questions"), shows: /Order the paper lanterns/ },
   {

@@ -15,8 +15,7 @@ import type { M } from "gt-i18n";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
 export { forkBotSymbol } from "./forkBotSymbol.ts";
-import { type BotGrouping, type BotTreeNode, botTreeThreads, buildBotTree } from "./forkBotTree.ts";
-export { type BotGrouping, type BotTreeNode, forkBotTeam } from "./forkBotTree.ts";
+export { forkBotTeam } from "./forkBotTree.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
@@ -56,18 +55,6 @@ export function forkBotWaitingLine(
 
 /** The one signal a bot row's status slot shows, strongest first. */
 export type BotRowState = "asking" | "replied" | "failed" | "working" | "asks" | "quiet";
-
-/** A bot the user should look at: shown, counted, and docked. */
-function botWantsYou(state: BotRowState): boolean {
-  return state === "asking" || state === "replied" || state === "failed" || state === "asks";
-}
-
-/** What a bot's dot says, colored by the kind of notice rather than by the bot. */
-export type BotNotice = "asking" | "replied" | "failed";
-
-export function botNotice(state: BotRowState): BotNotice | null {
-  return state === "asking" || state === "replied" || state === "failed" ? state : null;
-}
 
 /** The bot answered a run the user started and they have not opened the thread since. */
 export function botReplied(
@@ -326,48 +313,6 @@ export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: s
   });
 }
 
-/** A row other bots sit under: a group's, or a bot named as another's `parent`. */
-export interface BotGroupView<T> {
-  /** What `expandedGroups` and `revealedGroups` hold for it. */
-  readonly key: string;
-  /** The department's name; null on a bot nested teams sit under. */
-  readonly name: string | null;
-  /** What the row reads: its bot's name, or the group's when it has no lead. */
-  readonly label: string;
-  readonly open: boolean;
-  /** The lead, or the first member when the group has none. */
-  readonly iconThread: T;
-  readonly notices: readonly BotNotice[];
-  readonly inbox: BotInboxCount;
-  readonly working: boolean;
-  /** Open, with quiet members the filter hides, so the row offers to show them. */
-  readonly canReveal: boolean;
-  /** Its quiet members are shown, by its own toggle rather than the section's Show all. */
-  readonly revealed: boolean;
-}
-
-export interface BotSectionRow<T> {
-  readonly thread: T;
-  readonly state: BotRowState;
-  /** Nothing for the user here. */
-  readonly dimmed: boolean;
-  /** Set on a bot with others under it, whose row stands for all of them while closed. */
-  readonly group?: BotGroupView<T>;
-  /** How many rows it sits under. */
-  readonly depth: number;
-  /** A top-level row with no bots under it keeps a chevron's width when groups show, so its icon lines up with theirs. */
-  readonly gutter: boolean;
-}
-
-/**
- * The bots block in display order: thread rows, a header for each group with no lead, and, while
- * nesting is on, each bot's owned threads right under its row.
- */
-export type BotSectionEntry<T> =
-  | { readonly kind: "row"; readonly row: BotSectionRow<T> }
-  | { readonly kind: "group-header"; readonly group: BotGroupView<T> }
-  | { readonly kind: "owned"; readonly thread: T; readonly depth: number };
-
 /** Open threads each bot thread owns, keyed by the owner's thread key, in the order given. */
 export function ownedThreadsByBot<
   T extends Pick<EnvironmentThreadShell, "environmentId" | "ownerBotThreadId">,
@@ -379,167 +324,6 @@ export function ownedThreadsByBot<
     owned.set(key, [...(owned.get(key) ?? []), thread]);
   }
   return owned;
-}
-
-export function resolveBotsSection<T extends BotThread>(
-  bots: readonly T[],
-  input: {
-    readonly expanded: boolean;
-    readonly showAll: boolean;
-    readonly routeThreadKey: string | null;
-    /** The clock snoozed asks are read against, so they leave the counts and come back on time. */
-    readonly nowMs: number;
-    readonly inboxCounts?: ReadonlyMap<string, BotInboxCount>;
-    readonly grouping?: (thread: T) => BotGrouping | null;
-    readonly expandedGroups?: ReadonlySet<string> | "all";
-    /** Groups whose quiet members the user chose to see; the section's Show all overrides it. */
-    readonly revealedGroups?: ReadonlySet<string>;
-    /** Threads to nest under their owning bot's row, keyed by the owner's thread key. */
-    readonly owned?: ReadonlyMap<string, readonly T[]> | undefined;
-  },
-) {
-  const byTitle = (left: { thread: T }, right: { thread: T }) =>
-    left.thread.title.localeCompare(right.thread.title);
-  const keyOf = (thread: T) => scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-  const states = bots
-    .map((thread) => {
-      const state = botRowState(thread, input.nowMs);
-      const working = state === "working";
-      const inbox = input.inboxCounts?.get(keyOf(thread));
-      return {
-        thread,
-        inbox,
-        state: inbox && state === "quiet" ? ("asks" as const) : state,
-        working,
-      };
-    })
-    .sort(byTitle);
-  const isRoute = (thread: T) => keyOf(thread) === input.routeThreadKey;
-  // A collapsed section lists no owned threads, so they stay in their own sections.
-  const ownedBy = (thread: T) => (input.expanded ? (input.owned?.get(keyOf(thread)) ?? []) : []);
-  const hostsOwned = (thread: T) => ownedBy(thread).length > 0;
-  const withOwned = (row: BotSectionRow<T>): BotSectionEntry<T>[] => [
-    { kind: "row", row },
-    ...ownedBy(row.thread).map((thread) => ({
-      kind: "owned" as const,
-      thread,
-      depth: row.depth + 1,
-    })),
-  ];
-  const chats = new Set(openBotChats(bots));
-  // A stopped bot the Inbox does not list, such as one waiting on an approval, would go unseen.
-  const stalled = ({ state, inbox }: (typeof states)[number]) => state === "asking" && !inbox;
-  const shown = (entry: (typeof states)[number]) =>
-    input.expanded
-      ? isRoute(entry.thread) ||
-        input.showAll ||
-        !!entry.inbox ||
-        botWantsYou(entry.state) ||
-        hostsOwned(entry.thread)
-      : isRoute(entry.thread) || stalled(entry);
-  const plain = ({ thread, state }: (typeof states)[number], depth = 0): BotSectionRow<T> => ({
-    thread,
-    state,
-    dimmed: state === "quiet",
-    depth,
-    gutter: false,
-  });
-
-  const stateOf = new Map(states.map((entry) => [entry.thread, entry]));
-  const statesIn = (node: BotTreeNode<T>) =>
-    botTreeThreads(node).map((thread) => stateOf.get(thread)!);
-  const labelOf = ({ thread, group, children }: BotTreeNode<T>) =>
-    (thread && (group !== null || children.length > 0) && input.grouping?.(thread)?.name) ||
-    (group ?? thread?.title ?? "");
-  /** `all` lists quiet bots too: the section's Show all, or a reveal further up. */
-  const list = (
-    nodes: readonly BotTreeNode<T>[],
-    depth: number,
-    all: boolean,
-  ): BotSectionEntry<T>[] =>
-    nodes
-      .map((node) => ({
-        node,
-        name: labelOf(node),
-        asking: statesIn(node).some(({ state }) => state === "asking"),
-      }))
-      .sort(
-        (left, right) =>
-          Number(right.asking) - Number(left.asking) || left.name.localeCompare(right.name),
-      )
-      .flatMap(({ node, name }) => {
-        const members = statesIn(node);
-        if (!all && !members.some(shown)) return [];
-        const own = node.thread && stateOf.get(node.thread)!;
-        if (own && node.group === null && node.children.length === 0)
-          return withOwned(plain(own, depth));
-        const open = input.expandedGroups === "all" || !!input.expandedGroups?.has(node.key);
-        const revealed = !all && !!input.revealedGroups?.has(node.key);
-        const group: BotGroupView<T> = {
-          key: node.key,
-          name: node.group,
-          label: name,
-          open,
-          iconThread: (own ?? members[0]!).thread,
-          notices: members.flatMap(({ state }) => botNotice(state) ?? []),
-          inbox: {
-            count: members.reduce((sum, { inbox }) => sum + (inbox?.count ?? 0), 0),
-            overdue: members.some(({ inbox }) => inbox?.overdue),
-          },
-          working: members.some(({ state }) => state === "working"),
-          canReveal: open && !all && node.children.some((child) => !statesIn(child).some(shown)),
-          revealed,
-        };
-        const quiet = (open && own ? [own] : members).every(({ state }) => state === "quiet");
-        return [
-          ...(own
-            ? withOwned({ ...plain(own, depth), dimmed: quiet, group })
-            : [{ kind: "group-header" as const, group }]),
-          ...(open ? list(node.children, depth + 1, all || revealed) : []),
-        ];
-      });
-  // Keep conversations outside the team tree so folding a team never hides an open chat.
-  const grouping = (input.expanded && input.grouping) || (() => null);
-  const sorted = list(
-    buildBotTree(
-      states.filter(({ thread }) => !chats.has(thread)).map(({ thread }) => thread),
-      grouping,
-    ),
-    0,
-    input.expanded && input.showAll,
-  );
-  const hasGroups = sorted.some(
-    (entry) => entry.kind === "group-header" || (entry.kind === "row" && entry.row.group),
-  );
-  const entries = [
-    ...Array.from(chats).flatMap((thread) =>
-      withOwned({ ...plain(stateOf.get(thread)!), dimmed: false }),
-    ),
-    ...sorted.map((entry): BotSectionEntry<T> =>
-      entry.kind === "row" && hasGroups && entry.row.depth === 0 && !entry.row.group
-        ? { kind: "row", row: { ...entry.row, gutter: true } }
-        : entry,
-    ),
-  ];
-  const rows = entries.flatMap((entry) => (entry.kind === "row" ? [entry.row] : []));
-  const nested = entries.flatMap((entry) => (entry.kind === "owned" ? [entry.thread] : []));
-  const needsYou = states
-    .filter(({ state, inbox }) => !!inbox || botWantsYou(state))
-    .sort((left, right) => Number(right.state === "asking") - Number(left.state === "asking"))
-    .map(({ thread }) => thread);
-  return {
-    entries,
-    rows,
-    /** Owned threads listed here, which every other section leaves out. */
-    nested,
-    /** Every listed thread, bots and nested ones, top to bottom. */
-    ordered: entries.flatMap((entry) =>
-      entry.kind === "owned" ? [entry.thread] : entry.kind === "row" ? [entry.row.thread] : [],
-    ),
-    needsYou,
-    needsYouCount: needsYou.length,
-    working: states.some(({ working }) => working),
-  };
 }
 
 /** One thread per bot in each environment for a fleet-wide `/here`: its live thread over a settled helper. */
@@ -559,32 +343,4 @@ export function forkBotSessionTargets<
     }
   }
   return [...byBot.values()];
-}
-
-/** Where an indented row's guide line stops, so the tree reads like the thread group outline. */
-export interface BotRail {
-  /** No later sibling under the same parent: the line ends at this row's elbow. */
-  readonly last: boolean;
-  /** For each level further out, outermost first: that level's line passes by to a later sibling. */
-  readonly outer: readonly boolean[];
-}
-
-const entryDepth = (entry: BotSectionEntry<unknown>) =>
-  entry.kind === "owned" ? entry.depth : entry.kind === "row" ? entry.row.depth : 0;
-
-/** Each entry's rail, by position in `entries`. Depth-0 rows get one too and ignore it. */
-export function botRails(entries: readonly BotSectionEntry<unknown>[]): BotRail[] {
-  const depths = entries.map(entryDepth);
-  // ponytail: rescans the rest of the list per row; the bots block holds tens of rows.
-  const nextAt = (from: number, depth: number) => {
-    for (let index = from + 1; index < depths.length; index++) {
-      if (depths[index]! < depth) return false;
-      if (depths[index] === depth) return true;
-    }
-    return false;
-  };
-  return depths.map((depth, index) => ({
-    last: !nextAt(index, depth),
-    outer: Array.from({ length: Math.max(0, depth - 1) }, (_, level) => nextAt(index, level + 1)),
-  }));
 }

@@ -6,7 +6,7 @@ import { useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import { useThreadShell } from "../../state/entities";
 import { useForkBot } from "../../state/forkBots";
-import { ForkBotIcon } from "../Sidebar.forkBots";
+import { ForkBotIcon } from "../ForkBotIcon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 function useOwner(environmentId: EnvironmentId, ownerId: ThreadId) {

@@ -7,14 +7,6 @@ import { FORK_BOT_DEFAULT_FALLBACKS } from "./forkBots.ts";
 import { FORK_TEXT_GENERATION_DEFAULT_FALLBACKS } from "./forkTextGeneration.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
-export const ClientFields = {
-  // The bot rows' own layout, stored like `sidebarRowLayout`. V2 dropped layouts saved
-  // against the first, three-line default.
-  forkBotRowLayoutV2: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
-    Schema.withDecodingDefault(Effect.succeed({})),
-  ),
-};
-
 export const ServerFields = {
   /** Folder of bot briefs, one `<botId>.md` each; empty turns bots off. */
   forkBotsDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),

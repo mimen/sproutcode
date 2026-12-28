@@ -10,7 +10,7 @@ import {
   type SidebarSection,
 } from "./Sidebar.logic";
 
-describe("bots block while dragging", () => {
+describe("Needs you while dragging", () => {
   const marker = (name: SidebarListMarker): SidebarListItem => ({ kind: "marker", marker: name });
   const row = (key: string, section: SidebarSection): SidebarListItem => ({
     kind: "thread",
@@ -18,9 +18,8 @@ describe("bots block while dragging", () => {
     section,
   });
   const items = [
-    marker("bots-header"),
-    row("bot", "bots"),
-    marker("bots-end"),
+    marker("needs-header"),
+    row("waiting", "needs"),
     marker("pinned-header"),
     row("pinned", "pinned"),
     marker("pinned-divider"),
@@ -31,20 +30,19 @@ describe("bots block while dragging", () => {
     marker("settled-placeholder"),
   ];
 
-  it("takes no drops and keeps bot rows out of the pinned order", () => {
-    expect(resolveSidebarDropTarget(items, "active", "bot")).toBeNull();
-    expect(resolveSidebarDropTarget(items, "active", "bots-header")).toBeNull();
-    expect(resolveSidebarDropTarget(items, "active", "bots-end")).toBeNull();
+  it("takes no drops and stays out of the pinned order", () => {
+    expect(resolveSidebarDropTarget(items, "active", "waiting")).toBeNull();
+    expect(resolveSidebarDropTarget(items, "active", "needs-header")).toBeNull();
     expect(resolveSidebarDropTarget(items, "active", "pinned")).toMatchObject({
       section: "pinned",
       pinnedOrder: ["active", "pinned"],
     });
   });
 
-  it("holds the bots block in place while a row moves to Pinned", () => {
+  it("holds its place while a row moves to Pinned", () => {
     let top = 0;
     const rects = items.map((item) => {
-      const height = item.kind === "thread" ? (item.section === "bots" ? 54 : 82) : 32;
+      const height = item.kind === "thread" ? (item.section === "needs" ? 54 : 82) : 32;
       const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
       top += height + 1;
       return rect;
@@ -63,9 +61,8 @@ describe("bots block while dragging", () => {
     };
     const transform = (id: string) =>
       strategy({ ...args, index: items.findIndex((item) => sidebarListItemId(item) === id) });
-    expect(transform(sidebarMarkerId("bots-header"))).toMatchObject({ y: 0, scaleY: 1 });
-    expect(transform("bot")).toMatchObject({ y: 0, scaleY: 1 });
-    expect(transform(sidebarMarkerId("bots-end"))).toMatchObject({ y: 0, scaleY: 1 });
+    expect(transform(sidebarMarkerId("needs-header"))).toMatchObject({ y: 0, scaleY: 1 });
+    expect(transform("waiting")).toMatchObject({ y: 0, scaleY: 1 });
     expect(transform("pinned")?.y).toBeGreaterThan(0);
   });
 });

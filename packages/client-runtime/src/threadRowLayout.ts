@@ -8,9 +8,9 @@ import {
   type SidebarRowItemId,
   type SidebarRowLine,
   type StoredSidebarRowLayout,
-} from "./forkSidebarRowLayout.ts"; // fork: bots, compact-status, owner-item, pin-chip
-export * from "./forkThreadRowLayout.ts"; // fork: bots, compact-status, no-project-label, owner-item, pin-chip
-import { FORK_BOT_ROW_ITEMS, forkStoredLayout } from "./forkThreadRowLayout.ts"; // fork: bots, owner-item, pin-chip
+} from "./forkSidebarRowLayout.ts"; // fork: compact-status, owner-item, pin-chip
+export * from "./forkThreadRowLayout.ts"; // fork: compact-status, no-project-label, owner-item, pin-chip
+import { forkStoredLayout } from "./forkThreadRowLayout.ts"; // fork: owner-item, pin-chip
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 
@@ -69,9 +69,7 @@ type MutableLayout = Record<SidebarRowLine, SidebarRowToken[]> & {
   keepLines: ReadonlyArray<SidebarRowCollapsibleLine>;
 };
 
-const ITEM_IDS = new Set<string>(
-  [...SIDEBAR_ROW_ITEMS, ...FORK_BOT_ROW_ITEMS].map((item) => item.id),
-); // fork: bots
+const ITEM_IDS = new Set<string>(SIDEBAR_ROW_ITEMS.map((item) => item.id));
 
 function parseToken(stored: string): Omit<SidebarRowToken, "key"> | null {
   const [id, form] = stored.split(":");

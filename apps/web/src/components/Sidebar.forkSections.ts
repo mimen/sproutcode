@@ -4,12 +4,13 @@ import {
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { isWaitingOnUser } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { isForkBotChatting } from "@t3tools/contracts/forkBots";
 import type { ComponentProps } from "react";
 
 import { useForkBotMenu } from "../state/forkBotMenu";
-import { useBotsSection } from "./Sidebar.forkBots";
-import { splitBotThreads } from "./Sidebar.forkBots.logic";
+import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { useNeedsYou } from "./Sidebar.forkNeedsYou";
 import type { SidebarListItem, SidebarSection } from "./Sidebar.logic";
 import type { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -19,16 +20,17 @@ type RowProps = ComponentProps<typeof SortableThreadRow>;
 
 const keyOf = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
-/** Chats with a bot stay eligible for Needs you and Snoozed; its other threads move to Bots. */
-const withoutBots = (threads: Threads) => splitBotThreads(threads).others;
 
-/**
- * Upstream's sections with the fork's two on top. Threads waiting on the user, then those nested
- * under their bot, leave the sections they would otherwise sit in.
- */
+/** Messaging a bot lists it like any thread, until its chat is settled. The rest are on the Bots page. */
+const listed = (threads: Threads) =>
+  threads.filter((thread) => !thread.botId || isForkBotChatting(thread));
+/** A bot stopped on the user shows in Needs you whether or not they ever messaged it. */
+const listedOrWaiting = (threads: Threads) =>
+  threads.filter((thread) => !thread.botId || isForkBotChatting(thread) || isWaitingOnUser(thread));
+
+/** Upstream's sections with Needs you on top, whose threads leave the ones they would sit in. */
 export function useSections<
   Partition extends {
-    readonly visibleThreads: Threads;
     readonly pinnedThreads: Threads;
     readonly activeThreads: Threads;
     readonly workingThreads: Threads;
@@ -36,69 +38,46 @@ export function useSections<
     readonly settledThreads: Threads;
   },
 >(partition: Partition, routeThreadKey: string | null) {
-  const botThreads = splitBotThreads(partition.visibleThreads).bots;
-  const lists = {
-    pinnedThreads: withoutBots(partition.pinnedThreads),
-    activeThreads: withoutBots(partition.activeThreads),
-    workingThreads: withoutBots(partition.workingThreads),
-  };
-  const snoozedThreads = withoutBots(partition.snoozedThreads);
-  const settledThreads = withoutBots(partition.settledThreads);
-  const needsYou = useNeedsYou(lists, routeThreadKey);
-  const botsSection = useBotsSection(botThreads, routeThreadKey, needsYou.others);
+  const needsYou = useNeedsYou(
+    {
+      pinnedThreads: listedOrWaiting(partition.pinnedThreads),
+      activeThreads: listedOrWaiting(partition.activeThreads),
+      workingThreads: listedOrWaiting(partition.workingThreads),
+    },
+    routeThreadKey,
+  );
+  const counts = useForkInboxCounts();
   const forkItems: SidebarListItem[] = [];
   if (needsYou.threads.length > 0) {
     forkItems.push({ kind: "marker", marker: "needs-header" });
     for (const thread of needsYou.visible)
       forkItems.push({ kind: "thread", key: keyOf(thread), section: "needs" });
   }
-  if (botsSection.threads.length > 0) {
-    forkItems.push({ kind: "marker", marker: "bots-header" });
-    forkItems.push(...botsSection.listItems);
-    forkItems.push({ kind: "marker", marker: "bots-end" });
-  }
   return {
     ...partition,
-    pinnedThreads: botsSection.withoutNested(needsYou.pinnedThreads),
-    activeThreads: botsSection.withoutNested(needsYou.activeThreads),
-    workingThreads: botsSection.withoutNested(needsYou.workingThreads),
-    snoozedThreads,
-    settledThreads,
+    pinnedThreads: needsYou.pinnedThreads,
+    activeThreads: needsYou.activeThreads,
+    workingThreads: needsYou.workingThreads,
+    snoozedThreads: listed(partition.snoozedThreads),
+    settledThreads: listed(partition.settledThreads),
     needsYou,
-    botsSection,
+    forkInbox: {
+      counts,
+      total: Array.from(counts.values()).reduce((sum, entry) => sum + entry.count, 0),
+    },
     /** Everything the list shows above Pinned. */
     forkItems,
-    /** Changes when opening one of these sections moves the rows below it. */
-    forkLayoutKey: [
-      needsYou.expanded,
-      botsSection.expanded,
-      botsSection.showAll,
-      botsSection.groupsKey,
-    ].join(":"),
-    forkOrdered: [...needsYou.visible, ...botsSection.ordered],
+    /** Changes when opening the section moves the rows below it. */
+    forkLayoutKey: String(needsYou.expanded),
+    forkOrdered: needsYou.visible,
     /** Which section each thread lists in. A later list wins, upstream's included. */
-    forkSectionLists: [
-      [botThreads, "bots"],
-      [botsSection.nested, "bots"],
-      [needsYou.threads, "needs"],
-    ] as ReadonlyArray<readonly [Threads, SidebarSection]>,
+    forkSectionLists: [[needsYou.threads, "needs"]] as ReadonlyArray<
+      readonly [Threads, SidebarSection]
+    >,
   };
 }
 
-type Sections = Pick<ReturnType<typeof useSections>, "needsYou" | "botsSection">;
-
-/** Settling or snoozing moves on to a bot's thread only from another one. */
-export const passedOver = (
-  keys: ReadonlySet<string>,
-  sections: ReadonlyMap<string, SidebarSection>,
-  fromKey: string,
-): ReadonlySet<string> =>
-  sections.get(fromKey) === "bots"
-    ? keys
-    : new Set([
-        ...keys,
-        ...[...sections].flatMap(([key, section]) => (section === "bots" ? [key] : [])),
-      ]);
+type Sections = Pick<ReturnType<typeof useSections>, "needsYou" | "forkInbox">;
 
 // One layout object for every such row, however often the sidebar renders, so memoized rows keep still.
 const noProjectLayouts = new WeakMap<SidebarRowLayout, SidebarRowLayout>();
@@ -110,30 +89,17 @@ function noProjectLayout(layout: SidebarRowLayout) {
 
 /** What a row draws differently in the fork: the last word on the props upstream worked out. */
 function rowProps({
-  botsSection,
+  forkInbox,
   projectByKey,
   rowLayout,
-}: Pick<Sections, "botsSection"> & {
+}: Pick<Sections, "forkInbox"> & {
   readonly projectByKey: ReadonlyMap<string, Parameters<typeof forkShownProject>[0]>;
   readonly rowLayout: SidebarRowLayout;
 }) {
   return (thread: EnvironmentThreadShell, section: SidebarSection): Partial<RowProps> => {
-    if (section === "bots") {
-      const bot = Boolean(thread.botId);
-      return {
-        variant: "card",
-        bot: botsSection.rowView(thread),
-        inbox: bot ? undefined : botsSection.inboxCounts.get(keyOf(thread)),
-        layout: botsSection.layout,
-        sortableDisabled: true,
-        navigationParent: "shelf:bots",
-        ...(thread.settledOverride === "settled" ? { variantAction: "unsettle" as const } : {}),
-        ...(thread.botId === null ? {} : { snoozeSupported: false, pinningSupported: false }),
-      };
-    }
     const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     return {
-      inbox: botsSection.inboxCounts.get(keyOf(thread)),
+      inbox: forkInbox.counts.get(keyOf(thread)),
       ...(forkShownProject(project) ? {} : { layout: noProjectLayout(rowLayout) }),
       ...(section === "needs"
         ? {
@@ -156,14 +122,14 @@ export function useRows(
   listed: { readonly threads: Threads; readonly dropping: boolean },
 ) {
   const withForkBotMenu = useForkBotMenu();
-  const { needsYou, botsSection, projectByKey, rowLayout } = row;
+  const { needsYou, forkInbox, projectByKey, rowLayout } = row;
   // While a drop settles, the sidebar searches only its own lists, which leave the fork's out.
   const searchableThreads: Threads = listed.dropping
-    ? [...needsYou.threads, ...botsSection.home, ...botsSection.nested, ...listed.threads]
+    ? [...needsYou.threads, ...listed.threads]
     : listed.threads;
   return {
     withForkBotMenu,
     searchableThreads,
-    forkRow: rowProps({ botsSection, projectByKey, rowLayout }),
+    forkRow: rowProps({ forkInbox, projectByKey, rowLayout }),
   };
 }

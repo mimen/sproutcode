@@ -7,7 +7,6 @@ import type {
 import { forkOwnerStoredLayout } from "./forkOwnerItem.ts";
 import { forkPinStoredLayout } from "./forkPinChip.ts";
 
-export * from "./forkBotRowLayout.ts";
 export * from "./forkCompactStatus.ts";
 export * from "./forkNoProject.ts";
 export * from "./forkOwnerItem.ts";

@@ -68,8 +68,9 @@ try {
   // Where each name starts, read off the screen. A group that starts further right than the lone bot
   // above it looks like that bot's child, whatever the code calls it.
   await page
-    .getByText("All bots", { exact: true })
-    .or(page.getByText("Show all"))
+    .getByTestId("sidebar-bots")
+    // Before the Bots page, every bot was in a panel beside the sidebar.
+    .or(page.getByText("All bots", { exact: true }))
     .first()
     .click({ timeout: 3000 })
     .catch(() => undefined);

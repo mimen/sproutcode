@@ -29,7 +29,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { forkBotMenuAction, type ForkBotMenuState } from "../components/threadActionMenu.forkBots";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -211,41 +211,6 @@ export function useForkBotsLookup(
   const lookup = useAtomValue(botsLookupAtom(environmentIds));
   return (thread: Pick<EnvironmentThreadShell, "environmentId" | "botId">) =>
     thread.botId ? (lookup.get(`${thread.environmentId}\n${thread.botId}`) ?? null) : null;
-}
-
-const botRankingAtom = Atom.family((environmentIds: string) =>
-  Atom.make((get) => {
-    const lists = environmentIds
-      .split(",")
-      .filter(Boolean)
-      .map((id) => {
-        const environmentId = id as EnvironmentId;
-        const list = get(botsListCachedAtom(environmentId));
-        return { environmentId, recommendations: list?.recommendations };
-      });
-    return { environmentIds, lists };
-  }),
-);
-
-/** Hold the order while the pointer or keyboard is in the list. */
-export function useForkBotRanking(
-  threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
-  held: boolean,
-) {
-  const environmentIds = [...new Set(threads.map((thread) => thread.environmentId))]
-    .toSorted()
-    .join(",");
-  const latest = useAtomValue(botRankingAtom(environmentIds));
-  const [shown, setShown] = useState(latest);
-  if (shown !== latest && (!held || shown.environmentIds !== environmentIds)) setShown(latest);
-  return shown;
-}
-
-export function refreshForkBotRanking(
-  threads: readonly Pick<EnvironmentThreadShell, "environmentId">[],
-) {
-  for (const environmentId of new Set(threads.map((thread) => thread.environmentId)))
-    appAtomRegistry.refresh(botsListAtom(environmentId));
 }
 
 const botNextRunsAtom = Atom.family((environmentIds: string) =>
