@@ -526,3 +526,72 @@ it("the second click of a double click on an answer never sends the draft that o
   clickHoldingGuard(send)();
   expect(waiting()).toEqual(["answer", "send"]);
 });
+
+it("an answered update is read once it opens, and keeps its place until something else is open", async () => {
+  const thread = threadWithHistory("answered-update", 1);
+  const about = { threadId: thread.id, botId: "bot" };
+  const answered = {
+    ...about,
+    id: "money",
+    text: "The money arrived",
+    at: "2020-01-01T00:00:00.000Z",
+    talk: { id: "update:money", news: "replied" },
+  };
+  const others = ["The rig is up", "The recap is cut"].map((text, index) => ({
+    ...about,
+    id: `other-${index}`,
+    text,
+    // Good to know holds the last three days.
+    at: new Date(performance.timeOrigin - index * 60_000).toISOString(),
+  }));
+  let list: readonly object[] = [answered, ...others];
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({ rows: [], updates: list, more: 0 } as never),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () => Effect.succeed({ item: null } as never));
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1280, 800);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  const titles = () =>
+    Array.from(
+      document.querySelectorAll("[data-testid=inbox-list] [data-inbox-line]"),
+      (line) => line.querySelector("[dir=auto]")?.textContent,
+    );
+  await page.getByRole("button", { name: /^The money arrived/ }).click();
+  const seen = () =>
+    dispatchedCommands().filter((command) => JSON.stringify(command).includes('"type":"seen"'));
+  await vi.waitFor(() => expect(JSON.stringify(seen())).toContain('"requestId":"update:money"'));
+
+  // Under the pointer nothing in the list moves, so it has to be somewhere else.
+  const point = (name: string) => userEvent.hover(page.getByRole("heading", { name }));
+  await point("The money arrived");
+  const late = {
+    ...others[1]!,
+    id: "late",
+    text: "The doors open late",
+    at: "2020-01-02T00:00:00.000Z",
+  };
+  list = [
+    { ...answered, talk: { id: "update:money" } },
+    ...others,
+    { ...late, talk: { id: "update:late", news: "replied" } },
+  ];
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await vi.waitFor(() =>
+    expect(titles()).toEqual([
+      "The doors open late",
+      "The money arrived",
+      "The rig is up",
+      "The recap is cut",
+    ]),
+  );
+  expect(seen()).toHaveLength(1);
+
+  // Older than what is good to know, it goes to the quiet ones.
+  await page.getByRole("button", { name: /^The rig is up/ }).click();
+  await point("The rig is up");
+  await vi.waitFor(() =>
+    expect(titles()).toEqual(["The doors open late", "The rig is up", "The recap is cut"]),
+  );
+});

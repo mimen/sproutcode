@@ -38,6 +38,24 @@ export const forkInboxUpdateItem = (update: ForkInboxUpdateEntry) => ({
 export const forkInboxUpdateTalkId = (update: ForkInboxUpdateEntry) =>
   forkInboxEntryId(forkInboxUpdateItem(update));
 
+/**
+ * The updates with the one on screen still marked as answered. Opening it tells the server that the
+ * answer was read, and it would leave from under the reader. It moves once something else is open.
+ */
+export const holdForkUpdateNews = (
+  updates: readonly ForkInboxUpdateEntry[],
+  open: ForkInboxUpdateEntry | null,
+): readonly ForkInboxUpdateEntry[] => {
+  const talk = open?.talk;
+  if (!talk?.news) return updates;
+  const id = forkInboxUpdateTalkId(open!);
+  return updates.map((update) =>
+    forkInboxUpdateTalkId(update) === id && !update.talk?.waitingSince && !update.talk?.news
+      ? { ...update, talk }
+      : update,
+  );
+};
+
 type Standing = "quiet" | "more" | "plain";
 
 /** The last word on each kind counts. Less of a kind goes for every bot, lower priority for one. */

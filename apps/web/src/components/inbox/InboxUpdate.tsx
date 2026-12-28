@@ -54,6 +54,7 @@ import { InboxTalk } from "./InboxTalk";
 import { type InboxUpdateDone, setInboxUpdateDone } from "./inboxUpdateDone";
 import { InboxUpdateDetail } from "./InboxUpdateDetail";
 import type { InboxActions } from "./useInboxActions";
+import { useInboxSeen } from "./useInboxSeen";
 
 type Bots = ReturnType<typeof useInboxBots>;
 type Choice = InboxUpdateDone["choice"];
@@ -204,6 +205,8 @@ export function InboxUpdate(props: {
     exchange.latest.some(({ from }) => from !== "user") &&
     exchange.latest.every((said) => said.outgoing === undefined);
   const working = exchange.workingSince !== null;
+
+  useInboxSeen(item, actions);
 
   const shownAt = useRef(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the clock when another update, or newer news of this one, reaches the screen

@@ -61,7 +61,7 @@ import {
   Undo2Icon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 
@@ -109,6 +109,7 @@ import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
+import { useInboxSeen } from "./useInboxSeen";
 import { useThreadCwd } from "./useThreadCwd";
 
 type Bots = ReturnType<typeof useInboxBots>;
@@ -390,12 +391,7 @@ export function InboxReportLink(props: { report: string; onOpen: () => void }) {
 export function InboxItem(props: InboxItemProps) {
   const { entry, detail } = props;
   const item = detail?.item;
-  const news = entry.talk?.news;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, however it got there
-  useEffect(() => {
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new entry object
-    if (news) void props.actions.seen(entry);
-  }, [entry.environmentId, entry.threadId, entry.key, news]);
+  useInboxSeen(entry, props.actions);
   if (entry.type === "wait") return <OtherItem {...props} item={null} />;
   if (!detail) return <LoadingItem {...props} />;
   if (item?.type === "user_input_request")

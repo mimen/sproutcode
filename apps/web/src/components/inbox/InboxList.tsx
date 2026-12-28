@@ -395,6 +395,8 @@ export function InboxList(props: {
   const lines = holds
     ? holdForkInboxStream(held.lines, inbox.open, [
         ...placed.goodToKnow,
+        // Read, it only moves on to the quiet ones. That is not the same as dealt with.
+        ...placed.quiet.filter(({ lowered }) => !lowered),
         ...[...placed.today, ...placed.later].flatMap(({ updates }) => updates),
       ])
     : fresh;

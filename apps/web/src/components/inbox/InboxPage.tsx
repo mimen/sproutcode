@@ -32,6 +32,7 @@ import {
 import { forkInboxStream } from "@t3tools/client-runtime/state/fork-inbox-stream";
 import {
   forkInboxUpdateTalkId,
+  holdForkUpdateNews,
   placeForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -203,7 +204,10 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const placed = placeForkInbox(
     {
       open: visible,
-      updates: searchInboxUpdates(shown.updates, bots, words),
+      updates: holdForkUpdateNews(
+        searchInboxUpdates(shown.updates, bots, words),
+        selection?.type === "update" ? selection.update : null,
+      ),
       verdicts: inbox.verdicts,
     },
     inbox.nowMs,
@@ -317,6 +321,8 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       (other) => forkInboxUpdateTalkId(other) === forkInboxUpdateTalkId(picked),
     ) ??
       picked);
+  // An answer that arrives while it is open holds its place as one that was there before.
+  if (update?.talk?.news && update.talk.news !== picked?.talk?.news) showUpdate(update);
   const updateNext = update && nextAfter(forkInboxUpdateTalkId(update));
   const readQuiet = () => {
     const read = placed.quiet;

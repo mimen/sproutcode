@@ -22,6 +22,7 @@ import { inboxSession } from "./inboxSession";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
+import { useInboxSeen } from "./useInboxSeen";
 
 type OpenRequest = Extract<ForkInboxBriefingRequest, { state: "open" }>;
 type ClosedRequest = Extract<ForkInboxBriefingRequest, { state: "closed" }>;
@@ -144,12 +145,7 @@ function OpenCard(props: {
   });
   const card = useRef<HTMLElement>(null);
   const { single, answers } = question;
-  const { news } = entry.talk ?? {};
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, as its own page does
-  useEffect(() => {
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new entry object
-    if (news) void props.actions.seen(entry);
-  }, [entry.environmentId, entry.threadId, entry.key, news]);
+  useInboxSeen(entry, props.actions);
   const { outgoing } = question.exchange.latest.at(-1) ?? {};
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- what the user just wrote is drawn under the card, which can be past the end of the page
   useEffect(() => {
