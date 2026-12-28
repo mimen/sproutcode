@@ -2211,6 +2211,7 @@ const OrchestrationV2SecretRequestFields = {
   delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
   fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
   secretStatus: OrchestrationV2SecretRequestStatus,
+  ...Fork.SecretCardFields, // fork: secure-cards
 } as const;
 
 export const OrchestrationV2LinkRequestStatus = Schema.Literals([

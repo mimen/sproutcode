@@ -36,6 +36,7 @@ import {
 import { ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
 import { OrchestrationV2MessageSender } from "./forkMessageSender.ts";
+import { ForkSecretCardCommand, ForkSecretCardFields } from "./forkSecretCards.ts";
 import { ForkTitleCheck, ForkTitleCheckCommand } from "./forkTitleDrift.ts";
 import { ForkTodayInput } from "./forkToday.ts";
 import { ForkBotUpdateSent } from "./forkUpdates.ts";
@@ -106,11 +107,14 @@ export const InboxItemFields = {
 
 export const CommaDraftFields = { ...ForkCommaDraftFields, ...ForkInboxTalkFields };
 
+export const SecretCardFields = ForkSecretCardFields;
+
 /** Commands only the server sends itself. */
 export const InternalCommands = [
   ForkInboxCommand,
   ForkCommaDraftRecordCommand,
   ForkTitleCheckCommand,
+  ForkSecretCardCommand,
 ] as const;
 
 /** Commands clients may send. */

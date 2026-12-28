@@ -1,5 +1,6 @@
 import { pendingReportItems } from "./ForkBotQuestions.ts"; // fork: inbox
 import * as ForkShell from "./ForkBotsShell.ts"; // fork: bots
+import { isStandingSecretCard, standingSecretCard } from "./ForkSecretCards.ts"; // fork: secure-cards
 import { forkLimitRecoveryThread } from "./forkLimitRecoveryParentGuard.ts"; // fork: live-turn-guard
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
@@ -1934,6 +1935,7 @@ type ShellThreadRow = {
   readonly blocking_failure_payload_json: string | null;
   readonly pending_request_payload_json: string | null;
   readonly pending_secret_request_payload_json: string | null;
+  readonly standing_secret_card_payload_json: string | null; // fork: secure-cards
   readonly pending_link_request_payload_json: string | null;
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
@@ -2558,7 +2560,7 @@ function secretRequestAsPendingInput(
     id: RuntimeRequestId.make(item.id),
     kind: "user_input",
     createdAt: item.startedAt ?? item.updatedAt,
-    blocking: true,
+    blocking: !isStandingSecretCard(item), // fork: secure-cards
     userOnly: true,
   };
 }
@@ -2578,6 +2580,7 @@ const waitsOnUser = (
   (item.type === "link_request" &&
     linkCardStillAsks(item, latestUserAuthoredMessageAt) &&
     linkCardStillAsks(item, latestCompletedRunRequestedAt)) ||
+  isStandingSecretCard(item) || // fork: secure-cards
   (item.type === "secret_request" && item.runId !== null && liveRunIds.has(item.runId));
 
 const linkCardStillAsks = (item: OrchestrationV2TurnItem, movedOnAt: DateTime.Utc | null) =>
@@ -13596,6 +13599,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ORDER BY secret.updated_at DESC, secret.turn_item_id DESC
                 LIMIT 1
               ) AS pending_secret_request_payload_json,
+              ${standingSecretCard(sql)} AS standing_secret_card_payload_json, -- fork: secure-cards
               (
                 SELECT link.payload_json
                 FROM orchestration_v2_projection_turn_items link
@@ -14062,6 +14066,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 SELECT 1 FROM orchestration_v2_projection_runtime_requests request
                 WHERE request.thread_id = t.thread_id AND request.status = 'pending'
               )
+              AND ${standingSecretCard(sql)} IS NULL -- fork: secure-cards
               AND NOT EXISTS (
                 SELECT 1 FROM orchestration_v2_projection_turn_items link
                   INDEXED BY orchestration_v2_projection_turn_items_waiting_link_idx
@@ -14306,6 +14311,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           row.pending_secret_request_payload_json === null
             ? null
             : yield* decodeTurnItemPayload(row.pending_secret_request_payload_json),
+          // fork: secure-cards
+          row.standing_secret_card_payload_json === null
+            ? null
+            : yield* decodeTurnItemPayload(row.standing_secret_card_payload_json),
           row.pending_link_request_payload_json === null
             ? null
             : yield* decodeTurnItemPayload(row.pending_link_request_payload_json),

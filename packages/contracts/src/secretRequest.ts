@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { ForkSecretAnswerFields } from "./forkSecretCards.ts"; // fork: secure-cards
 import { SecretReference } from "./secretReference.ts";
 
 /** The http(s) page a secret card may open, or null for anything else. */
@@ -18,6 +19,7 @@ export function secretRequestPageUrl(value: string): URL | null {
 export const SecretRequestAnswerInput = Schema.Struct({
   threadId: ThreadId,
   turnItemId: TurnItemId,
+  ...ForkSecretAnswerFields, // fork: secure-cards
   answer: Schema.Union([
     Schema.Struct({ type: Schema.Literal("save"), secret: TrimmedNonEmptyString }),
     /** A request with `fields`: one value per field name; an optional field left empty is omitted. */
@@ -62,6 +64,8 @@ const SECRET_REQUEST_FAILURE_MESSAGES = {
   already_answered: "This secret request was already answered.",
   fields_mismatch: "This request asks for different values. Update the app and try again.",
   agent_stopped: "The agent that asked has stopped, so this secret can't be used.",
+  closed: "This request is closed. The agent no longer waits for it.", // fork: secure-cards
+  changed: "The agent changed this request. Check it and answer again.", // fork: secure-cards
   store_failed: "Could not store the secret.",
   reference_unreadable: "Could not read the secret from the secret provider.",
   record_failed: "Saved the secret, but could not update the request.",

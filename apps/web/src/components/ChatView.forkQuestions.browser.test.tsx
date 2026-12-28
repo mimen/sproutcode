@@ -388,7 +388,19 @@ it("typed words leave a request open with its agent, whose reply brings it back"
 it("the Requests box lists what the thread asks, goes to each, and hands over to the composer", async () => {
   await page.viewport(1440, 900);
   const name = "requests-box";
-  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue"]);
+  const { asks, thread: asking } = threadAskingAbout(name, ["Fee", "Venue"]);
+  const { questions: _asked, requestId: _request, responseMode: _mode, ...asked } = asks[0]!.item;
+  const secret = {
+    ...asked,
+    id: TurnItemId.make("turn-item:secret-request:venue"),
+    ordinal: 9,
+    type: "secret_request" as const,
+    label: "Venue login",
+    reason: "To book the hall.",
+    secretStatus: "pending" as const,
+    forkRevision: 1,
+  };
+  const thread = { ...asking, items: [...asking.items, secret] };
   const row = (key: string, title: string, extra: object = {}) => ({
     key,
     threadId: thread.id,
@@ -404,6 +416,7 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
       rows: [
         row(asks[0]!.item.requestId, "Settle the fee"),
         row(asks[1]!.item.requestId, "Pick the venue"),
+        row(secret.id, "Enter Venue login", { type: "secret", category: "access" }),
         row("reported", "Read the report", { reported: true }),
         row("elsewhere", "Another thread asks", { threadId: "elsewhere" }),
       ],
@@ -423,8 +436,8 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   // Tests share one machine's list, which an earlier one may have read.
   await refreshForkInbox(ENVIRONMENT_ID);
   const box = page.getByRole("region", { name: "Requests" });
-  // Three of the four: the last belongs to another thread.
-  await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(3);
+  // Four of the five: the last belongs to another thread.
+  await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(4);
 
   const inView = (topic: string) => {
     const passage = document.querySelector(`[data-fork-request$=":${topic}"]`);
@@ -437,10 +450,22 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
   await expect.element(openRequest("Fee")).toBeVisible();
   await vi.waitFor(() => expect(inView("Fee")).toBe(true));
+  // A secure card is answered where it is, so its line has to lead there.
+  await userEvent.click(box.getByRole("button", { name: /Enter Venue login/ }));
+  await expect.element(page.getByText("Answer it in the chat")).toBeVisible();
+  await vi.waitFor(() => {
+    const card = document.querySelector('form[data-v2-item-type="secret_request"]');
+    const { top, bottom } = card!.getBoundingClientRect();
+    const composer = page.getByRole("button", { name: "Submit message" }).element();
+    expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeLessThan(composer.closest("form")!.getBoundingClientRect().top);
+  });
+  await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
 
   await page.viewport(900, 900);
   await expect.element(box).not.toBeInTheDocument();
-  // The whole list is still within reach: the third is only in the Inbox.
+  // The whole list is still within reach: back past the secure card is one that is only in the Inbox.
+  await userEvent.click(page.getByRole("button", { name: "Previous request" }));
   await userEvent.click(page.getByRole("button", { name: "Previous request" }));
   await expect.element(page.getByRole("link", { name: "Open in Inbox" })).toBeVisible();
   await page.viewport(1440, 900);

@@ -4,6 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { openSecretCard } from "./ForkSecretCards.ts";
 
 it.effect(
   "uses indexed searches (no full table scans) for ForkBotLimits and ForkBotQuestions queries",
@@ -76,24 +77,20 @@ it.effect(
       const readSecretsPlan = yield* explain(sql`
         WITH pending AS (
           SELECT i.thread_id, i.turn_item_id, i.ordinal
-          FROM orchestration_v2_projection_runs r
-          CROSS JOIN orchestration_v2_projection_turn_items i
-            ON i.thread_id = r.thread_id AND i.run_id = r.run_id
-            AND i.type = 'secret_request' AND i.status = 'waiting'
-          JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-          WHERE r.status IN ('queued','preparing','starting','running','waiting')
-            AND r.status IN ('preparing','starting','running','waiting')
-            AND json_extract(i.payload_json,'$.secretStatus')='pending'
+          FROM orchestration_v2_projection_turn_items i INDEXED BY fork_turn_items_waiting_secret_idx
+          CROSS JOIN orchestration_v2_projection_runs run ON run.run_id = i.run_id
+          JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
+          WHERE i.type = 'secret_request' AND i.status = 'waiting' AND ${openSecretCard(sql)}
             AND t.archived_at IS NULL AND t.deleted_at IS NULL
         )
         SELECT thread_id AS "threadId", turn_item_id AS "turnItemId" FROM pending
         WHERE thread_id IN (SELECT DISTINCT thread_id FROM pending ORDER BY thread_id LIMIT 50)
         ORDER BY thread_id, ordinal, turn_item_id
       `);
-      assert.isFalse(readSecretsPlan.includes("SCAN i"), readSecretsPlan);
       assert.isTrue(
-        readSecretsPlan.includes("orchestration_v2_projection_runs_recovery_idx"),
+        readSecretsPlan.includes("fork_turn_items_waiting_secret_idx"),
         readSecretsPlan,
       );
+      assert.isFalse(readSecretsPlan.includes("SCAN run"), readSecretsPlan);
     }).pipe(Effect.provide(Sqlite.layerMemory)),
 );
