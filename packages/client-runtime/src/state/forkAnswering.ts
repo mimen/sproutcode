@@ -127,3 +127,23 @@ export function isShortContext(context: string | undefined): boolean {
 /** What goes out for a choice and the words typed beside it. */
 export const choiceWithWords = (picked: readonly string[], words: string) =>
   [picked.join(", "), words.trim()].filter(Boolean).join("\n\n");
+
+/** The other way round: what was picked, then the words. All of it is words when nothing was picked. */
+export function splitChoice(
+  question:
+    | {
+        readonly options: readonly {
+          readonly label: string;
+          readonly value?: string | undefined;
+        }[];
+        readonly multiSelect?: boolean | undefined;
+      }
+    | undefined,
+  answer: string,
+): readonly string[] {
+  const [first = "", ...rest] = answer.split("\n\n");
+  const values = question?.options.map((option) => option.value ?? option.label) ?? [];
+  const picked = question?.multiSelect && !values.includes(first) ? first.split(", ") : [first];
+  if (!picked.every((value) => values.includes(value))) return [answer];
+  return rest.length > 0 ? [...picked, rest.join("\n\n")] : picked;
+}

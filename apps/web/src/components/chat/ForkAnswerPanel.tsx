@@ -35,7 +35,11 @@ export function ForkAnswerPanel({ questions }: { questions: Questions }) {
         <>
           <Notice questions={questions} />
           {request && current?.onComposer ? (
-            <Question key={request.questions[0]!.id} questions={questions} request={request} />
+            <ForkAnswerQuestion
+              key={request.questions[0]!.id}
+              questions={questions}
+              request={request}
+            />
           ) : (
             current && <Elsewhere item={current} />
           )}
@@ -180,7 +184,29 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
-function Question({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+/** The question, its options and what of it goes out. The Inbox page draws the same one. */
+export function ForkAnswerQuestion({
+  questions,
+  request,
+  readingContext = false,
+  ...props
+}: {
+  questions: Pick<
+    Questions,
+    | "threadRef"
+    | "cwd"
+    | "canOperate"
+    | "conflict"
+    | "supportsAttachments"
+    | "onPick"
+    | "onSendPicked"
+  >;
+  request: PendingUserInput;
+  /** The page around it shows the context, however short. */
+  readingContext?: boolean;
+  /** Whether the box shows words that would go out, where that is not all the draft holds. */
+  hasWords?: boolean;
+}) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
   const question = request.questions[0]!;
@@ -192,11 +218,12 @@ function Question({ questions, request }: { questions: Questions; request: Pendi
   });
   const draft = drafts[question.id];
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
-  const hasWords = Boolean(draft?.customAnswer?.trim());
+  const hasWords = props.hasWords ?? Boolean(draft?.customAnswer?.trim());
   return (
     <>
       <ComposerPendingUserInputPanel
         forkBare
+        forkReadingContext={readingContext}
         pendingUserInputs={[{ ...request, dismissible: false }]}
         cwd={questions.cwd}
         threadRef={threadRef}

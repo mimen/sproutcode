@@ -168,3 +168,24 @@ export function forkInboxUndoesIn(
   const done = last?.closes.map((id) => submitted.get(id)).find(Boolean);
   return done !== undefined && forkInboxBriefingHas(briefing, done.about);
 }
+
+/**
+ * The question of a report to answer after `id`: the next one down that the reply box takes, and
+ * after the last one the first that was passed over. One that its bot is working on is left alone.
+ */
+export function nextForkReportRequest(
+  requests: readonly ForkInboxBriefingRequest[],
+  id: string,
+  takes: (question: OrchestrationV2UserInputQuestion) => boolean,
+): string | null {
+  const at = requests.findIndex((request) => request.id === id);
+  const next = [...requests.slice(at + 1), ...requests.slice(0, Math.max(at, 0))].find(
+    (request) =>
+      request.state === "open" &&
+      request.current &&
+      request.item.forkTalk?.waitingSince === undefined &&
+      request.item.questions.length === 1 &&
+      takes(request.item.questions[0]!),
+  );
+  return next?.id ?? null;
+}

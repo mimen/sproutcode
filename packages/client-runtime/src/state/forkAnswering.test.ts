@@ -3,10 +3,12 @@ import { expect, it } from "vite-plus/test";
 
 import {
   type Answering,
+  choiceWithWords,
   followAnswering,
   isShortContext,
   NOT_ANSWERING,
   openAnswering,
+  splitChoice,
   stepAnswering,
 } from "./forkAnswering.ts";
 
@@ -60,4 +62,16 @@ it.each([
   ["See https://example.com", false],
 ])("%s is short: %s", (text, short) => {
   expect(isShortContext(text)).toBe(short);
+});
+
+it("reads a choice and the words sent with it apart again, and leaves typed words whole", () => {
+  const options = [{ label: "Email" }, { label: "Stories" }, { label: "Grid, twice" }];
+  const both = choiceWithWords(["Email"], "From noon.\n\nNot before.");
+  expect(splitChoice({ options }, both)).toEqual(["Email", "From noon.\n\nNot before."]);
+  expect(splitChoice({ options }, "Grid, twice")).toEqual(["Grid, twice"]);
+  expect(
+    splitChoice({ options, multiSelect: true }, choiceWithWords(["Email", "Stories"], "Today")),
+  ).toEqual(["Email", "Stories", "Today"]);
+  const typed = "Neither.\n\nEmail";
+  expect(splitChoice({ options }, typed)).toEqual([typed]);
 });

@@ -626,7 +626,7 @@ it("the second click of a double click on an answer never sends the draft that o
   await refreshForkInbox(ENVIRONMENT_ID);
   await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
   await page.getByRole("button", { name: /^Hold it/ }).click();
-  const answer = page.getByRole("button", { name: "Answer", exact: true });
+  const answer = page.getByRole("button", { name: "Send reply" });
   await expect.element(answer).toBeEnabled();
   const endGuard = clickHoldingGuard(answer);
 
@@ -639,6 +639,118 @@ it("the second click of a double click on an answer never sends the draft that o
   // Ended by hand too, so it holds back no click of another test.
   clickHoldingGuard(send)();
   expect(waiting()).toEqual(["answer", "send"]);
+});
+
+it("the Inbox page answers on the reply box, as a thread does", async () => {
+  const thread = threadWithHistory("inbox-answers", 1);
+  const { messageId: _message, ...item } = thread.items[0] as Record<string, unknown>;
+  const asked = {
+    slot: { title: "Fill the support slot", options: ["Leila", "Nobody"], forkFacts: {} },
+    price: { title: "Set the door price", options: ["Thirty", "Forty"] },
+    code: {
+      title: "Ship the checkout fix",
+      options: ["Ship it", "Not yet"],
+      forkFacts: { pullRequest: { host: "github.com", repository: "a/b", number: 1, ships: [] } },
+    },
+  };
+  type Key = keyof typeof asked;
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: Object.entries(asked).map(([key, { title }], index) => ({
+        threadId: thread.id,
+        botId: "bot",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        due: `2020-01-0${index + 1}`,
+        key,
+        title,
+        type: "question",
+        version: "1",
+        category: "decision",
+      })),
+      updates: [],
+      more: 0,
+    } as never),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
+    Effect.succeed({
+      responseCapability: "message",
+      talks: true,
+      item: {
+        ...item,
+        id: key,
+        type: "user_input_request",
+        requestId: key,
+        status: "waiting",
+        completedAt: null,
+        responseMode: "message",
+        questions: [
+          {
+            id: "decision-1",
+            header: `About ${key}`,
+            question: `What about ${key}?`,
+            forkContext: `Context of ${key}.`,
+            forkRevision: 1,
+            forkFacts: { confirm: false },
+            ...asked[key as Key],
+            options: asked[key as Key].options.map((label) => ({ label, description: label })),
+          },
+        ],
+      },
+    } as never),
+  );
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(1280, 800);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  const session = () => appAtomRegistry.get(inboxSession.stateAtom);
+  // The session outlives a test, so only this thread's count.
+  const answers = () =>
+    [...session().submitted]
+      .filter(([version]) => version.includes(thread.id))
+      .flatMap(([, sent]) => sent.answers ?? []);
+  const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
+  const option = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}`) });
+  const send = page.getByRole("button", { name: "Send reply" });
+  const write = async (words: string) => {
+    await userEvent.click(page.getByTestId("composer-editor"));
+    await userEvent.keyboard(words);
+  };
+
+  await page.getByRole("button", { name: /^Fill the support slot/ }).click();
+  await expect.element(page.getByText("What about slot?")).toBeVisible();
+  // A short context is the page's to show, not the box's as well.
+  expect(page.getByText("Context of slot.").elements()).toHaveLength(1);
+  await expect.element(send).toBeDisabled();
+  await option("Leila").click();
+  await write("For an hour");
+  await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();
+  await send.click();
+  await expect.element(page.getByText("What about price?")).toBeVisible();
+  expect(answers()).toEqual([{ "decision-1": "Leila\n\nFor an hour" }]);
+
+  await settled();
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
+  expect(answers()).toEqual([]);
+
+  // Its agent said that a pick is enough.
+  await settled();
+  await page.getByRole("button", { name: /^Set the door price/ }).click();
+  await option("Forty").click();
+  await expect.element(page.getByText("What about code?")).toBeVisible();
+  expect(answers()).toEqual([{ "decision-1": "Forty" }]);
+
+  // Words never approve a pull request.
+  await settled();
+  await option("Ship it").click();
+  await write("Rename it first");
+  await expect
+    .element(page.getByText("Only your words go out. Ship it is not sent."))
+    .toBeVisible();
+  await send.click();
+  await vi.waitFor(() => expect(session().outgoing.at(-1)?.text).toBe("Rename it first"));
+  expect(answers()).toEqual([{ "decision-1": "Forty" }]);
 });
 
 it("an answered update is read once it opens, and keeps its place until something else is open", async () => {
