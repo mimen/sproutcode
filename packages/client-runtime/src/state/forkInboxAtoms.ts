@@ -345,8 +345,13 @@ export function viewForkInbox(
             ),
         )
       : entries;
+  const leaving = closed.size
+    ? entries.filter((entry) => closed.has(forkInboxVersionId(entry)))
+    : [];
   return {
     ...splitForkInbox(kept, nowMs, held),
+    /** Closed here, and still open on its machine until that is confirmed. */
+    ...(leaving.length ? { leaving } : {}),
     ...(issues ? { issues } : {}),
     updates: closed.size
       ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
