@@ -1,6 +1,8 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createSidebarSortingStrategy } from "./Sidebar.drag";
+import { listsInNeedsYou } from "./Sidebar.forkNeedsYou.logic";
 import {
   resolveSidebarDropTarget,
   sidebarListItemId,
@@ -65,4 +67,18 @@ describe("Needs you while dragging", () => {
     expect(transform("waiting")).toMatchObject({ y: 0, scaleY: 1 });
     expect(transform("pinned")?.y).toBeGreaterThan(0);
   });
+});
+
+it("keeps a row in the section its rename began in when it starts or stops waiting", () => {
+  const thread = (waiting: boolean) => ({
+    environmentId: EnvironmentId.make("local"),
+    id: ThreadId.make("renamed"),
+    hasPendingApprovals: waiting,
+    hasPendingUserInput: false,
+    runtime: null,
+  });
+  const held = (section: SidebarSection) => listsInNeedsYou({ key: "local:renamed", section });
+  expect(listsInNeedsYou(null)(thread(true))).toBe(true);
+  expect(held("needs")(thread(false))).toBe(true);
+  expect(held("active")(thread(true))).toBe(false);
 });

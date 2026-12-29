@@ -509,6 +509,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/secretRequest.ts` | secure-cards: an answer names the version of the card it is for |
 | `packages/contracts/src/secretRequest.ts` | secure-cards: the version an answer is for, and two refusals; access-card: the answer without a value |
 | `apps/mobile/src/features/threads/useSecurePastedKeys.ts` | access-card: pasted keys fill `ForkAccessCard` |
+| `evals/mcp-tool-use/cases/secrets.ndjson` | access-card: a declined card's case, graded from when the agent hears of it |
 | `evals/mcp-tool-use/secret-grading.ts` | access-card: a decline counts from when the agent hears of it |
 | `evals/mcp-tool-use/secret-grading.test.ts` | access-card: a decline counts from when the agent hears of it |
 | `scripts/mobile-native-client.ts` | branding: use `SproutCodeDev` workspace, scheme, and `.app` artifact name for the rebranded Expo iOS dev client |

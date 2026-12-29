@@ -179,7 +179,19 @@ function ForkQuestionDismiss(props: ComponentProps<typeof ComposerBanner.Dismiss
 /** A card in the conversation shows all its options at once. */
 function ForkQuestionScroll(props: ComponentProps<typeof ComposerBanner.Scroll>) {
   const inline = use(ForkQuestionContext)?.inline === true;
-  return <ComposerBanner.Scroll {...props} {...(inline ? { className: "max-h-none" } : {})} />;
+  return (
+    <ComposerBanner.Scroll {...props} className={cn(props.className, inline && "max-h-none")} />
+  );
+}
+
+function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
+  const inline = use(ForkQuestionContext)?.inline === true;
+  return (
+    <ComposerBanner.ScrollGroup
+      {...props}
+      className={cn(props.className, inline && "max-h-none")}
+    />
+  );
 }
 
 const ForkQuestionBanner = {
@@ -187,6 +199,7 @@ const ForkQuestionBanner = {
   Content: ForkQuestionTitle,
   Dismiss: ForkQuestionDismiss,
   Scroll: ForkQuestionScroll,
+  ScrollGroup: ForkQuestionScrollGroup,
 };
 
 /** The question's text, or the longer context an agent gave with it. */
