@@ -382,19 +382,53 @@ export function forkInboxBatchLines<T extends ForkInboxEntry>(
   return lines;
 }
 
-/** Builds a cross-bot homogeneous batch for 2+ Queue updates (`good-to-know`). */
-export function makeForkInboxUpdateBatch(
+export type ForkInboxUpdateSegment =
+  | { readonly type: "update"; readonly update: ForkInboxUpdateEntry }
+  | { readonly type: "batch"; readonly batch: ForkInboxUpdateBatch };
+
+/**
+ * Clusters contiguous runs of 2+ plain updates into homogeneous update batches while keeping
+ * answered (`talk.news`) and waiting (`talk.waitingSince`) updates directly visible.
+ */
+export function clusterForkInboxUpdates(
   groupKey: string,
   updates: readonly ForkInboxUpdateEntry[],
-): ForkInboxUpdateBatch | null {
-  if (updates.length < 2) return null;
-  return {
-    id: `batch:${groupKey}:updates:all:0`,
-    kind: "updates",
-    groupKey,
-    updates,
-    sources: uniqueSources(updates),
-  };
+): readonly ForkInboxUpdateSegment[] {
+  const segments: ForkInboxUpdateSegment[] = [];
+  let occurrence = 0;
+  let index = 0;
+  while (index < updates.length) {
+    const update = updates[index]!;
+    if (update.talk?.news !== undefined || update.talk?.waitingSince !== undefined) {
+      segments.push({ type: "update", update });
+      index += 1;
+      continue;
+    }
+    const run: ForkInboxUpdateEntry[] = [update];
+    let next = index + 1;
+    while (next < updates.length) {
+      const candidate = updates[next]!;
+      if (candidate.talk?.news !== undefined || candidate.talk?.waitingSince !== undefined) break;
+      run.push(candidate);
+      next += 1;
+    }
+    if (run.length >= 2) {
+      segments.push({
+        type: "batch",
+        batch: {
+          id: `batch:${groupKey}:updates:all:${occurrence++}`,
+          kind: "updates",
+          groupKey,
+          updates: run,
+          sources: uniqueSources(run),
+        },
+      });
+    } else {
+      segments.push({ type: "update", update });
+    }
+    index = next;
+  }
+  return segments;
 }
 
 export interface BatchMemberRef {

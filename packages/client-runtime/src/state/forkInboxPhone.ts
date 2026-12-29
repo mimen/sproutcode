@@ -34,6 +34,7 @@ import {
   canDismissForkInboxEntry,
   canSnoozeForkInboxEntry,
   canStartForkInboxThread,
+  clusterForkInboxUpdates,
   type ForkInboxBatchLine,
   forkInboxBatchLines,
   type ForkInboxEntry,
@@ -45,7 +46,6 @@ import {
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
   groupForkInbox,
-  makeForkInboxUpdateBatch,
 } from "./forkInboxList.ts";
 import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
@@ -302,11 +302,13 @@ export function forkInboxPhoneLines(
   const plain = !options.searching && !options.quickOnly;
   const less = forkInboxStandingLess(inbox.updates, options.less);
   const allUpdates = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
-  const updateBatch =
+  const updateSegments =
     options.expandedBatches !== undefined && !less
-      ? makeForkInboxUpdateBatch("phone-updates", allUpdates)
+      ? clusterForkInboxUpdates("phone-updates", allUpdates)
       : null;
-  const [first, ...rest] = updateBatch ? [] : allUpdates;
+  const hasBatchedUpdates =
+    updateSegments !== null && updateSegments.some((segment) => segment.type === "batch");
+  const [first, ...rest] = hasBatchedUpdates ? [] : allUpdates;
   const asides = (["bots", "snoozed", "waiting"] as const).filter(
     (id) => plain && inbox[id].length > 0,
   );
@@ -325,38 +327,49 @@ export function forkInboxPhoneLines(
           unfolded: options.unfolded,
           fold: !options.searching,
         });
-  const updateLines: readonly ForkInboxPhoneLine[] = updateBatch
-    ? (() => {
-        const open = options.expandedBatches!.has(updateBatch.id);
+  const updateLines: readonly ForkInboxPhoneLine[] = hasBatchedUpdates
+    ? updateSegments!.flatMap((segment, index): readonly ForkInboxPhoneLine[] => {
+        if (segment.type === "update") {
+          return [
+            {
+              type: "update" as const,
+              id: forkInboxUpdateId(segment.update),
+              update: segment.update,
+              last: index === updateSegments!.length - 1,
+            },
+          ];
+        }
+        const { batch } = segment;
+        const open = options.expandedBatches!.has(batch.id);
         return [
           {
             type: "update-batch-header" as const,
-            id: updateBatch.id,
-            batch: updateBatch,
-            count: updateBatch.updates.length,
+            id: batch.id,
+            batch,
+            count: batch.updates.length,
             open,
           },
           ...(open
             ? [
-                ...updateBatch.updates.map((update) => ({
+                ...batch.updates.map((update) => ({
                   type: "update-batch-entry" as const,
                   id: forkInboxUpdateTalkId(update),
-                  batchId: updateBatch.id,
+                  batchId: batch.id,
                   update,
                 })),
-                ...(options.selectedBatchIds?.has(updateBatch.id)
+                ...(options.selectedBatchIds?.has(batch.id)
                   ? [
                       {
                         type: "update-batch-bar" as const,
-                        id: `${updateBatch.id}:bar`,
-                        batch: updateBatch,
+                        id: `${batch.id}:bar`,
+                        batch,
                       },
                     ]
                   : []),
               ]
             : []),
         ];
-      })()
+      })
     : [
         ...(first
           ? [

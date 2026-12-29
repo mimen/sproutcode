@@ -1,10 +1,10 @@
 import {
+  clusterForkInboxUpdates,
   type ForkInboxBatchLine,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxUpdateBatchLine,
   type ForkInboxUpdateEntry,
-  makeForkInboxUpdateBatch,
 } from "./forkInboxList.ts";
 import {
   type ForkInboxPlaced,
@@ -56,9 +56,9 @@ export function forkInboxStream<T extends ForkInboxEntry>(
       updates,
     ]),
   );
-  const updateBatch =
+  const updateSegments =
     options.expandedBatches !== undefined
-      ? makeForkInboxUpdateBatch(FORK_GOOD_TO_KNOW, placed.goodToKnow)
+      ? clusterForkInboxUpdates(FORK_GOOD_TO_KNOW, placed.goodToKnow)
       : null;
   const good: readonly ForkInboxStreamLine<T>[] = placed.goodToKnow.length
     ? [
@@ -68,38 +68,40 @@ export function forkInboxStream<T extends ForkInboxEntry>(
           key: FORK_GOOD_TO_KNOW,
           count: placed.goodToKnow.length,
         },
-        ...(updateBatch
-          ? (() => {
-              const open = options.expandedBatches!.has(updateBatch.id);
+        ...(updateSegments
+          ? updateSegments.flatMap((segment): readonly ForkInboxStreamLine<T>[] => {
+              if (segment.type === "update") return [updateLine(segment.update)];
+              const { batch } = segment;
+              const open = options.expandedBatches!.has(batch.id);
               return [
                 {
                   type: "update-batch-header" as const,
-                  id: updateBatch.id,
-                  batch: updateBatch,
-                  count: updateBatch.updates.length,
+                  id: batch.id,
+                  batch,
+                  count: batch.updates.length,
                   open,
                 },
                 ...(open
                   ? [
-                      ...updateBatch.updates.map((update) => ({
+                      ...batch.updates.map((update) => ({
                         type: "update-batch-entry" as const,
                         id: forkInboxUpdateTalkId(update),
-                        batchId: updateBatch.id,
+                        batchId: batch.id,
                         update,
                       })),
-                      ...(options.selectedBatchIds?.has(updateBatch.id)
+                      ...(options.selectedBatchIds?.has(batch.id)
                         ? [
                             {
                               type: "update-batch-bar" as const,
-                              id: `${updateBatch.id}:bar`,
-                              batch: updateBatch,
+                              id: `${batch.id}:bar`,
+                              batch,
                             },
                           ]
                         : []),
                     ]
                   : []),
               ];
-            })()
+            })
           : placed.goodToKnow.map((update) => updateLine(update))),
       ]
     : [];

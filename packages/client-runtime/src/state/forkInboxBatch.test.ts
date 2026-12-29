@@ -772,4 +772,40 @@ describe("batch Undo, Ask dispatch, and partial-failure Retry", () => {
     await vi.advanceTimersByTimeAsync(6_000);
     expect(h.startedTurns.at(-1)!.text).toContain("Replacement prompt");
   });
+
+  it("keeps answered and waiting updates directly visible while batching contiguous plain updates", () => {
+    const answered: ForkInboxUpdateEntry = {
+      environmentId: ENV,
+      threadId: ThreadId.make("t-bot"),
+      botId: "bot",
+      id: "u-ans",
+      text: "The money arrived",
+      at: "2026-12-28T11:50:00.000Z",
+      talk: { id: "update:u-ans", news: "replied" },
+    };
+    const plain1: ForkInboxUpdateEntry = {
+      environmentId: ENV,
+      threadId: ThreadId.make("t-bot"),
+      botId: "bot",
+      id: "u-1",
+      text: "The rig is up",
+      at: "2026-12-28T11:45:00.000Z",
+    };
+    const plain2: ForkInboxUpdateEntry = {
+      environmentId: ENV,
+      threadId: ThreadId.make("t-bot"),
+      botId: "bot",
+      id: "u-2",
+      text: "The recap is cut",
+      at: "2026-12-28T11:40:00.000Z",
+    };
+    const placed = placeForkInbox({ open: [], updates: [answered, plain1, plain2] }, NOW);
+    const stream = forkInboxStream([], placed, {
+      byDue: true,
+      expandedBatches: new Set(),
+    });
+    expect(stream.map((line) => line.type)).toEqual(["group", "update", "update-batch-header"]);
+    expect(stream[1]!.type === "update" ? stream[1]!.update.id : null).toBe("u-ans");
+    expect(stream[2]!.type === "update-batch-header" ? stream[2]!.count : null).toBe(2);
+  });
 });
