@@ -291,6 +291,10 @@ it.effect(
           words,
         );
       });
+    const isRead = Story.projection(bot, ({ thread: { botReport } }) => {
+      assert.isUndefined(botReport?.updates);
+      assert.equal(botReport?.pastUpdates?.at(-1)?.text, "It is in the account");
+    });
     const asks = "user: do we owe any of it?";
     return story(
       ...opened,
@@ -320,6 +324,14 @@ it.effect(
         "It is in the account",
       ),
       item((found) => assert.isUndefined(found.forkTalk)),
+      // Thanked, its bot clears it without a word. The end of that run does not bring it back.
+      Story.when(types("thanks", "thanks!", { requestId: news })),
+      Story.turnStarts(bot),
+      Story.when(update("clear", { revision: 1, settledAs: "You said thanks" }, news)),
+      isRead,
+      Story.emit(Provider.assistantMessage(bot, "Cleared it.")),
+      Story.emit(Provider.turnCompleted(bot)),
+      isRead,
     );
   },
 );

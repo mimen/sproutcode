@@ -190,6 +190,20 @@ it("keeps questions and answers within their limit by dropping the oldest", () =
   expect(kept.map(({ id }) => id)).toEqual(["one-4", "two-5", "two-6", "two-7"]);
 });
 
+it("brings a read update back for its bot's answer, and not for opening it", () => {
+  const sent = sends(1, [{ text: "Half are gone", story: "rooftop" }]);
+  const key = forkUpdateKey(sent.updates![0]!);
+  const read = acknowledgeForkBotUpdates(sent, ids(sent), at(2));
+  const talk = { id: key, messages: [] };
+  const answered = talkedForkUpdate(read, key, { ...talk, news: "replied" });
+  expect(texts(answered)).toEqual(["Half are gone"]);
+  // Got it on one device, then the answer opened on another.
+  const cleared = acknowledgeForkBotUpdates(answered, ids(answered), at(3));
+  const opened = talkedForkUpdate(cleared, key, talk);
+  expect(opened).not.toHaveProperty("updates");
+  expect(opened.pastUpdates?.map((update) => update.talk)).toEqual([talk]);
+});
+
 it("stays within its size with everything full, and gives up history before anything unread", () => {
   const fill = (from: number, count: number, minute: number, previous?: ForkBotReport) =>
     Array.from({ length: count * 6 }, (_, n) => n).reduce<ForkBotReport | undefined>(

@@ -550,7 +550,10 @@ export const findForkUpdate = (
 ): ForkBotUpdate | undefined =>
   report?.updates?.find(byKey(key)) ?? report?.pastUpdates?.find(byKey(key));
 
-/** Puts a new exchange on an update. A read one comes back unread when its bot has an answer. */
+/**
+ * Puts a new exchange on an update. A read one comes back unread when the user asks about it or its
+ * bot has news on it, and stays read for anything else, such as the end of the run that cleared it.
+ */
 export function talkedForkUpdate(
   report: ForkBotReport,
   key: string,
@@ -569,12 +572,14 @@ export function talkedForkUpdate(
       ),
     },
   };
-  const isUnread = report.updates?.includes(update) ?? false;
+  const put = (entry: ForkBotUpdate) => (entry === update ? next : entry);
+  if (report.updates?.includes(update))
+    return replaced(report, { updates: report.updates.map(put) });
   return replaced(
     report,
-    isUnread
-      ? { updates: report.updates!.map((entry) => (entry === update ? next : entry)) }
-      : unread(report, [next]),
+    talk.waitingSince || talk.news
+      ? unread(report, [next])
+      : { pastUpdates: report.pastUpdates!.map(put) },
   );
 }
 
