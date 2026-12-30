@@ -26,7 +26,7 @@ import { m } from "../i18n/messages.ts";
 import { openAppLink } from "../navigation/rootNavigation.ts";
 import { onAppStateChange } from "../platform/deviceSignals.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
-import { hideToast, showToast } from "../ui/uikit.ts";
+import { showToast } from "../ui/uikit.ts";
 import { clearDraftAttachments } from "./composerAttachments.ts";
 import { clearComposerDraft } from "./composerDrafts.ts";
 import { forkInbox } from "./forkInbox.ts";
@@ -146,7 +146,7 @@ function installInboxToast(): () => void {
   const stop = appAtomRegistry.subscribe(toastAtom, show);
   return () => {
     stop();
-    if (hide) hideToast();
+    hide?.();
   };
 }
 

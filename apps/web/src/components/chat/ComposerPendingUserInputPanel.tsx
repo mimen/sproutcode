@@ -29,6 +29,7 @@ import * as Fork from "./ForkQuestionPanel"; // fork: inbox
 const { ChatMarkdown, CollapsibleTrigger, ComposerBanner, Kbd } = Fork.pieces; // fork: inbox
 
 interface PendingUserInputPanelProps {
+  embedded?: boolean;
   pendingUserInputs: PendingUserInput[];
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -44,6 +45,7 @@ interface PendingUserInputPanelProps {
 
 // fork: inbox
 const UpstreamPanel = memo(function ComposerPendingUserInputPanel({
+  embedded = false,
   pendingUserInputs,
   cwd,
   threadRef,
@@ -62,6 +64,7 @@ const UpstreamPanel = memo(function ComposerPendingUserInputPanel({
   return (
     <ComposerPendingUserInputCard
       key={activePrompt.requestId}
+      embedded={embedded}
       prompt={activePrompt}
       cwd={cwd}
       threadRef={threadRef}
@@ -82,6 +85,7 @@ export const ComposerPendingUserInputPanel = (
 ) => <Fork.ForkQuestionPanel panel={UpstreamPanel} props={props} />;
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
+  embedded,
   prompt,
   cwd,
   threadRef,
@@ -93,6 +97,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance,
   onDismiss,
 }: {
+  embedded: boolean;
   prompt: PendingUserInput;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
@@ -392,7 +397,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           </span>
                         ) : null}
                       </Fork.ForkOptionText>
-                      {index < 9 && !backgroundThread ? ( // fork: inbox
+                      {/* Not `shortcutOptionCount`: it also drops to 0 while responding or under Settings, which would rewrap the rows. */}
+                      {index < 9 && !embedded && !backgroundThread ? ( // fork: inbox
                         <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
                           <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
                         </span>
