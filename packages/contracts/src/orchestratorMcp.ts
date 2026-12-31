@@ -546,6 +546,7 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   // fork: bots
+  botDeprioritized: Schema.optional(Schema.Literal(true)),
   ownerBotThreadId: Schema.optional(ThreadId),
   coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)), // fork: collab
   /** Set on archived threads only. */

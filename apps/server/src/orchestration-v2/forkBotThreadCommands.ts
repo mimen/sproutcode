@@ -11,6 +11,7 @@ type ForkBotThreadCommand = Extract<
   {
     readonly type:
       | "thread.bot.set"
+      | "thread.bot.deprioritized.set"
       | "thread.bot.report"
       | "thread.bot.item.snooze"
       | "thread.bot.inbox"
@@ -20,8 +21,11 @@ type ForkBotThreadCommand = Extract<
   }
 >;
 
+export type ForkBotThreadCommandType = ForkBotThreadCommand["type"];
+
 const FORK_BOT_THREAD_COMMAND_TYPES = new Set<string>([
   "thread.bot.set",
+  "thread.bot.deprioritized.set",
   "thread.bot.report",
   "thread.bot.item.snooze",
   "thread.bot.inbox",
@@ -44,14 +48,27 @@ export function applyForkBotThreadCommand(
   now: DateTime.Utc,
 ): OrchestrationV2AppThread {
   switch (command.type) {
-    case "thread.bot.set":
+    case "thread.bot.set": {
+      const { botDeprioritized: _cleared, ...rest } = thread;
       return {
-        ...thread,
+        ...rest,
         botId: command.botId,
+        ...(command.botId !== null && command.botId === thread.botId && thread.botDeprioritized
+          ? { botDeprioritized: true }
+          : {}),
         botReport: command.botId === thread.botId ? thread.botReport : null,
         botChatAt: command.botId === thread.botId ? thread.botChatAt : null,
         ...(command.botId === null ? {} : forkOwnerFields([])),
       };
+    }
+    case "thread.bot.deprioritized.set": {
+      if (!thread.botId) return thread;
+      if (command.deprioritized) {
+        return { ...thread, botDeprioritized: true };
+      }
+      const { botDeprioritized: _cleared, ...rest } = thread;
+      return rest;
+    }
     case "thread.bot.report":
       return { ...thread, botReport: report ?? null };
     case "thread.bot.item.snooze":

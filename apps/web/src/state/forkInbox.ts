@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createForkInboxListAtoms,
+  forkInboxAllEntries,
   forkInboxBotNames,
   forkInboxHeld,
   viewForkInbox,
@@ -110,10 +111,10 @@ export function useForkInboxUpdate(
 
 /** A report's questions as they stand, read while the report is on screen. */
 export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
-  const { open, bots, snoozed, waiting } = useForkInbox();
+  const inbox = useForkInbox();
   const requests = forkInboxBriefingRequests(
     briefing,
-    [...open, ...bots, ...snoozed, ...waiting],
+    forkInboxAllEntries(inbox),
     useAtomValue(atoms.briefingItemsAtom(briefing)),
     useAtomValue(inboxSession.stateAtom),
   );

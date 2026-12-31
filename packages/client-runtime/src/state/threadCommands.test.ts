@@ -598,17 +598,27 @@ describe("remote thread lifecycle commands", () => {
   );
 
   // fork: bots
-  it.effect.each(["setBot", "editOwner"] as const)(
+  it.effect.each(["setBot", "setBotDeprioritized", "editOwner"] as const)(
     "drops %s after the history was rewound",
     (name) =>
       Effect.gen(function* () {
         const h = yield* makeHarness();
         const source = h.snapshotAtom(ENVIRONMENT_ID);
-        const rewound = { ...SNAPSHOT, snapshotSequence: 10 };
+        const rewound = {
+          ...SNAPSHOT,
+          snapshotSequence: 10,
+          threads:
+            name === "setBotDeprioritized"
+              ? SNAPSHOT.threads.map((thread) =>
+                  thread.id === THREAD_ID ? { ...thread, botId: "chief-of-staff" } : thread,
+                )
+              : SNAPSHOT.threads,
+        };
         h.registry.set(source, rewound);
         const input = {
           threadId: THREAD_ID,
           botId: "chief-of-staff",
+          deprioritized: true,
           change: "add" as const,
           ownerBotThreadId: ThreadId.make("thread:bot"),
         };

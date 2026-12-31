@@ -1325,6 +1325,7 @@ function listItemFromShell(
     model: shell.modelSelection.model,
     runtimeMode: shell.runtimeMode,
     interactionMode: shell.interactionMode,
+    ...(shell.botDeprioritized ? { botDeprioritized: true as const } : {}), // fork: bots
     ...(shell.ownerBotThreadId ? { ownerBotThreadId: shell.ownerBotThreadId } : {}), // fork: bots
     ...(shell.coOwnerBotThreadIds ? { coOwnerBotThreadIds: shell.coOwnerBotThreadIds } : {}), // fork: collab
     linkedPullRequest: shell.linkedPullRequest ?? null,

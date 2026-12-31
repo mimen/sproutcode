@@ -60,7 +60,11 @@ export function InboxUpdatesScreen({
   const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
     onScrollBeginDrag: () => openSwipeable.current?.close(),
   });
-  const { unread, less, rows } = forkInboxUpdatesPage(inbox.updates, only, marked);
+  const { unread, less, rows } = forkInboxUpdatesPage(
+    only !== null ? [...inbox.updates, ...inbox.deprioritized.updates] : inbox.updates,
+    only,
+    marked,
+  );
   const bottom = unread.length > 1 ? footHeight : insets.bottom;
   const moveOn = () => {
     Keyboard.dismiss();

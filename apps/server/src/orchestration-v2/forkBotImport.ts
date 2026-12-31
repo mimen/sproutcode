@@ -29,11 +29,17 @@ import * as ForkUpdateContents from "./ForkUpdateContents.ts";
 /** Bot fields copied onto the newly imported thread record. */
 export const forkImportedBotThreadFields = (
   forkBot: ForkBotHandoff | undefined,
-): Partial<Pick<OrchestrationV2AppThread, "botId" | "botReport" | "botChatAt" | "botInbox">> =>
+): Partial<
+  Pick<
+    OrchestrationV2AppThread,
+    "botId" | "botDeprioritized" | "botReport" | "botChatAt" | "botInbox"
+  >
+> =>
   forkBot === undefined
     ? {}
     : {
         botId: forkBot.botId,
+        ...(forkBot.botDeprioritized === true ? { botDeprioritized: true } : {}),
         ...(forkBot.botReport === undefined ? {} : { botReport: forkBot.botReport }),
         ...(forkBot.botChatAt === undefined ? {} : { botChatAt: forkBot.botChatAt }),
         ...(forkBot.botInbox !== undefined && forkBot.botInbox.length > 0

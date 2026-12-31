@@ -69,22 +69,20 @@ const forkOwnerToSet = Effect.fn("mcp.forkOwnerToSet")(function* (
   return owner.id;
 });
 
-type ForkOrganizeAction =
-  | "set_bot"
-  | "clear_bot"
-  | "set_owner"
-  | "clear_owner"
-  | "add_owner"
-  | "remove_owner";
-
-const FORK_ORGANIZE_ACTIONS = new Set<string>([
+export const FORK_ORGANIZE_ACTION_LITERALS = [
   "set_bot",
   "clear_bot",
+  "deprioritize",
+  "reprioritize",
   "set_owner",
   "clear_owner",
   "add_owner",
   "remove_owner",
-]);
+] as const;
+
+type ForkOrganizeAction = (typeof FORK_ORGANIZE_ACTION_LITERALS)[number];
+
+const FORK_ORGANIZE_ACTIONS = new Set<string>(FORK_ORGANIZE_ACTION_LITERALS);
 
 /** fork: bots. Actions on `t3_thread_organize` that belong to the fork's bot and owner model. */
 export function isForkOrganizeAction(action: string): action is ForkOrganizeAction {
@@ -108,6 +106,20 @@ export const forkOrganize = Effect.fn("mcp.forkOrganize")(function* (
       break;
     case "clear_bot":
       command = { ...common, type: "thread.bot.set", botId: null };
+      break;
+    case "deprioritize":
+    case "reprioritize":
+      if (!target.botId) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Only a bot thread can be deprioritized.",
+        });
+      }
+      command = {
+        ...common,
+        type: "thread.bot.deprioritized.set",
+        deprioritized: action === "deprioritize",
+      };
       break;
     case "set_owner":
       command = {

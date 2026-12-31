@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   createForkInboxListAtoms,
+  forkInboxAllEntries,
   forkInboxBotNames,
   forkInboxHeld,
   viewForkInbox,
@@ -158,10 +159,11 @@ export const warmForkInboxItem = (entry: ForkInboxEntry) =>
 
 /** A report's questions as they stand, read while it is on screen, and those the Inbox counts. */
 export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
-  const { open, bots, snoozed, waiting } = useForkInbox();
+  const inbox = useForkInbox();
+  const { open } = inbox;
   const requests = forkInboxBriefingRequests(
     briefing,
-    [...open, ...bots, ...snoozed, ...waiting],
+    forkInboxAllEntries(inbox),
     useAtomValue(inboxAtoms.briefingItemsAtom(briefing)),
     useAtomValue(inboxSession.stateAtom),
   );

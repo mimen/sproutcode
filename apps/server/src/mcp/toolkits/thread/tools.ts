@@ -51,10 +51,12 @@ import { inboxTools } from "./forkInbox.ts"; // fork: inbox
 import { ForkBotId } from "@t3tools/contracts/forkBots"; // fork: bots
 import { ForkThreadSearchAuthor, ForkThreadSearchSource } from "@t3tools/contracts/forkFleetSearch"; // fork: fleet-search
 import { ForkBotStatusTool } from "./forkBotStatus.ts"; // fork: bots
+import { FORK_ORGANIZE_ACTION_LITERALS } from "../../forkThreadOwners.ts"; // fork: bots, collab
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
-    "Pin, snooze, settle, archive, mark unread, or set a thread's bot or owner. Omit `threadId` for this thread, `snoozedUntil` to never wake. `set_bot` needs `botId`, a bot file name without `.md`; `set_owner` needs `ownerThreadId`, the bot thread that owns and follows this one, and replaces every owner; `add_owner` and `remove_owner` change one, for work that needs several bots over several rounds. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
+    // fork: bots
+    "Pin, snooze, settle, archive, mark unread, or set a thread's bot or owner. Omit `threadId` for this thread, `snoozedUntil` to never wake. `set_bot` needs `botId`, a bot file name without `.md`; `deprioritize` and `reprioritize` hide or restore a bot thread's Inbox items and list priority; `set_owner` needs `ownerThreadId`, the bot thread that owns and follows this one, and replaces every owner; `add_owner` and `remove_owner` change one, for work that needs several bots over several rounds. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
@@ -68,14 +70,7 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "archive",
       "unarchive",
       "mark_unread",
-      // fork: bots
-      "set_bot",
-      "clear_bot",
-      "set_owner",
-      "clear_owner",
-      // fork: collab
-      "add_owner",
-      "remove_owner",
+      ...FORK_ORGANIZE_ACTION_LITERALS, // fork: bots, collab
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
     // fork: bots

@@ -16,6 +16,7 @@ import {
   forkInboxStopsAround,
 } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxBriefingOf } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { forkInboxAllEntries } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -169,7 +170,7 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
     readonly entry: ForkInboxEntry;
   } | null>(null);
   const [place, setPlace] = useState(0);
-  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
+  const all = forkInboxAllEntries(inbox);
   const known = seen?.id === id ? seen.entry : null;
   const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
   if (remember && remember !== known) setSeen({ id, entry: remember });

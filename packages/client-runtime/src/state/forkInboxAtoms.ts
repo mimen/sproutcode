@@ -14,6 +14,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { type createForkInboxAtoms, forkBackgroundActions } from "./forkBots.ts";
+import { deprioritizedThreadKeys } from "./forkBotsSection.ts";
 import {
   type ForkInboxEntry,
   type ForkInboxHeld,
@@ -104,8 +105,10 @@ export function createForkInboxListAtoms(input: {
       ];
     });
     const putOff: EnvironmentThreadShell[] = [];
+    const shells = get(input.shellsAtom);
+    const deprioritized = deprioritizedThreadKeys(shells);
     // Work a bot's provider can only finish with the user lives in the thread, not in the index.
-    for (const thread of get(input.shellsAtom)) {
+    for (const thread of shells) {
       if (!thread.botId) {
         if (thread.snoozedUntil != null) putOff.push(thread);
         continue;
@@ -126,6 +129,8 @@ export function createForkInboxListAtoms(input: {
       entries,
       /** Ordinary threads with a snooze. Whether it still holds is a question of the time. */
       ...(putOff.length ? { putOff } : {}),
+      /** Thread keys (`environmentId\nthreadId`) hidden from the default Inbox view. */
+      ...(deprioritized.size ? { deprioritized } : {}),
       ...(issues.length ? { issues: issues.sort(byNewest) } : {}),
       updates: updates.sort(newestUpdateFirst),
       ...(verdicts.length ? { verdicts } : {}),
@@ -323,7 +328,17 @@ export function forkInboxUpdatesPage(
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, putOff, updates, verdicts, briefings, more, reach, issues }: ForkInboxData,
+  {
+    entries,
+    putOff,
+    deprioritized,
+    updates,
+    verdicts,
+    briefings,
+    more,
+    reach,
+    issues,
+  }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
   held?: ForkInboxHeld,
@@ -345,23 +360,59 @@ export function viewForkInbox(
             ),
         )
       : entries;
+  const openUpdates = closed.size
+    ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
+    : updates;
+  const openBriefings = closed.size
+    ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))
+    : briefings;
+  const isDeprioritized = (row: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  }) => deprioritized !== undefined && deprioritized.has(`${row.environmentId}\n${row.threadId}`);
+  const activeEntries = deprioritized?.size
+    ? kept.filter((entry) => !isDeprioritized(entry))
+    : kept;
+  const deprioritizedEntries = deprioritized?.size ? kept.filter(isDeprioritized) : [];
+  const activeUpdates = deprioritized?.size
+    ? openUpdates.filter((update) => !isDeprioritized(update))
+    : openUpdates;
+  const deprioritizedUpdates = deprioritized?.size ? openUpdates.filter(isDeprioritized) : [];
+  const activeBriefings = deprioritized?.size
+    ? openBriefings.filter((briefing) => !isDeprioritized(briefing))
+    : openBriefings;
+  const deprioritizedBriefings = deprioritized?.size ? openBriefings.filter(isDeprioritized) : [];
   return {
-    ...splitForkInbox(kept, nowMs, held),
+    ...splitForkInbox(activeEntries, nowMs, held),
     ...(issues ? { issues } : {}),
-    updates: closed.size
-      ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
-      : updates,
+    updates: activeUpdates,
     ...(verdicts ? { verdicts } : {}),
     /** Unread reports. They ask nothing, so no count of what is open includes them. */
-    briefings: closed.size
-      ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))
-      : briefings,
+    briefings: activeBriefings,
+    /** Pending items from deprioritized bots and their owned child threads, hidden by default. */
+    deprioritized: {
+      ...splitForkInbox(deprioritizedEntries, nowMs, held),
+      updates: deprioritizedUpdates,
+      briefings: deprioritizedBriefings,
+    },
     more,
     reach,
     nowMs,
   };
 }
 export type ForkInboxView = ReturnType<typeof viewForkInbox>;
+
+/** Every open/held/snoozed/waiting entry across both active and deprioritized views. */
+export const forkInboxAllEntries = (inbox: ForkInboxView): readonly ForkInboxEntry[] => [
+  ...inbox.open,
+  ...inbox.bots,
+  ...inbox.snoozed,
+  ...inbox.waiting,
+  ...inbox.deprioritized.open,
+  ...inbox.deprioritized.bots,
+  ...inbox.deprioritized.snoozed,
+  ...inbox.deprioritized.waiting,
+];
 
 /** The open entry a version id names, such as the one an undo brought back. */
 export const forkInboxEntryOfVersion = (

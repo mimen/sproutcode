@@ -327,7 +327,9 @@ export function InboxList(props: {
                 ? gt`Waiting on agents`
                 : line.id === "snoozed"
                   ? gt({ context: "sidebar section" })`Snoozed`
-                  : gt`Waiting on others`
+                  : line.id === "deprioritized"
+                    ? gt`Deprioritized`
+                    : gt`Waiting on others`
             }
             count={line.count}
             open={line.open}
@@ -344,7 +346,7 @@ export function InboxList(props: {
         colorClassName="accent-icon-muted"
         accessibilityLabel={gt`Loading inbox…`}
       />
-    ) : standing === "clear" && inbox.briefings.length === 0 ? (
+    ) : standing === "clear" && inbox.briefings.length === 0 && openAsides.size === 0 ? (
       <>
         <SymbolView
           name="checkmark"

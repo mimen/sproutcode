@@ -256,7 +256,7 @@ export type ForkInboxPhoneLine =
   | { readonly type: "more"; readonly id: string; readonly count: number }
   | {
       readonly type: "aside";
-      readonly id: "bots" | "snoozed" | "waiting";
+      readonly id: "bots" | "snoozed" | "waiting" | "deprioritized";
       readonly count: number;
       readonly open: boolean;
       readonly first: boolean;
@@ -295,8 +295,14 @@ export function forkInboxPhoneLines(
   const plain = !options.searching && !options.quickOnly;
   const less = forkInboxStandingLess(inbox.updates, options.less);
   const [first, ...rest] = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
-  const asides = (["bots", "snoozed", "waiting"] as const).filter(
-    (id) => plain && inbox[id].length > 0,
+  const deprioritizedEntries = [
+    ...inbox.deprioritized.open,
+    ...inbox.deprioritized.bots,
+    ...inbox.deprioritized.waiting,
+  ];
+  const deprioritizedCount = deprioritizedEntries.length + inbox.deprioritized.updates.length;
+  const asides = (["bots", "snoozed", "waiting", "deprioritized"] as const).filter(
+    (id) => plain && (id === "deprioritized" ? deprioritizedCount > 0 : inbox[id].length > 0),
   );
   return [
     ...unreachedLine(inbox.reach.unreached),
@@ -320,6 +326,26 @@ export function forkInboxPhoneLines(
     ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
     ...asides.flatMap((id, index): ForkInboxPhoneLine[] => {
       const open = options.openAsides.has(id);
+      if (id === "deprioritized") {
+        return [
+          { type: "aside", id, count: deprioritizedCount, open, first: index === 0 },
+          ...(open
+            ? [
+                ...deprioritizedEntries.map((entry) => ({
+                  type: "entry" as const,
+                  id: forkInboxEntryId(entry),
+                  entry,
+                })),
+                ...inbox.deprioritized.updates.map((update, updateIndex, list) => ({
+                  type: "update" as const,
+                  id: forkInboxUpdateId(update),
+                  update,
+                  last: updateIndex === list.length - 1,
+                })),
+              ]
+            : []),
+        ];
+      }
       return [
         { type: "aside", id, count: inbox[id].length, open, first: index === 0 },
         ...(open

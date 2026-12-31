@@ -271,12 +271,20 @@ export function readForkBotMenuState(
           environmentThreadShells.quietThreadShellAtom(scopeThreadRef(environmentId, threadId)),
         )
       : null;
+  const deprioritized = selected?.botDeprioritized === true;
   const hereDisabled = selected != null && !availableForCheckIn(selected, new Date().toISOString());
   const settings = appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId));
   if (!settings?.forkBotsDirectory)
-    return { current, list: { directory: null, bots: [] }, owned, owners, hereDisabled };
+    return {
+      current,
+      deprioritized,
+      list: { directory: null, bots: [] },
+      owned,
+      owners,
+      hereDisabled,
+    };
   const list = AsyncResult.getOrElse(appAtomRegistry.get(botsListAtom(environmentId)), () => null);
-  return { current, list, owned, owners, hereDisabled };
+  return { current, deprioritized, list, owned, owners, hereDisabled };
 }
 
 /** The open threads a bot thread owns, newest first: what its Threads submenu lists. */
@@ -385,11 +393,40 @@ async function startForkBotGroup(
   startSessions(readTargets().filter((thread) => approved.get(thread.id) === thread.botId));
 }
 
+/** Toggles a bot thread's deprioritized flag with an error toast on failure. */
+export function useSetForkBotDeprioritized() {
+  const setBotDeprioritized = useOrchestrationCommand(threadEnvironment.setBotDeprioritized, {
+    reportFailure: false,
+  });
+  return async (target: ScopedThreadRef, deprioritized: boolean) => {
+    const result = await setBotDeprioritized({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId, deprioritized },
+    });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const m = await getMessages();
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: deprioritized
+            ? m(msg("Failed to deprioritize bot"))
+            : m(msg("Failed to restore bot priority")),
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(result), m) ?? m(msg("An error occurred.")),
+        }),
+      );
+      return false;
+    }
+    return result._tag === "Success";
+  };
+}
+
 /** Runs a Bot submenu pick and reports a failure as a toast; false for any other menu id. */
 export function useForkBotMenuHandler() {
   const startSessions = useStartForkBotSessions();
   const navigate = useNavigate();
   const setBot = useOrchestrationCommand(threadEnvironment.setBot, { reportFailure: false });
+  const setBotDeprioritized = useSetForkBotDeprioritized();
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const editOwner = useOrchestrationCommand(threadEnvironment.editOwner); // fork: collab
   return async (
@@ -433,6 +470,10 @@ export function useForkBotMenuHandler() {
           scopeThreadRef(environmentId, ThreadId.make(action.threadId)),
         ),
       });
+      return true;
+    }
+    if (action.kind === "deprioritized") {
+      await setBotDeprioritized(target, action.deprioritized);
       return true;
     }
     const result =

@@ -6,6 +6,7 @@ import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestratio
 export interface ForkThreadShell {
   readonly hasBlockingUserInput?: boolean;
   readonly botId: string | null;
+  readonly botDeprioritized?: boolean;
   readonly botReport?: ForkBotReport | null;
   readonly botReply?: ForkBotReply | null;
   readonly botChatAt?: string | null;
@@ -31,6 +32,7 @@ export const forkThreadShell = (
     ? { hasBlockingUserInput: false }
     : {}),
   botId: thread.botId ?? null,
+  ...(thread.botId && thread.botDeprioritized ? { botDeprioritized: true } : {}),
   ...(thread.botReport ? { botReport: thread.botReport } : {}),
   ...(thread.botReply ? { botReply: thread.botReply } : {}),
   ...(thread.botChatAt ? { botChatAt: thread.botChatAt } : {}),
