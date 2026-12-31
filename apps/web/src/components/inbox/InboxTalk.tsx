@@ -290,6 +290,7 @@ export function InboxTalk(props: {
   run: ForkInboxTalkRun | undefined;
   bots: Bots;
   onEdit: (text: string) => void;
+  className?: string;
 }) {
   const gt = useGT();
   const { entry, bots, exchange, onEdit } = props;
@@ -300,7 +301,10 @@ export function InboxTalk(props: {
   return (
     <section
       aria-label={gt`What was said about this`}
-      className="flex max-h-[45dvh] shrink flex-col gap-3 overflow-y-auto pb-1"
+      className={cn(
+        "flex max-h-[45dvh] shrink flex-col gap-3 overflow-y-auto pb-1",
+        props.className,
+      )}
     >
       {earlier.length > 0 && (
         <button

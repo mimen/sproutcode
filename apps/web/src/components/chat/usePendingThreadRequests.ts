@@ -283,7 +283,7 @@ function makePendingCustomAnswerSetter(input: {
 export function usePendingThreadRequests(input: {
   readonly environmentId: EnvironmentId;
   readonly activeThreadId: ThreadId | null;
-  readonly serverProjection: Pick<ThreadStructure, "thread" | "runtimeRequests"> | null; // fork: inbox reads requests
+  readonly serverProjection: Pick<ThreadStructure, "thread" | "runtimeRequests" | "runs"> | null; // fork: inbox reads requests and runs
   /** The thread's pending requests, read apart from `serverProjection` so tool calls leave it be. */
   readonly pendingRequests: PendingThreadRequests | null;
   readonly supportsQuestionAttachments: boolean;

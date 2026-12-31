@@ -25,7 +25,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { pickOption, readPicked, writeReply } from "../chat/forkQuestionDrafts";
-import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import { sendsChoice } from "../chat/useForkThreadAnswers";
 import { isInboxSettling } from "./inboxClicks";
 import { useInboxOutcomes } from "./inboxSession";

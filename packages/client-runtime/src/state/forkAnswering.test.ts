@@ -5,7 +5,6 @@ import {
   type Answering,
   choiceWithWords,
   followAnswering,
-  isShortContext,
   NOT_ANSWERING,
   openAnswering,
   pickChoice,
@@ -52,18 +51,6 @@ it("opens nothing by itself, moves on from what was dealt with, and never drops 
   expect(stepAnswering(a, all, -1)?.key).toBe("c");
   expect(stepAnswering(a, all, 1)?.key).toBe("task");
   expect(stepAnswering(chat, all, 1)?.key).toBe("a");
-});
-
-it.each([
-  ["", true],
-  ["The venue holds 700.", true],
-  ["x".repeat(161), false],
-  ["One.\n\nTwo.", false],
-  ["- a list", false],
-  ["See [the plan](plan.pdf)", false],
-  ["See https://example.com", false],
-])("%s is short: %s", (text, short) => {
-  expect(isShortContext(text)).toBe(short);
 });
 
 it("reads a choice and the words sent with it apart again, and leaves typed words whole", () => {

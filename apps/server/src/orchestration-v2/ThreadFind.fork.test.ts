@@ -113,7 +113,7 @@ describe("V2 thread find", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("finds a replaced decision on its own row, and shown text before the rest", () =>
+  it.effect("finds a replaced decision on its own row, and nothing of the open one", () =>
     Effect.gen(function* () {
       yield* createProject(projectId);
       yield* commit([
@@ -160,10 +160,7 @@ describe("V2 thread find", () => {
       assert.deepEqual(yield* find("eighty"), [[`${id}:v2`, 1]]);
       // A small edit replaced it in place, so nothing shows it any more.
       assert.isEmpty((yield* find("ninety")) ?? []);
-      assert.deepEqual(yield* find("the loft"), [
-        [`${id}:v2`, 1],
-        [id, 3],
-      ]);
+      assert.deepEqual(yield* find("the loft"), [[`${id}:v2`, 1]]);
     }).pipe(Effect.provide(layerTest)),
   );
 });

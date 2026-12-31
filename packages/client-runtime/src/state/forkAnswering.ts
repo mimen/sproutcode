@@ -104,16 +104,6 @@ export function followAnswering<R extends Request>(
   return closeAnswering(kept);
 }
 
-const SHORT_CONTEXT = 160;
-
-/** One plain paragraph that fits beside its question, so the chat need not print it. */
-export function isShortContext(context: string | undefined): boolean {
-  const text = context?.trim() ?? "";
-  return (
-    text.length <= SHORT_CONTEXT && !/[\n|`]|!\[|\]\(|https?:\/\/|^(?:[-*+>#]|\d+[.)])\s/.test(text)
-  );
-}
-
 type ChoiceQuestion = Parameters<typeof togglePendingUserInputOptionSelection>[0];
 
 /** Picks an option, or lets go of it when it was picked. Words already typed stay beside it. */

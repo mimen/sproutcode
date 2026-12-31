@@ -153,7 +153,6 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
       {onReplyBox && !isFolded && (
         <ForkAnswerQuestion
           key={shown.id}
-          readingContext
           hasWords={question.words !== "" && question.answerable}
           request={{ ...question.request, questions: [shown] }}
           questions={{

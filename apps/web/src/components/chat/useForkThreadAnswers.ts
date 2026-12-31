@@ -179,6 +179,7 @@ export function useForkThreadAnswers(input: {
   }, [news, see]);
 
   return {
+    itemOf,
     exchangeOf,
     /** What the agent did with the user's words, until the user looks. */
     newsOf: (request: PendingUserInput) => loadedItem(request.requestId)?.forkTalk?.news,

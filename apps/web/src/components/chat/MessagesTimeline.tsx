@@ -9,6 +9,7 @@ import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
 import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
+import { useForkChatRows } from "./forkComposerRequests"; // fork: inbox
 import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
 import {
   historyGapSeamsByRow,
@@ -807,7 +808,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     foldBackgroundUpdates,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const rows = useStableRows(useForkChatRows(rawRows), listIdentityKey); // fork: inbox
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
