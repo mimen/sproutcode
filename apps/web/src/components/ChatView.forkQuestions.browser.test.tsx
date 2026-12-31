@@ -380,6 +380,7 @@ it("typed words leave a request open with its agent, whose reply brings it back"
     news: "replied",
   });
   await expect.element(page.getByRole("button", { name: /^Open the first of 1/ })).toBeVisible();
+  await settled();
   await userEvent.click(page.getByRole("button", { name: /^Open the first of 1/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
   // What was said is on the card, with the question.
@@ -442,6 +443,9 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   // Four of the five: the last belongs to another thread.
   await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(4);
 
+  // The first question opened by itself, and no click counts until it has been seen.
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
   // The card has the whole question, and the chat none of it.
@@ -525,6 +529,8 @@ it("a bot's item that was never in the chat is read and answered, and then drawn
     .getByRole("button", { name: /Renew the design tool/ });
   await expect.element(line, { timeout: 5_000 }).toBeVisible();
   expect(rows()).toHaveLength(0);
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await settled();
 
   await userEvent.click(line);
   await expect.element(page.getByText("Nobody has opened it since August.")).toBeVisible();
