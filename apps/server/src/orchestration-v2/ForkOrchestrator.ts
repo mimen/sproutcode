@@ -30,7 +30,6 @@ export { isForkInboxAnswer } from "@t3tools/contracts/forkInbox";
 export { closeSecretCards, isStandingSecretCard } from "./ForkSecretCards.ts";
 export { inboxPromotion } from "./ForkInboxAct.ts";
 export { readInboxAnswer } from "./ForkInboxAnswer.ts";
-export { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts";
 export { reopenedForkBotChat } from "@t3tools/contracts/forkBots";
 
 type Message = Extract<OrchestrationV2Command, { type: "message.dispatch" }>;

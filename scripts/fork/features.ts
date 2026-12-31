@@ -259,7 +259,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/usage/forkUsageLimitSources.test.ts`,
       "apps/server/stories/ForkBotLimits.story.ts",
     ],
-    also: [`${v2}/ForkBotRetryReactor.test.ts`],
+    also: [`${v2}/ForkBotRetryReactor.test.ts`, `${v2}/forkLimitRecovery.test.ts`],
   },
   {
     id: "bots-memory",
@@ -448,7 +448,6 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/forkClaudeBackgroundPolicy.test.ts`,
       `${v2}/ProviderSessionManager.test.ts`,
       `${v2}/forkDelegateQuotaRevalidate.test.ts`,
-      `${v2}/forkLimitRecoveryParentGuard.test.ts`,
       `${v2}/forkRuntimeRunRecovery.test.ts`,
       "apps/server/stories/ForkDelegatedTasks.story.ts",
       "apps/server/stories/ForkQueueAndHolds.story.ts",

@@ -1,40 +1,30 @@
-// fork: live-turn-guard -- revalidates a failed-turn quota hold once a later turn succeeds.
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+// fork: live-turn-guard -- frees an account whose usage T3 cannot read once another model answers.
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
-import * as Ref from "effect/Ref";
 
-import type * as DelegateLaunches from "./DelegateLaunches.ts";
-
-export interface ForkServedTurn {
-  readonly instanceId: ProviderInstanceId;
-  readonly model: string;
-  readonly turn: Pick<OrchestrationV2ProviderTurn, "startedAt"> & {
-    readonly turnTokenUsage?: OrchestrationV2ProviderTurn["turnTokenUsage"];
-  };
-}
-
-export interface ForkQuotaHoldLike {
-  readonly model?: string | Pick<ServerProviderUsageWindow, "id" | "modelIds">;
-  readonly probeUntil?: number;
-  readonly candidateUntil?: number;
-  readonly failed?: { readonly model: string | undefined };
+interface Hold {
+  readonly model?: unknown;
+  readonly confirmed?: boolean;
+  readonly source?: { readonly instanceId: ProviderInstanceId; readonly model: string } | undefined;
   readonly auth: ServerProvider["auth"] | undefined;
   readonly at: number;
   readonly reset: number;
 }
 
-export interface ForkAccountLike<THold extends ForkQuotaHoldLike, TPressure = unknown> {
+interface Account<THold extends Hold> {
   quota?: THold;
-  pressure: TPressure;
   readonly modelResets: Map<string, THold>;
-  readonly pending: { readonly size: number };
 }
 
-/** A custom endpoint can pool several accounts, and an API key has no allowance to read. */
+interface Success {
+  readonly instanceId: ProviderInstanceId;
+  readonly model: string;
+  readonly startedAt: DateTime.Utc;
+  readonly isUsageLoginCurrent: (auth?: ServerProvider["auth"]) => boolean;
+}
+
+/** An API key has no allowance to read, so no later usage check can lift its hold. */
 function usageUnreadable({ auth, usageLimits }: ServerProvider): boolean {
   return (
     auth.type === "customEndpoint" ||
@@ -45,126 +35,33 @@ function usageUnreadable({ auth, usageLimits }: ServerProvider): boolean {
 }
 
 /**
- * Revalidates a quota hold taken from a failed turn once a later foreground/delegate turn
- * starts after the failure and produces real model output.
+ * Upstream lifts an account's hold when the refused model itself answers, and holds only the
+ * refused model behind a gateway. For the other accounts it cannot read, this does the same:
+ * another model's answer narrows the hold to the refused model, and that model's own answer
+ * lifts what is left. Returns whether the account opened.
  */
-const forkRevalidateQuotaHold = Effect.fn("DelegateLaunches.forkRevalidateQuotaHold")(function* <
-  THold extends ForkQuotaHoldLike,
-  TAccount extends ForkAccountLike<THold>,
->(input: {
-  readonly served: ForkServedTurn;
-  readonly now: number;
-  readonly hasAccounts: boolean;
-  readonly resolveAccount: (
-    instanceId: ProviderInstanceId,
-    model: string,
-  ) => Effect.Effect<{
-    readonly account: TAccount | undefined;
-    readonly provider: ServerProvider | undefined;
-  }>;
-  readonly getProviderSnapshot: (
-    instanceId: ProviderInstanceId,
-  ) => Effect.Effect<ServerProvider | undefined>;
-  readonly onModelReopened: (account: TAccount, now: number) => void;
-  readonly onQuotaOpened: (account: TAccount, now: number) => void;
-}) {
-  const { served, now } = input;
-  const usage = served.turn.turnTokenUsage;
-  if (!input.hasAccounts || !served.turn.startedAt || usage?.localCommand || !usage?.outputTokens) {
-    return false;
-  }
-  const startedAt = DateTime.toEpochMillis(served.turn.startedAt);
-  const { account, provider } = yield* input.resolveAccount(served.instanceId, served.model);
-  if (!account) return false;
-  const narrowed = account.modelResets.get(served.model);
-  const reopened = narrowed?.failed !== undefined && startedAt > narrowed.at;
-  if (reopened) {
-    account.modelResets.delete(served.model);
-    if (account.pending.size) input.onModelReopened(account, now);
-  }
+export function forkReopenUnreadableHold<THold extends Hold>(
+  account: Account<THold>,
+  success: Success,
+  providers: ReadonlyArray<ServerProvider>,
+  now: number,
+): boolean {
+  const provider = providers.find(({ instanceId }) => instanceId === success.instanceId);
+  if (!provider || !usageUnreadable(provider)) return false;
+  const disproves = (hold: THold | undefined): hold is THold =>
+    hold !== undefined &&
+    !hold.confirmed &&
+    DateTime.toEpochMillis(success.startedAt) > hold.at &&
+    success.isUsageLoginCurrent() &&
+    success.isUsageLoginCurrent(hold.auth);
+  const narrowed = account.modelResets.get(success.model);
+  const reopened = typeof narrowed?.model === "string" && disproves(narrowed);
+  if (reopened) account.modelResets.delete(success.model);
   const hold = account.quota;
-  if (!hold?.failed || startedAt <= hold.at) return reopened;
-  const failedModel = hold.failed.model;
-  if (failedModel !== served.model) {
-    const current = (yield* input.getProviderSnapshot(served.instanceId)) ?? provider;
-    if (!current || !usageUnreadable(current)) return reopened;
-    if (
-      failedModel &&
-      hold.reset > Math.max(now, account.modelResets.get(failedModel)?.reset ?? 0)
-    ) {
-      account.modelResets.set(failedModel, { ...hold, model: failedModel } as THold);
-    }
-  }
+  const refused = hold?.source?.model;
+  if (!disproves(hold) || !hold.reset || !refused || refused === success.model) return reopened;
+  if (hold.reset > Math.max(now, account.modelResets.get(refused)?.reset ?? 0))
+    account.modelResets.set(refused, { ...hold, model: refused });
   delete account.quota;
-  input.onQuotaOpened(account, now);
   return true;
-});
-
-export const quotaRevalidator =
-  <THold extends ForkQuotaHoldLike, TPressure, TAccount extends ForkAccountLike<THold, TPressure>>(
-    accounts: ReadonlyMap<string, TAccount>,
-    accountKey: (
-      id: ProviderInstanceId,
-    ) => Effect.Effect<{ readonly key: string; readonly provider: ServerProvider | undefined }>,
-    launchKey: (key: string, model: string) => string,
-    providers: { readonly getProviders: Effect.Effect<ReadonlyArray<ServerProvider>> } | undefined,
-    onModelReopened: (account: TAccount, now: number) => void,
-    transition: (
-      state: TPressure,
-      now: number,
-      event: { readonly type: "quota-opened" },
-    ) => TPressure,
-  ) =>
-  (served: ForkServedTurn, now: number) =>
-    forkRevalidateQuotaHold({
-      served,
-      now,
-      hasAccounts: accounts.size > 0,
-      resolveAccount: (id, model) =>
-        accountKey(id).pipe(
-          Effect.map(({ key, provider }) => ({
-            account: accounts.get(launchKey(key, model)),
-            provider,
-          })),
-        ),
-      getProviderSnapshot: (id) =>
-        providers
-          ? providers.getProviders.pipe(Effect.map((list) => list.find((p) => p.instanceId === id)))
-          : Effect.undefined,
-      onModelReopened,
-      onQuotaOpened: (account, at) => {
-        account.pressure = transition(account.pressure, at, { type: "quota-opened" });
-      },
-    });
-
-export const forkServedTurn = (
-  run: {
-    readonly providerInstanceId: ProviderInstanceId;
-    readonly modelSelection: { readonly model: string };
-  },
-  providerTurnId: string | undefined,
-  rootTurn: (ForkServedTurn["turn"] & { readonly id: string }) | null,
-): ForkServedTurn | undefined =>
-  rootTurn !== null && rootTurn.id === providerTurnId
-    ? { instanceId: run.providerInstanceId, model: run.modelSelection.model, turn: rootTurn }
-    : undefined;
-
-export const forkLaunchFinisher =
-  (
-    finish: DelegateLaunches.DelegateLaunches["Service"]["finish"],
-    input: {
-      readonly attempt: { readonly id: Parameters<typeof finish>[0] };
-      readonly run: Parameters<typeof forkServedTurn>[0];
-    },
-    latestRootProviderTurn: Ref.Ref<OrchestrationV2ProviderTurn | null>,
-  ) =>
-  (terminal: { readonly status: string; readonly providerTurnId: string } | null) =>
-    Ref.get(latestRootProviderTurn).pipe(
-      Effect.flatMap((rootTurn) =>
-        finish(
-          input.attempt.id,
-          terminal?.status === "completed",
-          forkServedTurn(input.run, terminal?.providerTurnId, rootTurn),
-        ),
-      ),
-    );
+}

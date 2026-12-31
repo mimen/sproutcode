@@ -161,14 +161,14 @@ it.effect("pruned webhook helper returns deterministic runId only for pruned ski
   }),
 );
 
-it.effect("WorkflowEngine with pruneTriggers=false preserves persisted workflow_triggers", () =>
+it.effect("a definitions file that did not load keeps its persisted workflow_triggers", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
       INSERT INTO workflow_triggers (trigger_id, next_at)
       VALUES ('triage:daily', '2026-12-24T00:00:00.000Z')
     `;
-    const engineLayer = WorkflowEngine.layer([], WorkflowStore.layer, false).pipe(
+    const engineLayer = WorkflowEngine.layer([], WorkflowStore.layer, []).pipe(
       Layer.provide(Layer.succeed(WorkflowAgents, {} as never)),
       Layer.provide(Layer.succeed(WorkflowForge, unavailable)),
       Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),

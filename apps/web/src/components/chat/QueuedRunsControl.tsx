@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment"; // fork: live-turn-guard
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -36,9 +36,8 @@ import {
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useId, useImperativeHandle, useState, type ReactNode, type Ref } from "react"; // fork: live-turn-guard
-import { useForkQueuedRunsThreadState } from "./forkQueuedRunsThreadState"; // fork: live-turn-guard
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { useId, useImperativeHandle, useState, type ReactNode, type Ref } from "react";
 
 import { useAssetUrls } from "../../assets/assetUrls";
 import { threadEnvironment } from "../../state/threads";
@@ -53,6 +52,9 @@ import { trimMessageText } from "@t3tools/shared/model";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { Button, InlineButton } from "../ui/button";
 import { Kbd, KbdGroup } from "../ui/kbd";
+import { useAtom } from "@effect/atom-react";
+import { queueBusyRunAtom, useSendQueuedRun } from "./useSendQueuedRun";
+import { useForkQueueExpanded } from "./forkQueuedRunsThreadState"; // fork: live-turn-guard
 import { toastManager } from "../ui/toast";
 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -124,15 +126,13 @@ export function QueuedRunsControl({
   const projection = useQuietThreadProjection(
     scopeThreadRef(props.environmentId, props.threadId),
   )?.projection;
-  const promote = useAtomCommand(threadEnvironment.promoteQueuedRun);
-  const resume = useAtomCommand(threadEnvironment.resumeThreadQueue);
+  const sendQueuedRun = useSendQueuedRun();
   const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun);
   const reorder = useAtomCommand(threadEnvironment.reorderQueuedRun);
   const queueListId = useId();
-  // fork: live-turn-guard
-  const threadKey = scopedThreadKey(scopeThreadRef(props.environmentId, props.threadId));
-  const queueState = useForkQueuedRunsThreadState(threadKey);
-  const { showAll, setShowAll, busyRunId } = queueState;
+  const threadKey = scopedThreadKey(props);
+  const [busyRunId, setBusyRunId] = useAtom(queueBusyRunAtom(threadKey));
+  const [showAll, setShowAll] = useForkQueueExpanded(threadKey); // fork: live-turn-guard
   // Run-only acknowledgements can resurrect pending rows after cancellation or startup.
   const acknowledgedMessageIds = new Set((projection?.messages ?? []).map((message) => message.id));
   const queuedImageAttachmentResources = queuedImageResources(projection);
@@ -201,36 +201,8 @@ export function QueuedRunsControl({
     const startsOwnTurn = queued.some(
       (entry) => entry.run.id === queuedRunId && entry.startsOwnTurn,
     );
-    // fork: live-turn-guard
-    const targetKey = threadKey;
-    if (!canSendRun(startsOwnTurn) || queueState.isSteerInFlight(targetKey)) return;
-    queueState.setSteerInFlight(targetKey, true);
-    queueState.setBusyRunIdForThread(targetKey, queuedRunId);
-    const result = workflow?.canSendNow
-      ? await resume({
-          environmentId: props.environmentId,
-          input: { threadId: props.threadId, runId: queuedRunId },
-        })
-      : activeRun !== null
-        ? await promote({
-            environmentId: props.environmentId,
-            input: { threadId: props.threadId, queuedRunId, targetRunId: activeRun.id },
-          })
-        : null;
-    // fork: live-turn-guard
-    queueState.setSteerInFlight(targetKey, false);
-    queueState.setBusyRunIdForThread(targetKey, null);
-    if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: messages(msg("Could not send queued message")),
-        description:
-          error instanceof Error
-            ? (thrownErrorMessage(error, messages) ?? error.message)
-            : messages(msg("An error occurred.")),
-      });
-    }
+    if (!canSendRun(startsOwnTurn)) return;
+    await sendQueuedRun(props.environmentId, props.threadId, queuedRunId, activeRun);
   };
 
   useImperativeHandle(ref, () => ({
@@ -277,13 +249,12 @@ export function QueuedRunsControl({
   if (items.length === 0) return null;
 
   const remove = async (runId: RunId) => {
-    const targetKey = threadKey; // fork: live-turn-guard
-    queueState.setBusyRunIdForThread(targetKey, runId);
+    setBusyRunId(runId);
     await cancel({
       environmentId: props.environmentId,
       input: { threadId: props.threadId, runId },
     });
-    queueState.setBusyRunIdForThread(targetKey, null); // fork: live-turn-guard
+    setBusyRunId(null);
   };
 
   const collapsible = items.length > QUEUE_VISIBLE_ROWS;
@@ -291,13 +262,12 @@ export function QueuedRunsControl({
 
   const move = async (runId: RunId, beforeRunId: RunId | null, expand: boolean) => {
     if (expand) setShowAll(true);
-    const targetKey = threadKey; // fork: live-turn-guard
-    queueState.setBusyRunIdForThread(targetKey, runId);
+    setBusyRunId(runId);
     const result = await reorder({
       environmentId: props.environmentId,
       input: { threadId: props.threadId, runId, beforeRunId },
     });
-    queueState.setBusyRunIdForThread(targetKey, null); // fork: live-turn-guard
+    setBusyRunId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
