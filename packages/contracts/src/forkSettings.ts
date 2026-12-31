@@ -26,11 +26,6 @@ export const ServerFields = {
   ),
 };
 
-export const ClientFields = {
-  /** Picking the one answer to a request sends it and opens the next. */
-  forkSendOnPick: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-};
-
 export const ServerPatchFields = {
   // Where bot briefs live, and the hub their runs are posted to.
   forkBotsDirectory: Schema.optionalKey(TrimmedString),

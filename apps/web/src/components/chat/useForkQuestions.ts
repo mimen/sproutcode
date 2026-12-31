@@ -8,7 +8,6 @@ import {
   isSameQuestion,
   NOT_ANSWERING,
   openAnswering,
-  sendsOnPick,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
 import {
@@ -33,7 +32,6 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { getClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { placeForkRequests } from "../../forkRequestEntries";
@@ -88,9 +86,6 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
 type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 
 const NO_INPUTS: PendingUserInput[] = [];
-
-/** How long a pick in the chat shows on the composer before it goes out, as one made there does. */
-const PICK_DELAY_MS = 200;
 
 /** A key that puts something in a field, unlike Escape, an arrow or a shortcut. */
 const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
@@ -238,8 +233,6 @@ export function useForkQuestions(
     if (next.key === null || next.key === current.key) return;
     show(next.key);
   });
-  /** The timer of a pick made in the chat. */
-  const sending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const visited = useRef<string | null>(null);
   const weighedNews = useRef(new Set<string>());
   const itemsKey = JSON.stringify([
@@ -257,7 +250,6 @@ export function useForkQuestions(
     () => () => {
       visited.current = null;
       weighedNews.current.clear();
-      if (sending.current !== null) clearTimeout(sending.current);
       if (threadKey !== null) useAnswering.setState({ [threadKey]: undefined });
     },
     [threadKey],
@@ -371,16 +363,6 @@ export function useForkQuestions(
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is each time an agent answered
   }, [loaded, threadKey, newsKey, openNews]);
 
-  const isWholeAnswer = (request: PendingUserInput) => {
-    const question = request.questions[0]!;
-    return (
-      attached?.requestId === request.requestId &&
-      sendsOnPick(question, {
-        holdsWords: holdsWords(request),
-        onCard: isAnsweredOnCard(question),
-      })
-    );
-  };
   const submit = (
     request: PendingUserInput,
     resolved: ProviderUserInputAnswers,
@@ -399,7 +381,7 @@ export function useForkQuestions(
     return isOurs;
   };
 
-  /** Picks on the composer. True when that is the whole answer, which then goes out. */
+  /** Picks on the composer. Only Send sends it. */
   const pick = (
     request: PendingUserInput,
     questionId: string,
@@ -408,22 +390,13 @@ export function useForkQuestions(
     keeps: boolean,
   ) => {
     const question = request.questions.find(({ id }) => id === questionId);
-    if (!threadRef || !question || isInboxSettling(view)) return false;
+    if (!threadRef || !question || isInboxSettling(view)) return;
     if (!keeps || !readPicked(threadRef, request.requestId, question).includes(value))
       pickOption(threadRef, request.requestId, question, value);
-    if (readPicked(threadRef, request.requestId, question).length === 0) return false;
-    return getClientSettings().forkSendOnPick && isWholeAnswer(request);
   };
   const pickOpened = useStableCallback((request: PendingUserInput, value: string) =>
     pick(request, request.questions[0]!.id, value, true),
   );
-  const sendPicked = useStableCallback((request: PendingUserInput, value?: string) => {
-    const question = request.questions[0];
-    if (!threadRef || !question || conflict || !isWholeAnswer(request)) return;
-    const [picked] = readPicked(threadRef, request.requestId, question);
-    if (picked === undefined || (value !== undefined && picked !== value)) return;
-    submit(request, { [question.id]: picked }, undefined);
-  });
 
   return {
     threadRef,
@@ -481,18 +454,13 @@ export function useForkQuestions(
     onPick: useStableCallback((request: PendingUserInput, questionId: string, value: string) =>
       pick(request, questionId, value, false),
     ),
-    /** A moment after the pick, unless something was typed or came up in between. */
-    onSendPicked: useStableCallback((request: PendingUserInput) => sendPicked(request)),
     /** An option pressed in the chat: opens its request on the composer, and picks it there. */
     onPickInChat: useStableCallback((request: PendingUserInput, value: string) => {
       const item = items.find(({ key }) => key === request.requestId);
       const live = item?.request;
       if (!item?.onComposer || !live || isBlocked || isInboxSettling(view)) return;
       flushSync(() => open(item));
-      if (sending.current !== null) clearTimeout(sending.current);
-      sending.current = pickOpened(live, value)
-        ? setTimeout(() => sendPicked(live, value), PICK_DELAY_MS)
-        : null;
+      pickOpened(live, value);
     }),
     submit,
     dismiss: (requestId: RuntimeRequestId) => {

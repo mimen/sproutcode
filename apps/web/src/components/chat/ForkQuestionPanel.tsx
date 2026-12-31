@@ -70,7 +70,9 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
       .activeQuestion;
   if (!prompt || !question) return <Panel {...props} />;
   const { onToggleOption } = props;
-  // Selecting and submitting are separate actions. The panel moves on only after a true.
+  // Selecting and submitting are separate actions. The panel moves on only after a true, and after
+  // the last question that would send the answers.
+  const isLast = props.questionIndex >= prompt.questions.length - 1;
   const selectOnly = (questionId: string, optionValue: string) => {
     onToggleOption(questionId, optionValue);
     return false;
@@ -94,9 +96,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
     >
       <Panel
         {...props}
-        onToggleOption={
-          forkInline || (question.forkRevision && !forkBare) ? selectOnly : onToggleOption
-        }
+        onToggleOption={forkInline || (isLast && !forkBare) ? selectOnly : onToggleOption}
       />
     </ForkQuestionContext>
   );
