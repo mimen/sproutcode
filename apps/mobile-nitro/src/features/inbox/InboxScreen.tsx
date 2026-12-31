@@ -14,17 +14,14 @@ import {
   type ForkInboxPhoneLine,
   forkInboxPhoneLines,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
-import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { createContext, use, useLayoutEffect, useState } from "react";
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
-import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { useIsFocused } from "../../lib/screenState.ts";
-import { environmentCatalog } from "../../state/environments.ts";
 import {
   inboxActions,
   inboxAtoms,
@@ -40,8 +37,9 @@ import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { useInboxKinds, useInboxTime } from "./InboxFacts.tsx";
-import { InboxEntryRow, InboxFold, InboxHeading, InboxLine, InboxPill } from "./InboxRow.tsx";
+import { useInboxKinds } from "./InboxFacts.tsx";
+import { InboxMachineLine } from "./InboxMachineLine.tsx";
+import { InboxEntryRow, InboxFold, InboxHeading, InboxLine } from "./InboxRow.tsx";
 import { InboxLessRow, InboxUpdateRow, type SetInboxLess } from "./InboxUpdateRow.tsx";
 import { useInboxNavigation } from "./useInboxNavigation.ts";
 
@@ -211,9 +209,7 @@ export function InboxScreen() {
 function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
   const m = useMessages();
   const theme = useTheme();
-  const locale = useFormattingLocale();
   const kinds = useInboxKinds();
-  const formatTime = useInboxTime();
   const { openEntry, openUpdates, showInChat } = useInboxNavigation();
   const { bots, nowMs, grouping, onToggle, onLess } = use(SharedContext)!;
   const divider = (
@@ -263,40 +259,17 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
           onShowInChat={showInChat}
         />
       );
-    case "machine": {
-      const { machine } = line;
-      const at = machine.reachedAt;
-      const iso = at === undefined ? "" : new Date(at).toISOString();
-      const time =
-        at === undefined
-          ? ""
-          : new Date(at).toDateString() === new Date(nowMs).toDateString()
-            ? formatTime(iso)
-            : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
+    case "machine":
       return (
         <View>
-          <InboxLine
-            icon={<Icon name="server-off" size={18} color={theme.iconMuted} />}
-            title={m(msg`Could not reach ${{ machines: machine.names }}`)}
-            subtitle={time ? m(msg`Last reached ${{ time }}`) : ""}
-            trailing={
-              <InboxPill
-                label={m(msg("Try again"))}
-                onPress={() => {
-                  for (const environmentId of machine.environmentIds)
-                    void runAtomCommand(
-                      appAtomRegistry,
-                      environmentCatalog.retryNow,
-                      environmentId,
-                    ).then(() => inboxAtoms.refresh(appAtomRegistry, environmentId));
-                }}
-              />
-            }
+          <InboxMachineLine
+            machine={line.machine}
+            nowMs={nowMs}
+            onRetried={(environmentId) => void inboxAtoms.refresh(appAtomRegistry, environmentId)}
           />
           {divider}
         </View>
       );
-    }
     case "update": {
       const { update } = line;
       const bot = bots.name(forkInboxBotKey(update));

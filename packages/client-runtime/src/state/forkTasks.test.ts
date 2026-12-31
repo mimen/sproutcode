@@ -1,13 +1,18 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ForkTaskId, type ForkTask } from "@t3tools/contracts/forkTasks";
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
+import { forkPhoneHref, forkPhoneNumber } from "./forkInboxText.ts";
 import { createForkInboxPlaces } from "./forkInboxFilter.ts";
 import {
   arrangeForkTasks,
+  createForkTaskDrafts,
   filterForkTasks,
+  forkTaskAnswers,
+  forkTaskKey,
   forkTaskPicks,
   mergeForkTasks,
   NO_FORK_TASK_FILTERS,
@@ -122,4 +127,41 @@ it("reads a deadline as a day where the reader is", () => {
   expect(isForkTaskDayOver("2027-01-11", evening)).toBe(true);
   expect(forkTaskDayLabel("2027-01-22", evening, "en-US")).toBe("Jan 22");
   expect(forkTaskDayLabel("2028-01-22", evening, "en-US")).toBe("Jan 22, 2028");
+});
+
+it("does not call the list empty when the only machine could not read it", () => {
+  const { loading, reach } = mergeForkTasks([
+    {
+      environmentId: mini,
+      label: "Mini",
+      connectionState: "connected",
+      result: AsyncResult.failure(Cause.fail("busy")),
+    },
+  ]);
+  expect([loading, reach.unreached.map(({ label }) => label)]).toEqual([false, ["Mini"]]);
+});
+
+it("keeps an answer with its question, and brings back what was sent after an undo", () => {
+  const drafts = createForkTaskDrafts();
+  const asked = {
+    ...task("refund", "books", { questions: ["When?", "Which?"] }),
+    environmentId: mini,
+  };
+  const key = forkTaskKey(asked);
+  const typed = drafts.answer(new Map(), key, "When?", "Friday");
+  const reordered = { ...asked, questions: ["Which?", "When?"] };
+  expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
+
+  const sent = { ...asked, result: { answers: ["Friday", ""], note: "Done" } };
+  expect(drafts.of(drafts.restore(new Map(), sent), key)).toEqual({
+    answers: { "When?": "Friday", "Which?": "" },
+    note: "Done",
+  });
+  expect(drafts.restore(typed, sent)).toBe(typed);
+});
+
+it("dials an extension apart from the number", () => {
+  expect(forkPhoneHref("(415) 555-0132 ext. 12")).toBe("tel:4155550132,12");
+  expect(forkPhoneNumber("+1 415 555 0132 x12")).toBe("(415) 555-0132 x12");
+  expect(forkPhoneHref("+44 20 7946 0018")).toBe("tel:+442079460018");
 });

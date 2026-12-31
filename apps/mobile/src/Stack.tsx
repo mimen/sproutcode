@@ -50,6 +50,8 @@ import { InboxPastReportsScreen } from "./features/inbox/InboxReportScreen"; // 
 import { InboxRouteScreen } from "./features/inbox/ForkInboxTab"; // fork: inbox
 import { InboxUpdatesScreen } from "./features/inbox/InboxUpdatesScreen"; // fork: inbox
 import { TodayScreen } from "./features/inbox/TodayScreen"; // fork: today
+import { ForkTaskScreen } from "./features/tasks/ForkTaskScreen"; // fork: tasks
+import { ForkTasksScreen } from "./features/tasks/ForkTasksScreen"; // fork: tasks
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
   RenderErrorBoundary,
@@ -835,6 +837,17 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ForkInboxHistory: createNativeStackScreen({ screen: InboxHistoryScreen, options: pageRoute() }),
     ForkInboxPastReports: createNativeStackScreen({
       screen: InboxPastReportsScreen,
+      options: pageRoute(),
+    }),
+    // fork: tasks, reached from Chats, the palette or by link
+    ForkTasks: createNativeStackScreen({
+      screen: ForkTasksScreen,
+      linking: "tasks",
+      options: pageRoute(),
+    }),
+    ForkTask: createNativeStackScreen({
+      screen: ForkTaskScreen,
+      linking: "tasks/:environmentId/:taskId",
       options: pageRoute(),
     }),
     IssueEdit: createNativeStackScreen({

@@ -57,11 +57,11 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
 | `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` |
 | `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay indexed |
-| `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
+| `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today; tasks: icon of Open Tasks |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results; settle-command: offers `/settle` |
 | `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
-| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
+| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today; tasks: open Tasks |
 | `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile/src/features/threads/ComposerCommandPopover.tsx` | bots: show bot icons on @ results |
 | `apps/web/src/components/CommandPalette.logic.ts` | bots: search bot names and teams, with @ for bots only |
@@ -77,11 +77,11 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
 | `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
-| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; secure-cards: delivers a card's answer as a message after the turn; access-card: presses, and when a decline is known |
+| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; secure-cards: delivers a card's answer as a message after the turn; access-card: presses, and when a decline is known; tasks: load the user task tools |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
 | `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
 | `apps/mobile/src/components/ui/AppSymbol.android.tsx` | questions-button: squeeze droplet; inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
-| `apps/mobile-nitro/src/routes.ts` | inbox: the Inbox's routes, the choice a picture gallery is for, and the decision a search result opens at; inbox: `forkLands` on the pull request route; today: Today view and return from linked requests |
+| `apps/mobile-nitro/src/routes.ts` | inbox: the Inbox's routes, the choice a picture gallery is for, and the decision a search result opens at; inbox: `forkLands` on the pull request route; today: Today view and return from linked requests; tasks: the Tasks page and one task |
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |
 | `apps/mobile-nitro/src/features/thread/Timeline.tsx` | inbox: draws `ForkQuestionRow`; show decision context, authors and revision times |
 | `apps/mobile/src/features/threads/SecretRequestCard.tsx` | inbox: guard and refresh secure responses; inbox: takes the header of an Inbox page |
@@ -199,7 +199,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/threads/thread-list-items.tsx` | compact-status: `ThreadRowStatus` drops its words in the icon-only form; no-project-label: no icon or name for a thread without a project; bots: a bot in Chats keeps its icon; owner-item: the Owner item draws the owning bots; pin-chip: a pinned group's heading carries the pin, not its rows; collab: an Owners submenu in the thread menu; title-drift: tints an out-of-date title and puts the mark right after it |
 | `apps/mobile-nitro/src/features/home/ThreadListRow.tsx` | compact-status: the status drops its words in the icon-only form; inbox: carry the search match to the thread; no-project-label: no icon or name for a thread without a project; bots: a bot among the threads keeps its icon; owner-item: both cards draw the owning bots; pin-chip: rows in a group draw no pin; collab: an Owners submenu in the thread menu; title-drift: tints an out-of-date title and puts the mark right after it |
 | `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx` | bots: a bot among the threads keeps its icon; owner-item: the Owner item draws the owning bots; title-drift: draws the mark right after the title |
-| `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats |
+| `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats; tasks: `ForkInboxLink` also leads to Tasks, on iOS too |
 | `apps/web/src/components/threadActionMenu.logic.ts` | bots: Bot submenu splice and menu ids |
 | `apps/server/src/mcp/toolkits/thread/tools.ts` | bots: `set_bot` and `clear_bot` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
 | `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | bots: add `inbox` to the `t3_thread_send` description; scheduled-task-gate-script: add `gateScript` to the `schedule_task` description, both via `forkToolDescriptions.ts`; secure-cards: a card has no time limit; its text is in `forkToolDescriptions.ts`; access-card: `request_secret` text for presses and steps |
@@ -327,18 +327,18 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/ui/uikit.ts` | inbox: `setContentBackSwipe` and `prefersReducedMotion` |
 | `apps/mobile/src/features/pull-requests/usePullRequestDiff.ts` | inbox: `forkLands` on the pull request route |
 | `apps/mobile/src/features/pull-requests/PullRequestRouteScreen.tsx` | inbox: no merge row on a pull request opened from a request whose agent ships it |
-| `apps/mobile-nitro/src/navigation/appLinks.ts` | inbox: `bots/questions` opens the Inbox; today: parse bots/today and the requested view |
-| `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
+| `apps/mobile-nitro/src/navigation/appLinks.ts` | inbox: `bots/questions` opens the Inbox; today: parse bots/today and the requested view; tasks: parse `tasks` and `tasks/<environment>/<task>` |
+| `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen; tasks: registers the Tasks page and one task |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
-| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing |
+| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks` |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
 | `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |
 | `apps/mobile/src/components/ui/FilePreviewSession.tsx` | inbox: passes `forkChoose` through to the viewer |
 | `apps/mobile/src/features/settings/SettingsRouteScreen.tsx` | inbox: an Inbox with no place in the tab bar leads Settings with its count |
 | `apps/mobile/src/state/presentation.ts` | inbox: exports every machine's connection, which the Inbox list reads |
-| `apps/mobile-nitro/src/navigation/appLinks.test.ts` | inbox: `bots/questions` still leads to the Inbox |
+| `apps/mobile-nitro/src/navigation/appLinks.test.ts` | inbox: `bots/questions` still leads to the Inbox; tasks: `tasks` leads to the Tasks page |
 | `apps/mobile/modules/t3-native-controls/ios/T3NativeImageViewer.swift` | inbox: a Choose button when the pictures are a question's options |
 | `apps/server/src/orchestration-v2/EventSink.ts` | inbox: Undo reopens an item without the answer it recorded |
 | `apps/server/src/orchestration-v2/WireProjection.ts` | inbox: a thread goes to clients with a count of its reports, not months of them; a question goes without its calendar, which only the opened Inbox item carries |

@@ -4,6 +4,7 @@ import type { SourceControlProviderKind } from "@t3tools/contracts/sourceControl
 import type { ServerSettingsPage, SettingsRoutes } from "../routes.ts";
 
 import { forkBotAppLink, type ForkBotAppLink } from "@t3tools/client-runtime/state/fork-today"; // fork: inbox, today
+import { forkTasksAppLink, type ForkTasksAppLink } from "./forkTaskLinks.ts"; // fork: tasks
 
 /**
  * Where a link opens. apps/mobile's paths (Stack.tsx), mapped onto Nitro's tabs: threads and
@@ -11,6 +12,7 @@ import { forkBotAppLink, type ForkBotAppLink } from "@t3tools/client-runtime/sta
  */
 export type AppLink =
   | ForkBotAppLink // fork: inbox, today
+  | ForkTasksAppLink // fork: tasks
   | { readonly kind: "chats" }
   | { readonly kind: "usage" }
   | { readonly kind: "wrapped" }
@@ -270,6 +272,7 @@ export function parseAppLink(href: string): AppLink | null {
   const segments = path === "" ? [] : path.split("/");
   const host = query.get("host");
   if (path === "bots/today") return forkBotAppLink("today", query); // fork: today
+  if (segments[0] === "tasks") return forkTasksAppLink(segments.map(decode)); // fork: tasks
 
   switch (segments[0]) {
     case undefined:

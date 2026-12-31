@@ -29,6 +29,7 @@ import { selectSplitDetail, useSplitRole } from "../../navigation/splitView.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { useForkBotRanking, useForkBots } from "../../state/forkBots.ts";
 import { threadCountsAtom, useForkInboxCount } from "../../state/forkInboxList.ts";
+import { useForkTaskCount } from "../../state/forkTasks.ts";
 import { useThreadListNow } from "../../state/threadList.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -67,7 +68,7 @@ export interface ForkBotRow {
 }
 
 export interface ForkInboxRow {
-  readonly page: "today" | "inbox";
+  readonly page: "today" | "tasks" | "inbox";
   readonly count: number;
   readonly sidebarPane: boolean;
   readonly onPress: () => void;
@@ -127,6 +128,10 @@ export function useForkHomeSections(input: {
       selectSplitDetail<DetailRoutes, "ForkToday">(navigation, splitRole, "ForkToday", {
         view: "overview",
       }),
+    [navigation, splitRole],
+  );
+  const onOpenTasks = useCallback(
+    () => selectSplitDetail<DetailRoutes, "ForkTasks">(navigation, splitRole, "ForkTasks"),
     [navigation, splitRole],
   );
   const onOpen = useCallback(
@@ -274,6 +279,7 @@ export function useForkHomeSections(input: {
     onOpen,
   ]);
   const total = useForkInboxCount();
+  const tasks = useForkTaskCount();
   const inboxRows = useMemo(
     (): readonly ForkHomeRow[] =>
       enabled
@@ -285,12 +291,17 @@ export function useForkHomeSections(input: {
             },
             {
               type: "forkInbox",
+              key: "fork-tasks",
+              data: { page: "tasks", count: tasks, sidebarPane, onPress: onOpenTasks },
+            },
+            {
+              type: "forkInbox",
               key: "fork-inbox",
               data: { page: "inbox", count: total, sidebarPane, onPress: onOpenInbox },
             },
           ]
         : NO_ROWS,
-    [enabled, total, sidebarPane, onOpenInbox, onOpenToday],
+    [enabled, total, tasks, sidebarPane, onOpenInbox, onOpenTasks, onOpenToday],
   );
   const shownWaiting = needsOpen ? waiting : NO_THREADS;
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
@@ -316,7 +327,7 @@ export function useForkHomeSections(input: {
   // Optional so the list can spread it over upstream's `threads`.
   const listThreads: { readonly threads?: readonly Shell[] } = listed;
   return {
-    /** Today and the Inbox lead the list. */
+    /** Today, Tasks and the Inbox lead the list. */
     inboxRows,
     /** The list without them. */
     listed: listThreads,
@@ -409,11 +420,18 @@ export const forkHomeRenderers = {
   forkBot: ({ item }: Cell<ForkBotRow>) => <ForkBotListRow {...item.data} />,
 };
 
+const LINKS = {
+  today: { icon: "sun.max", title: msg("Today") },
+  tasks: { icon: "checkmark.square", title: msg("Tasks") },
+  inbox: { icon: "tray", title: msg("Inbox") },
+};
+
 /** Shortcuts above the bots in Chats. */
 function ForkInboxLink(props: ForkInboxRow) {
   const m = useMessages();
   const theme = useTheme();
   const inset = props.sidebarPane ? 12 : 20;
+  const { icon, title } = LINKS[props.page];
   return (
     <Pressable
       onPress={props.onPress}
@@ -426,16 +444,25 @@ function ForkInboxLink(props: ForkInboxRow) {
         paddingRight: inset,
       }}
     >
-      <Icon name={props.page === "today" ? "sun.max" : "tray"} size={20} color={theme.icon} />
+      <Icon name={icon} size={20} color={theme.icon} />
       <Text
         fontSize={16}
         fontWeight="medium"
         color={props.sidebarPane ? theme.drawerForeground : theme.foreground}
         layout={{ flex: 1 }}
       >
-        {props.page === "today" ? m(msg("Today")) : m(msg("Inbox"))}
+        {m(title)}
       </Text>
-      {props.count > 0 ? (
+      {props.count > 0 && props.page === "tasks" ? (
+        <Text
+          fontSize={14}
+          color={props.sidebarPane ? theme.drawerForegroundMuted : theme.muted}
+          numberOfLines={1}
+          iosRenderer="core-text"
+        >
+          {String(props.count)}
+        </Text>
+      ) : props.count > 0 ? (
         <View
           layout={{
             height: 20,

@@ -45,8 +45,6 @@ const Day = Schema.String.check(
   Schema.isPattern(/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/),
 );
 
-export const FORK_TASK_MIN_MINUTES = 5;
-export const FORK_TASK_MAX_MINUTES = 480;
 /** Past this a task is probably several. */
 export const FORK_TASK_LONG_MINUTES = 90;
 
@@ -55,9 +53,7 @@ export const ForkTaskContentFields = {
   kind: ForkTaskKind,
   part: line(500).annotate({ description: "The one thing left for the user." }),
   doneWhen: line(300).annotate({ description: "How they know it is finished." }),
-  minutes: Schema.Int.check(
-    Schema.isBetween({ minimum: FORK_TASK_MIN_MINUTES, maximum: FORK_TASK_MAX_MINUTES }),
-  ),
+  minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
   did: list(line(300), 10)
     .check(Schema.isMinLength(1))
     .annotate({ description: "What you already finished, one step each. True facts only." }),
@@ -117,6 +113,8 @@ export function forkTaskGap(task: ForkTaskContent): string | null {
     return "This kind needs place: where the user has to be.";
   if (task.why === "voice" && task.kind !== "call")
     return "voice is only for a call. Choose the reason that fits, or keep the work.";
+  if (new Set(task.questions).size !== (task.questions?.length ?? 0))
+    return "Two of the questions are the same.";
   if (task.deadline && task.notBefore && task.notBefore > task.deadline.date)
     return "notBefore is after the deadline.";
   return null;

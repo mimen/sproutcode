@@ -22,6 +22,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -377,6 +378,8 @@ const make = Effect.gen(function* () {
   const snapshots: ForkTasks["Service"]["snapshots"] = SubscriptionRef.changes(changes).pipe(
     Stream.mapEffect(() =>
       snapshot().pipe(
+        // A failure here ends the subscription, and a busy database is free again in a moment.
+        Effect.retry({ times: 3, schedule: Schedule.spaced("500 millis") }),
         Effect.tapCause((cause) => Effect.logWarning("tasks: the list read failed", { cause })),
         Effect.mapError(() => failed),
       ),

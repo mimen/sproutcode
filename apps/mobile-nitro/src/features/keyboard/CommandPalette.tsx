@@ -120,6 +120,7 @@ const selectionAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
 
 const ACTION_ICONS: Readonly<Record<string, string>> = {
   forkToday: "sun.max", // fork: today
+  forkTasks: "checkmark.square", // fork: tasks
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",

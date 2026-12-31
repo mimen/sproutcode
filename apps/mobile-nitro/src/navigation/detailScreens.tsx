@@ -3,6 +3,7 @@ import { InboxItemScreen } from "../features/inbox/InboxItemScreen.tsx"; // fork
 import { InboxScreen } from "../features/inbox/InboxScreen.tsx"; // fork: inbox
 import { InboxUpdatesScreen } from "../features/inbox/InboxUpdatesScreen.tsx"; // fork: inbox
 import { TodayScreen } from "../features/inbox/TodayScreen.tsx"; // fork: today
+import { forkTaskScreens } from "./forkTaskScreens.tsx"; // fork: tasks
 import { msg } from "gt-i18n";
 import { createStackNavigator } from "nitro-ui-navigation";
 
@@ -355,6 +356,7 @@ export function detailScreens(m: MessageResolver) {
         component={ThreadArrangementSheet}
         options={{ title: m(msg("Arrange threads")) }}
       />
+      {forkTaskScreens(DetailStack, m) /* fork: tasks */}
       <DetailStack.Screen
         name="LinkedThread"
         component={LinkedThreadScreen}

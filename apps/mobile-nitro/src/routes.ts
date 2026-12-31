@@ -4,6 +4,7 @@ import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues
 import type { TextSettingKey } from "@t3tools/client-runtime/settings-text";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type { TodayTab } from "@t3tools/client-runtime/state/fork-today"; // fork: today
+import type { ForkTaskId } from "@t3tools/contracts/forkTasks"; // fork: tasks
 import type { AssetResource } from "@t3tools/contracts/assets";
 import type {
   EnvironmentId,
@@ -68,6 +69,9 @@ export type DetailRoutes = AddProjectRoutes & {
   NewChat: undefined;
   /** Pushed over the chat that ran `/wrapped`, so Back returns to it. */
   Wrapped: undefined;
+  /** fork: tasks. The part of their work bots hand the user, and one of them. */
+  ForkTasks: undefined;
+  ForkTask: { readonly environmentId: EnvironmentId; readonly taskId: ForkTaskId };
   /** The draft's pickers: branch, the worktree's repository checklist, project and environment. */
   NewChatBranch: undefined;
   NewChatRepositories: undefined;

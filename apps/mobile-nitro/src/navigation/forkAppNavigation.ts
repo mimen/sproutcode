@@ -32,7 +32,7 @@ export function openForkAppLink(
   container: Pick<Container, "navigate" | "dispatch">,
   navigation: Navigation,
 ): boolean {
-  if (link.kind !== "today" && link.kind !== "inbox") return false;
+  if (link.kind !== "today" && link.kind !== "inbox" && link.kind !== "tasks") return false;
   const { hasTab, stackOf, topOf, routeParams, showDetailInTab, pushInTab } = navigation;
   const tab = hasTab("Chats") ? "Chats" : "SettingsTab";
   if (link.kind === "today") {
@@ -41,6 +41,24 @@ export function openForkAppLink(
       { name: "ForkToday", params: { view: link.view } },
       [],
       (route) => route.name === "ForkToday" && routeParams(route).view === link.view,
+    );
+    return true;
+  }
+  if (link.kind === "tasks") {
+    const { task } = link;
+    showDetailInTab(
+      tab,
+      { name: "ForkTasks" },
+      task ? [{ name: "ForkTask", params: task }] : [],
+      (route) => {
+        if (!task) return route.name === "ForkTasks";
+        const { environmentId, taskId } = routeParams(route);
+        return (
+          route.name === "ForkTask" &&
+          environmentId === task.environmentId &&
+          taskId === task.taskId
+        );
+      },
     );
     return true;
   }

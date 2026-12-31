@@ -64,6 +64,13 @@ export function useForkPaletteItems(
       searchTerms: ["daily", "briefing", "agenda"],
       run: () => openAppLink({ kind: "today", view: "overview" }),
     };
-    return [...rows.slice(0, at), today, ...rows.slice(at)];
+    const tasks: CommandPaletteItem = {
+      key: "forkTasks",
+      kind: "action",
+      title: m(msg("Open Tasks")),
+      searchTerms: ["to do", "errands", "calls"],
+      run: () => openAppLink({ kind: "tasks" }),
+    };
+    return [...rows.slice(0, at), today, tasks, ...rows.slice(at)];
   }, [listed, threads, files, environmentLabels, m]);
 }

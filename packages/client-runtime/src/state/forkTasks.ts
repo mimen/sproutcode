@@ -68,7 +68,7 @@ export interface ForkTaskList {
   /** Those the user finished with lately, newest first. */
   readonly recent: readonly ForkTaskEntry[];
   readonly reach: ForkInboxReach;
-  /** No machine has answered yet, and one still may. A server too old to have tasks never does. */
+  /** No machine has answered yet, and one still may. */
   readonly loading: boolean;
 }
 export function mergeForkTasks(
@@ -91,8 +91,9 @@ export function mergeForkTasks(
     });
     open.push(...(value?.open ?? []).map(own));
     recent.push(...(value?.recent ?? []).map(own));
+    // A server too old to have tasks fails the read or never answers it.
     const answer =
-      connectionState !== "connected" && connectionState !== "connecting"
+      result._tag === "Failure" || (!connected && connectionState !== "connecting")
         ? ("failed" as const)
         : connected && result._tag !== "Initial"
           ? ("answered" as const)
@@ -109,7 +110,7 @@ export function mergeForkTasks(
   };
 }
 
-export const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["call", "computer", "errand", "hands"];
+const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["call", "computer", "errand", "hands"];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
 
@@ -187,30 +188,51 @@ export function forkTaskNeighbors(tasks: readonly ForkTaskEntry[], key: string) 
 }
 
 export interface ForkTaskDraft {
-  readonly answers: readonly string[];
+  /** By question, so each stays with its own when the bot changes the list. */
+  readonly answers: Readonly<Record<string, string>>;
   readonly note: string;
 }
-const EMPTY_DRAFT: ForkTaskDraft = { answers: [], note: "" };
+type Drafts = ReadonlyMap<string, ForkTaskDraft>;
+const EMPTY_DRAFT: ForkTaskDraft = { answers: {}, note: "" };
+
+/** What goes to the server: an answer for each question, in order. Empty when none has one. */
+export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
+  const given = questions.map((question) => answers[question]?.trim() ?? "");
+  return given.some(Boolean) ? given : [];
+}
 
 /** What the user typed on a task and did not send, kept while they look at something else. */
 export function createForkTaskDrafts() {
-  const draftsAtom = Atom.make<ReadonlyMap<string, ForkTaskDraft>>(new Map()).pipe(Atom.keepAlive);
+  const draftsAtom = Atom.make<Drafts>(new Map()).pipe(Atom.keepAlive);
+  const of = (drafts: Drafts, key: string) => drafts.get(key) ?? EMPTY_DRAFT;
   return {
     draftsAtom,
-    of: (drafts: ReadonlyMap<string, ForkTaskDraft>, key: string) => drafts.get(key) ?? EMPTY_DRAFT,
-    note: (drafts: ReadonlyMap<string, ForkTaskDraft>, key: string, note: string) =>
-      new Map(drafts).set(key, { ...(drafts.get(key) ?? EMPTY_DRAFT), note }),
-    answer(drafts: ReadonlyMap<string, ForkTaskDraft>, key: string, index: number, answer: string) {
-      const before = drafts.get(key) ?? EMPTY_DRAFT;
-      const answers = Array.from({ length: Math.max(before.answers.length, index + 1) }, (_, at) =>
-        at === index ? answer : (before.answers[at] ?? ""),
-      );
-      return new Map(drafts).set(key, { ...before, answers });
+    of,
+    note: (drafts: Drafts, key: string, note: string): Drafts =>
+      new Map(drafts).set(key, { ...of(drafts, key), note }),
+    answer(drafts: Drafts, key: string, question: string, answer: string): Drafts {
+      const before = of(drafts, key);
+      return new Map(drafts).set(key, {
+        ...before,
+        answers: { ...before.answers, [question]: answer },
+      });
     },
-    clear(drafts: ReadonlyMap<string, ForkTaskDraft>, key: string) {
+    clear(drafts: Drafts, key: string): Drafts {
       const next = new Map(drafts);
       next.delete(key);
       return next;
+    },
+    /** After an undo, what was sent is there to change. Anything typed since wins. */
+    restore(drafts: Drafts, task: ForkTaskEntry): Drafts {
+      const key = forkTaskKey(task);
+      if (drafts.has(key) || !task.result) return drafts;
+      const { answers = [], note = "" } = task.result;
+      return new Map(drafts).set(key, {
+        answers: Object.fromEntries(
+          (task.questions ?? []).map((question, index) => [question, answers[index] ?? ""]),
+        ),
+        note,
+      });
     },
   };
 }

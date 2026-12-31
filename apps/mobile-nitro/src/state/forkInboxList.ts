@@ -10,6 +10,7 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   type AtomCommand,
@@ -31,11 +32,12 @@ import { clearDraftAttachments } from "./composerAttachments.ts";
 import { clearComposerDraft } from "./composerDrafts.ts";
 import { forkInbox } from "./forkInbox.ts";
 import { readForkTimes } from "./forkTimes.ts";
+import { preferencesAtom } from "./preferences.ts";
 import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { useThreadListNow, workspaceConnections } from "./threadList.ts";
-import { environmentThreadShells, threadEnvironment } from "./threads.ts";
+import { environmentProjects, environmentThreadShells, threadEnvironment } from "./threads.ts";
 
 const SAVED_FILE = "fork-inbox-submissions.json";
 
@@ -201,3 +203,21 @@ export function useInboxBots() {
   );
 }
 export type InboxBots = ReturnType<typeof useInboxBots>;
+/** The brief behind a `forkInboxBotKey`, for its icon. */
+export const useInboxBotBriefs = () => useAtomValue(botsAtom);
+
+const placesAtom = Atom.make((get) =>
+  createForkInboxPlaces({
+    shells: get(environmentThreadShells.threadShellsAtom),
+    bots: get(botsAtom),
+    projects: get(environmentProjects.projectsAtom),
+    projectGrouping: {
+      sidebarProjectGroupingMode: get(preferencesAtom).projectGroupingMode,
+      sidebarProjectGroupingOverrides: {},
+    },
+    machines: get(workspaceConnections.environmentsAtom),
+    m,
+  }),
+);
+/** Where each entry comes from, for a filter. */
+export const useInboxPlaces = () => useAtomValue(placesAtom);

@@ -1,5 +1,6 @@
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
+import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkTaskAnswers, type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import {
   FORK_TASK_REASONS,
   forkTaskMinutesLabel,
@@ -82,7 +83,7 @@ function TaskNeeds({ task }: { task: ForkTaskEntry }) {
   const rows = [
     contact?.phone && (
       <Need key="phone" label={gt`Phone`} end={<Copy label={gt`Phone`} value={contact.phone} />}>
-        <span dir="ltr">{contact.phone}</span>
+        <span dir="ltr">{forkPhoneNumber(contact.phone)}</span>
       </Need>
     ),
     contact?.email && (
@@ -190,10 +191,7 @@ function TaskNeeds({ task }: { task: ForkTaskEntry }) {
             </Button>
           )}
           {contact.phone && (
-            <Button
-              size="lg"
-              render={<a href={`tel:${contact.phone.replace(/[^+\d,;*#]/g, "")}`} />}
-            >
+            <Button size="lg" render={<a href={forkPhoneHref(contact.phone)} />}>
               <PhoneIcon />
               {gt({ context: "verb, phone" })`Call`}
             </Button>
@@ -228,8 +226,8 @@ function Questions({ task }: { task: ForkTaskEntry }) {
               id={`${id}-${index}`}
               size="sm"
               maxLength={2000}
-              value={draft.answers[index] ?? ""}
-              onChange={(event) => draft.setAnswer(index, event.currentTarget.value)}
+              value={draft.answers[question] ?? ""}
+              onChange={(event) => draft.setAnswer(question, event.currentTarget.value)}
             />
           </li>
         ))}
@@ -260,6 +258,7 @@ function TaskFoot({
     onEnded();
   };
   const note = draft.note.trim() || undefined;
+  const answers = forkTaskAnswers(task, draft);
   return (
     <div className="shrink-0 border-t">
       <div className="mx-auto flex w-full max-w-[53rem] flex-col gap-3 px-4 py-3 sm:px-8">
@@ -343,7 +342,7 @@ function TaskFoot({
                 onClick={() =>
                   void end({
                     type: "done",
-                    ...(draft.answers.length ? { answers: draft.answers } : {}),
+                    ...(answers.length ? { answers } : {}),
                     ...(note ? { note } : {}),
                   })
                 }

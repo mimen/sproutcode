@@ -266,8 +266,14 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
               <EmptyMedia variant="icon">
                 {open.length > 0 ? <SquareCheckIcon /> : <CheckIcon />}
               </EmptyMedia>
-              <EmptyTitle>{open.length > 0 ? gt`No tasks match` : gt`No tasks`}</EmptyTitle>
-              {open.length === 0 && (
+              <EmptyTitle>
+                {open.length > 0
+                  ? gt`No tasks match`
+                  : unreached
+                    ? gt`Could not reach ${{ machines: unreached }}`
+                    : gt`No tasks`}
+              </EmptyTitle>
+              {open.length === 0 && !unreached && (
                 <EmptyDescription>
                   {gt`Bots you allow in Settings put work here that only you can do.`}
                 </EmptyDescription>

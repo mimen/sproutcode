@@ -193,12 +193,26 @@ export function forkInboxHistoryDays(
 
 const PHONE = /^\+?[\d\s().-]{7,}(?:\s*(?:x|ext\.?)\s*\d+)?$/i;
 /** A North American number as people write it. Any other stays as it was given. */
+const splitExtension = (phone: string) => {
+  const [number = "", extension] = phone
+    .trim()
+    .split(/\s*(?:;ext=|ext\.?|extension|x|#)\s*(?=\d+$)/i);
+  return { number, extension };
+};
+
 export function forkPhoneNumber(value: string): string {
-  if (!PHONE.test(value)) return value;
-  const digits = value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  const { number, extension } = splitExtension(value);
+  if (!PHONE.test(number)) return value;
+  const digits = number.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return digits.length === 10
-    ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+    ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}${extension ? ` x${extension}` : ""}`
     : value;
+}
+
+/** Dials an extension after a pause, not as more digits of the number. */
+export function forkPhoneHref(phone: string) {
+  const { number, extension } = splitExtension(phone);
+  return `tel:${number.replace(/[^\d+]/g, "")}${extension ? `,${extension}` : ""}`;
 }
 
 const PLACE = /\b(?:address|where|location|place|venue|directions)\b/i;
@@ -209,7 +223,7 @@ export function forkInboxFactAction(
   label: string,
   value: string,
 ): { readonly type: "call" | "open" | "directions"; readonly href: string } | null {
-  if (PHONE.test(value)) return { type: "call", href: `tel:${value.replace(/[^\d+]/g, "")}` };
+  if (PHONE.test(splitExtension(value).number)) return { type: "call", href: forkPhoneHref(value) };
   if (LINK.test(value)) return { type: "open", href: value };
   if (PLACE.test(label))
     return {

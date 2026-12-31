@@ -250,7 +250,10 @@ try {
     heard("expense-organizer", "[Task done") === 0 && (await see(refund.title)),
   );
   await main.getByText(refund.title).click();
-  await main.getByLabel("When does the refund arrive?").fill("January 20");
+  right(
+    "and what was written is there again",
+    (await main.getByLabel("When does the refund arrive?").inputValue()) === "January 20",
+  );
   await main.getByRole("button", { name: "Done", exact: true }).click();
   await main.getByRole("button", { name: "Undo", exact: true }).first().waitFor({ timeout: 8000 });
   // The server stops before it could tell the bot, which must not lose the answer.
