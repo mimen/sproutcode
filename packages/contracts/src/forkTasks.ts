@@ -86,7 +86,7 @@ export const ForkTaskContentFields = {
       phone: Schema.optional(line(40)),
       email: Schema.optional(line(200)),
     }),
-  ).annotate({ description: "Required for call, with the phone number." }),
+  ).annotate({ description: "Required for call, with the phone number as people write it." }),
   script: Schema.optional(line(4000)).annotate({ description: "What to say." }),
   questions: Schema.optional(list(line(300), 10)).annotate({
     description: "What the user should find out. Each gets an answer box.",

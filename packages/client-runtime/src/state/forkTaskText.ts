@@ -62,13 +62,14 @@ const localDay = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(year!, month! - 1, date!);
 };
-/** A calendar day in the reader's own words, with the year only when it is another one. */
+const HALF_YEAR_MS = 183 * 86_400_000;
+/** A calendar day in the reader's own words, with the year once it is no longer plain which one. */
 export function forkTaskDayLabel(day: string, nowMs: number, locale: string | undefined) {
   const date = localDay(day);
   return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
-    ...(date.getFullYear() === new Date(nowMs).getFullYear() ? {} : { year: "numeric" }),
+    ...(Math.abs(date.getTime() - nowMs) < HALF_YEAR_MS ? {} : { year: "numeric" }),
   }).format(date);
 }
 /** Whether the whole day has gone by where the reader is. */

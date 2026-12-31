@@ -117,7 +117,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/ThreadDetailsCard.tsx` | inbox: draws `forkBelow`, the Requests box, after the inline card |
 | `apps/web/src/components/chat/ThreadDetailsPanel.tsx` | inbox: passes the thread's open requests to the box under its card |
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
-| `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today |
+| `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today; tasks: open Tasks |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open requests to the conversation, the composer and the Requests box, give the composer back for what only a message can carry, run the key for the first request, and let Escape leave a request before it stops the agent; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
 | `apps/server/testkit/story/Runner.ts` | bots: `forkBots` runs `ForkBotRetryReactor` in a story and rebuilds it on a restart; title-drift: `forkTitleModel` answers the title check |
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
@@ -244,7 +244,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot; title-drift: tints an out-of-date title and puts the mark beside it |
 | `apps/web/src/components/CommandPaletteThreadActions.tsx` | bots: leaves the Bot submenu out of the palette, where a bare bot name read like a jump to that bot |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx` | bots: the Bots nav icon |
-| `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today |
+| `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today; tasks: generated route for /bots/tasks |
 | `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer |
 | `apps/web/src/contextMenuFallback.ts` | bots: `bot` icon for the Bot submenu |
 | `apps/web/src/hooks/useThreadActionMenu.ts` | bots: Bot submenu state and dispatch; bots: the bot menu lists a bot's owned threads |

@@ -58,6 +58,7 @@ import { Route as ChatSettingsAccessRouteImport } from './routes/_chat.settings.
 import { Route as ChatSettingsAboutRouteImport } from './routes/_chat.settings.about'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 import { Route as ChatBotsTodayRouteImport } from './routes/_chat.bots.today'
+import { Route as ChatBotsTasksRouteImport } from './routes/_chat.bots.tasks'
 import { Route as ChatBotsQuestionsRouteImport } from './routes/_chat.bots.questions'
 import { Route as ChatBotsMapRouteImport } from './routes/_chat.bots.map'
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
@@ -312,6 +313,11 @@ const ChatBotsTodayRoute = ChatBotsTodayRouteImport.update({
   path: '/bots/today',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatBotsTasksRoute = ChatBotsTasksRouteImport.update({
+  id: '/bots/tasks',
+  path: '/bots/tasks',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatBotsQuestionsRoute = ChatBotsQuestionsRouteImport.update({
   id: '/bots/questions',
   path: '/bots/questions',
@@ -356,6 +362,7 @@ export interface FileRoutesByFullPath {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/bots/map': typeof ChatBotsMapRoute
   '/bots/questions': typeof ChatBotsQuestionsRoute
+  '/bots/tasks': typeof ChatBotsTasksRoute
   '/bots/today': typeof ChatBotsTodayRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -410,6 +417,7 @@ export interface FileRoutesByTo {
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/bots/map': typeof ChatBotsMapRoute
   '/bots/questions': typeof ChatBotsQuestionsRoute
+  '/bots/tasks': typeof ChatBotsTasksRoute
   '/bots/today': typeof ChatBotsTodayRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -466,6 +474,7 @@ export interface FileRoutesById {
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/bots/map': typeof ChatBotsMapRoute
   '/_chat/bots/questions': typeof ChatBotsQuestionsRoute
+  '/_chat/bots/tasks': typeof ChatBotsTasksRoute
   '/_chat/bots/today': typeof ChatBotsTodayRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
@@ -522,6 +531,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/bots/map'
     | '/bots/questions'
+    | '/bots/tasks'
     | '/bots/today'
     | '/draft/$draftId'
     | '/settings/about'
@@ -576,6 +586,7 @@ export interface FileRouteTypes {
     | '/$environmentId/$threadId'
     | '/bots/map'
     | '/bots/questions'
+    | '/bots/tasks'
     | '/bots/today'
     | '/draft/$draftId'
     | '/settings/about'
@@ -631,6 +642,7 @@ export interface FileRouteTypes {
     | '/_chat/$environmentId/$threadId'
     | '/_chat/bots/map'
     | '/_chat/bots/questions'
+    | '/_chat/bots/tasks'
     | '/_chat/bots/today'
     | '/_chat/draft/$draftId'
     | '/_chat/settings/about'
@@ -1025,6 +1037,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatBotsTodayRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/bots/tasks': {
+      id: '/_chat/bots/tasks'
+      path: '/bots/tasks'
+      fullPath: '/bots/tasks'
+      preLoaderRoute: typeof ChatBotsTasksRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/bots/questions': {
       id: '/_chat/bots/questions'
       path: '/bots/questions'
@@ -1135,6 +1154,7 @@ interface ChatRouteChildren {
   ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatBotsMapRoute: typeof ChatBotsMapRoute
   ChatBotsQuestionsRoute: typeof ChatBotsQuestionsRoute
+  ChatBotsTasksRoute: typeof ChatBotsTasksRoute
   ChatBotsTodayRoute: typeof ChatBotsTodayRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
   ChatBotsIndexRoute: typeof ChatBotsIndexRoute
@@ -1152,6 +1172,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatBotsMapRoute: ChatBotsMapRoute,
   ChatBotsQuestionsRoute: ChatBotsQuestionsRoute,
+  ChatBotsTasksRoute: ChatBotsTasksRoute,
   ChatBotsTodayRoute: ChatBotsTodayRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
   ChatBotsIndexRoute: ChatBotsIndexRoute,
