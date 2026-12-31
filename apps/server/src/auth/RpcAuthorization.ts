@@ -146,6 +146,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.forkInboxBriefings]: AuthOrchestrationReadScope,
   [WS_METHODS.forkCommaDraftHistory]: AuthOrchestrationOperateScope, // fork: comma-drafts
   [WS_METHODS.forkCommaDraftAct]: AuthOrchestrationOperateScope, // fork: comma-drafts
+  [WS_METHODS.subscribeForkTasks]: AuthOrchestrationReadScope, // fork: tasks
+  [WS_METHODS.forkTaskAct]: AuthOrchestrationOperateScope, // fork: tasks
   [WS_METHODS.serverGetTraceDiagnostics]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverGetProcessDiagnostics]: AuthDiagnosticsReadScope,
   // Thread load balancing reads host load, so it needs thread scope rather than diagnostics scope.

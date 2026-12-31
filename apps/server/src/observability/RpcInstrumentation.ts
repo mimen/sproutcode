@@ -115,6 +115,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.forkInboxBriefings]: "server",
   [WS_METHODS.forkCommaDraftHistory]: "server", // fork: comma-drafts
   [WS_METHODS.forkCommaDraftAct]: "server", // fork: comma-drafts
+  [WS_METHODS.subscribeForkTasks]: "server", // fork: tasks
+  [WS_METHODS.forkTaskAct]: "server", // fork: tasks
   [WS_METHODS.serverCheckSecretSource]: "server",
   [WS_METHODS.serverGetTraceDiagnostics]: "server",
   [WS_METHODS.serverGetProcessDiagnostics]: "server",

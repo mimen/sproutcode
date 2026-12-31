@@ -285,6 +285,10 @@ The dots beside **Bots** show how many agents are running. The page lists what t
 
 A bot writes a short briefing around your schedule. See what needs a decision, who's waiting, which projects it affects and what is falling behind. Open a recommendation to review the original Inbox items together. Today crosses it off when you answer the last one. <!-- features: today -->
 
+#### Tasks
+
+Some work needs a person: a call only you can make, a signature, an errand. A bot you allow under **Settings → Bots** does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as calls, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. <!-- features: tasks -->
+
 #### Inbox
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->

@@ -384,6 +384,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_ask_user: tool(["Ask", "Asking", "Asked", "the user"], "question-list"),
   t3_list_requests: tool(["List", "Listing", "Listed", "open decisions"], "question-list"),
   t3_update_request: tool(["Update", "Updating", "Updated", "a decision"], "question-read"),
+  // fork: tasks
+  t3_user_task_give: tool(["Hand", "Handing", "Handed", "you a task"], "question-list"),
+  t3_user_task_withdraw: tool(["Take back", "Taking back", "Took back", "a task"], "question-read"),
+  t3_user_task_list: tool(["List", "Listing", "Listed", "your tasks"], "question-list"),
   // fork: bots
   t3_bot_status: tool(["Report", "Reporting", "Reported", "bot status"], "thread-update"),
   // fork: thread-project-move

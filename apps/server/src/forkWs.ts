@@ -11,6 +11,7 @@ import type * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { resolveMessageSender } from "./auth/messageSender.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts";
 import * as ForkBotQueue from "./orchestration-v2/ForkBotQueue.ts";
 import * as ForkBots from "./orchestration-v2/ForkBots.ts";
@@ -60,6 +61,7 @@ export const makeHandlers = Effect.fn("ws.forkHandlers")(function* (
   const botQuestions = yield* ForkBotQuestions.makeForkBotQuestions;
   const inbox = yield* ForkInboxIndex.makeForkInboxIndex;
   const commaDrafts = yield* CommaDrafts.CommaDrafts;
+  const tasks = yield* ForkTasks.ForkTasks;
   const sessions = yield* SessionStore.SessionStore;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const providerAuth = yield* ProviderAuthService.ProviderAuthService;
@@ -82,6 +84,8 @@ export const makeHandlers = Effect.fn("ws.forkHandlers")(function* (
       [WS_METHODS.forkInboxBriefings]: inbox.briefings,
       [WS_METHODS.forkCommaDraftHistory]: commaDrafts.history,
       [WS_METHODS.forkCommaDraftAct]: commaDrafts.act,
+      [WS_METHODS.subscribeForkTasks]: () => tasks.snapshots,
+      [WS_METHODS.forkTaskAct]: tasks.act,
     },
   };
 });
