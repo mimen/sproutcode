@@ -34,16 +34,20 @@ import {
   canDismissForkInboxEntry,
   canSnoozeForkInboxEntry,
   canStartForkInboxThread,
+  clusterForkInboxUpdates,
+  type ForkInboxBatchLine,
+  forkInboxBatchLines,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxGrouping,
-  type ForkInboxLine,
   forkInboxLines,
   type ForkInboxReach,
+  type ForkInboxUpdateBatchLine,
   type ForkInboxUpdateEntry,
   forkInboxVersionId,
   groupForkInbox,
 } from "./forkInboxList.ts";
+import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
@@ -242,7 +246,8 @@ export interface ForkInboxUnreached {
 
 /** A row of the phone's list: what is open, between what could not be read and what is put off. */
 export type ForkInboxPhoneLine =
-  | ForkInboxLine<ForkInboxEntry>
+  | ForkInboxBatchLine<ForkInboxEntry>
+  | ForkInboxUpdateBatchLine
   | { readonly type: "machine"; readonly id: string; readonly machine: ForkInboxUnreached }
   | {
       readonly type: "update";
@@ -287,6 +292,8 @@ export function forkInboxPhoneLines(
     readonly searching: boolean;
     readonly quickOnly: boolean;
     readonly unfolded: ReadonlySet<string>;
+    readonly expandedBatches?: ReadonlySet<string> | undefined;
+    readonly selectedBatchIds?: ReadonlySet<string> | undefined;
     readonly openAsides: ReadonlySet<string>;
     readonly less: ForkInboxLess | null;
   },
@@ -294,29 +301,93 @@ export function forkInboxPhoneLines(
   const { nowMs } = inbox;
   const plain = !options.searching && !options.quickOnly;
   const less = forkInboxStandingLess(inbox.updates, options.less);
-  const [first, ...rest] = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
+  const allUpdates = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
+  const updateSegments =
+    options.expandedBatches !== undefined && !less
+      ? clusterForkInboxUpdates("phone-updates", allUpdates)
+      : null;
+  const hasBatchedUpdates =
+    updateSegments !== null && updateSegments.some((segment) => segment.type === "batch");
+  const [first, ...rest] = hasBatchedUpdates ? [] : allUpdates;
   const asides = (["bots", "snoozed", "waiting"] as const).filter(
     (id) => plain && inbox[id].length > 0,
   );
+  const grouped = groupForkInbox(options.visible, options.grouping, nowMs);
+  const requestLines: readonly ForkInboxPhoneLine[] =
+    options.expandedBatches !== undefined
+      ? forkInboxBatchLines(grouped, {
+          nowMs,
+          unfolded: options.unfolded,
+          expandedBatches: options.expandedBatches,
+          selectedBatchIds: options.selectedBatchIds,
+          fold: !options.searching,
+        })
+      : forkInboxLines(grouped, {
+          nowMs,
+          unfolded: options.unfolded,
+          fold: !options.searching,
+        });
+  const updateLines: readonly ForkInboxPhoneLine[] = hasBatchedUpdates
+    ? updateSegments!.flatMap((segment, index): readonly ForkInboxPhoneLine[] => {
+        if (segment.type === "update") {
+          return [
+            {
+              type: "update" as const,
+              id: forkInboxUpdateId(segment.update),
+              update: segment.update,
+              last: index === updateSegments!.length - 1,
+            },
+          ];
+        }
+        const { batch } = segment;
+        const open = options.expandedBatches!.has(batch.id);
+        return [
+          {
+            type: "update-batch-header" as const,
+            id: batch.id,
+            batch,
+            count: batch.updates.length,
+            open,
+          },
+          ...(open
+            ? [
+                ...batch.updates.map((update) => ({
+                  type: "update-batch-entry" as const,
+                  id: forkInboxUpdateTalkId(update),
+                  batchId: batch.id,
+                  update,
+                })),
+                ...(options.selectedBatchIds?.has(batch.id)
+                  ? [
+                      {
+                        type: "update-batch-bar" as const,
+                        id: `${batch.id}:bar`,
+                        batch,
+                      },
+                    ]
+                  : []),
+              ]
+            : []),
+        ];
+      })
+    : [
+        ...(first
+          ? [
+              {
+                type: "update" as const,
+                id: forkInboxUpdateId(first),
+                update: first,
+                last: rest.length === 0,
+                ...(less ? { less } : {}),
+              },
+            ]
+          : []),
+        ...(rest.length ? [{ type: "updates" as const, id: "updates", count: rest.length }] : []),
+      ];
   return [
     ...unreachedLine(inbox.reach.unreached),
-    ...(first
-      ? [
-          {
-            type: "update" as const,
-            id: forkInboxUpdateId(first),
-            update: first,
-            last: rest.length === 0,
-            ...(less ? { less } : {}),
-          },
-        ]
-      : []),
-    ...(rest.length ? [{ type: "updates" as const, id: "updates", count: rest.length }] : []),
-    ...forkInboxLines(groupForkInbox(options.visible, options.grouping, nowMs), {
-      nowMs,
-      unfolded: options.unfolded,
-      fold: !options.searching,
-    }),
+    ...updateLines,
+    ...requestLines,
     ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
     ...asides.flatMap((id, index): ForkInboxPhoneLine[] => {
       const open = options.openAsides.has(id);

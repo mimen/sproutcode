@@ -122,6 +122,66 @@ function newestVerdicts(verdicts: readonly ForkUpdateVerdict[]) {
 const awake = (until: string | null | undefined, nowMs: number) =>
   until && Date.parse(until) > nowMs ? { snoozedUntil: until } : {};
 
+const uniqueOptionLabels = (labels: readonly string[]) => {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of labels) {
+    const label = raw.trim();
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out;
+};
+
+/**
+ * Pure UI structural batch metadata derived from an already-recorded question without new bot
+ * fields. Strictly omitted for tasks, commitments, sign-ins, manual auth, calendars, multi-select,
+ * multi-question items, bring-back PRs, and any non-PR question where `confirm !== false`.
+ */
+function questionBatchMetadata(
+  question: OrchestrationV2UserInputQuestion,
+  meta: {
+    readonly questionCount: number;
+    readonly hasCalendar: boolean;
+    readonly hasCommitment: boolean;
+    readonly optionLabels: readonly string[];
+  },
+): Pick<ForkInboxRow, "batchOptions" | "batchPullRequest"> {
+  if (
+    meta.questionCount !== 1 ||
+    meta.hasCalendar ||
+    meta.hasCommitment ||
+    question.forkTask ||
+    question.forkSignInInstanceId ||
+    question.forkManualAuth ||
+    question.forkPreparedAction ||
+    question.multiSelect
+  ) {
+    return {};
+  }
+  const labels = uniqueOptionLabels(meta.optionLabels);
+  const pr = question.forkFacts?.pullRequest;
+  if (pr) {
+    if (pr.since || !pr.ships?.length) return {};
+    const labelSet = new Set(labels);
+    const ships = uniqueOptionLabels(pr.ships).filter(
+      (label) => labelSet.size === 0 || labelSet.has(label),
+    );
+    if (ships.length === 0) return {};
+    return {
+      batchPullRequest: {
+        repository: pr.repository,
+        number: pr.number,
+        ...(pr.host ? { host: pr.host } : {}),
+        ships,
+      },
+    };
+  }
+  if (question.forkFacts?.confirm !== false || labels.length === 0) return {};
+  return { batchOptions: labels };
+}
+
 interface BotRow {
   readonly threadId: string;
   readonly botId: string;
@@ -245,11 +305,26 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`,
         listedReport,
       ),
-      sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
+      sql<
+        QuestionRow & {
+          readonly reportItemId: string | null;
+          readonly talk: string | null;
+          readonly questionCount: number;
+          readonly hasCalendar: number;
+          readonly hasCommitment: number;
+          readonly optionLabels: string | null;
+        }
+      >`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           ${sourceId} AS "botId", r.created_at AS at,
           ${questionLine} AS question, ${talkColumn} AS talk,
-          json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
+          json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId",
+          coalesce(json_array_length(i.payload_json, '$.questions'), 0) AS "questionCount",
+          json_type(i.payload_json, '$.questions[0].forkCalendar') IS NOT NULL AS "hasCalendar",
+          json_type(i.payload_json, '$.questions[0].forkCommitment') IS NOT NULL AS "hasCommitment",
+          (SELECT json_group_array(json_extract(opt.value, '$.label'))
+            FROM json_each(i.payload_json, '$.questions[0].options') opt
+            WHERE json_type(opt.value, '$.label') = 'text') AS "optionLabels"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
         JOIN orchestration_v2_projection_turn_items i
@@ -317,6 +392,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const question = Option.getOrUndefined(decodeQuestion(row.question));
       if (!question) continue;
       if (question.forkThreadId) started.add(question.forkThreadId);
+      const optionLabels = row.optionLabels
+        ? Option.getOrElse(decodeStrings(row.optionLabels), (): readonly string[] => [])
+        : [];
       rows.push({
         ...describeQuestion(row, question),
         createdAt: row.at,
@@ -327,6 +405,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...(question.forkThreadId ? { startedThreadId: question.forkThreadId } : {}),
         ...awake(question.forkSnoozedUntil, nowMs),
         ...rowTalk(row.talk),
+        ...questionBatchMetadata(question, {
+          questionCount: row.questionCount,
+          hasCalendar: row.hasCalendar !== 0,
+          hasCommitment: row.hasCommitment !== 0,
+          optionLabels,
+        }),
       });
     }
     let today: TodayPublication | undefined;
@@ -349,6 +433,15 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       for (const item of decoded?.items ?? []) {
         if (asked.has(`${id}\n${item.id}`)) continue;
         const title = inboxItemTitle(item);
+        const batchOptions =
+          item.kind === "decide" &&
+          item.confirm === false &&
+          !item.manualAuth &&
+          !item.multiSelect &&
+          !item.pullRequest &&
+          item.options?.length
+            ? uniqueOptionLabels(item.options.map(({ label }) => label))
+            : [];
         rows.push({
           key: forkInboxItemRequestId(threadId, item),
           threadId,
@@ -363,6 +456,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ...(item.waiting ? { waiting: item.waiting } : {}),
           ...(item.quick ? { quick: true as const } : {}),
           ...awake(item.snoozedUntil, nowMs),
+          ...(batchOptions.length ? { batchOptions } : {}),
         });
       }
     }

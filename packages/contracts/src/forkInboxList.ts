@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  NonNegativeInt,
+  PositiveInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ForkBotItemId } from "./forkBots.ts";
 import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
@@ -31,6 +37,14 @@ const RowFields = {
   via: Schema.optional(TrimmedNonEmptyString),
 };
 
+export const ForkInboxBatchPullRequest = Schema.Struct({
+  repository: TrimmedNonEmptyString,
+  number: PositiveInt,
+  host: Schema.optional(TrimmedNonEmptyString),
+  ships: Schema.Array(TrimmedNonEmptyString),
+});
+export type ForkInboxBatchPullRequest = typeof ForkInboxBatchPullRequest.Type;
+
 /** One line of the Inbox: what a list needs to order, fold and draw it, and nothing to answer it. */
 export const ForkInboxRow = Schema.Struct({
   ...RowFields,
@@ -55,6 +69,10 @@ export const ForkInboxRow = Schema.Struct({
       news: Schema.optional(TrimmedNonEmptyString),
     }),
   ),
+  /** Option labels for single-question reversible (`confirm === false`) UI batch clustering. */
+  batchOptions: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  /** PR metadata for non-bring-back (`!pullRequest.since`) `pullRequest.ships` UI batch clustering. */
+  batchPullRequest: Schema.optional(ForkInboxBatchPullRequest),
 });
 export type ForkInboxRow = typeof ForkInboxRow.Type;
 

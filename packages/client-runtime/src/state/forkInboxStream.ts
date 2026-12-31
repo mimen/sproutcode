@@ -1,7 +1,9 @@
 import {
+  clusterForkInboxUpdates,
+  type ForkInboxBatchLine,
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxLine,
+  type ForkInboxUpdateBatchLine,
   type ForkInboxUpdateEntry,
 } from "./forkInboxList.ts";
 import {
@@ -15,8 +17,9 @@ import {
 /** The heading over the updates in front of the user. */
 export const FORK_GOOD_TO_KNOW = "good-to-know";
 
-export type ForkInboxStreamLine<T> =
-  | ForkInboxLine<T>
+export type ForkInboxStreamLine<T extends ForkInboxEntry = ForkInboxEntry> =
+  | ForkInboxBatchLine<T>
+  | ForkInboxUpdateBatchLine
   | {
       readonly type: "update";
       /** Of its story, so it keeps its place when the story moves on. */
@@ -39,9 +42,13 @@ const updateLine = (update: ForkInboxUpdateEntry, beside?: true): ForkInboxStrea
  * know after what is due today. In any other arrangement nothing is due first, so it leads.
  */
 export function forkInboxStream<T extends ForkInboxEntry>(
-  requests: readonly ForkInboxLine<T>[],
+  requests: readonly ForkInboxBatchLine<T>[],
   placed: Pick<ForkInboxPlaced<T>, "today" | "goodToKnow" | "later">,
-  options: { readonly byDue: boolean },
+  options: {
+    readonly byDue: boolean;
+    readonly expandedBatches?: ReadonlySet<string> | undefined;
+    readonly selectedBatchIds?: ReadonlySet<string> | undefined;
+  },
 ): readonly ForkInboxStreamLine<T>[] {
   const beside = new Map(
     [...placed.today, ...placed.later].map(({ entry, updates }: ForkInboxRequestLine<T>) => [
@@ -49,6 +56,10 @@ export function forkInboxStream<T extends ForkInboxEntry>(
       updates,
     ]),
   );
+  const updateSegments =
+    options.expandedBatches !== undefined
+      ? clusterForkInboxUpdates(FORK_GOOD_TO_KNOW, placed.goodToKnow)
+      : null;
   const good: readonly ForkInboxStreamLine<T>[] = placed.goodToKnow.length
     ? [
         {
@@ -57,16 +68,50 @@ export function forkInboxStream<T extends ForkInboxEntry>(
           key: FORK_GOOD_TO_KNOW,
           count: placed.goodToKnow.length,
         },
-        ...placed.goodToKnow.map((update) => updateLine(update)),
+        ...(updateSegments
+          ? updateSegments.flatMap((segment): readonly ForkInboxStreamLine<T>[] => {
+              if (segment.type === "update") return [updateLine(segment.update)];
+              const { batch } = segment;
+              const open = options.expandedBatches!.has(batch.id);
+              return [
+                {
+                  type: "update-batch-header" as const,
+                  id: batch.id,
+                  batch,
+                  count: batch.updates.length,
+                  open,
+                },
+                ...(open
+                  ? [
+                      ...batch.updates.map((update) => ({
+                        type: "update-batch-entry" as const,
+                        id: forkInboxUpdateTalkId(update),
+                        batchId: batch.id,
+                        update,
+                      })),
+                      ...(options.selectedBatchIds?.has(batch.id)
+                        ? [
+                            {
+                              type: "update-batch-bar" as const,
+                              id: `${batch.id}:bar`,
+                              batch,
+                            },
+                          ]
+                        : []),
+                    ]
+                  : []),
+              ];
+            })
+          : placed.goodToKnow.map((update) => updateLine(update))),
       ]
     : [];
   const after = options.byDue
     ? requests.findIndex((line) => line.type === "group" && line.key !== "today")
     : 0;
   const at = after < 0 ? requests.length : after;
-  const withUpdates = (lines: readonly ForkInboxLine<T>[]) =>
+  const withUpdates = (lines: readonly ForkInboxBatchLine<T>[]) =>
     lines.flatMap((line): readonly ForkInboxStreamLine<T>[] =>
-      line.type === "entry"
+      line.type === "entry" || line.type === "batch-entry"
         ? [line, ...(beside.get(line.id) ?? []).map((update) => updateLine(update, true))]
         : [line],
     );
@@ -85,9 +130,15 @@ export function holdForkInboxStream<T extends ForkInboxEntry>(
     if (line.type === "entry") {
       const entry = requests.get(line.id);
       if (entry) return { type: "entry", id: line.id, entry };
+    } else if (line.type === "batch-entry") {
+      const entry = requests.get(line.id);
+      if (entry) return { ...line, entry, closed: undefined };
     } else if (line.type === "update") {
       const update = news.get(line.id);
       if (update) return updateLine(update, line.beside);
+    } else if (line.type === "update-batch-entry") {
+      const update = news.get(line.id);
+      if (update) return { ...line, update, closed: undefined };
     } else return line;
     return line.closed ? line : { ...line, closed: true };
   });

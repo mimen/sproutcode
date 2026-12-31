@@ -44,8 +44,20 @@ export interface ForkInboxPending {
   readonly closes: readonly string[];
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
+  /** Custom summary wording for batch submissions (e.g. "4 kept", "Sending to 4"). */
+  readonly summary?: string | undefined;
   /** The undo window is over, and it waits for its machine to come back. */
   readonly held?: true;
+}
+
+/** A batch submission where some items succeeded and others failed; Retry replays ONLY failures. */
+export interface ForkInboxPartialFailure {
+  readonly id: string;
+  readonly summary: string;
+  readonly succeeded: number;
+  readonly failed: number;
+  readonly failedCloses: readonly string[];
+  readonly error: string | null;
 }
 
 /**
@@ -57,6 +69,15 @@ export type ForkInboxOutcome =
   | {
       readonly type: "refused" | "unreached" | "unknown";
       readonly error: string | null;
+    }
+  | {
+      readonly type: "partial";
+      readonly summary: string;
+      readonly succeeded: number;
+      readonly failed: number;
+      readonly failedCloses: readonly string[];
+      readonly error: string | null;
+      readonly retry: () => Promise<ForkInboxOutcome>;
     };
 
 /** Words the user typed about an item. They leave at once and stay on screen until they are there. */
@@ -86,6 +107,18 @@ export interface ForkInboxSubmission<Job> {
   readonly undoTo?: string | undefined;
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
+  /** Custom summary wording shown in Undo status for batch submissions. */
+  readonly summary?: string | undefined;
+  /** Batch submissions keep their 6s Undo window across navigation and cancel safely on restart if unpersisted. */
+  readonly batch?: boolean | undefined;
+  /** Recovery slot key; submitting a replacement with the same key retires stale partial Retry rows. */
+  readonly replaceKey?: string | undefined;
+  /** Called when taken back during the Undo window to restore selection, focus, and Ask draft. */
+  readonly onUndo?: (() => void) | undefined;
+  /** Called when a batch submission fails completely after the Undo window (e.g. restore Ask draft without overwriting newer edits). */
+  readonly onFailed?: (() => void) | undefined;
+  /** Called when retrying a failed batch submission succeeds so unchanged restored drafts can clear. */
+  readonly onRecovered?: (() => void) | undefined;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
@@ -138,6 +171,8 @@ export interface ForkInboxSessionState {
   readonly unconfirmed: ReadonlySet<string>;
   /** What can still be taken back, oldest first. */
   readonly pending: readonly ForkInboxPending[];
+  /** Partial batch failures waiting for Retry or dismissal, oldest first. */
+  readonly partialFailures: readonly ForkInboxPartialFailure[];
   /** The entry an undo brought back, for the page to open again. */
   readonly returned: string | null;
   /** What the user wrote about items, oldest first. */
@@ -209,6 +244,7 @@ const EMPTY: ForkInboxSessionState = {
   errors: new Map(),
   unconfirmed: new Set(),
   pending: [],
+  partialFailures: [],
   returned: null,
   outgoing: [],
 };
@@ -241,6 +277,16 @@ export function createForkInboxSession<Job = never>(options: {
     Atom.withLabel("fork-inbox:session"),
   );
   const waiting = new Map<string, Waiting<Job>>();
+  const partials = new Map<
+    string,
+    {
+      readonly failure: ForkInboxPartialFailure;
+      readonly retry: () => Promise<ForkInboxOutcome>;
+      readonly replaceKey?: string | undefined;
+      readonly onRecovered?: (() => void) | undefined;
+    }
+  >();
+  const latestByReplaceKey = new Map<string, string>();
   const stamp = Date.now().toString(36);
   let nextId = 0;
   let stored: Promise<void> = Promise.resolve();
@@ -259,11 +305,13 @@ export function createForkInboxSession<Job = never>(options: {
                 id,
                 kind: submission.kind,
                 label: submission.label,
+                ...(submission.summary ? { summary: submission.summary } : {}),
                 closes: submission.closes,
                 ...(phase === "held" ? { held: true as const } : {}),
               },
             ],
       ),
+      partialFailures: Array.from(partials.values(), ({ failure }) => failure),
       outgoing: [
         ...state.outgoing.filter(({ id, phase }) => phase === "sent" && !waiting.has(id)),
         ...Array.from(waiting).flatMap(([id, entry]) =>
@@ -420,6 +468,39 @@ export function createForkInboxSession<Job = never>(options: {
       finish(id, entry);
       return entry.onDropped();
     }
+    if (outcome.type === "partial") {
+      waiting.delete(id);
+      const superseded =
+        submission.replaceKey !== undefined && latestByReplaceKey.get(submission.replaceKey) !== id;
+      if (!superseded) {
+        partials.set(id, {
+          failure: {
+            id,
+            summary: outcome.summary,
+            succeeded: outcome.succeeded,
+            failed: outcome.failed,
+            failedCloses: outcome.failedCloses,
+            error: outcome.error,
+          },
+          retry: outcome.retry,
+          ...(submission.replaceKey ? { replaceKey: submission.replaceKey } : {}),
+          ...(submission.onRecovered ? { onRecovered: submission.onRecovered } : {}),
+        });
+      }
+      publish();
+      // Succeeded items stay settled; failed items reopen with their error.
+      const succeededCloses = submission.closes.filter(
+        (closed) => !outcome.failedCloses.includes(closed),
+      );
+      if (succeededCloses.length > 0 && !submission.staysOpen) {
+        update((state) => ({
+          closed: new Set([...state.closed].filter((closed) => !succeededCloses.includes(closed))),
+        }));
+      }
+      reopen(outcome.failedCloses, outcome.error);
+      if (!superseded && outcome.succeeded === 0) submission.onFailed?.();
+      return;
+    }
     entry.uncertain ||= outcome.type === "unknown";
     if (outcome.type === "sent") return finish(id, entry);
     // Sent again, the person could get it twice.
@@ -461,6 +542,7 @@ export function createForkInboxSession<Job = never>(options: {
     waiting.delete(id);
     publish();
     reopen(entry.submission.closes, null, entry.submission.undoTo);
+    entry.submission.onUndo?.();
   };
   const canTakeBack = ({ phase, attempted, submission }: Waiting<Job>) =>
     phase !== "sending" && phase !== "failed" && !attempted && undoes(submission);
@@ -469,6 +551,12 @@ export function createForkInboxSession<Job = never>(options: {
     stateAtom,
     submit(submission: ForkInboxSubmission<Job>) {
       const id = `${stamp}-${++nextId}`;
+      if (submission.replaceKey) {
+        latestByReplaceKey.set(submission.replaceKey, id);
+        for (const [oldPartialId, record] of partials) {
+          if (record.replaceKey === submission.replaceKey) partials.delete(oldPartialId);
+        }
+      }
       // Whatever the user does with it now, a send of it that came back is over.
       for (const [old, entry] of waiting)
         if (
@@ -537,6 +625,75 @@ export function createForkInboxSession<Job = never>(options: {
       takeBack(...latest);
       return true;
     },
+    /** Takes back a specific unexpired pending submission by id so earlier Undos are never shadowed. */
+    undoById(id: string) {
+      const entry = waiting.get(id);
+      if (!entry || !canTakeBack(entry)) return false;
+      takeBack(id, entry);
+      return true;
+    },
+    /** Retries ONLY the failed subset of a partial batch failure without replaying successes. */
+    async retryPartial(id: string) {
+      const record = partials.get(id);
+      if (!record) return false;
+      partials.delete(id);
+      update((state) => {
+        const errors = new Map(state.errors);
+        for (const closed of record.failure.failedCloses) errors.delete(closed);
+        return {
+          closed: new Set([...state.closed, ...record.failure.failedCloses]),
+          errors,
+        };
+      });
+      publish();
+      const outcome = await record.retry();
+      if (outcome.type === "sent") {
+        update((state) => ({
+          closed: new Set(
+            [...state.closed].filter((closed) => !record.failure.failedCloses.includes(closed)),
+          ),
+        }));
+        record.onRecovered?.();
+        return true;
+      }
+      if (outcome.type === "partial") {
+        const superseded =
+          record.replaceKey !== undefined && latestByReplaceKey.get(record.replaceKey) !== id;
+        if (!superseded) {
+          partials.set(id, {
+            failure: {
+              id,
+              summary: outcome.summary,
+              succeeded: outcome.succeeded,
+              failed: outcome.failed,
+              failedCloses: outcome.failedCloses,
+              error: outcome.error,
+            },
+            retry: outcome.retry,
+            ...(record.replaceKey ? { replaceKey: record.replaceKey } : {}),
+            ...(record.onRecovered ? { onRecovered: record.onRecovered } : {}),
+          });
+        }
+        publish();
+        const recovered = record.failure.failedCloses.filter(
+          (closed) => !outcome.failedCloses.includes(closed),
+        );
+        if (recovered.length > 0) {
+          update((state) => ({
+            closed: new Set([...state.closed].filter((closed) => !recovered.includes(closed))),
+          }));
+        }
+        reopen(outcome.failedCloses, outcome.error);
+        return false;
+      }
+      reopen(record.failure.failedCloses, outcome.error);
+      return false;
+    },
+    dismissPartial(id: string) {
+      if (!partials.delete(id)) return false;
+      publish();
+      return true;
+    },
     /** Takes back what closed exactly these versions, unless it may have left already. */
     undo(...closed: readonly string[]) {
       const found = [...waiting].findLast(
@@ -567,10 +724,19 @@ export function createForkInboxSession<Job = never>(options: {
     /**
      * Sends what waits out its undo window. With `ending`, the app may be gone before a reply, which
      * would leave a message to a person unconfirmed, so that one waits for the next start instead.
+     * Batch submissions keep their 6s Undo window across route navigation (`!ending`) and safely
+     * cancel unsent unpersisted work on restart/unload (`ending`).
      */
     flush(ending = false) {
-      for (const [id, { phase, submission }] of waiting)
-        if (phase === "window" && !(ending && submission.kind === "send")) void send(id);
+      for (const [id, entry] of waiting) {
+        const { phase, submission, job } = entry;
+        if (phase !== "window") continue;
+        if (submission.batch) {
+          if (ending && job === undefined) takeBack(id, entry);
+          continue;
+        }
+        if (!(ending && submission.kind === "send")) void send(id);
+      }
     },
     resume,
     /** Takes in what an earlier run of the app left behind, and sends what it can. */

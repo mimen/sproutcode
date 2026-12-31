@@ -2,6 +2,7 @@ import { LegendList } from "@legendapp/list/react-native";
 import {
   type ForkInboxLess,
   forkInboxStanding,
+  forkInboxUpdateId,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBriefingId,
@@ -14,12 +15,31 @@ import {
   forkInboxPhoneLines,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
+  type BatchMemberRef,
+  batchSelectAllState,
+  clearBatchSelection,
+  clearRecoveredBatchAskDraft,
+  EMPTY_BATCH_SELECTION,
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxGrouping,
+  type ForkInboxRequestBatch,
+  type ForkInboxUpdateBatch,
+  forkInboxVersionId,
   matchesForkInboxSearch,
+  reconcileBatchSelection,
+  requestBatchAskTargets,
+  requestBatchMemberRefs,
+  restoreBatchAskDraft,
+  selectedBatchEntries,
+  selectedBatchUpdates,
+  toggleBatchItemSelection,
+  toggleBatchSelectAll,
+  updateBatchAskTargets,
+  updateBatchMemberRefs,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxUpdateTalkId } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
@@ -44,6 +64,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { TodayLink } from "./ForkInboxLink";
+import {
+  EMPTY_MOBILE_ASK_DRAFT,
+  InboxBatchEntryItemRow,
+  InboxBatchHeaderRow,
+  InboxBatchUpdateItemRow,
+  InboxMobileBatchBar,
+  mobileInboxBatchStateAtom,
+  type MobileBatchAskDraft,
+  useMobileInboxBatchPullRequests,
+} from "./InboxBatch";
 import { InboxReportIcon, useInboxKinds, useInboxTime } from "./InboxFacts";
 import { type InboxFilter, InboxListControls } from "./InboxListControls";
 import {
@@ -96,6 +126,7 @@ export function InboxList(props: {
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
   const [less, setLess] = useState<ForkInboxLess | null>(null);
+  const [batchState, setBatchState] = useAtom(mobileInboxBatchStateAtom);
   // Opening anything else is moving on.
   useFocusEffect(useCallback(() => () => setLess(null), []));
   const openSwipeable = useRef<SwipeableMethods | null>(null);
@@ -133,6 +164,20 @@ export function InboxList(props: {
     search !== "" || filter === "reports"
       ? forkInboxBriefingLines(reports, true).filter(({ type }) => type === "briefing")
       : forkInboxBriefingLines(reports, allReports);
+  // Clear batch selection whenever filter, grouping, or search changes so actions never fire on hidden cards.
+  const scopeKey = JSON.stringify([filter, grouping, search]);
+  let effectiveBatchState = batchState;
+  if (batchState.scopeKey !== scopeKey) {
+    effectiveBatchState = {
+      ...batchState,
+      scopeKey,
+      selection: EMPTY_BATCH_SELECTION,
+      activeBatchId: null,
+    };
+    setBatchState(effectiveBatchState);
+  }
+  const { expandedBatches } = effectiveBatchState;
+
   const lines: readonly Line[] =
     filter === "reports"
       ? reportLines
@@ -143,6 +188,7 @@ export function InboxList(props: {
             searching: search !== "",
             quickOnly,
             unfolded,
+            expandedBatches,
             openAsides,
             less,
           }),
@@ -151,6 +197,154 @@ export function InboxList(props: {
             : []),
           ...reportLines,
         ];
+
+  const visibleBatchMap = new Map<
+    string,
+    ForkInboxRequestBatch<ForkInboxEntry> | ForkInboxUpdateBatch
+  >();
+  const visibleBatchMembers = new Map<string, readonly BatchMemberRef[]>();
+  const expandedPrEntries: ForkInboxEntry[] = [];
+  for (const line of lines) {
+    if (line.type === "batch-header") {
+      visibleBatchMap.set(line.batch.id, line.batch);
+      visibleBatchMembers.set(line.batch.id, requestBatchMemberRefs(line.batch.entries));
+      if (line.open && line.batch.kind === "pr") expandedPrEntries.push(...line.batch.entries);
+    } else if (line.type === "update-batch-header") {
+      visibleBatchMap.set(line.batch.id, line.batch);
+      visibleBatchMembers.set(line.batch.id, updateBatchMemberRefs(line.batch.updates));
+    }
+  }
+  const reconciledSelection = reconcileBatchSelection(
+    effectiveBatchState.selection,
+    visibleBatchMembers,
+  );
+  if (reconciledSelection !== effectiveBatchState.selection) {
+    setBatchState({ ...effectiveBatchState, selection: reconciledSelection });
+  }
+  const { liveByEntryId, revalidatePullRequest } =
+    useMobileInboxBatchPullRequests(expandedPrEntries);
+
+  const toggleBatchOpen = (batchId: string) =>
+    setBatchState((current) => {
+      const next = new Set(current.expandedBatches);
+      const collapsing = next.delete(batchId);
+      if (!collapsing) next.add(batchId);
+      return {
+        ...current,
+        expandedBatches: next,
+        ...(collapsing
+          ? {
+              selection: clearBatchSelection(current.selection, batchId),
+              activeBatchId: current.activeBatchId === batchId ? null : current.activeBatchId,
+            }
+          : {}),
+      };
+    });
+
+  const onCheckItem = (batchId: string, itemId: string, versionId: string) =>
+    setBatchState((current) => {
+      const singleGroupBase = current.selection[batchId]
+        ? { [batchId]: current.selection[batchId] }
+        : {};
+      const next = toggleBatchItemSelection(singleGroupBase, batchId, itemId, versionId);
+      return {
+        ...current,
+        selection: next,
+        activeBatchId: next[batchId] ? batchId : null,
+      };
+    });
+
+  const onToggleSelectAll = (batchId: string, members: readonly BatchMemberRef[]) =>
+    setBatchState((current) => {
+      const singleGroupBase = current.selection[batchId]
+        ? { [batchId]: current.selection[batchId] }
+        : {};
+      const next = toggleBatchSelectAll(singleGroupBase, batchId, members);
+      return {
+        ...current,
+        selection: next,
+        activeBatchId: next[batchId] ? batchId : null,
+      };
+    });
+
+  const barBatchId =
+    effectiveBatchState.activeBatchId &&
+    reconciledSelection[effectiveBatchState.activeBatchId] &&
+    expandedBatches.has(effectiveBatchState.activeBatchId)
+      ? effectiveBatchState.activeBatchId
+      : null;
+  const barBatch = barBatchId ? (visibleBatchMap.get(barBatchId) ?? null) : null;
+  const barSelectedEntries =
+    barBatch && barBatch.kind !== "updates"
+      ? selectedBatchEntries(reconciledSelection, barBatch)
+      : [];
+  const barSelectedUpdates =
+    barBatch && barBatch.kind === "updates"
+      ? selectedBatchUpdates(reconciledSelection, barBatch)
+      : [];
+
+  const recoverySeqRef = useRef(0);
+  const captureUndo = (batchId: string, restoreAsk?: MobileBatchAskDraft) => {
+    const picked = reconciledSelection[batchId];
+    const recoveryId = restoreAsk ? `${batchId}:${++recoverySeqRef.current}` : undefined;
+    setBatchState((current) => ({
+      ...current,
+      selection: clearBatchSelection(current.selection, batchId),
+      activeBatchId: current.activeBatchId === batchId ? null : current.activeBatchId,
+      ...(restoreAsk
+        ? { askDrafts: { ...current.askDrafts, [batchId]: EMPTY_MOBILE_ASK_DRAFT } }
+        : {}),
+    }));
+    return {
+      onUndo: () => {
+        setBatchState((current) => ({
+          ...current,
+          expandedBatches: new Set([...current.expandedBatches, batchId]),
+          ...(picked ? { selection: { [batchId]: picked }, activeBatchId: batchId } : {}),
+          ...(restoreAsk
+            ? {
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(current.askDrafts[batchId], restoreAsk),
+                },
+              }
+            : {}),
+        }));
+      },
+      onFailed:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(
+                    current.askDrafts[batchId],
+                    restoreAsk,
+                    recoveryId,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+      onRecovered:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: clearRecoveredBatchAskDraft(
+                    current.askDrafts[batchId],
+                    recoveryId,
+                    restoreAsk.text,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+    };
+  };
   const toggle = (set: typeof setUnfolded, id: string) =>
     set((current) => {
       const next = new Set(current);
@@ -179,6 +373,77 @@ export function InboxList(props: {
     switch (line.type) {
       case "group":
         return <InboxHeading label={groupLabel(line.key)} count={line.count} />;
+      case "batch-header": {
+        const members = requestBatchMemberRefs(line.batch.entries);
+        const selectAll = batchSelectAllState(reconciledSelection, line.batch.id, members);
+        return (
+          <InboxBatchHeaderRow
+            batch={line.batch}
+            bots={bots}
+            open={line.open}
+            selectAllState={selectAll.state}
+            onToggleOpen={() => toggleBatchOpen(line.batch.id)}
+            onToggleSelectAll={() => onToggleSelectAll(line.batch.id, members)}
+          />
+        );
+      }
+      case "batch-entry":
+        return (
+          <InboxBatchEntryItemRow
+            entry={line.entry}
+            batchKind={line.batchKind}
+            bots={bots}
+            checked={
+              reconciledSelection[line.batchId]?.[forkInboxEntryId(line.entry)] ===
+              forkInboxVersionId(line.entry)
+            }
+            prLive={liveByEntryId.get(forkInboxEntryId(line.entry))}
+            onToggleCheck={() =>
+              onCheckItem(
+                line.batchId,
+                forkInboxEntryId(line.entry),
+                forkInboxVersionId(line.entry),
+              )
+            }
+            onOpen={(entry) => props.onOpen(forkInboxEntryId(entry))}
+          />
+        );
+      case "update-batch-header": {
+        const members = updateBatchMemberRefs(line.batch.updates);
+        const selectAll = batchSelectAllState(reconciledSelection, line.batch.id, members);
+        return (
+          <InboxBatchHeaderRow
+            batch={line.batch}
+            bots={bots}
+            open={line.open}
+            selectAllState={selectAll.state}
+            onToggleOpen={() => toggleBatchOpen(line.batch.id)}
+            onToggleSelectAll={() => onToggleSelectAll(line.batch.id, members)}
+          />
+        );
+      }
+      case "update-batch-entry":
+        return (
+          <InboxBatchUpdateItemRow
+            update={line.update}
+            bots={bots}
+            checked={
+              reconciledSelection[line.batchId]?.[forkInboxUpdateTalkId(line.update)] ===
+              forkInboxUpdateId(line.update)
+            }
+            onToggleCheck={() =>
+              onCheckItem(
+                line.batchId,
+                forkInboxUpdateTalkId(line.update),
+                forkInboxUpdateId(line.update),
+              )
+            }
+            onOpen={() => props.onOpenUpdates(forkInboxUpdateId(line.update))}
+          />
+        );
+      case "batch-bar":
+      case "update-batch-bar":
+        return null;
       case "fold":
         return (
           <InboxFold
@@ -387,7 +652,15 @@ export function InboxList(props: {
             estimatedItemSize={56}
             drawDistance={400}
             recycleItems
-            extraData={[nowMs, unfolded, allReports, inbox.open]}
+            extraData={[
+              nowMs,
+              unfolded,
+              allReports,
+              inbox.open,
+              reconciledSelection,
+              expandedBatches,
+              liveByEntryId,
+            ]}
             // Nor does one move down when the row above it grows, as it does for the reasons.
             stickyHeaderIndices={lines.flatMap((line, index) =>
               !less && (line.type === "group" || line.type === "reports") ? [index] : [],
@@ -414,7 +687,119 @@ export function InboxList(props: {
           {nothing}
         </View>
       ) : null}
-      <InboxToast bottom={props.bottomInset} />
+      {barBatch ? (
+        <InboxMobileBatchBar
+          batch={barBatch}
+          selectedEntries={barSelectedEntries}
+          selectedUpdates={barSelectedUpdates}
+          bots={bots}
+          nowMs={nowMs}
+          bottomInset={props.bottomInset}
+          prLiveByEntryId={liveByEntryId}
+          askDraft={effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_MOBILE_ASK_DRAFT}
+          onAskDraftChange={(draft) =>
+            setBatchState((current) => ({
+              ...current,
+              askDrafts: { ...current.askDrafts, [barBatch.id]: draft },
+            }))
+          }
+          onClear={() =>
+            setBatchState((current) => ({
+              ...current,
+              selection: clearBatchSelection(current.selection, barBatch.id),
+              activeBatchId: current.activeBatchId === barBatch.id ? null : current.activeBatchId,
+            }))
+          }
+          onAnswer={(optionLabel) => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchAnswer({
+              entries: barSelectedEntries,
+              optionLabel,
+              summary: gt`${{ count: String(barSelectedEntries.length) }} · ${{ option: optionLabel }}`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} done, ${{ fail: String(fail) }} failed`,
+              onUndo,
+            });
+          }}
+          onShipPullRequests={(shipLabel) => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchShipPullRequests({
+              entries: barSelectedEntries,
+              shipLabel,
+              summary: gt`Shipping ${{ count: String(barSelectedEntries.length) }} PRs`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} shipped, ${{ fail: String(fail) }} failed`,
+              revalidatePullRequest,
+              onUndo,
+            });
+          }}
+          onSnoozePreset={(snoozedUntil) => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchSnooze({
+              entries: barSelectedEntries,
+              snoozedUntil,
+              summary: gt`${{ count: String(barSelectedEntries.length) }} snoozed`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} snoozed, ${{ fail: String(fail) }} failed`,
+              onUndo,
+            });
+          }}
+          onDismiss={() => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchDismiss({
+              entries: barSelectedEntries,
+              summary: gt`${{ count: String(barSelectedEntries.length) }} dismissed`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} dismissed, ${{ fail: String(fail) }} failed`,
+              onUndo,
+            });
+          }}
+          onMarkUpdatesRead={() => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchAcknowledgeUpdates({
+              updates: barSelectedUpdates,
+              summary: gt`${{ count: String(barSelectedUpdates.length) }} read`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} read, ${{ fail: String(fail) }} failed`,
+              onUndo,
+            });
+          }}
+          onUpdatesLess={() => {
+            const { onUndo } = captureUndo(barBatch.id);
+            inboxActions.batchRateUpdatesLess({
+              updates: barSelectedUpdates,
+              summary: gt`${{ count: String(barSelectedUpdates.length) }} less like this`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} updated, ${{ fail: String(fail) }} failed`,
+              onUndo,
+            });
+          }}
+          onAskSubmit={(text) => {
+            const priorDraft = effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_MOBILE_ASK_DRAFT;
+            const { onUndo, onFailed, onRecovered } = captureUndo(barBatch.id, {
+              ...priorDraft,
+              open: true,
+              text,
+            });
+            const targets =
+              barBatch.kind === "updates"
+                ? updateBatchAskTargets(barSelectedUpdates)
+                : requestBatchAskTargets(barSelectedEntries);
+            inboxActions.batchAsk({
+              targets,
+              text,
+              replaceKey: `ask:${barBatch.id}`,
+              summary: gt`Sending to ${{ count: String(targets.length) }}`,
+              formatPartial: (ok, fail) =>
+                gt`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`,
+              onUndo,
+              onFailed,
+              onRecovered,
+            });
+          }}
+        />
+      ) : null}
+      <InboxToast bottom={barBatch ? props.bottomInset + 72 : props.bottomInset} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}

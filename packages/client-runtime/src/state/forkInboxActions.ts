@@ -17,7 +17,7 @@ import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import { forkUpdateKey, type ForkUpdateRating } from "@t3tools/contracts/forkUpdates";
 import type { ForkOfferTimes } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxTalkRun, ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk";
-import { forkInboxReply } from "@t3tools/contracts/forkBots";
+import { forkInboxBatchReply, forkInboxReply } from "@t3tools/contracts/forkBots";
 import {
   type ForkPullRequestState,
   forkPullRequestEnding,
@@ -62,6 +62,8 @@ import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import { forkInboxUpdateItem, forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import {
+  canSnoozeForkInboxEntry,
+  type ForkInboxBatchAskTarget,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxUpdateEntry,
@@ -1422,6 +1424,639 @@ export function createForkInboxActions(
     },
     async wake(entry: ForkInboxEntry) {
       await actions.snoozeEntry(entry, null);
+    },
+
+    /**
+     * Batch-answers reversible (`confirm === false`) decisions behind the 6s Undo bar,
+     * revalidating every item's revision before dispatch and supporting partial-failure Retry.
+     */
+    batchAnswer(input: {
+      readonly entries: readonly ForkInboxEntry[];
+      readonly optionLabel: string;
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { entries, optionLabel, summary, formatPartial, onUndo } = input;
+      if (entries.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedEntries: ForkInboxEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const entry of subset) {
+          envs.add(entry.environmentId);
+          const item = await openItem(entry);
+          const q =
+            item?.type === "user_input_request" &&
+            item.status === "waiting" &&
+            item.questions.length === 1
+              ? item.questions[0]
+              : undefined;
+          const versionOk = entry.reported
+            ? item?.type === "user_input_request" && item.requestId === entry.key
+            : String(q?.forkRevision ?? "") === (entry.version ?? "");
+          if (
+            !item ||
+            item.type !== "user_input_request" ||
+            !q ||
+            !versionOk ||
+            q.forkFacts?.confirm !== false ||
+            !q.options.some(({ label }) => label === optionLabel)
+          ) {
+            failedEntries.push(entry);
+            firstError ??= m(msg("This item changed or closed. Reselect it to act."));
+            continue;
+          }
+          const outcome = await runForkInboxJob(client, {
+            type: "answer",
+            environmentId: entry.environmentId,
+            threadId: entry.threadId,
+            commandId: commandId(),
+            requestId: item.requestId,
+            answers: { [q.id]: optionLabel },
+          });
+          if (outcome.type === "sent") {
+            succeeded += 1;
+            client.onSent?.(
+              {
+                type: "answer",
+                environmentId: entry.environmentId,
+                threadId: entry.threadId,
+                commandId: commandId(),
+                requestId: item.requestId,
+                answers: { [q.id]: optionLabel },
+              },
+              [forkInboxVersionId(entry)],
+            );
+          } else {
+            failedEntries.push(entry);
+            firstError ??= outcome.error ?? m(msg("Failed to send the answer."));
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedEntries.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedEntries.length),
+          succeeded,
+          failed: failedEntries.length,
+          failedCloses: failedEntries.map(forkInboxVersionId),
+          error: firstError ?? m(msg("Failed to send the answer.")),
+          retry: () => runSubset(failedEntries, succeeded),
+        };
+      };
+      session.submit({
+        kind: "answer",
+        label: optionLabel,
+        summary,
+        batch: true,
+        closes: entries.map(forkInboxVersionId),
+        onUndo,
+        dispatch: () => runSubset(entries, 0),
+      });
+    },
+
+    /**
+     * Guarded `Ship all N`: held behind the 6s Undo bar and revalidates revision, `!since`,
+     * unambiguous ship label, and live GitHub PR gates (open, non-draft, mergeable, green checks)
+     * right before dispatching `[Approved · ...]` to each owning agent.
+     */
+    batchShipPullRequests(input: {
+      readonly entries: readonly ForkInboxEntry[];
+      readonly shipLabel: string;
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly revalidatePullRequest: (
+        entry: ForkInboxEntry,
+        item: ForkInboxQuestionItem,
+      ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { entries, shipLabel, summary, formatPartial, revalidatePullRequest, onUndo } = input;
+      if (entries.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedEntries: ForkInboxEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const entry of subset) {
+          envs.add(entry.environmentId);
+          const item = await openItem(entry);
+          const q =
+            item?.type === "user_input_request" &&
+            item.status === "waiting" &&
+            item.questions.length === 1
+              ? item.questions[0]
+              : undefined;
+          const versionOk = String(q?.forkRevision ?? "") === (entry.version ?? "");
+          const pr = q?.forkFacts?.pullRequest;
+          if (
+            !item ||
+            item.type !== "user_input_request" ||
+            !q ||
+            !versionOk ||
+            !pr ||
+            pr.since !== undefined ||
+            !pr.ships?.includes(shipLabel)
+          ) {
+            failedEntries.push(entry);
+            firstError ??= m(msg("This pull request changed or is no longer eligible to ship."));
+            continue;
+          }
+          const gate = await revalidatePullRequest(entry, item);
+          if (!gate.ok) {
+            failedEntries.push(entry);
+            firstError ??= gate.reason;
+            continue;
+          }
+          const job: ForkInboxJob = {
+            type: "answer",
+            environmentId: entry.environmentId,
+            threadId: entry.threadId,
+            commandId: commandId(),
+            requestId: item.requestId,
+            answers: { [q.id]: shipLabel },
+          };
+          const outcome = await runForkInboxJob(client, job);
+          if (outcome.type === "sent") {
+            succeeded += 1;
+            client.onSent?.(job, [forkInboxVersionId(entry)]);
+          } else {
+            failedEntries.push(entry);
+            firstError ??= outcome.error ?? m(msg("Failed to approve pull request."));
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedEntries.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedEntries.length),
+          succeeded,
+          failed: failedEntries.length,
+          failedCloses: failedEntries.map(forkInboxVersionId),
+          error: firstError ?? m(msg("Failed to approve pull requests.")),
+          retry: () => runSubset(failedEntries, succeeded),
+        };
+      };
+      session.submit({
+        kind: "answer",
+        label: shipLabel,
+        summary,
+        batch: true,
+        closes: entries.map(forkInboxVersionId),
+        onUndo,
+        dispatch: () => runSubset(entries, 0),
+      });
+    },
+
+    batchSnooze(input: {
+      readonly entries: readonly ForkInboxEntry[];
+      readonly snoozedUntil: string;
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { entries, snoozedUntil, summary, formatPartial, onUndo } = input;
+      if (entries.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedEntries: ForkInboxEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const entry of subset) {
+          envs.add(entry.environmentId);
+          if (!canSnoozeForkInboxEntry(entry)) {
+            failedEntries.push(entry);
+            firstError ??= m(msg("This item cannot be snoozed."));
+            continue;
+          }
+          if (entry.reported && entry.itemId) {
+            const error = failure(
+              await client.snoozeItem({
+                environmentId: entry.environmentId,
+                input: { threadId: entry.threadId, itemId: entry.itemId, snoozedUntil },
+              }),
+            );
+            if (error === null) succeeded += 1;
+            else {
+              failedEntries.push(entry);
+              firstError ??= error;
+            }
+            continue;
+          }
+          const item = await openItem(entry);
+          const q =
+            item?.type === "user_input_request" && item.status === "waiting"
+              ? item.questions[0]
+              : undefined;
+          const revision = q?.forkRevision;
+          if (
+            !item ||
+            item.type !== "user_input_request" ||
+            !revision ||
+            String(revision) !== (entry.version ?? "")
+          ) {
+            failedEntries.push(entry);
+            firstError ??= m(msg("This item changed or closed. Reselect it to snooze."));
+            continue;
+          }
+          const error = failure(
+            await client.snoozeQuestion({
+              environmentId: entry.environmentId,
+              input: {
+                threadId: entry.threadId,
+                requestId: item.requestId,
+                revision,
+                snoozedUntil,
+              },
+            }),
+          );
+          if (error === null) succeeded += 1;
+          else {
+            failedEntries.push(entry);
+            firstError ??= error;
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedEntries.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedEntries.length),
+          succeeded,
+          failed: failedEntries.length,
+          failedCloses: failedEntries.map(forkInboxVersionId),
+          error: firstError ?? m(msg("Could not snooze items.")),
+          retry: () => runSubset(failedEntries, succeeded),
+        };
+      };
+      session.submit({
+        kind: "answer",
+        label: summary,
+        summary,
+        batch: true,
+        closes: entries.map(forkInboxVersionId),
+        onUndo,
+        dispatch: () => runSubset(entries, 0),
+      });
+    },
+
+    batchDismiss(input: {
+      readonly entries: readonly ForkInboxEntry[];
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { entries, summary, formatPartial, onUndo } = input;
+      if (entries.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedEntries: ForkInboxEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const entry of subset) {
+          envs.add(entry.environmentId);
+          const item = await openItem(entry);
+          const q =
+            item?.type === "user_input_request" &&
+            item.status === "waiting" &&
+            item.questions.length === 1
+              ? item.questions[0]
+              : undefined;
+          const versionOk = entry.reported
+            ? item?.type === "user_input_request" && item.requestId === entry.key
+            : String(q?.forkRevision ?? "") === (entry.version ?? "");
+          const reversible =
+            q !== undefined &&
+            !q.forkTask &&
+            !q.forkSignInInstanceId &&
+            !q.forkManualAuth &&
+            (q.forkFacts?.confirm === false || Boolean(q.forkFacts?.pullRequest));
+          if (!item || item.type !== "user_input_request" || !q || !versionOk || !reversible) {
+            failedEntries.push(entry);
+            firstError ??= m(msg("This item changed or can no longer be dismissed in a batch."));
+            continue;
+          }
+          const outcome = await runForkInboxJob(
+            client,
+            item.responseMode === "message"
+              ? {
+                  type: "dismiss",
+                  environmentId: entry.environmentId,
+                  threadId: entry.threadId,
+                  commandId: commandId(),
+                  requestId: item.requestId,
+                  forkRevision: q.forkRevision,
+                }
+              : {
+                  type: "answer",
+                  environmentId: entry.environmentId,
+                  threadId: entry.threadId,
+                  commandId: commandId(),
+                  requestId: item.requestId,
+                  dismisses: true,
+                  answers: Object.fromEntries(
+                    item.questions.map(({ id }) => [id, FORK_BOT_DISMISS_TEXT]),
+                  ),
+                },
+          );
+          if (outcome.type === "sent") succeeded += 1;
+          else {
+            failedEntries.push(entry);
+            firstError ??= outcome.error ?? m(msg("Failed to dismiss item."));
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedEntries.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedEntries.length),
+          succeeded,
+          failed: failedEntries.length,
+          failedCloses: failedEntries.map(forkInboxVersionId),
+          error: firstError ?? m(msg("Failed to dismiss items.")),
+          retry: () => runSubset(failedEntries, succeeded),
+        };
+      };
+      session.submit({
+        kind: "dismiss",
+        label: summary,
+        summary,
+        batch: true,
+        closes: entries.map(forkInboxVersionId),
+        onUndo,
+        dispatch: () => runSubset(entries, 0),
+      });
+    },
+
+    /**
+     * Shared one-line `Ask` batch-prompt dispatch behind the 6s Undo bar.
+     * Strictly feedback/steering — never closes or approves any card.
+     * Consolidated `[Inbox batch reply · N items]` when multiple items share a thread;
+     * one `[Inbox reply]` per owning thread when single-item per thread.
+     */
+    batchAsk(input: {
+      readonly targets: readonly ForkInboxBatchAskTarget[];
+      readonly text: string;
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly replaceKey?: string | undefined;
+      readonly onUndo?: (() => void) | undefined;
+      readonly onFailed?: (() => void) | undefined;
+      readonly onRecovered?: (() => void) | undefined;
+      readonly onLeave?: (() => void) | undefined;
+    }) {
+      const {
+        targets,
+        text,
+        summary,
+        formatPartial,
+        replaceKey,
+        onUndo,
+        onFailed,
+        onRecovered,
+        onLeave,
+      } = input;
+      const trimmed = text.trim();
+      if (targets.length === 0 || !trimmed) return;
+      const recoverySlot =
+        replaceKey ??
+        `ask:${[...targets]
+          .map((target) => target.versionId)
+          .sort()
+          .join(",")}`;
+      const runSubset = async (
+        subset: readonly ForkInboxBatchAskTarget[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedTargets: ForkInboxBatchAskTarget[] = [];
+        const validByThread = new Map<string, ForkInboxBatchAskTarget[]>();
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+
+        for (const target of subset) {
+          envs.add(target.environmentId);
+          if (!target.isUpdate) {
+            const detail = await client.readItem({
+              environmentId: target.environmentId,
+              threadId: target.threadId,
+              botId: target.botId,
+              key: target.key,
+              type: "question",
+              title: target.title,
+              category: "decision",
+              createdAt: "",
+              ...(target.revision ? { version: target.revision } : {}),
+            });
+            const item = detail?.item;
+            const q =
+              item?.type === "user_input_request" && item.status === "waiting"
+                ? item.questions[0]
+                : undefined;
+            const versionOk =
+              q !== undefined &&
+              (target.revision === undefined || String(q.forkRevision ?? "") === target.revision);
+            if (!versionOk) {
+              failedTargets.push(target);
+              firstError ??= m(msg("One or more items changed or closed. Reselect to ask."));
+              continue;
+            }
+          }
+          const threadKey = `${target.environmentId}\n${target.threadId}`;
+          validByThread.set(threadKey, [...(validByThread.get(threadKey) ?? []), target]);
+        }
+
+        for (const group of validByThread.values()) {
+          const first = group[0]!;
+          const body =
+            group.length >= 2
+              ? forkInboxBatchReply(
+                  group.map((item) => ({
+                    requestId: item.key,
+                    revision: item.revision,
+                    reportItemId: item.reportItemId,
+                    title: item.title,
+                  })),
+                  trimmed,
+                )
+              : forkInboxReply(first.title, trimmed);
+          const job = message(
+            { environmentId: first.environmentId, threadId: first.threadId },
+            body,
+          );
+          if ("error" in job) {
+            failedTargets.push(...group);
+            firstError ??= job.error;
+            continue;
+          }
+          const outcome = await runForkInboxJob(client, job);
+          if (outcome.type === "sent") succeeded += group.length;
+          else {
+            failedTargets.push(...group);
+            firstError ??= outcome.error ?? m(msg("Failed to send batch feedback."));
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedTargets.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedTargets.length),
+          succeeded,
+          failed: failedTargets.length,
+          failedCloses: failedTargets.map((target) => target.versionId),
+          error: firstError ?? m(msg("Failed to send batch feedback.")),
+          retry: () => runSubset(failedTargets, succeeded),
+        };
+      };
+      session.submit({
+        kind: "reply",
+        label: summary,
+        summary,
+        batch: true,
+        replaceKey: recoverySlot,
+        staysOpen: true,
+        closes: [],
+        onUndo,
+        onFailed,
+        onRecovered,
+        onLeave,
+        dispatch: () => runSubset(targets, 0),
+      });
+    },
+
+    batchAcknowledgeUpdates(input: {
+      readonly updates: readonly ForkInboxUpdateEntry[];
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { updates, summary, formatPartial, onUndo } = input;
+      if (updates.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxUpdateEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const byThread = new Map<string, ForkInboxUpdateEntry[]>();
+        for (const update of subset) {
+          const key = `${update.environmentId}\n${update.threadId}`;
+          byThread.set(key, [...(byThread.get(key) ?? []), update]);
+        }
+        const failedUpdates: ForkInboxUpdateEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const group of byThread.values()) {
+          const [{ environmentId, threadId }] = group as [ForkInboxUpdateEntry];
+          envs.add(environmentId);
+          const error = failure(
+            await client.actOnInbox({
+              environmentId,
+              input: {
+                threadId,
+                commandId: commandId(),
+                change: { type: "acknowledge", updateIds: group.map(({ id }) => id) },
+              },
+            }),
+          );
+          if (error === null) succeeded += group.length;
+          else {
+            failedUpdates.push(...group);
+            firstError ??= error;
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedUpdates.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedUpdates.length),
+          succeeded,
+          failed: failedUpdates.length,
+          failedCloses: failedUpdates.map(forkInboxUpdateId),
+          error: firstError ?? m(msg("Failed to mark updates read.")),
+          retry: () => runSubset(failedUpdates, succeeded),
+        };
+      };
+      session.submit({
+        kind: "answer",
+        label: summary,
+        summary,
+        batch: true,
+        closes: updates.map(forkInboxUpdateId),
+        onUndo,
+        dispatch: () => runSubset(updates, 0),
+      });
+    },
+
+    batchRateUpdatesLess(input: {
+      readonly updates: readonly ForkInboxUpdateEntry[];
+      readonly summary: string;
+      readonly formatPartial: (succeeded: number, failed: number) => string;
+      readonly onUndo?: (() => void) | undefined;
+    }) {
+      const { updates, summary, formatPartial, onUndo } = input;
+      if (updates.length === 0) return;
+      const runSubset = async (
+        subset: readonly ForkInboxUpdateEntry[],
+        priorSucceeded: number,
+      ): Promise<ForkInboxOutcome> => {
+        const failedUpdates: ForkInboxUpdateEntry[] = [];
+        let succeeded = priorSucceeded;
+        let firstError: string | null = null;
+        const envs = new Set<EnvironmentId>();
+        for (const update of subset) {
+          envs.add(update.environmentId);
+          const error = failure(
+            await client.actOnInbox({
+              environmentId: update.environmentId,
+              input: {
+                threadId: update.threadId,
+                commandId: commandId(),
+                change: { type: "rate", updateId: update.id, rating: "less" },
+              },
+            }),
+          );
+          if (error === null) {
+            succeeded += 1;
+            rated.add(forkInboxUpdateId(update));
+          } else {
+            failedUpdates.push(update);
+            firstError ??= error;
+          }
+        }
+        for (const environmentId of envs) await client.refresh(environmentId);
+        if (failedUpdates.length === 0) return SENT;
+        return {
+          type: "partial",
+          summary: formatPartial(succeeded, failedUpdates.length),
+          succeeded,
+          failed: failedUpdates.length,
+          failedCloses: failedUpdates.map(forkInboxUpdateId),
+          error: firstError ?? m(msg("Failed to rate updates.")),
+          retry: () => runSubset(failedUpdates, succeeded),
+        };
+      };
+      session.submit({
+        kind: "less",
+        label: summary,
+        summary,
+        batch: true,
+        closes: updates.map(forkInboxUpdateId),
+        onUndo,
+        dispatch: () => runSubset(updates, 0),
+      });
     },
   };
   return actions;

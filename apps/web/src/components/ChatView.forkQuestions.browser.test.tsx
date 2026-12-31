@@ -1093,7 +1093,7 @@ it("an answered update is read once it opens, and keeps its place until somethin
   await refreshForkInbox(ENVIRONMENT_ID);
   const titles = () =>
     Array.from(
-      document.querySelectorAll("[data-testid=inbox-list] [data-inbox-line]"),
+      document.querySelectorAll("[data-testid=inbox-list] [data-inbox-line]:not([aria-expanded])"),
       (line) => line.querySelector("[dir=auto]")?.textContent,
     );
   await page.getByRole("button", { name: /^The money arrived/ }).click();
@@ -1116,6 +1116,8 @@ it("an answered update is read once it opens, and keeps its place until somethin
     { ...late, talk: { id: "update:late", news: "replied" } },
   ];
   await refreshForkInbox(ENVIRONMENT_ID);
+  // Plain updates cluster into a disclosure; expand it so all four rows are checked in order.
+  await page.getByRole("button", { name: /The rig is up.*\+1/ }).click();
   await vi.waitFor(() =>
     expect(titles()).toEqual([
       "The doors open late",

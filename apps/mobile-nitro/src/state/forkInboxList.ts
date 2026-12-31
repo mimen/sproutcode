@@ -122,9 +122,13 @@ function installInboxToast(): () => void {
         done: msg({ context: "a task the user finished" })`Done`,
       }[shown.kind];
       hide = showToast({
-        message: m(shown.held ? msg("Waiting to send") : done),
+        message: shown.summary ?? m(shown.held ? msg("Waiting to send") : done),
         actionTitle: m(msg("Undo")),
         onAction: () => {
+          if (shown.summary) {
+            inboxSession.undoById(shown.id);
+            return;
+          }
           const item = phone.undo();
           if (item) openAppLink({ kind: "inbox", item });
         },

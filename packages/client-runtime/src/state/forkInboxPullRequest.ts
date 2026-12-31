@@ -45,7 +45,34 @@ export function forkInboxPullRequestTarget(input: {
 }): ForkInboxPullRequestTarget | null {
   const { entry, item } = input;
   const question = item.questions.length === 1 ? item.questions[0]! : null;
-  const url = forkInboxPullRequestUrl(question?.forkFacts, sourceControlClients);
+  return forkInboxPullRequestRefTarget({
+    entry,
+    pullRequest: question?.forkFacts?.pullRequest,
+    projects: input.projects,
+    configLoaded: input.configLoaded,
+    projectId: input.projectId,
+  });
+}
+
+/** Resolves a PR target directly from a `pullRequest` ref (e.g. `entry.batchPullRequest`). */
+export function forkInboxPullRequestRefTarget(input: {
+  readonly entry: { readonly environmentId: EnvironmentId };
+  readonly pullRequest:
+    | { readonly repository: string; readonly number: number; readonly host?: string | undefined }
+    | undefined;
+  readonly projects: ReadonlyArray<{
+    readonly id: ProjectId;
+    readonly environmentId: EnvironmentId;
+    readonly repositoryIdentity?: RepositoryIdentity | null | undefined;
+  }>;
+  readonly configLoaded: (environmentId: EnvironmentId) => boolean;
+  readonly projectId: ProjectId | undefined;
+}): ForkInboxPullRequestTarget | null {
+  const { entry, pullRequest } = input;
+  const url = forkInboxPullRequestUrl(
+    pullRequest ? { pullRequest } : undefined,
+    sourceControlClients,
+  );
   if (!url) return null;
   const target = resolveChangeRequestLinkTarget({
     url,

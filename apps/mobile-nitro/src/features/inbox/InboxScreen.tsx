@@ -2,24 +2,46 @@ import { useAtom } from "@effect/atom-react";
 import {
   type ForkInboxLess,
   forkInboxStanding,
+  forkInboxUpdateId,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
+  type BatchMemberRef,
+  batchSelectAllState,
+  clearBatchSelection,
+  clearRecoveredBatchAskDraft,
+  EMPTY_BATCH_SELECTION,
   forkInboxBotKey,
+  type ForkInboxBatchSelection,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxGrouping,
+  type ForkInboxPullRequestLiveState,
+  type ForkInboxRequestBatch,
+  type ForkInboxUpdateBatch,
+  forkInboxVersionId,
   matchesForkInboxSearch,
+  reconcileBatchSelection,
+  requestBatchAskTargets,
+  requestBatchMemberRefs,
+  restoreBatchAskDraft,
+  selectedBatchEntries,
+  selectedBatchUpdates,
+  toggleBatchItemSelection,
+  toggleBatchSelectAll,
+  updateBatchAskTargets,
+  updateBatchMemberRefs,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   type ForkInboxPhoneLine,
   forkInboxPhoneLines,
 } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkInboxUpdateTalkId } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
-import { createContext, use, useLayoutEffect, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { List, ListDataSource, type ListRenderers, Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
@@ -36,10 +58,22 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { Icon } from "../../ui/Icon.tsx";
+import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
+import {
+  EMPTY_NITRO_ASK_DRAFT,
+  InboxNitroBatchBar,
+  InboxNitroBatchEntryRow,
+  InboxNitroBatchHeaderRow,
+  InboxNitroBatchStatusStack,
+  InboxNitroBatchUpdateRow,
+  type NitroBatchAskDraft,
+  nitroInboxBatchStateAtom,
+  useNitroInboxBatchPullRequests,
+} from "./InboxBatch.tsx";
 import { useInboxKinds, useInboxTime } from "./InboxFacts.tsx";
 import { InboxEntryRow, InboxFold, InboxHeading, InboxLine, InboxPill } from "./InboxRow.tsx";
 import { InboxLessRow, InboxUpdateRow, type SetInboxLess } from "./InboxUpdateRow.tsx";
@@ -61,9 +95,14 @@ interface Shared {
   readonly bots: InboxBots;
   readonly nowMs: number;
   readonly grouping: ForkInboxGrouping;
+  readonly batchSelection: ForkInboxBatchSelection;
+  readonly prLiveByEntryId: ReadonlyMap<string, ForkInboxPullRequestLiveState>;
   readonly onQuickOnly: (quick: boolean) => void;
   readonly onGrouping: (grouping: ForkInboxGrouping) => void;
   readonly onToggle: (set: "folds" | "asides", id: string) => void;
+  readonly onToggleBatchOpen: (batchId: string) => void;
+  readonly onToggleBatchSelectAll: (batchId: string, members: readonly BatchMemberRef[]) => void;
+  readonly onCheckBatchItem: (batchId: string, itemId: string, versionId: string) => void;
   readonly onLess: SetInboxLess;
 }
 const SharedContext = createContext<Shared | null>(null);
@@ -94,6 +133,7 @@ export function InboxScreen() {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
   const [less, setLess] = useState<ForkInboxLess | null>(null);
+  const [batchState, setBatchState] = useAtom(nitroInboxBatchStateAtom);
   // Opening anything else is moving on.
   if (!useIsFocused() && less) setLess(null);
   const [rows] = useState(
@@ -105,11 +145,28 @@ export function InboxScreen() {
             left.data.quick === right.data.quick &&
             left.data.quickOnly === right.data.quickOnly &&
             left.data.grouping === right.data.grouping,
-          line: (left, right) => sameLine(left.data, right.data),
+          line: (left, right) =>
+            left.data.type !== "batch-header" &&
+            left.data.type !== "batch-entry" &&
+            left.data.type !== "update-batch-header" &&
+            left.data.type !== "update-batch-entry" &&
+            sameLine(left.data, right.data),
         },
       }),
   );
   const search = query.trim();
+  const scopeKey = JSON.stringify([quickOnly, grouping, search]);
+  let effectiveBatchState = batchState;
+  if (batchState.scopeKey !== scopeKey) {
+    effectiveBatchState = {
+      ...batchState,
+      scopeKey,
+      selection: EMPTY_BATCH_SELECTION,
+      activeBatchId: null,
+    };
+    setBatchState(effectiveBatchState);
+  }
+  const { expandedBatches } = effectiveBatchState;
   const quick = inbox.open.filter((entry) => entry.quick);
   const visible = (quickOnly ? quick : inbox.open).filter(
     (entry) =>
@@ -122,9 +179,115 @@ export function InboxScreen() {
     searching: search !== "",
     quickOnly,
     unfolded,
+    expandedBatches,
     openAsides,
     less,
   });
+
+  const visibleBatchMap = new Map<
+    string,
+    ForkInboxRequestBatch<ForkInboxEntry> | ForkInboxUpdateBatch
+  >();
+  const visibleBatchMembers = new Map<string, readonly BatchMemberRef[]>();
+  const expandedPrEntries: ForkInboxEntry[] = [];
+  for (const line of lines) {
+    if (line.type === "batch-header") {
+      visibleBatchMap.set(line.batch.id, line.batch);
+      visibleBatchMembers.set(line.batch.id, requestBatchMemberRefs(line.batch.entries));
+      if (line.open && line.batch.kind === "pr") expandedPrEntries.push(...line.batch.entries);
+    } else if (line.type === "update-batch-header") {
+      visibleBatchMap.set(line.batch.id, line.batch);
+      visibleBatchMembers.set(line.batch.id, updateBatchMemberRefs(line.batch.updates));
+    }
+  }
+  const reconciledSelection = reconcileBatchSelection(
+    effectiveBatchState.selection,
+    visibleBatchMembers,
+  );
+  if (reconciledSelection !== effectiveBatchState.selection) {
+    setBatchState({ ...effectiveBatchState, selection: reconciledSelection });
+  }
+  const { liveByEntryId, revalidatePullRequest } =
+    useNitroInboxBatchPullRequests(expandedPrEntries);
+
+  const barBatchId =
+    effectiveBatchState.activeBatchId &&
+    reconciledSelection[effectiveBatchState.activeBatchId] &&
+    expandedBatches.has(effectiveBatchState.activeBatchId)
+      ? effectiveBatchState.activeBatchId
+      : null;
+  const barBatch = barBatchId ? (visibleBatchMap.get(barBatchId) ?? null) : null;
+  const barSelectedEntries =
+    barBatch && barBatch.kind !== "updates"
+      ? selectedBatchEntries(reconciledSelection, barBatch)
+      : [];
+  const barSelectedUpdates =
+    barBatch && barBatch.kind === "updates"
+      ? selectedBatchUpdates(reconciledSelection, barBatch)
+      : [];
+
+  const recoverySeqRef = useRef(0);
+  const captureUndo = (batchId: string, restoreAsk?: NitroBatchAskDraft) => {
+    const picked = reconciledSelection[batchId];
+    const recoveryId = restoreAsk ? `${batchId}:${++recoverySeqRef.current}` : undefined;
+    setBatchState((current) => ({
+      ...current,
+      selection: clearBatchSelection(current.selection, batchId),
+      activeBatchId: current.activeBatchId === batchId ? null : current.activeBatchId,
+      ...(restoreAsk
+        ? { askDrafts: { ...current.askDrafts, [batchId]: EMPTY_NITRO_ASK_DRAFT } }
+        : {}),
+    }));
+    return {
+      onUndo: () => {
+        setBatchState((current) => ({
+          ...current,
+          expandedBatches: new Set([...current.expandedBatches, batchId]),
+          ...(picked ? { selection: { [batchId]: picked }, activeBatchId: batchId } : {}),
+          ...(restoreAsk
+            ? {
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(current.askDrafts[batchId], restoreAsk),
+                },
+              }
+            : {}),
+        }));
+      },
+      onFailed:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: restoreBatchAskDraft(
+                    current.askDrafts[batchId],
+                    restoreAsk,
+                    recoveryId,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+      onRecovered:
+        restoreAsk && recoveryId
+          ? () => {
+              setBatchState((current) => ({
+                ...current,
+                askDrafts: {
+                  ...current.askDrafts,
+                  [batchId]: clearRecoveredBatchAskDraft(
+                    current.askDrafts[batchId],
+                    recoveryId,
+                    restoreAsk.text,
+                  ),
+                },
+              }));
+            }
+          : undefined,
+    };
+  };
   const controls =
     standing === "open" || quickOnly
       ? { total: inbox.open.length, quick: quick.length, quickOnly, grouping }
@@ -168,6 +331,8 @@ export function InboxScreen() {
           bots,
           nowMs: inbox.nowMs,
           grouping,
+          batchSelection: reconciledSelection,
+          prLiveByEntryId: liveByEntryId,
           onQuickOnly: setQuickOnly,
           onGrouping: setGrouping,
           onLess: setLess,
@@ -177,15 +342,176 @@ export function InboxScreen() {
               if (!next.delete(id)) next.add(id);
               return next;
             }),
+          onToggleBatchOpen: (batchId) =>
+            setBatchState((current) => {
+              const next = new Set(current.expandedBatches);
+              const collapsing = next.delete(batchId);
+              if (!collapsing) next.add(batchId);
+              return {
+                ...current,
+                expandedBatches: next,
+                ...(collapsing
+                  ? {
+                      selection: clearBatchSelection(current.selection, batchId),
+                      activeBatchId:
+                        current.activeBatchId === batchId ? null : current.activeBatchId,
+                    }
+                  : {}),
+              };
+            }),
+          onToggleBatchSelectAll: (batchId, members) =>
+            setBatchState((current) => {
+              const singleGroupBase = current.selection[batchId]
+                ? { [batchId]: current.selection[batchId] }
+                : {};
+              const next = toggleBatchSelectAll(singleGroupBase, batchId, members);
+              return {
+                ...current,
+                selection: next,
+                activeBatchId: next[batchId] ? batchId : null,
+              };
+            }),
+          onCheckBatchItem: (batchId, itemId, versionId) =>
+            setBatchState((current) => {
+              const singleGroupBase = current.selection[batchId]
+                ? { [batchId]: current.selection[batchId] }
+                : {};
+              const next = toggleBatchItemSelection(singleGroupBase, batchId, itemId, versionId);
+              return {
+                ...current,
+                selection: next,
+                activeBatchId: next[batchId] ? batchId : null,
+              };
+            }),
         }}
       >
-        <List
-          dataSource={rows}
-          renderers={renderers}
-          estimatedItemSize={56}
-          contentPadding={{ left: insets.left, right: insets.right, top: 0, bottom }}
-          layout={{ flex: 1 }}
-        />
+        <KeyboardInset layout={{ flex: 1 }}>
+          <List
+            dataSource={rows}
+            renderers={renderers}
+            estimatedItemSize={56}
+            contentPadding={{ left: insets.left, right: insets.right, top: 0, bottom }}
+            layout={{ flex: 1 }}
+          />
+          <View layout={{ paddingBottom: Math.max(bottom - 16, 0) }}>
+            <InboxNitroBatchStatusStack />
+            {barBatch ? (
+              <InboxNitroBatchBar
+                batch={barBatch}
+                selectedEntries={barSelectedEntries}
+                selectedUpdates={barSelectedUpdates}
+                bots={bots}
+                nowMs={inbox.nowMs}
+                prLiveByEntryId={liveByEntryId}
+                askDraft={effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_NITRO_ASK_DRAFT}
+                onAskDraftChange={(draft) =>
+                  setBatchState((current) => ({
+                    ...current,
+                    askDrafts: { ...current.askDrafts, [barBatch.id]: draft },
+                  }))
+                }
+                onClear={() =>
+                  setBatchState((current) => ({
+                    ...current,
+                    selection: clearBatchSelection(current.selection, barBatch.id),
+                    activeBatchId:
+                      current.activeBatchId === barBatch.id ? null : current.activeBatchId,
+                  }))
+                }
+                onAnswer={(optionLabel) => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchAnswer({
+                    entries: barSelectedEntries,
+                    optionLabel,
+                    summary: m(
+                      msg`${{ count: String(barSelectedEntries.length) }} · ${{ option: optionLabel }}`,
+                    ),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} done, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                  });
+                }}
+                onShipPullRequests={(shipLabel) => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchShipPullRequests({
+                    entries: barSelectedEntries,
+                    shipLabel,
+                    summary: m(msg`Shipping ${{ count: String(barSelectedEntries.length) }} PRs`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} shipped, ${{ fail: String(fail) }} failed`),
+                    revalidatePullRequest,
+                    onUndo,
+                  });
+                }}
+                onSnoozePreset={(snoozedUntil) => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchSnooze({
+                    entries: barSelectedEntries,
+                    snoozedUntil,
+                    summary: m(msg`${{ count: String(barSelectedEntries.length) }} snoozed`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} snoozed, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                  });
+                }}
+                onDismiss={() => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchDismiss({
+                    entries: barSelectedEntries,
+                    summary: m(msg`${{ count: String(barSelectedEntries.length) }} dismissed`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} dismissed, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                  });
+                }}
+                onMarkUpdatesRead={() => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchAcknowledgeUpdates({
+                    updates: barSelectedUpdates,
+                    summary: m(msg`${{ count: String(barSelectedUpdates.length) }} read`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} read, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                  });
+                }}
+                onUpdatesLess={() => {
+                  const { onUndo } = captureUndo(barBatch.id);
+                  inboxActions.batchRateUpdatesLess({
+                    updates: barSelectedUpdates,
+                    summary: m(msg`${{ count: String(barSelectedUpdates.length) }} less like this`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} updated, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                  });
+                }}
+                onAskSubmit={(text) => {
+                  const priorDraft =
+                    effectiveBatchState.askDrafts[barBatch.id] ?? EMPTY_NITRO_ASK_DRAFT;
+                  const { onUndo, onFailed, onRecovered } = captureUndo(barBatch.id, {
+                    ...priorDraft,
+                    open: true,
+                    text,
+                  });
+                  const targets =
+                    barBatch.kind === "updates"
+                      ? updateBatchAskTargets(barSelectedUpdates)
+                      : requestBatchAskTargets(barSelectedEntries);
+                  inboxActions.batchAsk({
+                    targets,
+                    text,
+                    replaceKey: `ask:${barBatch.id}`,
+                    summary: m(msg`Sending to ${{ count: String(targets.length) }}`),
+                    formatPartial: (ok, fail) =>
+                      m(msg`${{ ok: String(ok) }} sent, ${{ fail: String(fail) }} failed`),
+                    onUndo,
+                    onFailed,
+                    onRecovered,
+                  });
+                }}
+              />
+            ) : null}
+          </View>
+        </KeyboardInset>
       </SharedContext>
       {nothing ? (
         <View
@@ -215,7 +541,18 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
   const kinds = useInboxKinds();
   const formatTime = useInboxTime();
   const { openEntry, openUpdates, showInChat } = useInboxNavigation();
-  const { bots, nowMs, grouping, onToggle, onLess } = use(SharedContext)!;
+  const {
+    bots,
+    nowMs,
+    grouping,
+    batchSelection,
+    prLiveByEntryId,
+    onToggle,
+    onToggleBatchOpen,
+    onToggleBatchSelectAll,
+    onCheckBatchItem,
+    onLess,
+  } = use(SharedContext)!;
   const divider = (
     <View
       layout={{ height: 1, marginTop: 6, marginBottom: 4 }}
@@ -253,6 +590,77 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
         />
       );
     }
+    case "batch-header": {
+      const members = requestBatchMemberRefs(line.batch.entries);
+      const selectAll = batchSelectAllState(batchSelection, line.batch.id, members);
+      return (
+        <InboxNitroBatchHeaderRow
+          batch={line.batch}
+          bots={bots}
+          open={line.open}
+          selectAllState={selectAll.state}
+          onToggleOpen={() => onToggleBatchOpen(line.batch.id)}
+          onToggleSelectAll={() => onToggleBatchSelectAll(line.batch.id, members)}
+        />
+      );
+    }
+    case "batch-entry":
+      return (
+        <InboxNitroBatchEntryRow
+          entry={line.entry}
+          batchKind={line.batchKind}
+          bots={bots}
+          checked={
+            batchSelection[line.batchId]?.[forkInboxEntryId(line.entry)] ===
+            forkInboxVersionId(line.entry)
+          }
+          prLive={prLiveByEntryId.get(forkInboxEntryId(line.entry))}
+          onToggleCheck={() =>
+            onCheckBatchItem(
+              line.batchId,
+              forkInboxEntryId(line.entry),
+              forkInboxVersionId(line.entry),
+            )
+          }
+          onOpen={(entry: ForkInboxEntry) => openEntry(forkInboxEntryId(entry))}
+        />
+      );
+    case "update-batch-header": {
+      const members = updateBatchMemberRefs(line.batch.updates);
+      const selectAll = batchSelectAllState(batchSelection, line.batch.id, members);
+      return (
+        <InboxNitroBatchHeaderRow
+          batch={line.batch}
+          bots={bots}
+          open={line.open}
+          selectAllState={selectAll.state}
+          onToggleOpen={() => onToggleBatchOpen(line.batch.id)}
+          onToggleSelectAll={() => onToggleBatchSelectAll(line.batch.id, members)}
+        />
+      );
+    }
+    case "update-batch-entry":
+      return (
+        <InboxNitroBatchUpdateRow
+          update={line.update}
+          bots={bots}
+          checked={
+            batchSelection[line.batchId]?.[forkInboxUpdateTalkId(line.update)] ===
+            forkInboxUpdateId(line.update)
+          }
+          onToggleCheck={() =>
+            onCheckBatchItem(
+              line.batchId,
+              forkInboxUpdateTalkId(line.update),
+              forkInboxUpdateId(line.update),
+            )
+          }
+          onOpen={() => openUpdates(forkInboxUpdateId(line.update))}
+        />
+      );
+    case "batch-bar":
+    case "update-batch-bar":
+      return null;
     case "entry":
       return (
         <InboxEntryRow

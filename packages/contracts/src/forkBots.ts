@@ -64,9 +64,35 @@ const FORK_BOT_ITEM_ANSWER = /^\s*[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+: /;
 const FORK_BOT_DRAFT_NOTE = /^Draft to .* — do not send yet: /;
 
 /** What a client sends when the user replies to an Inbox entry that is not itself a question. */
-const FORK_INBOX_REPLY = /^\[Inbox reply · /;
+const FORK_INBOX_REPLY = /^\[Inbox (?:batch )?reply · /;
 export const forkInboxReply = (subject: string, reply: string) =>
   `[Inbox reply · ${subject.replace(/\s+/g, " ").trim()}]\n${reply.trim()}`;
+
+export interface ForkInboxBatchReplyItem {
+  readonly requestId: string;
+  readonly revision?: string | number | undefined;
+  readonly reportItemId?: string | undefined;
+  readonly title: string;
+}
+
+/** Consolidated feedback for multiple Inbox items owned by one thread. Never authorizes action. */
+export function forkInboxBatchReply(
+  items: readonly ForkInboxBatchReplyItem[],
+  reply: string,
+): string {
+  const lines = items.map((item) => {
+    const parts = [
+      `requestId=${item.requestId}`,
+      ...(item.revision !== undefined && String(item.revision) !== ""
+        ? [`revision=${item.revision}`]
+        : []),
+      ...(item.reportItemId ? [`reportItemId=${item.reportItemId}`] : []),
+      `title=${item.title.replace(/\s+/g, " ").trim()}`,
+    ];
+    return `- ${parts.join(" | ")}`;
+  });
+  return `[Inbox batch reply · ${items.length} items]\n${lines.join("\n")}\n\n${reply.trim()}`;
+}
 
 /**
  * Whether a person typed this message to a bot, as opposed to a schedule, a wake, another agent,
