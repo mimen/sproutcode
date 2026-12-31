@@ -163,7 +163,7 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
             conflict: null,
             supportsAttachments: question.supportsAttachments,
             onPick: question.onPick,
-            onSendPicked: question.onSendPicked,
+            onNext: question.onNext,
           }}
         />
       )}

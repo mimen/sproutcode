@@ -193,14 +193,12 @@ export function ForkAnswerQuestion({
 }: {
   questions: Pick<
     Questions,
-    | "threadRef"
-    | "cwd"
-    | "canOperate"
-    | "conflict"
-    | "supportsAttachments"
-    | "onPick"
-    | "onSendPicked"
-  >;
+    "threadRef" | "cwd" | "canOperate" | "conflict" | "supportsAttachments"
+  > & {
+    /** True when the pick moves on to the form's next question. */
+    readonly onPick: (request: PendingUserInput, id: string, value: string) => boolean | void;
+    readonly onNext?: () => void;
+  };
   request: PendingUserInput;
   /** The page around it shows the context, however short. */
   readingContext?: boolean;
@@ -237,8 +235,10 @@ export function ForkAnswerQuestion({
         // The words beside a choice do not take its place, as they do in a provider's form.
         answers={{ [question.id]: { selectedOptionValues: picked } }}
         questionIndex={0}
-        onToggleOption={(questionId, value) => questions.onPick(request, questionId, value)}
-        onAdvance={() => questions.onSendPicked(request)}
+        onToggleOption={(questionId, value) =>
+          questions.onPick(request, questionId, value) === true
+        }
+        onAdvance={() => questions.onNext?.()}
         onDismiss={() => {}}
       />
       <div className="px-5.5 empty:hidden">

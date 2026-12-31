@@ -15,7 +15,7 @@ import "~/components/ChatView";
 import { INBOX_SETTLE_MS, isInboxSettling } from "~/components/inbox/inboxClicks";
 import { collectThreadFindRanges, revealFolded } from "~/components/chat/threadFindHighlights";
 import { inboxSession } from "~/components/inbox/inboxSession";
-import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
+import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refreshForkInbox } from "~/state/forkInbox";
@@ -263,13 +263,12 @@ const sent = () =>
     ({ type }) => type === "runtime-request.respond" || type === "message.dispatch",
   );
 
-/** A thread asking about each topic, open on its chat, where a pick waits for Send. */
+/** A thread asking about each topic, open on its chat. */
 async function openAsking(name: string, topics: readonly string[]) {
   await page.viewport(1440, 900);
   const asking = threadAskingAbout(name, topics);
   const environment = installFakeEnvironment([asking.thread], { acceptCommands: true });
   const app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
-  __setClientSettingsForTests({ ...getClientSettings(), forkSendOnPick: false });
   await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
   return {
     ...asking,
@@ -495,7 +494,6 @@ it("a bot's item that was never in the chat is read, drawn at its end and answer
         header: "Renewal",
         question: "Renew the design tool?",
         forkContext: "It renews on Monday.\n\nNobody has opened it since August.",
-        forkFacts: { confirm: false },
       },
     ],
   };
@@ -539,6 +537,7 @@ it("a bot's item that was never in the chat is read, drawn at its end and answer
   expect(rows()).toHaveLength(1);
   await userEvent.click(line);
   await userEvent.click(choice);
+  await userEvent.click(send);
   await vi.waitFor(() => expect(rows()[0]?.textContent).toContain("You chose Fifteen"));
   inboxSession.flush();
   await vi.waitFor(() =>
@@ -998,7 +997,6 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
             question: `What about ${key}?`,
             forkContext: `Context of ${key}.`,
             forkRevision: 1,
-            forkFacts: { confirm: false },
             ...asked[key as Key],
             options: asked[key as Key].options.map((label) => ({ label, description: label })),
           },
@@ -1046,10 +1044,10 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
   expect(answers()).toEqual([]);
 
-  // Its agent said that a pick is enough.
   await settled();
   await page.getByRole("button", { name: /^Set the door price/ }).click();
   await option("Forty").click();
+  await send.click();
   await expect.element(page.getByText("What about code?")).toBeVisible();
   expect(answers()).toEqual([{ "decision-1": "Forty" }]);
 
