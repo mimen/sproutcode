@@ -759,6 +759,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
+  const forkButtons = {
+    asks: props.forkAsks?.button,
+    isHidden: hasContent || queuedEdit !== null || props.forkReply !== undefined,
+    botId: props.selectedThread.botId,
+    showSqueeze: !(props.isDraft || pendingNativeImageCount > 0 || voiceInput.sendPending),
+    disabled: isSubmissionLocked || !canSendAfterDictation,
+  }; // fork: questions-button, inbox
 
   // A pending sheet presentation or focus restore has no composer left to act on.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the pending settings sheet presentation and focus restore on unmount
@@ -1185,13 +1192,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               />
               {/* fork: questions-button */}
               <ForkQuestionsButton
-                asks={props.forkAsks?.button}
-                isHidden={hasContent || queuedEdit !== null || props.forkReply !== undefined}
-                botId={props.selectedThread.botId}
-                showSqueeze={!props.isDraft && !pendingNativeImageCount && !voiceInput.sendPending}
+                {...forkButtons}
                 draftKey={composerDraftKey}
                 size={usesLargeControls ? "large" : "regular"}
-                disabled={isSubmissionLocked || !canSendAfterDictation}
                 send={() => void handleSend()}
               />
               {addingSecret ? (
