@@ -7,6 +7,7 @@ import {
   forkInboxAt,
   forkInboxFiledIn,
   forkInboxFolders,
+  forkInboxGroupKind,
   forkInboxPlace,
 } from "./forkInboxFolders.ts";
 import type { ForkInboxEntry } from "./forkInboxList.ts";
@@ -109,4 +110,21 @@ it("gives a row the icon of the folder it is in, and of the app a message names"
   ]);
   // A heading and a card that is not in the list yet know the category alone.
   expect(forkInboxFiledIn({ category: "message" })).toBe("drafts");
+});
+
+it("groups by folder, so Access and the messages of every app are one group each", () => {
+  expect(inbox.open.map((entry) => forkInboxGroupKind(entry))).toEqual([
+    "decision",
+    "date",
+    "decision",
+    "money",
+    "access",
+    "access",
+    "message",
+    "message",
+    "message",
+    "message",
+    "code",
+    "review",
+  ]);
 });

@@ -5,6 +5,7 @@ import { type M, msg } from "gt-i18n";
 
 import { forkThreadOwnerIds } from "../forkOwnerItem.ts";
 import { forkInboxBotNames, type ForkInboxView } from "./forkInboxAtoms.ts";
+import { forkInboxGroupKind, narrowForkInbox } from "./forkInboxFolders.ts";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -167,31 +168,6 @@ export function filterForkInboxRows<T extends Asked>(
   if (filters.length === 0) return rows;
   const chosen = byLevel(filters);
   return rows.filter((row) => ruledOutBy(places.of(row), chosen).length === 0);
-}
-
-/** The whole Inbox with only the requests and the news that are kept, wherever they stand in it. */
-export function narrowForkInbox<T extends ForkInboxView>(
-  inbox: T,
-  keepRequest: (entry: ForkInboxEntry) => boolean,
-  keepNews: (news: Asked) => boolean,
-): T {
-  const narrow = <
-    Part extends Pick<
-      ForkInboxView,
-      "open" | "bots" | "snoozed" | "waiting" | "updates" | "briefings"
-    >,
-  >(
-    part: Part,
-  ) => ({
-    ...part,
-    open: part.open.filter(keepRequest),
-    bots: part.bots.filter(keepRequest),
-    snoozed: part.snoozed.filter(keepRequest),
-    waiting: part.waiting.filter(keepRequest),
-    updates: part.updates.filter(keepNews),
-    briefings: part.briefings.filter(keepNews),
-  });
-  return { ...narrow(inbox), deprioritized: narrow(inbox.deprioritized) };
 }
 
 /** The whole Inbox narrowed, so its updates, reports and counts follow the filter too. */
@@ -368,7 +344,7 @@ export function arrangeForkInbox<T extends ForkInboxEntry>(
     }
     return Array.from(groups, ([key, members]) => ({ key, entries: members }));
   };
-  if (group === "kind") return groupBy(sorted, (entry) => entry.category);
+  if (group === "kind") return groupBy(sorted, forkInboxGroupKind);
   if (group === "project") return groupBy(sorted, (entry) => places.of(entry).project[0] ?? "");
   return groupBy(sorted, (entry) => places.of(entry).bot[0] ?? forkInboxBotKey(entry)).flatMap(
     ({ key, entries: rows }) => {

@@ -2,8 +2,11 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { ForkInboxView } from "./forkInboxAtoms.ts";
-import { narrowForkInbox } from "./forkInboxFilter.ts";
-import { type ForkInboxEntry, forkInboxSection } from "./forkInboxList.ts";
+import {
+  type ForkInboxEntry,
+  forkInboxSection,
+  type ForkInboxUpdateEntry,
+} from "./forkInboxList.ts";
 
 /**
  * Fork: the Inbox by kind of work. A folder or a part of one is the whole Inbox narrowed to what
@@ -58,11 +61,52 @@ export function forkInboxFiledIn(row: ForkInboxFiled): ForkInboxPlace {
     : kind;
 }
 
+/** A category that stands for each folder, so a group of several gets one name and one icon. */
+const GROUP_KIND: Partial<Record<ForkInboxPlace, string>> = {
+  access: "access",
+  drafts: "message",
+  scheduling: "date",
+  money: "money",
+  "pull-requests": "code",
+  content: "review",
+};
+/** What a list grouped by kind puts an item under: its folder, with the messages of all apps as one. */
+export function forkInboxGroupKind(row: ForkInboxFiled): string {
+  if (row.category === "task") return "task";
+  const filed = forkInboxFiledIn(row);
+  return GROUP_KIND[forkInboxFolderOf(filed) === "drafts" ? "drafts" : filed] ?? "decision";
+}
+
 /** Whether a place shows it. The Inbox shows everything, any other folder what its parts do. */
 export function isInForkInboxPlace(row: ForkInboxFiled, place: ForkInboxPlace): boolean {
   if (place === "inbox") return true;
   const filed = forkInboxFiledIn(row);
   return filed === place || forkInboxFolderOf(filed) === place;
+}
+
+/** The whole Inbox with only the requests and the news that are kept, wherever they stand in it. */
+export function narrowForkInbox<T extends ForkInboxView>(
+  inbox: T,
+  keepRequest: (entry: ForkInboxEntry) => boolean,
+  keepNews: (news: Pick<ForkInboxUpdateEntry, "environmentId" | "threadId" | "botId">) => boolean,
+): T {
+  const narrow = <
+    Part extends Pick<
+      ForkInboxView,
+      "open" | "bots" | "snoozed" | "waiting" | "updates" | "briefings"
+    >,
+  >(
+    part: Part,
+  ) => ({
+    ...part,
+    open: part.open.filter(keepRequest),
+    bots: part.bots.filter(keepRequest),
+    snoozed: part.snoozed.filter(keepRequest),
+    waiting: part.waiting.filter(keepRequest),
+    updates: part.updates.filter(keepNews),
+    briefings: part.briefings.filter(keepNews),
+  });
+  return { ...narrow(inbox), deprioritized: narrow(inbox.deprioritized) };
 }
 
 /** The Inbox as a place shows it. Updates and reports ask nothing, so they are in none but their own. */

@@ -190,7 +190,7 @@ export function InboxFrame(props: {
                       of={{ ...entry, category: entry.category ?? "decision" }}
                       className="size-3.5"
                     />
-                    {kinds(entry.category ?? "").one}
+                    {kinds(entry.category ?? "")}
                   </>
                 )}
               </span>
