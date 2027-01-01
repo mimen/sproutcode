@@ -24,6 +24,7 @@ import {
 import { useNowAfter } from "../../lib/clock";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { forkTitleMenu } from "./forkTitleMenu"; // fork: title-drift
+import { useForkAgentFilterMenu } from "./forkAgentFilterMenu"; // fork: agent-messages
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -142,6 +143,8 @@ export function ThreadHeader(props: {
       });
     }
   }
+  const forkFilter = useForkAgentFilterMenu(props.gitControls, props.subtitle); // fork: agent-messages
+  titleMenu.push(...forkFilter.items); // fork: agent-messages
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
@@ -193,6 +196,7 @@ export function ThreadHeader(props: {
       titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
+      {...forkFilter.bar} // fork: agent-messages
       onBackToList={goBack}
       backInSplitView={
         props.onReturnToThread

@@ -7,6 +7,7 @@ import {
   ProviderTurnId,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ForkBotsListResult, forkBotReport } from "@t3tools/contracts/forkBots";
@@ -22,6 +23,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
 
 import * as ForkBots from "../../../orchestration-v2/ForkBots.ts";
+import { ForkDraftSender } from "../../forkDraftSender.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
@@ -710,5 +712,48 @@ it.effect("t3_pending_request list excludes non-blocking message-mode Inbox requ
     Effect.provideService(McpSchema.McpServerClient, client),
     Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
     Effect.provide(withServer([], "infra", requests)),
+  );
+});
+
+it.effect("sendDraft sends for the calling thread alone, and never beside another change", () => {
+  const asked: unknown[] = [];
+  const dispatched: OrchestrationV2ServerCommand[] = [];
+  const call = (more: object, caller = scope) =>
+    McpServer.McpServer.use((server) =>
+      server.callTool({
+        name: "t3_update_request",
+        arguments: { requestId: "comma-draft:1", revision: 1, sendDraft: true, ...more },
+      }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, caller),
+      Effect.provideService(McpSchema.McpServerClient, client),
+    );
+  return Effect.gen(function* () {
+    expect((yield* call({ settledAs: "Sent" })).isError).toBe(true);
+    expect(asked).toEqual([]);
+    const sent = yield* call({});
+    expect(sent.structuredContent).toMatchObject({ requestId: "comma-draft:2", open: false });
+    expect(asked).toEqual([{ threadId, runId: expect.any(String), requestId: "comma-draft:1" }]);
+    expect(dispatched).toEqual([]);
+  }).pipe(
+    // Given to the server when it is built, as the running app does.
+    Effect.provide(
+      withServer(dispatched).pipe(
+        Layer.provide(
+          Layer.succeed(ForkDraftSender, {
+            sendOnGoAhead: (input) =>
+              Effect.sync(() => {
+                asked.push(input);
+                return {
+                  outcome: "sent" as const,
+                  requestId: TurnItemId.make("comma-draft:2"),
+                  recipient: "Jordan",
+                  text: "Running late",
+                };
+              }),
+          }),
+        ),
+      ),
+    ),
   );
 });

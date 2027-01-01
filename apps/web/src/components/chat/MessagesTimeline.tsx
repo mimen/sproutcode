@@ -194,6 +194,9 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import * as ForkAgents from "./forkAgentView"; // fork: agent-messages
+import { isForkAgentRow } from "./forkAgentTimeline"; // fork: agent-messages
+import { ForkAgentTimelineRow } from "./ForkAgentMessageRows"; // fork: agent-messages
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -812,7 +815,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     foldBackgroundUpdates,
     revealedMessageId,
   });
-  const rows = useStableRows(useForkChatRows(rawRows), listIdentityKey); // fork: inbox
+  const chatRows = useForkChatRows(rawRows); // fork: inbox
+  // fork: agent-messages
+  const agents = ForkAgents.useForkAgentRows(chatRows, timelineEntries, activeThreadEnvironmentId);
+  const rows = useStableRows(agents.rows, listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.
   const anchorLastUserMessage =
     openAtLastUserMessage &&
@@ -1390,6 +1396,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       syncHistoryAutoLoadStable,
     ],
   );
+  // fork: agent-messages. A filter can leave too little to scroll, which is what loads more.
+  ForkAgents.useForkHistoryFill(agents, listRef, historyControls, historyAutoLoadSuppressed);
   const citationPositioningIdentityRef = useRef<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- citation positioning suppresses onIsAtEndChange during scroll, and settling emits no further scroll event
   useLayoutEffect(() => {
@@ -1784,6 +1792,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
       setTimelineScrollNode(null);
     };
   });
+
+  // fork: agent-messages. What find, a citation or a sent message asks for is not left out.
+  const findTarget = activeFindMatch && { ...activeFindMatch, navigationId: findNavigationId };
+  ForkAgents.useForkAgentTargets(agents, findTarget, citationRequest, anchorMessageId);
 
   useThreadFindPositionReader({
     threadKey: listIdentityKey,
@@ -2239,6 +2251,7 @@ function getItemType(item: MessagesTimelineRow) {
 }
 
 const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+  if (isForkAgentRow(row)) return <ForkAgentTimelineRow row={row} />; // fork: agent-messages
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&

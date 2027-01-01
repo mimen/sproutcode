@@ -289,6 +289,10 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 Some work needs a person: a call only you can make, a signature, an errand. A bot you allow under **Settings → Bots** does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. <!-- features: tasks -->
 
+#### Messages between agents
+
+Agents often write to each other in the middle of your conversation. Each of those messages is one quiet line that names the agent and opens in place. Choose **Just me** at the top of the thread, or in the title menu on a phone, to read only your own exchange, or **Agents** for theirs, one agent at a time if you like. Click an agent's name to read everything the two sent each other as one chat. Your replies from the Inbox show as your words under the item's title. <!-- features: agent-messages -->
+
 #### Inbox
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
@@ -322,7 +326,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 
 #### Message drafts
 
-With the Comma messaging integration, agents can prepare drafts for review. Each one is a small compose window, in the thread and in the Inbox. Type in it right away, then send, snooze or discard it. Undo edits brings back the agent's words. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it. <!-- features: comma-drafts -->
+With the Comma messaging integration, agents can prepare drafts for review. Each one is a small compose window, in the thread and in the Inbox. Type in it right away, then send, snooze or discard it. Undo edits brings back the agent's words. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it: press Send, or reply to the draft in the Inbox with a plain "yes, send it". You can name a change too, like "send it but drop the last line". If the draft or conversation changed since you wrote, or more than 15 minutes passed, nothing goes out. Agents are told to leave contracts, negotiations, legal, money and investor letters for the button. <!-- features: comma-drafts -->
 
 </details>
 
