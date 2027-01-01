@@ -45,9 +45,10 @@ import {
 import { INBOX_SETTLE_MS } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 import { inboxCommandOf, inboxShortcut, spendInboxKey } from "./inboxShortcuts";
+import { InboxMedia } from "./InboxMedia";
 import { InboxTalk } from "./InboxTalk";
 import { type InboxUpdateDone, setInboxUpdateDone } from "./inboxUpdateDone";
-import { InboxUpdateDetail, InboxUpdateMedia } from "./InboxUpdateDetail";
+import { InboxUpdateDetail } from "./InboxUpdateDetail";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxSeen } from "./useInboxSeen";
 
@@ -300,13 +301,12 @@ export function InboxUpdate(props: {
           {content?.body && <InboxProse text={content.body} threadRef={threadRef} />}
         </InboxUpdateDetail>
       )}
-      {content?.media && (
-        <InboxUpdateMedia
-          key={`${content.id}:media`}
-          media={content.media}
-          environmentId={update.environmentId}
-        />
-      )}
+      <InboxMedia
+        key={`${content?.id}:media`}
+        media={content?.media}
+        environmentId={update.environmentId}
+        threadRef={threadRef}
+      />
       {url && <UpdateLink url={url} />}
       {content?.earlier && content.earlier.length > 0 && (
         <section aria-label={gt`Earlier`} className="mt-2 flex flex-col gap-4 border-t pt-5">

@@ -21,6 +21,7 @@ import { useCalendarWords } from "./InboxCalendar";
 import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
 import { inboxSession } from "./inboxSession";
+import { InboxMedia } from "./InboxMedia";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -206,6 +207,12 @@ function OpenCard(props: {
           {single.forkContext && (
             <InboxProse text={single.forkContext} threadRef={question.threadRef} />
           )}
+          <InboxMedia
+            key={single.id}
+            media={single.forkFacts?.media}
+            environmentId={entry.environmentId}
+            threadRef={question.threadRef}
+          />
           <div className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
             {!attached && (
               <span dir="auto" className="me-auto min-w-0 font-medium wrap-anywhere">
