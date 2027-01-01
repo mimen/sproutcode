@@ -1556,16 +1556,6 @@ function OpenCommandPaletteDialog(props: {
     },
   });
   // fork: inbox
-  actionItems.push({
-    kind: "action",
-    value: "action:inbox",
-    searchTerms: ["inbox", "questions", "decisions", "bots"],
-    title: gt`Inbox`,
-    icon: <BotIcon className={ITEM_ICON_CLASS} />,
-    run: async () => {
-      await navigate({ to: "/bots/questions" });
-    },
-  });
   actionItems.push(...inboxPaletteItems(messages, navigate));
 
   if (projects.length > 0) {
