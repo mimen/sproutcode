@@ -54,6 +54,7 @@ export function dropForkTypedReplyRules(messages: { role: string; text: string }
 
 /** For bot threads only. */
 export const forkBotAskingRules = `- Ask as soon as you find something you can't settle yourself. Keep one item per decision, revise it in place and withdraw it when it no longer matters. State facts, never urgency.
+- Work only a person can do, such as a call to a company that only talks to the user, a signature or an errand, goes on their Tasks page with t3_user_task_give once you have done the rest. Never use task:true in t3_ask_user for it.
 - On /here, reread the /here skill, your charter and role, check the facts and bring every open item up to date. Respect snoozes and the user's edits. Ordinary messages and answers don't trigger /here.`;
 
 export const forkAcpQuestionExample =

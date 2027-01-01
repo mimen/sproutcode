@@ -214,7 +214,7 @@ const make = Effect.gen(function* () {
   const allows: ForkTasks["Service"]["allows"] = (botId) =>
     botId
       ? settings.getSettings.pipe(
-          Effect.map(({ forkTaskBots }) => forkTaskBots.includes(botId)),
+          Effect.map(({ forkTaskBotsOff }) => !forkTaskBotsOff.includes(botId)),
           Effect.orElseSucceed(() => false),
         )
       : Effect.succeed(false);
@@ -222,7 +222,7 @@ const make = Effect.gen(function* () {
   const giverOf = Effect.fn("ForkTasks.giver")(function* ({ threadId, botId }: ForkTaskGiver) {
     if (!botId || !(yield* allows(botId)))
       return yield* refuse(
-        "This thread may not hand the user tasks. Keep the work, or ask with t3_ask_user.",
+        "This thread may not hand the user tasks. Only bots can, unless the user turned it off. Keep the work, or ask with t3_ask_user.",
       );
     return { threadId, botId };
   });

@@ -275,9 +275,7 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
                     : gt`No tasks`}
               </EmptyTitle>
               {open.length === 0 && !cutOff && (
-                <EmptyDescription>
-                  {gt`Bots you allow in Settings put work here that only you can do.`}
-                </EmptyDescription>
+                <EmptyDescription>{gt`Bots put work here that only you can do.`}</EmptyDescription>
               )}
             </EmptyHeader>
             {open.length > 0 && (

@@ -17,23 +17,23 @@ export function ForkTaskBotsRow() {
   const { environment } = useSettingsScope();
   const environmentId = useForkBotsEnvironmentId(environment?.environmentId ?? null);
   const byKey = useForkBotsByKey();
-  const { forkTaskBots: allowed } = useScopedSettings();
+  const { forkTaskBotsOff: off } = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const bots = [...byKey]
     .flatMap(([key, bot]) => (key.startsWith(`${environmentId}\n`) ? [bot] : []))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const names = bots.filter(({ id }) => allowed.includes(id)).map(({ name }) => name);
+  const names = bots.filter(({ id }) => off.includes(id)).map(({ name }) => name);
   return (
     <SettingsRow
       {...setting("fork-task-bots")}
-      description={gt`Bots that can hand you the part of their work only a person can do. It shows up under Tasks.`}
+      description={gt`Bots hand you the part of their work only a person can do. It shows up under Tasks. Clear a bot to stop it.`}
       serverScoped
-      settingKeys={["forkTaskBots"]}
+      settingKeys={["forkTaskBotsOff"]}
       resetAction={
-        allowed.length > 0 ? (
+        off.length > 0 ? (
           <SettingResetButton
-            ariaLabel={gt`Let no bot hand you tasks`}
-            onClick={() => updateSettings({ forkTaskBots: [] })}
+            ariaLabel={gt`Let every bot hand you tasks`}
+            onClick={() => updateSettings({ forkTaskBotsOff: [] })}
           />
         ) : null
       }
@@ -42,7 +42,9 @@ export function ForkTaskBotsRow() {
           <Menu>
             <MenuTrigger render={<Button size="compact" variant="outline" />}>
               <span className="max-w-64 truncate">
-                {names.length > 0 ? names.join(", ") : gt({ context: "no bots chosen" })`None`}
+                {names.length > 0
+                  ? gt`All but ${{ bots: names.join(", ") }}`
+                  : gt({ context: "every bot is on" })`All`}
               </span>
               <ChevronDownIcon className="size-3.5" />
             </MenuTrigger>
@@ -50,12 +52,12 @@ export function ForkTaskBotsRow() {
               {bots.map((bot) => (
                 <MenuCheckboxItem
                   key={bot.id}
-                  checked={allowed.includes(bot.id)}
+                  checked={!off.includes(bot.id)}
                   onCheckedChange={(checked) =>
                     updateSettings({
-                      forkTaskBots: checked
-                        ? [...allowed, bot.id]
-                        : allowed.filter((id) => id !== bot.id),
+                      forkTaskBotsOff: checked
+                        ? off.filter((id) => id !== bot.id)
+                        : [...off, bot.id],
                     })
                   }
                 >

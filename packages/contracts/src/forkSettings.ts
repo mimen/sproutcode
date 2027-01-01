@@ -14,8 +14,8 @@ export const ServerFields = {
   forkBotFallbacks: Schema.Array(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed([...FORK_BOT_DEFAULT_FALLBACKS])),
   ),
-  /** Bots that may hand the user a task. */
-  forkTaskBots: Schema.Array(ForkBotId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** Bots the user turned off for handing over tasks. Every other bot may. */
+  forkTaskBotsOff: Schema.Array(ForkBotId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** The hub every bot run is posted to; empty turns posting off. */
   forkBotHubUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** The hub bearer, or an `op://` reference the server reads with `op read`. */
@@ -32,7 +32,7 @@ export const ServerPatchFields = {
   // Where bot briefs live, and the hub their runs are posted to.
   forkBotsDirectory: Schema.optionalKey(TrimmedString),
   forkBotFallbacks: Schema.optionalKey(Schema.Array(ModelSelection)),
-  forkTaskBots: Schema.optionalKey(Schema.Array(ForkBotId)),
+  forkTaskBotsOff: Schema.optionalKey(Schema.Array(ForkBotId)),
   forkBotHubUrl: Schema.optionalKey(TrimmedString),
   forkBotHubBearer: Schema.optionalKey(TrimmedString),
   forkNewThreadNotifyThreadId: Schema.optionalKey(TrimmedString),
