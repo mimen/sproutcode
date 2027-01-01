@@ -284,12 +284,12 @@ export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
 
 /**
  * What the circle in the list does: the likeliest outcome, with what was written on the task. Null
- * when that outcome has something to fill in, which takes the task itself.
+ * when that outcome asks something, which takes the task itself.
  */
 export function forkTaskChecked(task: ForkTask, draft: ForkTaskDraft): ForkTaskAction | null {
   const [first] = task.outcomes ?? [];
   if (!first) return forkTaskDone(task, draft);
-  if (first.fields?.length) return null;
+  if (first.questions?.length) return null;
   const note = draft.note.trim();
   return { type: "done", outcome: first.label, ...(note ? { note } : {}) };
 }

@@ -32,7 +32,10 @@ const tasks = [
   task("Get the double charge refunded", "conversation", {
     ...call("Dana Whitlock"),
     outcomes: [
-      { label: "I got the refund", fields: [{ id: "date", label: "Arrives on", kind: "text" }] },
+      {
+        label: "I got the refund",
+        questions: [{ id: "date", label: "Arrives on", question: "When does it arrive?" }],
+      },
       { label: "They said no" },
     ],
   }),

@@ -223,8 +223,10 @@ it("checks off the likeliest outcome, unless it has something to fill in", () =>
     outcome: "It is there",
     note: "By phone",
   });
-  const fields = [{ id: "date", label: "Arrives on", kind: "text" as const }];
-  const asks = task("refund", "books", { outcomes: [{ label: "Refunded", fields }, outcomes[1]!] });
+  const questions = [{ id: "date", label: "Arrives on", question: "When does it arrive?" }];
+  const asks = task("refund", "books", {
+    outcomes: [{ label: "Refunded", questions }, outcomes[1]!],
+  });
   expect(forkTaskChecked(asks, draft)).toBeNull();
   const done = { ...plain, state: "done" as const, result: { outcome: "It is there" } };
   expect(forkTaskEndedLabel(done, mSource)).toBe("It is there");

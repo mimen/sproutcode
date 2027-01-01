@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ForkTaskContent } from "@t3tools/contracts/forkTasks";
+import { type ForkTaskContent, forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -35,8 +35,9 @@ const refund: ForkTaskContent = {
   why: "identity",
   stopped: "They only discuss an account with its owner.",
   contact: { name: "Dana Whitlock", phone: "(415) 555-0132" },
-  questions: ["When does it arrive?", "What is the case number?"],
 };
+/** As saved before outcomes, which no bot can send any more. */
+const oldQuestions = ["When does it arrive?", "What is the case number?"];
 
 /** The real service on a real database. Only the threads it writes to are stood in for. */
 const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolean } = {}) => {
@@ -112,11 +113,20 @@ it.effect(
   },
 );
 
+const saveOldQuestions = Effect.fn("test.saveOldQuestions")(function* (id: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE fork_tasks SET content_json =
+      json_set(content_json, '$.questions', json(${JSON.stringify(oldQuestions)}))
+    WHERE task_id = ${id}`;
+});
+
 it.effect("tells the bot what the user did, unless they undo it first", () => {
   const { layer, sent } = setup();
   return Effect.gen(function* () {
     const tasks = yield* ForkTasks.ForkTasks;
     const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    yield* saveOldQuestions(task.id);
     const act = (version: number, action: Parameters<typeof tasks.act>[0]["action"]) =>
       tasks.act({ taskId: task.id, version, action });
 
@@ -229,9 +239,14 @@ it.effect("tells it by itself once the time to undo is over", () => {
 
 const form: ForkTaskContent = {
   ...refund,
-  questions: undefined,
   outcomes: [
-    { label: "I got the refund", fields: [{ id: "date", label: "Arrives on", kind: "text" }] },
+    {
+      label: "I got the refund",
+      questions: [
+        { id: "date", label: "Arrives on", question: "When does it arrive?" },
+        { id: "case", label: "Case number", question: "What is the case number?" },
+      ],
+    },
     { label: "They said no" },
   ],
 };
@@ -241,9 +256,6 @@ it.effect("tells the bot which outcome it was, with what was filled in and the f
     const tasks = yield* ForkTasks.ForkTasks;
     const { attachmentsDir } = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
-    const both = { ...form, questions: ["When does it arrive?"] };
-    const refused = yield* tasks.give(giver, { content: both, ready: true }).pipe(Effect.flip);
-    assert.include(refused.message, "under the outcome");
     const { task } = yield* tasks.give(giver, { content: form, ready: true });
     const id = createPendingAttachmentId(".txt");
     yield* fs.makeDirectory(attachmentsDir, { recursive: true });
@@ -273,7 +285,9 @@ it.effect("tells the bot which outcome it was, with what was filled in and the f
     yield* fs.remove(`${attachmentsDir}/${id}.txt`);
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
-    assert.include(sent[0]!, "Outcome: I got the refund\nArrives on: January 20");
+    assert.include(sent[0]!, "Outcome: I got the refund");
+    assert.include(sent[0]!, "When does it arrive?\nJanuary 20");
+    assert.include(sent[0]!, "Not answered: What is the case number?");
     assert.include(sent[0]!, "letter.txt");
     assert.equal(files.length, 1);
     assert.isTrue(yield* fs.exists(`${attachmentsDir}/${files[0]}.txt`));
@@ -319,5 +333,30 @@ it.effect("words alone keep the task open until the bot gives it again", () => {
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
     assert.include(sent[1]!, "I sold the shop.");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a task saved with its own questions still reads, and takes answers either way", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    yield* saveOldQuestions(task.id);
+    const [saved] = (yield* list(tasks)).open;
+    const [only] = forkTaskOutcomes(saved!, "Done");
+    assert.deepEqual(
+      only?.questions?.map(({ id, question }) => [id, question]),
+      oldQuestions.map((question, index) => [`question-${index}`, question]),
+    );
+    const done = yield* tasks.act({
+      taskId: task.id,
+      version: 1,
+      action: { type: "done", outcome: "Done", fields: { "question-1": "4471" } },
+    });
+    assert.deepEqual(done.result, { answers: ["", "4471"] });
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[0]!, "What is the case number?\n4471");
+    assert.include(sent[0]!, "Not answered: When does it arrive?");
   }).pipe(Effect.provide(layer));
 });
