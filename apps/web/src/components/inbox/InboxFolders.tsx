@@ -20,7 +20,8 @@ import { SidebarMenuButton } from "../ui/sidebar";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
 const openSchema = Schema.Array(Schema.String);
-const NONE: readonly string[] = [];
+/** What someone new to the folders starts with. More would push the threads off the screen. */
+const FIRST_OPEN: readonly string[] = ["inbox"];
 
 /** One folder of the sidebar: its own page, an arrow that alone folds it, and its parts on a line. */
 function SidebarFolder(props: {
@@ -86,7 +87,7 @@ function SidebarToday({ count }: { count: number }) {
 
 /** Which folders are open, kept on this device. Going to a page opens its folder and folds no other. */
 export function useSidebarFolders(current: string | null) {
-  const [open, setOpen] = useLocalStorage("t3code:sidebar:folders", NONE, openSchema);
+  const [open, setOpen] = useLocalStorage("t3code:sidebar:folders", FIRST_OPEN, openSchema);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the saved folders follow the page, which links, the palette and the back button all change
   useEffect(() => {
     if (current !== null)
