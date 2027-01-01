@@ -8,6 +8,7 @@ import {
   isForkTaskFiltered,
   NO_FORK_TASK_FILTERS,
   ofForkTaskKind,
+  splitForkTasks,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskKindLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import { useGT, useMessages } from "gt-react-native";
@@ -29,7 +30,12 @@ import { useForkTaskPlan } from "../../state/fork-task-plan";
 import { forkTaskFiltersAtom, useForkTasks } from "../../state/fork-tasks";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { ForkTaskFilters } from "./ForkTaskFilters";
-import { FORK_TASK_KIND_ICONS, ForkTaskEndedRow, ForkTaskRow } from "./ForkTaskRow";
+import {
+  FORK_TASK_KIND_ICONS,
+  ForkTaskEndedRow,
+  ForkTaskRow,
+  ForkTaskSnoozedRow,
+} from "./ForkTaskRow";
 import { ForkTaskGroupCard } from "./ForkTaskTime";
 import { ForkTaskToast } from "./ForkTaskToast";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
@@ -46,9 +52,11 @@ export function ForkTasksScreen() {
   const places = useForkInboxPlaces();
   const bots = useInboxBots();
   const [filters, setFilters] = useAtom(forkTaskFiltersAtom);
-  const shown = filterForkTasks(open, places, filters);
+  const { awake, snoozed } = splitForkTasks(open, nowMs);
+  const shown = filterForkTasks(awake, places, filters);
+  const away = filterForkTasks(snoozed, places, filters);
   const filtered = isForkTaskFiltered(filters);
-  const { groups: times } = useForkTaskPlan(open);
+  const { groups: times } = useForkTaskPlan(awake);
   const matching = new Set(shown.map(forkTaskKey));
   const openTask = (task: ForkTaskEntry) =>
     navigation.navigate("ForkTask", { environmentId: task.environmentId, taskId: task.id });
@@ -141,6 +149,30 @@ export function ForkTasksScreen() {
               detail={gt`Bots put the work here that only you can do.`}
             />
           )}
+          {away.length > 0 ? (
+            <View className="px-4 pb-3 pt-2">
+              <View className="min-h-9 justify-center px-1">
+                <AppText
+                  accessibilityRole="header"
+                  textRole="footnote"
+                  className="font-t3-medium text-foreground-muted"
+                >
+                  {gt`Snoozed`}
+                </AppText>
+              </View>
+              <View className={QUESTION_CARD}>
+                {away.map((task, index) => (
+                  <ForkTaskSnoozedRow
+                    key={forkTaskKey(task)}
+                    task={task}
+                    nowMs={nowMs}
+                    first={index === 0}
+                    onPress={() => openTask(task)}
+                  />
+                ))}
+              </View>
+            </View>
+          ) : null}
           {recent.length > 0 ? (
             <View className="px-4 pb-3 pt-2">
               <View className="min-h-9 justify-center px-1">

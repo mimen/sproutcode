@@ -173,7 +173,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
       <ForkTaskTimeCard task={task} />
       {closed ? (
         <Standing action={ended ? <ForkTaskUndo task={ended} /> : null}>
-          {ended ? forkTaskEndedLabel(ended.state, m) : gt`This task is no longer open.`}
+          {ended ? forkTaskEndedLabel(ended, m) : gt`This task is no longer open.`}
         </Standing>
       ) : unreached.length > 0 ? (
         <View className="-mx-4 pb-3">

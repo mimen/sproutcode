@@ -50,13 +50,13 @@ export function forkTaskMinutesLabel(minutes: number, m: M) {
   return rest === 0 ? m(msg`${{ hours }} h`) : m(msg`${{ hours }} h ${{ minutes: rest }} min`);
 }
 
-/** What the user did with a task, for the list of those they finished with. */
-export const forkTaskEndedLabel = (state: ForkTask["state"], m: M) =>
-  state === "done"
-    ? m(msg("Done"))
-    : state === "handed-back"
-      ? m(msg("Handed back"))
-      : m(msg("Dropped"));
+/** What the user did with a task: how it turned out, or what became of one still open. */
+export function forkTaskEndedLabel({ state, result, snoozedUntil }: ForkTask, m: M) {
+  if (state === "done") return result?.outcome ?? m(msg("Done"));
+  if (state === "handed-back") return m(msg("Handed back"));
+  if (state === "dropped") return m(msg("Dropped"));
+  return snoozedUntil ? m(msg("Snoozed")) : m(msg("Sent to its bot"));
+}
 
 const localDay = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);

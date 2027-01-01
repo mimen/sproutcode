@@ -6,6 +6,7 @@ import type {
   ForkTaskKind,
   ForkTasksSnapshot,
 } from "@t3tools/contracts/forkTasks";
+import { isForkTaskOpen } from "@t3tools/contracts/forkTasks";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -173,9 +174,22 @@ export function forkTaskPicks(
   }));
 }
 
+/** Those on the list now, and those the user put away for later, the soonest back first. */
+export function splitForkTasks(tasks: readonly ForkTaskEntry[], nowMs: number) {
+  const isAway = ({ snoozedUntil }: ForkTaskEntry) =>
+    snoozedUntil !== undefined && Date.parse(snoozedUntil) > nowMs;
+  return {
+    awake: tasks.filter((task) => !isAway(task)),
+    snoozed: tasks
+      .filter(isAway)
+      .sort((a, b) => Date.parse(a.snoozedUntil!) - Date.parse(b.snoozedUntil!)),
+  };
+}
+
 /** What can be done now first, then a real deadline, then the shortest. */
 const byEase = (a: ForkTaskEntry, b: ForkTaskEntry) =>
   Number(a.state === "preparing") - Number(b.state === "preparing") ||
+  Number(a.waitingSince !== undefined) - Number(b.waitingSince !== undefined) ||
   (a.deadline?.date ?? "9999").localeCompare(b.deadline?.date ?? "9999") ||
   a.minutes - b.minutes ||
   a.createdAt.localeCompare(b.createdAt) ||
@@ -267,6 +281,27 @@ export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
     ...(note ? { note } : {}),
   } satisfies ForkTaskAction;
 }
+
+/**
+ * What the circle in the list does: the likeliest outcome, with what was written on the task. Null
+ * when that outcome has something to fill in, which takes the task itself.
+ */
+export function forkTaskChecked(task: ForkTask, draft: ForkTaskDraft): ForkTaskAction | null {
+  const [first] = task.outcomes ?? [];
+  if (!first) return forkTaskDone(task, draft);
+  if (first.fields?.length) return null;
+  const note = draft.note.trim();
+  return { type: "done", outcome: first.label, ...(note ? { note } : {}) };
+}
+
+/** Takes back the last thing done with a task. A snooze is not news to its bot, so it just ends. */
+export const forkTaskUndo = (task: ForkTask): ForkTaskAction =>
+  isForkTaskOpen(task.state) && task.snoozedUntil !== undefined
+    ? { type: "snooze", until: null }
+    : { type: "undo" };
+/** Whether an action only takes something back, which leaves nothing to undo. */
+export const isForkTaskUndo = (action: ForkTaskAction) =>
+  action.type === "undo" || (action.type === "snooze" && action.until === null);
 
 /** What the user typed on a task and did not send, kept while they look at something else. */
 export function createForkTaskDrafts() {

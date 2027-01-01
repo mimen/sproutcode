@@ -12,12 +12,20 @@ import {
   createForkTaskDrafts,
   filterForkTasks,
   forkTaskAnswers,
+  forkTaskChecked,
   forkTaskKey,
   forkTaskPicks,
+  forkTaskUndo,
   mergeForkTasks,
   NO_FORK_TASK_FILTERS,
+  splitForkTasks,
 } from "./forkTasks.ts";
-import { forkTaskDayLabel, forkTaskKindLabel, isForkTaskDayOver } from "./forkTaskText.ts";
+import {
+  forkTaskDayLabel,
+  forkTaskEndedLabel,
+  forkTaskKindLabel,
+  isForkTaskDayOver,
+} from "./forkTaskText.ts";
 
 const mini = EnvironmentId.make("mini");
 const laptop = EnvironmentId.make("laptop");
@@ -178,4 +186,46 @@ it("still shows a task of a kind added after this app was built", () => {
   const entry = { ...task("paint", "studio", { kind: "garden" }), environmentId: mini };
   expect(arrangeForkTasks([entry]).at(-1)).toMatchObject({ kind: "garden", tasks: [entry] });
   expect(forkTaskKindLabel("garden", mSource as never)).toBe("Garden");
+});
+
+it("puts a snoozed task away until its time, and takes that back without telling its bot", () => {
+  const away = { snoozedUntil: "2027-01-12T09:00:00.000Z" };
+  const open = [task("later", "books", away), task("now", "books")].map((entry) => ({
+    ...entry,
+    environmentId: mini,
+  }));
+  const at = (time: string) => {
+    const { awake, snoozed } = splitForkTasks(open, Date.parse(time));
+    return [awake.length, snoozed.length];
+  };
+  expect([at("2027-01-12T08:59:00Z"), at("2027-01-12T09:00:00Z")]).toEqual([
+    [1, 1],
+    [2, 0],
+  ]);
+  expect(forkTaskUndo(open[0]!)).toEqual({ type: "snooze", until: null });
+  expect(forkTaskUndo(open[1]!)).toEqual({ type: "undo" });
+});
+
+it("lists a task that waits on its bot after those that can be done", () => {
+  const open = [
+    task("asked", "books", { waitingSince: "2027-01-10T10:00:00.000Z", minutes: 5 }),
+    task("ready", "books"),
+  ].map((entry) => ({ ...entry, environmentId: mini }));
+  expect(arrangeForkTasks(open)[0]!.tasks.map(({ id }) => id)).toEqual(["ready", "asked"]);
+});
+
+it("checks off the likeliest outcome, unless it has something to fill in", () => {
+  const draft = { answers: {}, note: " By phone " };
+  const outcomes = [{ label: "It is there" }, { label: "They were closed" }];
+  const plain = task("drop-off", "books", { outcomes });
+  expect(forkTaskChecked(plain, draft)).toEqual({
+    type: "done",
+    outcome: "It is there",
+    note: "By phone",
+  });
+  const fields = [{ id: "date", label: "Arrives on", kind: "text" as const }];
+  const asks = task("refund", "books", { outcomes: [{ label: "Refunded", fields }, outcomes[1]!] });
+  expect(forkTaskChecked(asks, draft)).toBeNull();
+  const done = { ...plain, state: "done" as const, result: { outcome: "It is there" } };
+  expect(forkTaskEndedLabel(done, mSource)).toBe("It is there");
 });

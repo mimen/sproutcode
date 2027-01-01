@@ -1,5 +1,5 @@
 import {
-  forkTaskDone,
+  forkTaskChecked,
   type ForkTaskEntry,
   forkTaskKey,
   ofForkTaskKind,
@@ -20,6 +20,7 @@ import {
   HourglassIcon,
   LaptopIcon,
   MapPinIcon,
+  MessageCircleMoreIcon,
   MessagesSquareIcon,
   SquareCheckIcon,
   UserIcon,
@@ -33,6 +34,7 @@ import type { useInboxBots } from "../../state/forkInbox";
 import { useForkTaskAct, useForkTaskDraft } from "../../state/forkTasks";
 import { InboxSource } from "../inbox/InboxSource";
 import { Spinner } from "../ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export type Bots = ReturnType<typeof useInboxBots>;
 
@@ -89,6 +91,13 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
         <span className="truncate">{gt`Still being prepared`}</span>
       </span>
     );
+  if (task.waitingSince)
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <MessageCircleMoreIcon aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{gt`Waiting on its bot`}</span>
+      </span>
+    );
   const [Icon, name] =
     where && task.kind !== "conversation" ? [MapPinIcon, where] : [UserIcon, who];
   if (!name) return null;
@@ -114,17 +123,24 @@ function TaskCheck(props: {
   const gt = useGT();
   const draft = useForkTaskDraft(task);
   const [checked, setChecked] = useState(false);
+  const label = task.outcomes?.[0]?.label;
   const check = async () => {
+    const checks = forkTaskChecked(task, draft);
+    if (!checks) return void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(task) } });
     setChecked(true);
-    if (!(await action.act(forkTaskDone(task, draft)))) return setChecked(false);
+    if (!(await action.act(checks))) return setChecked(false);
     if (selected) void navigate({ to: "/bots/tasks", search: {} });
   };
-  return (
+  const circle = (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={gt`Mark done: ${{ title: task.title }}`}
+      aria-label={
+        label === undefined
+          ? gt`Mark done: ${{ title: task.title }}`
+          : gt`${{ outcome: label }}: ${{ title: task.title }}`
+      }
       disabled={action.disabled}
       onClick={() => void check()}
       className="group/check flex cursor-pointer self-start ps-3 pe-2.5 pt-2.75 pb-2.5 outline-none disabled:cursor-default"
@@ -141,6 +157,15 @@ function TaskCheck(props: {
       </span>
     </button>
   );
+  // Done needs no words. Any other outcome does, before it is picked.
+  return label === undefined ? (
+    circle
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={circle} />
+      <TooltipPopup>{label}</TooltipPopup>
+    </Tooltip>
+  );
 }
 
 /** What a task is, how long, where, whose and by when. */
@@ -153,7 +178,7 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
           dir="auto"
           className={cn(
             "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
-            task.state === "preparing" && "text-muted-foreground",
+            (task.state === "preparing" || task.waitingSince) && "text-muted-foreground",
           )}
         >
           {task.title}

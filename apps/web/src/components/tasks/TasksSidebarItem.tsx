@@ -1,14 +1,16 @@
+import { splitForkTasks } from "@t3tools/client-runtime/state/fork-tasks";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { SquareCheckIcon } from "lucide-react";
 
+import { useNowMs } from "../../state/forkTaskPlan";
 import { useForkTasks } from "../../state/forkTasks";
 import { SidebarMenuButton } from "../ui/sidebar";
 
 export function TasksSidebarItem({ onNavigate }: { onNavigate: () => void }) {
   const gt = useGT();
   const active = useLocation({ select: ({ pathname }) => pathname === "/bots/tasks" });
-  const count = useForkTasks().open.length;
+  const count = splitForkTasks(useForkTasks().open, useNowMs()).awake.length;
   return (
     <SidebarMenuButton
       isActive={active}

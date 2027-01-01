@@ -5,6 +5,7 @@ import {
   type ForkTaskEntry,
   type ForkTaskFilters,
   forkTaskKey,
+  isForkTaskUndo,
   NO_FORK_TASK_FILTERS,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -81,11 +82,11 @@ export function useForkTaskAct(task: ForkTaskEntry) {
     setBusy(false);
     if (result._tag === "Success") {
       appAtomRegistry.update(drafts.draftsAtom, (all) =>
-        action.type === "undo"
+        isForkTaskUndo(action)
           ? drafts.restore(all, task)
           : drafts.sent(all, forkTaskKey(task), action.type),
       );
-      showEnded(action.type === "undo" ? null : { ...result.value, environmentId });
+      showEnded(isForkTaskUndo(action) ? null : { ...result.value, environmentId });
       return true;
     }
     const failure = squashAtomCommandFailure(result);

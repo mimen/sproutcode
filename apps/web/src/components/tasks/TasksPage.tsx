@@ -7,15 +7,19 @@ import {
   forkTaskKey,
   forkTaskNeighbors,
   isForkTaskFiltered,
+  forkTaskUndo,
   NO_FORK_TASK_FILTERS,
+  splitForkTasks,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import {
   forkTaskEndedLabel,
   forkTaskKindLabel,
 } from "@t3tools/client-runtime/state/fork-task-text";
+import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
+  AlarmClockIcon,
   ArrowLeftIcon,
   CheckIcon,
   ChevronLeftIcon,
@@ -27,7 +31,7 @@ import {
 import type { ReactNode } from "react";
 
 import { useInboxBots, useInboxPlaces } from "../../state/forkInbox";
-import { useForkTaskPlan, useForkTaskPlanned } from "../../state/forkTaskPlan";
+import { useForkTaskPlan, useForkTaskPlanned, useNowMs } from "../../state/forkTaskPlan";
 import {
   useForkTaskAct,
   useForkTaskEnded,
@@ -94,7 +98,7 @@ function JustEnded({ task }: { task: ForkTaskEntry }) {
   const { act, error, disabled } = useForkTaskAct(task);
   return (
     <span role="status" className="flex min-w-0 items-center gap-2 text-xs">
-      <span className="shrink-0 font-medium">{forkTaskEndedLabel(task.state, m)}</span>
+      <span className="shrink-0 font-medium">{forkTaskEndedLabel(task, m)}</span>
       <span dir="auto" className="min-w-0 truncate text-muted-foreground">
         {error ?? task.title}
       </span>
@@ -102,7 +106,7 @@ function JustEnded({ task }: { task: ForkTaskEntry }) {
         size="xs"
         variant="outline"
         disabled={disabled}
-        onClick={() => void act({ type: "undo" })}
+        onClick={() => void act(forkTaskUndo(task))}
       >
         <Undo2Icon />
         {gt`Undo`}
@@ -128,7 +132,7 @@ function RecentRow({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
             </span>
           ) : (
             <>
-              <span className="shrink-0">{forkTaskEndedLabel(task.state, m)}</span>
+              <span className="shrink-0">{forkTaskEndedLabel(task, m)}</span>
               <InboxSource source={forkInboxBotKey(task)} bots={bots} />
             </>
           )}
@@ -139,10 +143,54 @@ function RecentRow({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
         variant="ghost-muted"
         disabled={disabled}
         aria-label={gt`Undo ${{ title: task.title }}`}
-        onClick={() => void act({ type: "undo" })}
+        onClick={() => void act(forkTaskUndo(task))}
       >
         <Undo2Icon />
         {gt`Undo`}
+      </Button>
+    </li>
+  );
+}
+
+/** One the user put away, with when it is back. */
+function SnoozedRow({ task, bots, nowMs }: { task: ForkTaskEntry; bots: Bots; nowMs: number }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { act, error, disabled } = useForkTaskAct(task);
+  return (
+    <li className="flex items-center gap-3 px-3 py-2 text-sm">
+      <Link
+        to="/bots/tasks"
+        search={{ task: forkTaskKey(task) }}
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span dir="auto" className="truncate">
+          {task.title}
+        </span>
+        <span className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
+          {error ? (
+            <span role="alert" className="text-destructive-foreground">
+              {error}
+            </span>
+          ) : (
+            <>
+              <span className="inline-flex shrink-0 items-center gap-1.5">
+                <AlarmClockIcon aria-hidden className="size-3 shrink-0" />
+                {snoozeWakeLabel(task.snoozedUntil!, { now: new Date(nowMs).toISOString() }, m)}
+              </span>
+              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            </>
+          )}
+        </span>
+      </Link>
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        disabled={disabled}
+        aria-label={gt`Bring back ${{ title: task.title }}`}
+        onClick={() => void act({ type: "snooze", until: null })}
+      >
+        {gt({ context: "verb, end a task's snooze" })`Bring back`}
       </Button>
     </li>
   );
@@ -169,8 +217,11 @@ export function TasksPage({
   const places = useInboxPlaces();
   const [filters, setFilters] = useForkTaskFilters();
   const ended = useForkTaskEnded();
-  const shown = filterForkTasks(open, places, filters);
-  const { groups } = useForkTaskPlan(open);
+  const nowMs = useNowMs();
+  const { awake, snoozed } = splitForkTasks(open, nowMs);
+  const { groups } = useForkTaskPlan(awake);
+  const shown = filterForkTasks(awake, places, filters);
+  const away = filterForkTasks(snoozed, places, filters);
   const planned = useForkTaskPlanned();
   const columns = arrangeForkTasks(shown, groups);
   const matching = new Set(shown.map(forkTaskKey));
@@ -280,7 +331,7 @@ export function TasksPage({
         <span className="flex items-center gap-2">
           <SquareCheckIcon aria-hidden className="size-4" />
           <h1 className="text-sm font-medium">{gt`Tasks`}</h1>
-          {open.length > 0 && (
+          {awake.length > 0 && (
             <span className="text-sm text-muted-foreground tabular-nums">{shown.length}</span>
           )}
         </span>
@@ -314,7 +365,13 @@ export function TasksPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {open.length > 0 ? <SquareCheckIcon /> : cutOff ? <ServerOffIcon /> : <CheckIcon />}
+                {awake.length > 0 ? (
+                  <SquareCheckIcon />
+                ) : cutOff ? (
+                  <ServerOffIcon />
+                ) : (
+                  <CheckIcon />
+                )}
               </EmptyMedia>
               <EmptyTitle>
                 {open.length > 0
@@ -323,16 +380,26 @@ export function TasksPage({
                     ? gt`Could not reach ${{ machines: unreached }}`
                     : gt`No tasks`}
               </EmptyTitle>
-              {open.length === 0 && !cutOff && (
+              {awake.length === 0 && !cutOff && (
                 <EmptyDescription>{gt`Bots put work here that only you can do.`}</EmptyDescription>
               )}
             </EmptyHeader>
-            {open.length > 0 && (
+            {awake.length > 0 && (
               <Button variant="outline" onClick={() => setFilters(NO_FORK_TASK_FILTERS)}>
                 {gt`Show all tasks`}
               </Button>
             )}
           </Empty>
+        )}
+        {away.length > 0 && (
+          <section aria-label={gt`Snoozed`} className="px-4 pb-4 sm:px-6">
+            <h2 className="flex h-12 items-center px-1 text-sm font-medium">{gt`Snoozed`}</h2>
+            <ul className={`${TASK_CARD} max-w-160 divide-y divide-border/60`}>
+              {away.map((task) => (
+                <SnoozedRow key={forkTaskKey(task)} task={task} bots={bots} nowMs={nowMs} />
+              ))}
+            </ul>
+          </section>
         )}
         {recent.length > 0 && (
           <section aria-label={gt`Recently finished`} className="px-4 pb-10 sm:px-6">

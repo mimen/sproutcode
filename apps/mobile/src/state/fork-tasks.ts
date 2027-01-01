@@ -2,11 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createForkTaskAtoms,
   createForkTaskDrafts,
-  forkTaskDone,
+  forkTaskChecked,
   type ForkTaskEntry,
   type ForkTaskFilters,
   forkTaskKey,
+  forkTaskUndo,
   NO_FORK_TASK_FILTERS,
+  splitForkTasks,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ForkTaskBlock, ForkTaskPlanError } from "@t3tools/contracts/forkTaskPlan";
@@ -16,13 +18,13 @@ import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { useNowMinuteMs } from "../lib/clock";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentSummariesAtom } from "./presentation";
 
 /** fork: tasks. What bots hand the user on every machine, and what the user does with it. */
 
 const tasks = createForkTaskAtoms(connectionAtomRuntime, environmentSummariesAtom);
-const countAtom = Atom.map(tasks.listAtom, ({ open }) => open.length);
 /** Kept, so the list comes back as it was left and the arrows on a task follow it. */
 export const forkTaskFiltersAtom = Atom.make<ForkTaskFilters>(NO_FORK_TASK_FILTERS).pipe(
   Atom.keepAlive,
@@ -30,7 +32,8 @@ export const forkTaskFiltersAtom = Atom.make<ForkTaskFilters>(NO_FORK_TASK_FILTE
 export const forkTaskDrafts = createForkTaskDrafts();
 
 export const useForkTasks = () => useAtomValue(tasks.listAtom);
-export const useForkTaskCount = () => useAtomValue(countAtom);
+export const useForkTaskCount = () =>
+  splitForkTasks(useAtomValue(tasks.listAtom).open, useNowMinuteMs()).awake.length;
 export const useCanActOnForkTasks = (environmentId: EnvironmentId) =>
   useAtomValue(tasks.act.permissionAtom(environmentId));
 
@@ -81,19 +84,22 @@ export async function endForkTask(
   return null;
 }
 
-/** Checks a task off from the list, with whatever was written on it. */
+/** Checks a task off from the list. False when its outcome has something to fill in first. */
 export async function checkOffForkTask(task: ForkTaskEntry) {
   const draft = forkTaskDrafts.of(
     appAtomRegistry.get(forkTaskDrafts.draftsAtom),
     forkTaskKey(task),
   );
-  const failure = await endForkTask(task, forkTaskDone(task, draft));
+  const action = forkTaskChecked(task, draft);
+  if (!action || action.type === "undo") return false;
+  const failure = await endForkTask(task, action);
   if (failure) appAtomRegistry.set(forkTaskNoticeAtom, { type: "failed", ...failure });
+  return true;
 }
 
-/** Opens a task again, with what the user had written on it. */
+/** Takes back the last thing done with a task, with what the user had written on it. */
 export async function undoForkTask(task: ForkTaskEntry) {
-  const result = await act(task, { type: "undo" });
+  const result = await act(task, forkTaskUndo(task));
   if (result.type === "failed") return appAtomRegistry.set(forkTaskNoticeAtom, result);
   appAtomRegistry.set(forkTaskNoticeAtom, null);
   appAtomRegistry.update(forkTaskDrafts.draftsAtom, (drafts) =>
