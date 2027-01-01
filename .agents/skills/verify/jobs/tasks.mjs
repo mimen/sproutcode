@@ -194,6 +194,10 @@ const send = () => main.getByRole("button", { name: "Send reply" }).click();
 /** From the list. The line that offers Undo has the title too. */
 const openTask = (title) =>
   main.locator('a[href*="task="]').filter({ hasText: title }).first().click();
+const leaveTask = async () => {
+  await main.getByRole("link", { name: "Tasks" }).click();
+  await main.locator("[data-inbox-title]").waitFor({ state: "detached" });
+};
 const goTasks = () =>
   page.locator('a[href^="/bots/tasks"]').filter({ hasText: "Tasks" }).first().click();
 
@@ -257,7 +261,7 @@ try {
     .last()
     .click();
 
-  await main.getByText(refund.title).click();
+  await openTask(refund.title);
   await see("Dana Whitlock");
   await page.waitForTimeout(500);
   await shot("task-open");
@@ -272,8 +276,8 @@ try {
   await page.waitForTimeout(300);
   await shot("task-answered");
   // What was typed is still there after a look at something else.
-  await main.getByRole("link", { name: "Tasks" }).click();
-  await main.getByText(refund.title).click();
+  await leaveTask();
+  await openTask(refund.title);
   right(
     "typed answers survive leaving the task",
     (await see("January 20")) && (await see("What is the case number?")),
@@ -288,7 +292,7 @@ try {
     "undone in time, the bot never hears of it",
     heard("expense-organizer", "[Task done") === 0 && (await see(refund.title)),
   );
-  await main.getByText(refund.title).click();
+  await openTask(refund.title);
   right(
     "and what was written is there again",
     (await see("January 20")) && (await see("What is the case number?")),
@@ -315,7 +319,7 @@ try {
   await openTask(rent);
   await pick("She holds it", "Will Priya hold the rent?");
   right("a task asks its own question, and names what an outcome brings", await see("Until when"));
-  await main.getByRole("link", { name: "Tasks" }).click();
+  await leaveTask();
   await openTask("Sign the lease with the online notary");
   const attach = async () => {
     await main
