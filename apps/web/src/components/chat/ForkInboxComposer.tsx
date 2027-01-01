@@ -374,8 +374,8 @@ function AnswerEditor({
           isLoading={menu.isMenuLoading}
           triggerKind={menu.triggerKind}
           emptyStateText={menu.menuEmptyState}
-          activeItemId={menu.activeMenuItemId}
-          onHighlightedItemChange={menu.onHighlightedItemChange}
+          highlight={menu.highlight}
+          searchKey={menu.menuSearchKey}
           onSelect={menu.onSelect}
           onDismiss={menu.onDismiss}
         />

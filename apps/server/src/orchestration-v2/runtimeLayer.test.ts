@@ -59,6 +59,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { ForkBotId } from "@t3tools/contracts/forkBots"; // fork: bots
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -5372,6 +5373,9 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
     { name: "unrecorded", outcome: "starting", cancelled: false, recorded: false },
     { name: "cancelled", outcome: "cancelled", cancelled: true, recorded: true },
     { name: "cancelled-unrecorded", outcome: "cancelled", cancelled: true, recorded: false },
+    { name: "preparing", outcome: "preparing", cancelled: false, recorded: true },
+    { name: "queued", outcome: "cancelled", cancelled: false, recorded: true },
+    { name: "limited-bot", outcome: "queued", cancelled: false, recorded: true }, // fork: bots
   ] as const)(
     "leaves a workflow step's unstarted prompt $outcome after a restart: $name",
     ({ name: kind, outcome, cancelled, recorded }) =>
@@ -5392,7 +5396,8 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
           title: "Workflow resend",
           workspaceRoot: `/tmp/${projectId}`,
         });
-        if (kind !== "new") {
+        const launched = kind === "new" || kind === "preparing";
+        if (!launched) {
           yield* orchestrator.dispatch({
             type: "thread.create",
             createdBy: "user",
@@ -5415,9 +5420,9 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
           prompt: "Do the step.",
           outputSchema: undefined,
           model: modelSelection,
-          project: kind === "new" ? projectId : undefined,
+          project: launched ? projectId : undefined,
           environment: undefined,
-          thread: kind !== "new" ? continuedThreadId : undefined,
+          thread: launched ? undefined : continuedThreadId,
         };
         yield* store.runStarted({
           runId,
@@ -5442,21 +5447,63 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
           Stream.runHead,
         );
 
+        const stepRun = Effect.map(orchestrator.getThreadProjection(threadId), ({ runs }) =>
+          runs.find((run) => run.id === turn.turnId)!,
+        );
+        if (kind === "preparing" || kind === "queued") {
+          yield* eventSink.write({
+            events: [
+              {
+                id: EventId.make(`${threadId}:${kind}`),
+                type: "run.updated",
+                threadId,
+                runId: RunId.make(turn.turnId),
+                occurredAt: yield* DateTime.now,
+                payload: { ...(yield* stepRun), status: kind },
+              },
+            ],
+          });
+        }
+
+        // fork: bots. A subscription starts this one, so the restart must not end it.
+        if (kind === "limited-bot") {
+          const { thread } = yield* orchestrator.getThreadProjection(threadId);
+          const occurredAt = yield* DateTime.now;
+          const since = DateTime.formatIso(occurredAt);
+          const botLimit = { home: modelSelection, homeName: "Codex", on: null, since };
+          yield* eventSink.write({
+            events: [
+              {
+                id: EventId.make(`${threadId}:limit`),
+                type: "thread.metadata-updated",
+                threadId,
+                occurredAt,
+                payload: { ...thread, botId: ForkBotId.make("steps"), botLimit },
+              },
+              {
+                id: EventId.make(`${threadId}:${kind}`),
+                type: "run.updated",
+                threadId,
+                runId: RunId.make(turn.turnId),
+                occurredAt,
+                payload: { ...(yield* stepRun), status: "queued" },
+              },
+            ],
+          });
+          yield* recovery.recover;
+          assert.equal((yield* stepRun).status, outcome);
+          return;
+        }
+
         yield* recovery.recover;
 
-        assert.deepEqual(
-          (yield* orchestrator.getThreadProjection(threadId)).runs.map((run) => [
-            run.id,
-            run.status,
-          ]),
-          [[turn.turnId, outcome]],
-        );
+        assert.equal((yield* stepRun).status, outcome);
         const resends = yield* outbox.listByCommandId(
           CommandId.make(`command:restart-resend:${turn.turnId}`),
         );
         assert.deepEqual(
           resends.map((effect) => [effect.status, effect.request]),
-          cancelled
+          outcome === "cancelled"
             ? []
             : [["pending", { type: "provider-turn.start", runId: RunId.make(turn.turnId) }]],
         );
@@ -5465,6 +5512,16 @@ it.layer(layerSharedApplicationDataPlaneTest)("workflow agent steps", (it) => {
           assert.deepEqual(yield* store.runningThreads(runId), [
             { name: "step", turn: { threadId, turnId: turn.turnId } },
           ]);
+        }
+        if (kind === "preparing") {
+          const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+          yield* Effect.forkScoped(agents.result(turn));
+          yield* eventSink.stream({ threadId, afterSequence }).pipe(
+            Stream.filter(
+              ({ event }) => event.type === "run.updated" && event.payload.status === "starting",
+            ),
+            Stream.runHead,
+          );
         }
         assert.deepEqual(yield* agents.start(step), turn);
       }).pipe(

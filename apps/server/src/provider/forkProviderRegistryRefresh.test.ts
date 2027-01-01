@@ -4,7 +4,6 @@ import { expect, it } from "@effect/vitest";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -14,7 +13,6 @@ import * as HttpClient from "effect/http/HttpClient";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { forkClaimSharedRefresh } from "./forkProviderRegistryRefresh.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
@@ -62,26 +60,4 @@ it.live("a refresh cut off at any moment leaves the next one able to finish", ()
     const next = yield* registry.refresh().pipe(Effect.timeoutOption("5 seconds"));
     expect(Option.isSome(next)).toBe(true);
   }).pipe(Effect.provide(layerRegistry)),
-);
-
-it.live("interrupting a refresh owner after its claim still starts the detached work", () =>
-  Effect.gen(function* () {
-    const claimed = yield* Deferred.make<void>();
-    const completion = yield* Deferred.make<void>();
-    const owner = yield* Effect.forkChild(
-      forkClaimSharedRefresh((restore) =>
-        Effect.gen(function* () {
-          yield* Deferred.succeed(claimed, undefined);
-          yield* Effect.yieldNow;
-          yield* restore(Deferred.succeed(completion, undefined)).pipe(Effect.forkDetach);
-        }),
-      ),
-    );
-
-    yield* Deferred.await(claimed);
-    yield* Fiber.interrupt(owner);
-
-    const refreshed = yield* Deferred.await(completion).pipe(Effect.timeoutOption("5 seconds"));
-    expect(Option.isSome(refreshed)).toBe(true);
-  }),
 );

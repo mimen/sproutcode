@@ -44,7 +44,11 @@ import { projectEnvironment } from "../../state/projects";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
-import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
+import {
+  createComposerMenuHighlight,
+  resolveComposerMenuActiveItemId,
+  useComposerMenuActiveItemId,
+} from "./composerMenuHighlight";
 import { getComposerPromptInjectionState } from "./composerProviderState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerProviderModel } from "./useComposerProviderModel";
@@ -157,8 +161,7 @@ export function useForkInboxComposerMenu(input: {
     dismissTrigger: dismissComposerTrigger,
   } = useComposerTriggerState(() => null);
 
-  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
-  const [highlightedSearchKey, setHighlightedSearchKey] = useState<string | null>(null);
+  const [highlight] = useState(createComposerMenuHighlight);
   const selectLockRef = useRef(false);
   const readingSkillRef = useRef(false);
 
@@ -219,21 +222,20 @@ export function useForkInboxComposerMenu(input: {
   const menuSearchKey = composerTrigger
     ? `${suggestionListId}:${composerTrigger.kind}:${composerTrigger.query.trim().toLowerCase()}`
     : null;
-  const activeMenuItemId = resolveComposerMenuActiveItemId({
-    items: menuItems,
-    highlightedItemId,
-    currentSearchKey: menuSearchKey,
-    highlightedSearchKey,
-  });
-  const activeMenuItem = menuItems.find((item) => item.id === activeMenuItemId) ?? null;
-
+  const activeMenuItemId = useComposerMenuActiveItemId(highlight, menuItems, menuSearchKey);
   const menuItemsRef = useRef(menuItems);
-  const activeMenuItemRef = useRef(activeMenuItem);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes latest menu items for synchronous editor key handlers
   useLayoutEffect(() => {
     menuItemsRef.current = menuItems;
-    activeMenuItemRef.current = activeMenuItem;
   });
+
+  /** Read from the store, since a key can follow the highlight before React commits it. */
+  const readActiveItemId = () =>
+    resolveComposerMenuActiveItemId({
+      items: menuItemsRef.current,
+      currentSearchKey: menuSearchKey,
+      ...highlight.getState(),
+    });
 
   const readSnapshot = () => {
     const editorSnapshot = editorRef.current?.readSnapshot();
@@ -304,7 +306,7 @@ export function useForkInboxComposerMenu(input: {
           snapshot.value.slice(trigger.rangeStart, end),
         )
       ) {
-        setHighlightedItemId(null);
+        highlight.clear();
       }
       return;
     }
@@ -324,7 +326,7 @@ export function useForkInboxComposerMenu(input: {
           snapshot.value.slice(trigger.rangeStart, end),
         )
       ) {
-        setHighlightedItemId(null);
+        highlight.clear();
       }
       return;
     }
@@ -349,7 +351,7 @@ export function useForkInboxComposerMenu(input: {
             if (
               applyReplacement(trigger.rangeStart, trigger.rangeEnd, `${instructions} `, expected)
             ) {
-              setHighlightedItemId(null);
+              highlight.clear();
             }
           })
           .finally(() => {
@@ -371,7 +373,7 @@ export function useForkInboxComposerMenu(input: {
           snapshot.value.slice(trigger.rangeStart, end),
         )
       ) {
-        setHighlightedItemId(null);
+        highlight.clear();
       }
       return;
     }
@@ -398,7 +400,7 @@ export function useForkInboxComposerMenu(input: {
         useComposerDraftStore.getState().addThreadContexts(draftId, [record], {
           appendReference: false,
         });
-        setHighlightedItemId(null);
+        highlight.clear();
       }
       return;
     }
@@ -419,7 +421,7 @@ export function useForkInboxComposerMenu(input: {
           snapshot.value.slice(trigger.rangeStart, end),
         )
       ) {
-        setHighlightedItemId(null);
+        highlight.clear();
       }
       return;
     }
@@ -449,7 +451,7 @@ export function useForkInboxComposerMenu(input: {
         useComposerDraftStore.getState().addReviewComment(threadRef, comment, {
           appendReference: false,
         });
-        setHighlightedItemId(null);
+        highlight.clear();
       }
     }
   };
@@ -457,7 +459,7 @@ export function useForkInboxComposerMenu(input: {
   const nudgeHighlight = (direction: "ArrowDown" | "ArrowUp") => {
     const items = menuItemsRef.current;
     if (items.length === 0) return;
-    const currentId = activeMenuItemRef.current?.id ?? null;
+    const currentId = readActiveItemId();
     const index = currentId ? items.findIndex((item) => item.id === currentId) : -1;
     const nextIndex =
       direction === "ArrowDown"
@@ -467,8 +469,10 @@ export function useForkInboxComposerMenu(input: {
         : index <= 0
           ? items.length - 1
           : index - 1;
-    setHighlightedItemId(items[nextIndex]?.id ?? null);
-    setHighlightedSearchKey(menuSearchKey);
+    highlight.setState({
+      highlightedItemId: items[nextIndex]?.id ?? null,
+      highlightedSearchKey: menuSearchKey,
+    });
   };
 
   const handleMenuCommandKey = (key: string, event: KeyboardEvent) => {
@@ -477,7 +481,7 @@ export function useForkInboxComposerMenu(input: {
     if (!trigger) return false;
     if (key === "Escape") {
       dismissComposerTrigger(trigger);
-      setHighlightedItemId(null);
+      highlight.clear();
       return true;
     }
     if (menuItemsRef.current.length === 0) return false;
@@ -486,7 +490,8 @@ export function useForkInboxComposerMenu(input: {
       return true;
     }
     if (key === "Tab" || (key === "Enter" && !event.shiftKey)) {
-      const chosen = activeMenuItemRef.current ?? menuItemsRef.current[0];
+      const activeId = readActiveItemId();
+      const chosen = menuItemsRef.current.find((item) => item.id === activeId);
       if (chosen) {
         selectItem(chosen);
         return true;
@@ -531,14 +536,12 @@ export function useForkInboxComposerMenu(input: {
     menuEmptyState,
     triggerKind: composerTrigger?.kind ?? null,
     activeMenuItemId,
-    onHighlightedItemChange: (itemId: string | null) => {
-      setHighlightedItemId(itemId);
-      setHighlightedSearchKey(menuSearchKey);
-    },
+    highlight,
+    menuSearchKey,
     onSelect: selectItem,
     onDismiss: () => {
       dismissComposerTrigger(resolveActiveTrigger().trigger);
-      setHighlightedItemId(null);
+      highlight.clear();
     },
     handleMenuCommandKey,
     handleEditorChange,
