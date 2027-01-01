@@ -57,14 +57,6 @@ const requestFacts = {
   category: Schema.optional(Schema.Literals(FORK_INBOX_CATEGORIES)),
 };
 
-/** Picking an option sends it only where the agent said false. Left out, the question waits for Send. */
-export const ForkInboxConfirmField = {
-  confirm: Schema.optional(Schema.Boolean).annotate({
-    description:
-      "true if any option pays, sends, publishes, deletes, cancels, signs, books or gives access.",
-  }),
-};
-
 /** What the person needs to do a task, and what to ask for once it is done. */
 const taskFacts = {
   facts: Schema.optional(
@@ -125,15 +117,13 @@ export const ForkInboxPullRequestField = {
     }),
   ).annotate({
     description:
-      "A finished PR you want to ship. T3 draws it under the context, so do not repeat its status there. options: 1 to 3, your pick first, each saying what you do and when it is live. T3 adds Not yet. Picking one in ships approves landing and release, both yours to do. T3 never merges. For any other PR question leave this out and link the PR.",
+      "A finished PR you want to ship. T3 draws it under the context, so do not repeat its status there. Say in a few plain sentences what changes for the user, what you tried and what you would do, with a picture when what people see changes. Name only real risks and gaps. Leave out file names, counts and what T3 shows itself, such as checks and conflicts. Ask once. options: 1 to 3, your pick first, each saying what you do and when it is live. T3 adds Not yet. Picking one in ships approves landing and release, both yours to do. T3 never merges. For any other PR question leave this out. Link the PR in the context, say how its checks stand and show screenshots of what people see.",
   }),
 };
 
 /** The same facts as stored and sent. The category stays open so an older client reads a new one. */
 export const ForkInboxFactFields = {
   ...requestFacts,
-  /** Absent where the agent did not say, so a client must not read that as no. */
-  confirm: Schema.optional(Schema.Boolean),
   /** Server time when this question first started following this conversation. */
   replySince: Schema.optional(NonNegativeInt),
   ...taskFacts,
@@ -170,7 +160,6 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
   const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
   return Object.fromEntries(
     Object.entries({
-      confirm: input.confirm,
       replyConversationId: input.replyConversationId,
       replySince: input.replySince,
       title,
@@ -181,33 +170,8 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       facts,
       outcome,
       pullRequest,
-    }).filter(([key, value]) => value !== undefined && (value !== false || key === "confirm")),
+    }).filter(([, value]) => value !== undefined && value !== false),
   );
-}
-
-type Asked = {
-  readonly question?: string | undefined;
-  readonly options?:
-    | ReadonlyArray<{ readonly label: string; readonly description: string }>
-    | undefined;
-};
-
-/** What a rewrite that does not say keeps. A "no" was about the old wording, so it goes with that. */
-export function keptConfirm(
-  before: (Asked & { readonly confirm?: boolean | undefined }) | undefined,
-  now: Asked,
-): { readonly confirm?: boolean } {
-  if (before?.confirm === undefined) return {};
-  const old = before.options ?? [];
-  const options = now.options ?? [];
-  const isSame =
-    before.question === now.question &&
-    old.length === options.length &&
-    old.every(
-      ({ label, description }, at) =>
-        label === options[at]!.label && description === options[at]!.description,
-    );
-  return before.confirm || isSame ? { confirm: before.confirm } : {};
 }
 
 const factLines = (facts: ForkInboxFacts["facts"]) =>

@@ -89,6 +89,11 @@ import {
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { bareThreadLinkHref, formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
+// fork: inbox
+import {
+  forkBotAskingRules,
+  withForkTypedReplyRules,
+} from "@t3tools/provider-core/server/forkInboxInstructions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import {
@@ -1489,6 +1494,12 @@ export const buildMessages = (sample: Sample) => {
       ? "You are a subagent started by the parent agent's Agent tool. Your final message goes to the parent agent, not to the user."
       : undefined,
     context,
+    // fork: inbox. A bot thread is told these in its `<bot>` block; a case says it is one in words.
+    /\bYou are (?:the|a|an|my) [^.]*\bbot\b|\bbot thread\b/i.test(
+      [context ?? "", testCase.prompt, ...priorTurns.map((turn) => turn.text ?? "")].join("\n"),
+    )
+      ? forkBotAskingRules
+      : undefined,
   ];
   const reminders = base.reminders.toSpliced(base.gitStatusAt, 0, reminder(gitStatus(testCase)));
   push("user", ...reminders, ...notes.flatMap((note) => (note ? [reminder(note)] : [])));
@@ -1536,10 +1547,15 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
-  const requestText =
+  const sentText =
     testCase.promptContext === undefined
       ? testCase.prompt
       : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+  // fork: inbox
+  const requestText = withForkTypedReplyRules(
+    { text: testCase.prompt, createdBy: "user" },
+    sentText,
+  );
   const userText = testCase.setup.snoozedWake
     ? `${requestText}\n\n${SNOOZED_WAKE_NOTE}`
     : requestText;
