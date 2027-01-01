@@ -27,6 +27,8 @@ const KINDS: Record<string, AppSymbolName> = {
   access: "key",
   review: "eye",
   task: "checkmark.square",
+  money: "banknote",
+  security: "shield",
 };
 
 /** What kind of request it is. A message shows the app it goes out through. */

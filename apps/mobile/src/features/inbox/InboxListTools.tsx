@@ -6,9 +6,13 @@ import {
   type ForkInboxPlaces,
   type ForkInboxSort,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
+  forkInboxPlaceCount,
+  forkInboxPlaceLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxKeyThread } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react-native";
-import { type ReactNode, useState } from "react";
+import { useGT, useMessages } from "gt-react-native";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -21,6 +25,8 @@ import { type InboxBots, useForkInbox } from "../../state/fork-inbox-list";
 import {
   inboxFiltersAtom,
   inboxFilterSheetAtom,
+  inboxPlaceAtom,
+  inboxPlaceSheetAtom,
   inboxView,
   useInboxOrder,
 } from "../../state/fork-inbox-view";
@@ -85,18 +91,12 @@ function ChoiceMenu<T extends string>(props: {
   );
 }
 
-const ICON = 17;
-/** Three symbols with their gaps, and the three words beside them at the phone's usual size. */
-const SYMBOLS_WIDTH = 100;
-const WORDS_WIDTH = 119;
-/** UIKit gives a title this much less than it says. */
-const TITLE_GAPS = 30;
+/** The size the bar's own title stops growing at. */
 const MAX_SCALE = 1.2;
 
 function Tool(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
-  readonly named: boolean;
   readonly disabled?: boolean;
   readonly onPress?: () => void;
 }) {
@@ -107,66 +107,79 @@ function Tool(props: {
       disabled={props.disabled}
       hitSlop={{ left: 8, right: 8 }}
       className={cn(
-        "min-h-[44px] flex-row items-center gap-1.5 active:opacity-60",
-        !props.named && "px-2",
+        "min-h-[44px] flex-row items-center px-2 active:opacity-60",
         props.disabled && "opacity-45",
       )}
       onPress={props.onPress}
     >
       <SymbolView
         name={props.icon}
-        size={props.named ? ICON : ICON + 4}
+        size={21}
         weight="medium"
         tintColorClassName="accent-foreground-muted"
       />
-      {props.named ? (
-        <AppText
-          textRole="body"
-          numberOfLines={1}
-          maxFontSizeMultiplier={MAX_SCALE}
-          className="text-foreground-muted"
-        >
-          {props.label}
-        </AppText>
-      ) : null}
     </Pressable>
   );
 }
 
-/**
- * What can be done to the list. It says nothing of what is set, and so never moves. Where the words
- * don't fit, the symbols stand alone.
- */
-export function InboxListTools({
-  inBar = false,
-}: {
-  /** In the phone's own bar. */ readonly inBar?: boolean;
-}) {
+/** The place the list shows, which opens the others. */
+function PlaceTitle() {
+  const gt = useGT();
+  const place = useAtomValue(inboxPlaceAtom);
+  const label = forkInboxPlaceLabels(useMessages())[place];
+  const { total } = forkInboxPlaceCount(useForkInbox(), place);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`${{ place: label }}, ${{ count: total }}. Choose a place`}
+      className="min-h-[44px] shrink flex-row items-center gap-1.5 active:opacity-60"
+      onPress={() => appAtomRegistry.set(inboxPlaceSheetAtom, true)}
+    >
+      <AppText
+        textRole="body"
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_SCALE}
+        className="shrink font-t3-bold"
+      >
+        {label}
+      </AppText>
+      <AppText
+        textRole="footnote"
+        maxFontSizeMultiplier={MAX_SCALE}
+        className="tabular-nums text-foreground-muted"
+      >
+        {String(total)}
+      </AppText>
+      <SymbolView
+        name="chevron.down"
+        size={12}
+        weight="semibold"
+        tintColorClassName="accent-foreground-muted"
+      />
+    </Pressable>
+  );
+}
+
+/** The place, and what can be done to its list. They say nothing of what is set, and so never move. */
+export function InboxListTools() {
   const { groups, sorts, names } = useChoices();
   const { group, sort } = useInboxOrder();
   const filters = useAtomValue(inboxFiltersAtom);
   const { open } = useForkInbox();
-  const { fontScale } = useWindowDimensions();
-  const [width, setWidth] = useState(0);
-  const room = width - (inBar ? TITLE_GAPS : 0);
-  const named = fontScale <= MAX_SCALE && room >= SYMBOLS_WIDTH + WORDS_WIDTH * fontScale;
   return (
-    <View
-      className={cn("flex-row items-center", named ? "gap-4" : "gap-2")}
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-    >
+    <View className="flex-row items-center gap-2">
+      <PlaceTitle />
       <Tool
         icon="line.3.horizontal.decrease"
         label={names.filter}
-        named={named}
         disabled={open.length === 0 && filters.length === 0}
         onPress={openSheet}
       />
       <ChoiceMenu title={names.group} choices={groups} value={group} onChange={inboxView.group}>
-        <Tool icon={GROUP_ICON} label={names.group} named={named} />
+        <Tool icon={GROUP_ICON} label={names.group} />
       </ChoiceMenu>
       <ChoiceMenu title={names.sort} choices={sorts} value={sort} onChange={inboxView.sort}>
-        <Tool icon={SORT_ICON} label={names.sort} named={named} />
+        <Tool icon={SORT_ICON} label={names.sort} />
       </ChoiceMenu>
     </View>
   );
