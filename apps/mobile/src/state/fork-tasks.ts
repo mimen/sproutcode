@@ -9,6 +9,7 @@ import {
   NO_FORK_TASK_FILTERS,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { ForkTaskBlock, ForkTaskPlanError } from "@t3tools/contracts/forkTaskPlan";
 import { type ForkTaskAction, ForkTaskError } from "@t3tools/contracts/forkTasks";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
@@ -37,10 +38,17 @@ export interface ForkTaskFailure {
   /** Missing when the server never said. */
   readonly reason?: ForkTaskError["reason"];
 }
-/** The last thing done with a task, until it was shown for a while. */
+/** A time the user just picked, cleared or ignored. */
+export interface ForkTaskPlanned {
+  readonly environmentId: EnvironmentId;
+  readonly block: ForkTaskBlock;
+}
+/** The last thing done with a task or its time, until it was shown for a while. */
 export const forkTaskNoticeAtom = Atom.make<
   | { readonly type: "ended"; readonly task: ForkTaskEntry }
   | ({ readonly type: "failed" } & ForkTaskFailure)
+  | ({ readonly type: "planned" } & ForkTaskPlanned)
+  | { readonly type: "plan-failed"; readonly reason?: ForkTaskPlanError["reason"] }
   | null
 >(null).pipe(Atom.keepAlive);
 

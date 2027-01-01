@@ -39,7 +39,7 @@ import {
   forkWallMinutes,
 } from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
@@ -50,14 +50,14 @@ import { cn } from "../../lib/cn";
 
 const GUTTER = 48;
 /** Points an hour takes. A half-hour tile still fits its time. */
-const HOUR = 42;
+export const HOUR = 42;
 const HEIGHT = 24 * HOUR;
 /** What a tap on a free spot adds. */
 const TAP_MINUTES = 60;
 /** How long a finger rests before it draws or moves a time instead of scrolling. */
 const HOLD_MS = 280;
 /** The least a tile can be tall and still name its time. */
-const TILE = 16;
+export const TILE = 16;
 /** Text on the grid keeps its size: it has to fit the hour it is in. The sheet has the large one. */
 const FIXED = { allowFontScaling: false } as const;
 
@@ -278,6 +278,44 @@ function OfferedTime(props: {
   );
 }
 
+/** A start the user can choose, behind the events. The day under it takes the tap. */
+function FreeTime(props: {
+  window: ForkTimeWindow;
+  words: ForkCalendarWords;
+  disabled: boolean;
+  onChoose: () => void;
+}) {
+  const gt = useGT();
+  const { window, words, disabled } = props;
+  const [from, to] = [forkWallMinutes(window.start), forkWallMinutes(window.end)];
+  return (
+    <View
+      accessible
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      accessibilityLabel={gt`Free: ${{
+        time: `${forkLongDay(forkWallDay(window.start), words.locale)}, ${forkTimeLabel(from, words)}`,
+      }}`}
+      accessibilityActions={disabled ? [] : [{ name: "activate" }]}
+      onAccessibilityAction={props.onChoose}
+      // Opaque, or the hour lines would cross the time.
+      className="absolute left-0.5 right-1 overflow-hidden rounded-md bg-card"
+      style={{ top: topOf(from) + 1, height: topOf(to - from) - 2 }}
+    >
+      <View className="flex-1 justify-center bg-primary/20 px-1.5">
+        <AppText
+          {...FIXED}
+          numberOfLines={1}
+          className="font-t3-medium text-3xs tabular-nums text-primary-text"
+          style={{ lineHeight: 13 }}
+        >
+          {forkTimeLabel(from, words)}
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
 // React Compiler takes a capitalized call for a component, and would leave the whole page unoptimized.
 const newPan = () => Gesture.Pan();
 const panFrom = (distance: number) => Gesture.Pan().minDistance(distance);
@@ -306,7 +344,21 @@ export function InboxCalendarDays(props: {
   readonly onChange: (windows: ForkWindows, next: ForkTimeWindow | null) => void;
   /** Nothing scrolls while a finger holds a time. */
   readonly onDragging: (dragging: boolean) => void;
+  /** To choose one time instead: what a tap or a drag landed on, in place of the two above. */
+  readonly one?: {
+    /** Free spots to point out, drawn behind everything. */
+    readonly free: readonly ForkTimeWindow[];
+    readonly onPress: (day: string, minute: number) => void;
+    readonly onPlace: (window: ForkTimeWindow) => void;
+    readonly Time: (props: {
+      readonly placed: ForkPlacedOffer;
+      readonly words: ForkCalendarWords;
+      readonly disabled: boolean;
+      readonly onNudge: (step: Parameters<typeof nudgeForkWindow>[2]) => void;
+    }) => ReactNode;
+  };
 }) {
+  const { one } = props;
   const gt = useGT();
   const { calendar, days, windows, selected, now, words, disabled } = props;
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -314,10 +366,12 @@ export function InboxCalendarDays(props: {
   const [gripped, setGripped] = useState(false);
   const column = (props.width - GUTTER) / days.length;
   const shown = drag
-    ? [
-        ...windows.filter((window) => !drag.previous || !sameForkWindow(window, drag.previous)),
-        drag.next,
-      ]
+    ? one
+      ? [drag.next]
+      : [
+          ...windows.filter((window) => !drag.previous || !sameForkWindow(window, drag.previous)),
+          drag.next,
+        ]
     : windows;
   const held = drag?.next ?? selected;
   const best = forkBestWindow(calendar, shown);
@@ -356,6 +410,7 @@ export function InboxCalendarDays(props: {
   const commit = (previous: ForkTimeWindow | null, next: ForkTimeWindow) => {
     // Together with the change, or the dragged time is drawn beside the one it became.
     setDrag(null);
+    if (one) return one.onPlace(next);
     const placed = placeForkWindow(windows, previous, next);
     props.onChange(
       placed,
@@ -421,6 +476,11 @@ export function InboxCalendarDays(props: {
     .onEnd(({ x, y }, finished) => {
       if (!finished) return;
       const window = timeAt(x, y);
+      if (one) {
+        const day = days[columnAt(x)]!;
+        if (!window && canChange(day)) one.onPress(day, minutesAt(y));
+        return;
+      }
       if (window) return props.onSelect(window);
       // With a time open, a tap beside it only puts it away.
       if (selected) return props.onSelect(null);
@@ -485,7 +545,7 @@ export function InboxCalendarDays(props: {
                   : forkLongDay(day, words.locale)
               }
               accessibilityActions={
-                !disabled && canChange(day) ? [{ name: "add", label: gt`Add a time` }] : []
+                !disabled && !one && canChange(day) ? [{ name: "add", label: gt`Add a time` }] : []
               }
               onAccessibilityAction={() => {
                 const free = forkFreeWindow(calendar, windows, [day], now);
@@ -577,6 +637,17 @@ export function InboxCalendarDays(props: {
                     isForkWeekend(day) && "bg-foreground/5",
                   )}
                 >
+                  {one?.free.map((window) =>
+                    forkWallDay(window.start) === day ? (
+                      <FreeTime
+                        key={`free${window.start}`}
+                        window={window}
+                        words={words}
+                        disabled={disabled}
+                        onChoose={() => one.onPress(day, forkWallMinutes(window.start))}
+                      />
+                    ) : null,
+                  )}
                   {calendar.offers
                     .filter(({ gone, start }) => gone && forkWallDay(start) === day)
                     .map((window) => (
@@ -607,6 +678,16 @@ export function InboxCalendarDays(props: {
                         key={`${placed.event.start}${placed.event.title}${placed.lane}`}
                         placed={placed}
                         words={words}
+                      />
+                    ) : one ? (
+                      <one.Time
+                        key="chosen"
+                        placed={placed}
+                        words={words}
+                        disabled={disabled}
+                        onNudge={(step) =>
+                          one.onPlace(nudgeForkWindow(calendar, placed.window, step))
+                        }
                       />
                     ) : (
                       <OfferedTime
@@ -640,6 +721,7 @@ export function InboxCalendarDays(props: {
               {held && days.includes(forkWallDay(held.start)) && (selected || drag) ? (
                 <Handles
                   window={held}
+                  pulled={one !== undefined}
                   {...handleBox(held)}
                   body={dragOf(panFrom(4), (x, y) => moved(selected!, x, y))}
                   start={dragOf(panFrom(1), (_x, y) => stretched(selected!, "start", y))}
@@ -656,9 +738,13 @@ export function InboxCalendarDays(props: {
 
 type Pan = ReturnType<typeof Gesture.Pan>;
 
-/** Over the time that is open: its block to move it, and a dot on each end to stretch it. */
+/**
+ * Over the time that is open: its block to move it, and a dot on each end to stretch it. A `pulled`
+ * one draws its own bar, and its lower edge is what a finger pulls.
+ */
 function Handles(props: {
   window: ForkTimeWindow;
+  pulled: boolean;
   left: number;
   width: number;
   body: Pan;
@@ -693,8 +779,21 @@ function Handles(props: {
           style={{ top: from, height: to - from }}
         />
       </GestureDetector>
-      {dot(props.start, { top: from, left: Math.min(14, props.width / 8) })}
-      {dot(props.end, { top: to, left: props.width - Math.min(20, props.width / 6) })}
+      {props.pulled ? (
+        <GestureDetector gesture={props.end}>
+          <View
+            collapsable={false}
+            className="absolute left-0 right-0"
+            // Mostly under the edge, so a short time still has a body to move it by.
+            style={{ top: to - Math.min(14, (to - from) / 3), height: 36 }}
+          />
+        </GestureDetector>
+      ) : (
+        <>
+          {dot(props.start, { top: from, left: Math.min(14, props.width / 8) })}
+          {dot(props.end, { top: to, left: props.width - Math.min(20, props.width / 6) })}
+        </>
+      )}
     </View>
   );
 }

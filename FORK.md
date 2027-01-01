@@ -343,7 +343,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
-| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's four routes, one page for requests, updates and reports; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks`; agent-messages: the page with everything a thread and one other agent wrote to each other |
+| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's four routes, one page for requests, updates and reports; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks`, and the page to choose a time; agent-messages: the page with everything a thread and one other agent wrote to each other |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
 | `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |

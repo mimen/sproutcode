@@ -823,6 +823,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     // fork: tasks. Reached from Chats, the command palette or a link.
     ForkTasks: createNativeStackScreen({ ...forkTaskScreens.list, options: pageRoute() }),
     ForkTask: createNativeStackScreen({ ...forkTaskScreens.task, options: pageRoute() }),
+    ForkTaskWhen: createNativeStackScreen({ ...forkTaskScreens.when, options: pageRoute() }),
     // fork: agent-messages
     ForkAgentConversation: createNativeStackScreen({ ...forkAgentScreen, options: pageRoute() }),
     IssueLabels: createNativeStackScreen({

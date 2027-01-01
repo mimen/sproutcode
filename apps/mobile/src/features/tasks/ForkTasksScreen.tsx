@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import {
   arrangeForkTasks,
   filterForkTasks,
+  type ForkTaskEntry,
   forkTaskKey,
   isForkTaskFiltered,
   NO_FORK_TASK_FILTERS,
@@ -24,10 +25,12 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import { useForkInboxPlaces } from "../../state/fork-inbox-view";
+import { useForkTaskPlan } from "../../state/fork-task-plan";
 import { forkTaskFiltersAtom, useForkTasks } from "../../state/fork-tasks";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { ForkTaskFilters } from "./ForkTaskFilters";
 import { FORK_TASK_KIND_ICONS, ForkTaskEndedRow, ForkTaskRow } from "./ForkTaskRow";
+import { ForkTaskGroupCard } from "./ForkTaskTime";
 import { ForkTaskToast } from "./ForkTaskToast";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
 
@@ -45,6 +48,10 @@ export function ForkTasksScreen() {
   const [filters, setFilters] = useAtom(forkTaskFiltersAtom);
   const shown = filterForkTasks(open, places, filters);
   const filtered = isForkTaskFiltered(filters);
+  const { groups: times } = useForkTaskPlan(open);
+  const matching = new Set(shown.map(forkTaskKey));
+  const openTask = (task: ForkTaskEntry) =>
+    navigation.navigate("ForkTask", { environmentId: task.environmentId, taskId: task.id });
   return (
     <>
       <AppBar
@@ -66,10 +73,10 @@ export function ForkTasksScreen() {
             <ForkTaskFilters open={open} places={places} bots={bots} />
           ) : null}
           <ForkTaskUnreached machines={reach.unreached} />
-          {arrangeForkTasks(shown).map(({ kind, tasks }) =>
-            tasks.length === 0 ? null : (
-              <View key={kind} className="px-4 pb-3 pt-2">
-                <View className="min-h-9 flex-row items-center gap-2 px-1">
+          {arrangeForkTasks(shown, times).map(({ kind, groups, tasks, count }) =>
+            count === 0 ? null : (
+              <View key={kind} className="gap-3 px-4 pb-3 pt-2">
+                <View className="-mb-3 min-h-9 flex-row items-center gap-2 px-1">
                   <SymbolView
                     name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")}
                     size={16}
@@ -83,26 +90,33 @@ export function ForkTasksScreen() {
                     {forkTaskKindLabel(kind, m)}
                   </AppText>
                   <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-                    {String(tasks.length)}
+                    {String(count)}
                   </AppText>
                 </View>
-                <View className={QUESTION_CARD}>
-                  {tasks.map((task, index) => (
-                    <ForkTaskRow
-                      key={forkTaskKey(task)}
-                      task={task}
-                      bots={bots}
-                      nowMs={nowMs}
-                      first={index === 0}
-                      onPress={() =>
-                        navigation.navigate("ForkTask", {
-                          environmentId: task.environmentId,
-                          taskId: task.id,
-                        })
-                      }
-                    />
-                  ))}
-                </View>
+                {groups.map((group) => (
+                  <ForkTaskGroupCard
+                    key={group.key}
+                    group={group}
+                    bots={bots}
+                    nowMs={nowMs}
+                    matches={(task) => matching.has(forkTaskKey(task))}
+                    onOpen={openTask}
+                  />
+                ))}
+                {tasks.length > 0 ? (
+                  <View className={QUESTION_CARD}>
+                    {tasks.map((task, index) => (
+                      <ForkTaskRow
+                        key={forkTaskKey(task)}
+                        task={task}
+                        bots={bots}
+                        nowMs={nowMs}
+                        first={index === 0}
+                        onPress={() => openTask(task)}
+                      />
+                    ))}
+                  </View>
+                ) : null}
               </View>
             ),
           )}
