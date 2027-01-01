@@ -81,6 +81,7 @@ import {
   answerInThread,
   answersInThread,
   dismissInThread,
+  inboxActions,
   inboxSession,
   sayInThread,
   useForkInbox,
@@ -402,6 +403,11 @@ export function useForkQuestions(
       ? [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, said?.id].join() }]
       : [];
   });
+  const unseen = attached && loadedItem(attached.requestId)?.forkTalk?.news;
+  const unseenKey = unseen ? `${attached.requestId}\n${unseen}` : null;
+  const see = useStableCallback(() => {
+    if (attached) void inboxActions.seen(entryOf(attached));
+  });
   const asks = items.flatMap((item) =>
     item.request && item.onComposer ? [{ item, id: answeringId(shownRef, item.request) }] : [],
   );
@@ -411,6 +417,10 @@ export function useForkQuestions(
       ? (projection.runs.at(-1)?.id ?? "")
       : null;
   const isFocused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what the agent said is in front of the user
+  useEffect(() => {
+    if (unseenKey && isFocused) see();
+  }, [unseenKey, isFocused, see]);
   /**
    * Opens what came back, or else a question that is still open once its agent is done. What it finds
    * the user busy for waits for the next turn to end, or for the user to come back to the thread.

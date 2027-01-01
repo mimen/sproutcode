@@ -40,7 +40,7 @@ export interface AnsweringItem<R extends Request = ThreadPendingUserInput> {
 }
 
 /** A revision replaces the question's id, and an answer is keyed by it. */
-export const isSameQuestion = (a: Request, b: Request) =>
+const isSameQuestion = (a: Request, b: Request) =>
   a.requestId === b.requestId && a.questions[0]?.id === b.questions[0]?.id;
 
 export const openAnswering = <R extends Request>(
