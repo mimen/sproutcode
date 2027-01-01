@@ -120,11 +120,11 @@ export function mergeForkTasks(
 }
 
 const FORK_TASK_KINDS: readonly ForkTaskKind[] = [
+  "payment",
   "conversation",
   "computer",
   "errand",
   "hands",
-  "payment",
 ];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
@@ -299,6 +299,8 @@ export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
  * when that outcome asks something, which takes the task itself.
  */
 export function forkTaskChecked(task: ForkTask, draft: ForkTaskDraft): ForkTaskAction | null {
+  // What changed has to be read before it is paid.
+  if (task.payment?.payeeDetails === "changed") return null;
   const [first] = task.outcomes ?? [];
   if (!first) return forkTaskDone(task, draft);
   if (first.questions?.length) return null;

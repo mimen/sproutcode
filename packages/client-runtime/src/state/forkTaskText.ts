@@ -56,18 +56,27 @@ export function forkTaskMinutesLabel(minutes: number, m: M) {
 export const forkTaskDoneLabel = (kind: string, m: M) =>
   kind === "payment" ? m(msg("Paid")) : m(msg("Done"));
 
-/** "$750", "€64.10". */
+/** "$750.00" in a list, where they line up. `short` leaves out empty cents, as on a button: "$750". */
 export function forkTaskAmountLabel(
   { amount, currency }: ForkTaskPayment,
   locale: string | undefined,
+  short = false,
 ) {
   const value = Number(amount);
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
-    ...(Number.isInteger(value) ? { maximumFractionDigits: 0 } : {}),
+    ...(short && Number.isInteger(value) ? { maximumFractionDigits: 0 } : {}),
   }).format(value);
 }
+
+/** What a payment is for, unless where the money goes is not what it was. That comes first. */
+export const forkTaskPaymentLine = ({ for: reason, payeeDetails }: ForkTaskPayment, m: M) =>
+  payeeDetails === "changed"
+    ? { text: m(msg("Changed details")), careful: true }
+    : payeeDetails === "new"
+      ? { text: m(msg("New details")), careful: true }
+      : { text: reason, careful: false };
 
 /** What the user did with a task: how it turned out, or what became of one still open. */
 export function forkTaskEndedLabel({ kind, state, result, snoozedUntil }: ForkTask, m: M) {

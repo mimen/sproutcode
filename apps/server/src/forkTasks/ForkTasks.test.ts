@@ -402,6 +402,12 @@ it.effect("takes a payment without the numbers that could take money", () => {
       "Leave out the full card",
     );
     assert.include(yield* refusal({ did: ["Saved card 4242-4242-4242-4242"] }), "Leave out");
+    const changed = { ...invoice.payment!, payeeDetails: "changed" as const };
+    assert.include(yield* refusal({ payment: changed }), "payeeNote");
+    assert.include(
+      yield* refusal({ payment: { ...changed, payeeNote: "It went to account 000123456789." } }),
+      "Leave out",
+    );
     assert.include(yield* refusal({ payment: undefined }), "needs payment");
     assert.include(yield* refusal({ kind: "computer" }), "only for the kind payment");
     const asks = [{ id: "when", label: "Sent on", question: "When did you send it?" }];

@@ -4,6 +4,7 @@ import {
   forkTaskDayLabel,
   forkTaskEndedLabel,
   forkTaskMinutesLabel,
+  forkTaskPaymentLine,
   isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -117,26 +118,28 @@ export function useForkTaskFacts({ task, bots, nowMs }: About) {
   const minutes = task.payment
     ? forkTaskAmountLabel(task.payment, locale)
     : forkTaskMinutesLabel(task.minutes, m);
-  const who = task.payment?.payee ?? task.person ?? task.contact?.name;
+  const pay = task.payment && forkTaskPaymentLine(task.payment, m);
+  const title = task.payment?.payee ?? task.title;
+  const who = task.person ?? task.contact?.name;
   const where = who === undefined ? task.place?.name : undefined;
   const label = [
-    task.title,
+    title,
     standing,
     minutes,
-    who ?? where,
-    bot,
+    pay?.text ?? who ?? where,
+    task.payment?.method ?? bot,
     due && (due.over ? due.label : gt`Due ${{ date: due.date }}`),
   ]
     .filter(Boolean)
     .join(", ");
-  return { due, standing, bot, minutes, who, where, label };
+  return { due, standing, bot, minutes, who, where, pay, title, label };
 }
 
 export function ForkTaskSummary(props: About) {
   const { task, bots } = props;
   // Text this large leaves no room beside the title.
   const stacked = useWindowDimensions().fontScale >= 1.5;
-  const { due, standing, bot, minutes, who, where } = useForkTaskFacts(props);
+  const { due, standing, bot, minutes, who, where, pay, title } = useForkTaskFacts(props);
   return (
     <>
       <View className={stacked ? undefined : "flex-row gap-3"}>
@@ -148,11 +151,11 @@ export function ForkTaskSummary(props: About) {
             standing && "text-foreground-muted",
           )}
         >
-          {task.title}
+          {title}
         </AppText>
         <AppText
           textRole="footnote"
-          className="tabular-nums text-foreground-muted"
+          className={cn("tabular-nums", pay ? "font-t3-medium" : "text-foreground-muted")}
           style={{ lineHeight: stacked ? undefined : 23 }}
         >
           {minutes}
@@ -164,7 +167,15 @@ export function ForkTaskSummary(props: About) {
             {standing}
           </AppText>
         ) : null}
-        {(who ?? where) ? (
+        {pay && !standing ? (
+          <AppText
+            textRole="footnote"
+            className={pay.careful ? "text-warning-foreground" : "text-foreground-muted"}
+          >
+            {pay.text}
+          </AppText>
+        ) : null}
+        {!pay && (who ?? where) ? (
           <Fact
             icon={
               <SymbolView
@@ -178,7 +189,13 @@ export function ForkTaskSummary(props: About) {
           </Fact>
         ) : null}
         <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
+          {task.payment ? (
+            <AppText textRole="footnote" className="min-w-0 shrink text-foreground-muted">
+              {task.payment.method}
+            </AppText>
+          ) : (
+            <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
+          )}
           {due ? (
             <View className="flex-row items-center gap-1">
               <SymbolView

@@ -162,13 +162,15 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent): string | null 
     [payment.payee, payment.for],
   );
   if (
-    [payment.method, payment.to].some(hasFullAccount) ||
+    [payment.method, payment.to, payment.payeeNote ?? ""].some(hasFullAccount) ||
     texts.some(hasFullCard) ||
     facts.some(
       ({ label, value }) => /account|routing|card|iban/i.test(label) && hasFullAccount(value),
     )
   )
     return "Leave out the full card or account number. The last four digits are enough. Write a phone number as people do, such as (619) 555-0100.";
+  if (payment.payeeDetails !== "known" && !payment.payeeNote)
+    return "Say in payeeNote what is new, where earlier payments went, and how the new details arrived.";
   if (task.outcomes?.[0]?.questions?.length)
     return "The first outcome of a payment is that it is paid, and asks nothing more.";
   return null;

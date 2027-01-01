@@ -28,7 +28,11 @@ export const ForkTaskPayment = Schema.Struct({
   ),
   payeeDetails: ForkPayeeDetails.annotate({
     description:
-      "known: the user paid them this way before. new: a first payment to them. changed: where the money goes differs from last time. Check, never assume known.",
+      "known: the user paid them this way before. new: a first payment to them. changed: where the money goes differs from last time. Confirm a change yourself before you hand this over, through a contact you already had, never one from the message that brought it. If you could not, it is changed, and payeeNote says so.",
+  }),
+  payeeNote: Schema.optional(line(300)).annotate({
+    description:
+      "Required unless known, in the user's words: what is new, where earlier payments went, and how the new details arrived.",
   }),
 });
 export type ForkTaskPayment = typeof ForkTaskPayment.Type;

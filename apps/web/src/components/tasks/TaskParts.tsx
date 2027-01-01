@@ -9,13 +9,14 @@ import {
   forkTaskAmountLabel,
   forkTaskDayLabel,
   forkTaskMinutesLabel,
+  forkTaskPaymentLine,
   isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
-  BanknoteIcon,
+  HandCoinsIcon,
   CarFrontIcon,
   CheckIcon,
   HammerIcon,
@@ -52,7 +53,7 @@ const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
   computer: <LaptopIcon />,
   errand: <CarFrontIcon />,
   hands: <HammerIcon />,
-  payment: <BanknoteIcon />,
+  payment: <HandCoinsIcon />,
 };
 export const TaskKindIcon = ({ kind }: { kind: string }) => (
   <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
@@ -91,7 +92,8 @@ function TaskDeadline({ date }: { date: string }) {
 /** Who picks up or where it is: what decides whether it can be done from here. */
 function TaskWhere({ task }: { task: ForkTaskEntry }) {
   const gt = useGT();
-  const who = task.payment?.payee ?? task.contact?.name ?? task.person;
+  const m = useMessages();
+  const who = task.contact?.name ?? task.person;
   const where = task.place?.name;
   if (task.state === "preparing")
     return (
@@ -107,6 +109,14 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
         <span className="truncate">{gt`Waiting on its bot`}</span>
       </span>
     );
+  if (task.payment) {
+    const { text, careful } = forkTaskPaymentLine(task.payment, m);
+    return (
+      <span dir="auto" className={cn("min-w-0 truncate", careful && "text-warning-foreground")}>
+        {text}
+      </span>
+    );
+  }
   const [Icon, name] =
     where && task.kind !== "conversation" ? [MapPinIcon, where] : [UserIcon, who];
   if (!name) return null;
@@ -193,9 +203,15 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
             (task.state === "preparing" || task.waitingSince) && "text-muted-foreground",
           )}
         >
-          {task.title}
+          {task.payment?.payee ?? task.title}
         </span>
-        <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
+        <span
+          className={cn(
+            "shrink-0 tabular-nums",
+            task.payment ? "font-medium" : "text-xs text-muted-foreground",
+            "leading-5",
+          )}
+        >
           {task.payment
             ? forkTaskAmountLabel(task.payment, locale)
             : forkTaskMinutesLabel(task.minutes, m)}
@@ -205,7 +221,11 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
         <TaskWhere task={task} />
         <span className="flex items-center gap-3">
           <span className="min-w-0 flex-1">
-            <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            {task.payment ? (
+              <span className="block truncate">{task.payment.method}</span>
+            ) : (
+              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            )}
           </span>
           {task.deadline && <TaskDeadline date={task.deadline.date} />}
         </span>

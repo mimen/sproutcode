@@ -22,9 +22,11 @@ import {
   splitForkTasks,
 } from "./forkTasks.ts";
 import {
+  forkTaskAmountLabel,
   forkTaskDayLabel,
   forkTaskEndedLabel,
   forkTaskKindLabel,
+  forkTaskPaymentLine,
   isForkTaskDayOver,
 } from "./forkTaskText.ts";
 
@@ -95,11 +97,11 @@ const ids = (tasks: readonly { readonly id: string }[]) => tasks.map(({ id }) =>
 
 it("lists every machine's tasks by kind, what can be done soonest first", () => {
   expect(arrangeForkTasks(list.open).map(({ kind, tasks }) => [kind, ids(tasks)])).toEqual([
+    ["payment", []],
     ["conversation", ["insurance", "refund", "rent", "tax"]],
     ["computer", []],
     ["errand", ["tiles"]],
     ["hands", ["wifi"]],
-    ["payment", []],
   ]);
   expect(list.open.filter(({ offline }) => offline).map(({ id }) => id)).toEqual(["wifi"]);
   expect(list.reach.unreached.map(({ label }) => label)).toEqual(["Laptop"]);
@@ -213,7 +215,9 @@ it("lists a task that waits on its bot after those that can be done", () => {
     task("asked", "books", { waitingSince: "2027-01-10T10:00:00.000Z", minutes: 5 }),
     task("ready", "books"),
   ].map((entry) => ({ ...entry, environmentId: mini }));
-  expect(arrangeForkTasks(open)[0]!.tasks.map(({ id }) => id)).toEqual(["ready", "asked"]);
+  expect(
+    findForkTaskKind(arrangeForkTasks(open), "conversation")!.tasks.map(({ id }) => id),
+  ).toEqual(["ready", "asked"]);
 });
 
 it("checks off the likeliest outcome, unless it has something to fill in", () => {
@@ -242,4 +246,31 @@ it("opens one kind, also an empty one, and everything for a kind that is not the
     null,
     null,
   ]);
+});
+
+it("says how much, and first of all that the money goes somewhere new", () => {
+  const payment = {
+    payee: "Mara Lind",
+    amount: "1250",
+    currency: "USD",
+    for: "Sound for the reading",
+    method: "Zelle",
+    to: "(619) 555-0100",
+    payeeDetails: "known" as const,
+  };
+  expect([
+    forkTaskAmountLabel(payment, "en-US"),
+    forkTaskAmountLabel(payment, "en-US", true),
+    forkTaskAmountLabel({ ...payment, amount: "64.10" }, "en-US", true),
+  ]).toEqual(["$1,250.00", "$1,250", "$64.10"]);
+  const draft = { answers: {}, note: "" };
+  const due = (payeeDetails: "known" | "changed") =>
+    task("pay", "books", { kind: "payment", payment: { ...payment, payeeDetails } });
+  expect(forkTaskChecked(due("known"), draft)).toEqual({ type: "done" });
+  expect(forkTaskChecked(due("changed"), draft)).toBeNull();
+  expect(forkTaskPaymentLine(payment, mSource).text).toBe("Sound for the reading");
+  expect(forkTaskPaymentLine({ ...payment, payeeDetails: "changed" }, mSource)).toEqual({
+    text: "Changed details",
+    careful: true,
+  });
 });
