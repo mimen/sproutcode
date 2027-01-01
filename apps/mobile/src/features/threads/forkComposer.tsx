@@ -110,8 +110,20 @@ export function ForkOneShotToggle(props: {
   );
 }
 
+/** fork: inbox. The draft is an answer to a question instead of a message. */
+export interface ForkReply {
+  readonly settingsDraftKey: string | undefined;
+  readonly ready: boolean;
+  readonly bar: ReactNode;
+  readonly send: () => Promise<void>;
+  /** Leaves the bot on the model it runs on. */
+  readonly hidesModel?: boolean;
+  /** Goes on to another question instead of sending, under this name. */
+  readonly next?: string | undefined;
+}
+
 /** fork: inbox. The arrow points on while another question follows. */
-export const forkSendAs = (reply: { readonly next?: string | undefined } | undefined) =>
+export const forkSendAs = (reply: ForkReply | undefined) =>
   reply?.next === undefined
     ? {}
     : {
@@ -127,7 +139,7 @@ export const forkSendAs = (reply: { readonly next?: string | undefined } | undef
 
 /** fork: inbox. Sends the composer's draft as the answer to the question it is attached to. */
 export async function sendForkReply(
-  reply: { readonly send: () => Promise<void> },
+  reply: ForkReply,
   editor: { readonly flushPendingInput: () => Promise<boolean> } | null,
 ): Promise<void> {
   if (await editor?.flushPendingInput()) await reply.send();

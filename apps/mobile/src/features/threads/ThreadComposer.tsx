@@ -44,7 +44,7 @@ import {
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
-import { ForkQuestionsButton, forkSendAs, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
+import { ForkQuestionsButton, type ForkReply, forkSendAs, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -173,17 +173,7 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
-  /** fork: inbox. The draft is an answer to a question instead of a message. */
-  readonly forkReply?: {
-    readonly settingsDraftKey: string | undefined;
-    readonly ready: boolean;
-    readonly bar: ReactNode;
-    readonly send: () => Promise<void>;
-    /** Leaves the bot on the model it runs on. */
-    readonly hidesModel?: boolean;
-    /** Goes on to another question instead of sending, under this name. */
-    readonly next?: string | undefined;
-  };
+  readonly forkReply?: ForkReply; // fork: inbox
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
