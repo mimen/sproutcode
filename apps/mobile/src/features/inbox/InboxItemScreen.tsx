@@ -121,7 +121,7 @@ interface Page {
   readonly bots: InboxBots;
   readonly nowMs: number;
   readonly onBack: () => void;
-  readonly toast: (bottom: number, above?: ReactNode) => ReactNode;
+  readonly toast: (bottom: number, above?: ReactNode, foot?: number) => ReactNode;
 }
 interface OpenPage extends Page {
   readonly entry: ForkInboxEntry;
@@ -158,7 +158,7 @@ function usePage(nowMs: number): Page {
     nowMs,
     onBack: () =>
       go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
-    toast: (bottom, above) => <InboxToast bottom={bottom} above={above} />,
+    toast: (bottom, above, foot) => <InboxToast bottom={bottom} above={above} foot={foot} />,
   };
 }
 
@@ -487,10 +487,11 @@ function Framed(
       version={props.version}
       onBack={props.onBack}
       renderReply={props.renderReply}
-      renderFloating={(bottom) =>
+      renderFloating={(bottom, foot) =>
         props.toast(
           bottom,
           jump?.below ? <InboxJumpButton label={gt`Show options`} onPress={jump.show} /> : null,
+          foot,
         )
       }
     >
@@ -864,7 +865,7 @@ function SettledDraft(
           onHeight={onHeight}
         />
       )}
-      renderFloating={props.toast}
+      renderFloating={(bottom) => props.toast(bottom)}
     >
       {item.forkContext ? (
         <View className="px-1 pb-3.5">

@@ -60,8 +60,10 @@ export function InboxToast(props: {
   readonly reading?: ForkInboxBriefingEntry | undefined;
   /** What is in front of the user by its id, which leaves nothing to say about it. */
   readonly open?: string | null;
-  /** Sits over it, wherever it ends. */
+  /** Sits right above the reply box, and over the line where that is there too. */
   readonly above?: ReactNode;
+  /** Where that is, if the line is somewhere else. */
+  readonly foot?: number;
 }) {
   const gt = useGT();
   const { openEntry, openReport, openThread } = useInboxNavigation();
@@ -76,6 +78,8 @@ export function InboxToast(props: {
     return () => clearTimeout(timer);
   }, [shown]);
   const { reading } = props;
+  const foot = props.foot ?? props.bottom;
+  const apart = foot !== props.bottom;
   const m = useMessages();
   const update = useAtomValue(
     inboxAtoms.inboxAtom,
@@ -103,7 +107,7 @@ export function InboxToast(props: {
       ? forkUpdateOutcome(kind, update, { m })
       : null;
   const thread = shown?.thread;
-  return (
+  const line = (
     <View
       pointerEvents="box-none"
       style={
@@ -112,7 +116,7 @@ export function InboxToast(props: {
           : { position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }
       }
     >
-      {props.above}
+      {apart ? null : props.above}
       {pending ? (
         <Toast
           message={pending.held ? gt`Waiting to send` : (outcome ?? done!)}
@@ -151,5 +155,17 @@ export function InboxToast(props: {
         />
       ) : null}
     </View>
+  );
+  if (!apart || !props.above) return line;
+  return (
+    <>
+      {line}
+      <View
+        pointerEvents="box-none"
+        style={{ position: "absolute", left: 26, right: 26, bottom: foot }}
+      >
+        {props.above}
+      </View>
+    </>
   );
 }
