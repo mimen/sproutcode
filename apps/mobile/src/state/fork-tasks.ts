@@ -81,9 +81,11 @@ export async function endForkTask(
 ): Promise<ForkTaskFailure | null> {
   const result = await act(task, action);
   if (result.type === "failed") return result;
-  appAtomRegistry.update(forkTaskDrafts.draftsAtom, (drafts) =>
-    forkTaskDrafts.clear(drafts, forkTaskKey(task)),
-  );
+  // Dropping sends no text, so an undo finds it only here.
+  if (action.type !== "drop")
+    appAtomRegistry.update(forkTaskDrafts.draftsAtom, (drafts) =>
+      forkTaskDrafts.clear(drafts, forkTaskKey(task)),
+    );
   appAtomRegistry.set(forkTaskNoticeAtom, result);
   return null;
 }
