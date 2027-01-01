@@ -1,6 +1,7 @@
 import IconArrowDownLeft from "@tabler/icons-react-native/IconArrowDownLeft";
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
 import IconCalendar from "@tabler/icons-react-native/IconCalendar";
+import IconCalendarCheck from "@tabler/icons-react-native/IconCalendarCheck";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconCreditCard from "@tabler/icons-react-native/IconCreditCard";
@@ -12,6 +13,7 @@ import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import IconHourglass from "@tabler/icons-react-native/IconHourglass";
 import IconInbox from "@tabler/icons-react-native/IconInbox";
 import IconList from "@tabler/icons-react-native/IconList";
+import IconMap from "@tabler/icons-react-native/IconMap";
 import IconMapPin from "@tabler/icons-react-native/IconMapPin";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconNews from "@tabler/icons-react-native/IconNews";
@@ -19,6 +21,8 @@ import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
 import IconThumbUp from "@tabler/icons-react-native/IconThumbUp";
+import IconSquare from "@tabler/icons-react-native/IconSquare";
+import IconSquareCheckFilled from "@tabler/icons-react-native/IconSquareCheckFilled";
 import IconTerminal2 from "@tabler/icons-react-native/IconTerminal2";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import IconWalk from "@tabler/icons-react-native/IconWalk";
@@ -34,6 +38,8 @@ export const FORK_INBOX_SYMBOLS = {
   "rectangle.grid.1x2": IconLayoutList,
   "bolt.fill": IconBoltFilled,
   calendar: IconCalendar,
+  "calendar.badge.checkmark": IconCalendarCheck,
+  "checkmark.square.fill": IconSquareCheckFilled,
   "clock.arrow.circlepath": IconHistory,
   creditcard: IconCreditCard,
   "figure.walk": IconWalk,
@@ -41,12 +47,14 @@ export const FORK_INBOX_SYMBOLS = {
   "hand.thumbsup": IconThumbUp,
   hourglass: IconHourglass,
   "list.bullet": IconList,
+  map: IconMap,
   mappin: IconMapPin,
   "minus.circle": IconCircleMinus,
   newspaper: IconNews,
   paperplane: IconSend,
   person: IconUser,
   phone: IconPhone,
+  square: IconSquare,
   "text.bubble.fill": IconMessage,
   "tray.fill": IconInbox,
 };

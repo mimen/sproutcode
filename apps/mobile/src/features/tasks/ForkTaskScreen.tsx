@@ -2,6 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { StackActions, type StaticScreenProps } from "@react-navigation/native";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
+  arrangeForkTasks,
   forkTaskAnswers,
   filterForkTasks,
   type ForkTaskEntry,
@@ -26,6 +27,7 @@ import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
 import { type InboxBots, useInboxBots } from "../../state/fork-inbox-list";
 import { useForkInboxPlaces } from "../../state/fork-inbox-view";
+import { useForkTaskPlan } from "../../state/fork-task-plan";
 import {
   endForkTask,
   type ForkTaskFailure,
@@ -41,6 +43,7 @@ import { ForkBotIcon } from "../threads/forkBotIcon";
 import { ForkTaskDetails, ForkTaskPart } from "./ForkTaskDetails";
 import { ForkTaskFoot } from "./ForkTaskFoot";
 import { ForkTaskUndo } from "./ForkTaskRow";
+import { ForkTaskTimeCard } from "./ForkTaskTimeCard";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
 
 type Params = { readonly environmentId: string; readonly taskId: string };
@@ -63,6 +66,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const places = useForkInboxPlaces();
   const filters = useAtomValue(forkTaskFiltersAtom);
   const { open, recent, reach, loading } = useForkTasks();
+  const { groups } = useForkTaskPlan(open);
   const canAct = useCanActOnForkTasks(environmentId);
   const [drafts, setDrafts] = useAtom(forkTaskDrafts.draftsAtom);
   const [sending, setSending] = useState(false);
@@ -102,7 +106,8 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const closed = !current && !sending;
   const draft = forkTaskDrafts.of(drafts, id);
   const questions = task.questions ?? [];
-  const { previous, next } = forkTaskNeighbors(filterForkTasks(open, places, filters), id);
+  const columns = arrangeForkTasks(filterForkTasks(open, places, filters), groups);
+  const { previous, next } = forkTaskNeighbors(columns, id);
   const step = (icon: "chevron.up" | "chevron.down", label: string, to: ForkTaskEntry | null) => ({
     icon,
     accessibilityLabel: label,
@@ -165,6 +170,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
           : undefined
       }
     >
+      <ForkTaskTimeCard task={task} />
       {closed ? (
         <Standing action={ended ? <ForkTaskUndo task={ended} /> : null}>
           {ended ? forkTaskEndedLabel(ended.state, m) : gt`This task is no longer open.`}
