@@ -74,18 +74,19 @@ export function InboxRouteScreen({
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
   const item = route.params?.item;
+  const place = route.params?.place;
   const settle = () => {
     // An item opens in the whole Inbox, wherever it is filed.
-    inboxView.place(forkInboxPlace(item ? undefined : route.params?.place));
+    inboxView.place(forkInboxPlace(item ? undefined : place));
     // Where the Inbox has a tab, a link opens that rather than a second one over it.
     if (hasTab) selectTab("inbox");
     if (item) openEntry(item);
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it hand over to the tab and the entry it names
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each link: a second one can reach this page while it is open
     settle();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for the link that opened this page
-  }, []);
+  }, [item, place]);
   return (
     <>
       <AppBar
