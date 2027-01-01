@@ -79,7 +79,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
 | `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; secure-cards: delivers a card's answer as a message after the turn; access-card: presses, and when a decline is known; tasks: load the user task tools |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
-| `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
+| `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show a question's answer and its context |
 | `apps/mobile/src/components/ui/AppSymbol.android.tsx` | questions-button: squeeze droplet; inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
 | `apps/mobile-nitro/src/routes.ts` | inbox: the Inbox's routes, the choice a picture gallery is for, and the decision a search result opens at; inbox: `forkLands` on the pull request route; today: Today view and return from linked requests |
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |

@@ -4,6 +4,7 @@ import {
   forkInboxElapsed,
   type ForkInboxExchange,
   forkInboxExchange,
+  forkInboxLastExchange,
   forkInboxNewsLabel,
   forkInboxNoteLabel,
   type ForkInboxSaid,
@@ -20,8 +21,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useLocale, useMessages } from "gt-react";
-import { ArrowRightIcon, ChevronRightIcon, PaperclipIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ArrowRightIcon, PaperclipIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -282,7 +283,7 @@ function Working(props: {
   );
 }
 
-/** What was said about the item, on top of the reply box: the last of it open, the rest folded. */
+/** What was said about the item, on top of the reply box: only the last exchange. */
 export function InboxTalk(props: {
   entry: Entry;
   item: ForkInboxTalked | null;
@@ -294,8 +295,8 @@ export function InboxTalk(props: {
 }) {
   const gt = useGT();
   const { entry, bots, exchange, onEdit } = props;
-  const { earlier, latest, workingSince } = exchange;
-  const [open, setOpen] = useState(false);
+  const { workingSince } = exchange;
+  const latest = forkInboxLastExchange(props.item, exchange);
   if (latest.length === 0) return null;
   const held = latest.some(({ outgoing }) => outgoing?.phase === "held");
   return (
@@ -306,20 +307,7 @@ export function InboxTalk(props: {
         props.className,
       )}
     >
-      {earlier.length > 0 && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex items-center gap-1 self-start rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <ChevronRightIcon aria-hidden className={cn("size-3.5", open && "rotate-90")} />
-          {earlier.length === 1
-            ? gt`1 earlier message`
-            : gt`${{ count: earlier.length }} earlier messages`}
-        </button>
-      )}
-      {[...(open ? earlier : []), ...latest].map((said) => (
+      {latest.map((said) => (
         <Said key={said.id} said={said} entry={entry} bots={bots} onEdit={onEdit} />
       ))}
       {workingSince && !held && (
