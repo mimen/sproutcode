@@ -181,7 +181,12 @@ export function ForkAgentConversation({
                       <T>Show in thread</T>
                     </button>
                   </div>
-                  <ForkAgentText message={message} height={220} context={context} />
+                  <ForkAgentText
+                    message={message}
+                    attachments={message.attachments}
+                    height={220}
+                    context={context}
+                  />
                 </div>
               </li>
             );

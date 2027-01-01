@@ -154,12 +154,12 @@ function AgentAttachments({
 
 export function ForkAgentText({
   message,
-  attachments = message.attachments,
+  attachments,
   height,
   context,
 }: {
   readonly message: ForkAgentMessage;
-  readonly attachments?: ChatMessage["attachments"];
+  readonly attachments: ChatMessage["attachments"];
   readonly height: number;
   readonly context: ForkAgentTextContext;
 }) {
