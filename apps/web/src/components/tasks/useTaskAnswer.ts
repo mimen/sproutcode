@@ -5,6 +5,8 @@ import {
   forkTaskRequest,
   readForkTaskDraft,
 } from "@t3tools/client-runtime/state/fork-task-answer";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import type { ForkTaskAction } from "@t3tools/contracts/forkTasks";
 import {
   forkTaskChecked,
   type ForkTaskEntry,
@@ -24,6 +26,7 @@ import { inboxThreadRef } from "../../state/forkInbox";
 import { DONE, isForkTaskBack, taskDraftKey, UNDO_MS, useForkTaskAct } from "../../state/forkTasks";
 import { readForkAnswerFiles, useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { pickOption } from "../chat/forkQuestionDrafts";
+import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { useQuestionGroup } from "../inbox/QuestionGroup";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 
@@ -43,6 +46,7 @@ function useTaskSend(task: ForkTaskEntry, bot: string) {
   const [unsent, setUnsent] = useState<string | null>(null);
   const asked = forkTaskRequest(task, {
     question: gt`How did it go?`,
+    off: gt`If something’s off`,
     done: m(DONE),
     handBack: gt`${{ bot }} should do it`,
     drop: gt`I won’t do it`,
@@ -83,7 +87,39 @@ function useTaskSend(task: ForkTaskEntry, bot: string) {
     }, UNDO_MS);
     return true;
   };
-  return { asked, send, error: unsent ?? error, disabled: disabled || isSending };
+  return { asked, act, send, error: unsent ?? error, disabled: disabled || isSending };
+}
+
+/** What the button of a task's own card does, beside the answers under it. */
+export function useTaskAction(task: ForkTaskEntry, bot: string, onEnded: () => void) {
+  const { asked, act, error, disabled } = useTaskSend(task, bot);
+  const draftKey = taskDraftKey(task);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFT);
+  const { picked, words, filled } = readForkTaskDraft(asked, stored);
+  const files = useForkAnswerFiles(inboxThreadRef(task), asked.request.requestId, [
+    asked.question.id,
+  ]);
+  const lead = forkItemLead({
+    isPicked: picked !== null,
+    holdsUnsent:
+      words.trim() !== "" ||
+      Object.keys(filled).length > 0 ||
+      (files.counts[asked.question.id] ?? 0) > 0,
+  });
+  return {
+    lead,
+    error,
+    disabled,
+    press(action: ForkTaskAction) {
+      if (disabled || lead === "off" || isInboxSettling(window)) return;
+      void act(action).then((isSent) => {
+        if (!isSent) return;
+        // The next task opens under the pointer, and a second press would pay it too.
+        spendInboxClicks(window, true);
+        onEnded();
+      });
+    },
+  };
 }
 
 /** Checks a task off without opening it. What is on its card goes along. */

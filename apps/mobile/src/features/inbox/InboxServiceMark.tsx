@@ -1,5 +1,6 @@
 import {
   FORK_CHECK_ICON,
+  type ForkPaymentIcon,
   type ForkPaymentMark,
   forkPaymentIcon,
   forkPaymentWords,
@@ -64,19 +65,42 @@ function CheckIcon() {
   );
 }
 
+/** What stands for a way to pay. */
+function PaymentSign({ icon }: { readonly icon: ForkPaymentIcon }) {
+  return typeof icon !== "string" ? (
+    <PaymentMark mark={icon} />
+  ) : icon === "check" ? (
+    <CheckIcon />
+  ) : (
+    <SymbolView name={PLAIN[icon]} size={SIZE} tintColorClassName="accent-icon-subtle" />
+  );
+}
+
+/** How someone is paid, where a row has no room for the words. The row is read out with them. */
+export const PaymentIcon = (props: {
+  readonly method: string;
+  readonly link: string | undefined;
+}) => <PaymentSign icon={forkPaymentIcon(props.method, props.link) ?? "bank"} />;
+
 /** A service in a bot's own words, with its mark where the app has the real one. */
-export function InboxService({ service }: { readonly service: string }) {
-  const icon = forkPaymentIcon(service);
+export function InboxService({
+  service,
+  link,
+  otherwise = null,
+}: {
+  readonly service: string;
+  /** Where it is paid, which decides whose mark it gets. */
+  readonly link?: string | undefined;
+  /** What stands for words that name no way to pay. */
+  readonly otherwise?: "bank" | null;
+}) {
+  const icon = forkPaymentIcon(service, link) ?? otherwise;
   const mark = icon === null || typeof icon === "string" ? null : icon;
   const words = forkPaymentWords(mark, service);
   return (
     <View className="flex-row items-center gap-2">
-      {mark ? (
-        <PaymentMark mark={mark} />
-      ) : icon === "check" ? (
-        <CheckIcon />
-      ) : typeof icon === "string" ? (
-        <SymbolView name={PLAIN[icon]} size={SIZE} tintColorClassName="accent-icon-subtle" />
+      {icon ? (
+        <PaymentSign icon={icon} />
       ) : /^\s*slack\b/i.test(service) ? (
         <CommaServiceIcon platform="slack" size={SIZE} />
       ) : null}

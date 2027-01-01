@@ -11,6 +11,7 @@ import {
 
 const words = {
   question: "How did it go?",
+  off: "If something's off",
   done: "Erledigt",
   handBack: "Scout should do it",
   drop: "I won't do it",

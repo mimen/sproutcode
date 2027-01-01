@@ -152,6 +152,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,
       `${runtime}/state/forkInboxStream.test.ts`,
+      `${runtime}/state/forkPaymentCard.test.ts`,
       `${runtime}/state/forkPaymentMarks.test.ts`,
       `${runtime}/state/forkInboxPhoneStream.test.ts`,
       "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",

@@ -20,6 +20,7 @@ import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { checkOffForkTask, undoForkTask, useCanActOnForkTasks } from "../../state/fork-tasks";
 import { InboxPill } from "../inbox/InboxRow";
+import { PaymentIcon } from "../inbox/InboxServiceMark";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
@@ -185,9 +186,7 @@ export function ForkTaskSummary(props: About) {
         ) : null}
         <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {task.payment ? (
-            <AppText textRole="footnote" className="min-w-0 shrink text-foreground-muted">
-              {task.payment.method}
-            </AppText>
+            <PaymentIcon method={task.payment.method} link={task.links?.[0]?.url} />
           ) : (
             <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
           )}

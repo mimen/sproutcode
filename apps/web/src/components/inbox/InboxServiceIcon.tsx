@@ -84,9 +84,29 @@ const PLAIN = {
   ),
 };
 
+/** How someone is paid, where a row has no room for the words. */
+export function PaymentIcon({ method, link }: { method: string; link: string | undefined }) {
+  const icon = forkPaymentIcon(method, link) ?? "bank";
+  return (
+    <span role="img" aria-label={method} className="flex shrink-0">
+      {typeof icon === "string" ? PLAIN[icon] : <PaymentMark mark={icon} />}
+    </span>
+  );
+}
+
 /** A service in a bot's own words, with its mark where the app has the real one. */
-export function InboxService({ service }: { service: string }) {
-  const icon = forkPaymentIcon(service);
+export function InboxService({
+  service,
+  link,
+  otherwise = null,
+}: {
+  service: string;
+  /** Where it is paid, which decides whose mark it gets. */
+  link?: string | undefined;
+  /** What stands for words that name no way to pay. */
+  otherwise?: "bank" | null;
+}) {
+  const icon = forkPaymentIcon(service, link) ?? otherwise;
   const mark = icon === null || typeof icon === "string" ? null : icon;
   const words = forkPaymentWords(mark, service);
   return (

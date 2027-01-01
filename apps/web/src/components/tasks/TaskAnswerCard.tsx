@@ -25,9 +25,10 @@ export function TaskAnswerCard(props: {
   const bot = props.bots.name(forkInboxBotKey(task));
   const answer = useTaskAnswer(task, bot, props.onEnded);
   // The two that are always there stand apart from how it turned out.
-  const under = answer.isFirst
-    ? { [answer.lastOutcome]: <div aria-hidden className="my-1.5 h-px bg-border/60" /> }
-    : undefined;
+  const under =
+    answer.isFirst && answer.lastOutcome
+      ? { [answer.lastOutcome]: <div aria-hidden className="my-1.5 h-px bg-border/60" /> }
+      : undefined;
   return (
     <div className="flex flex-col gap-2">
       {(answer.error ?? task.offline) && (

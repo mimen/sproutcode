@@ -34,7 +34,7 @@ function RowButton(props: {
   );
 }
 
-function CopyButton({ label, value }: { readonly label: string; readonly value: string }) {
+export function CopyButton({ label, value }: { readonly label: string; readonly value: string }) {
   const gt = useGT();
   const [copied, setCopied] = useState(false);
   return (
@@ -46,8 +46,10 @@ function CopyButton({ label, value }: { readonly label: string; readonly value: 
   );
 }
 
-function Row(props: {
+export function Row(props: {
   readonly label: string;
+  /** It is not as it was before. */
+  readonly careful?: boolean;
   readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -56,7 +58,8 @@ function Row(props: {
   return (
     <View
       className={cn(
-        "min-h-11 flex-row items-center border-t border-border ps-4",
+        "min-h-11 flex-row items-center border-t ps-4",
+        props.careful ? "border-warning-border bg-warning" : "border-border",
         !props.action && "pe-4",
       )}
     >
@@ -75,7 +78,7 @@ function Row(props: {
   );
 }
 
-const Value = (props: { readonly children: string }) => (
+export const Value = (props: { readonly children: string }) => (
   <AppText selectable textRole="body">
     {props.children}
   </AppText>
@@ -305,7 +308,15 @@ interface About {
 }
 
 /** What to do first, then what it takes, then what its bot already did. */
-export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: string }) {
+export function ForkTaskDetails({
+  bot,
+  payment,
+  ...about
+}: About & {
+  readonly bot: string;
+  /** The card of a payment, with its button. */
+  readonly payment: ReactNode;
+}) {
   const { task } = about;
   const gt = useGT();
   const { workspaceRoot } = useWorkspaceRoot(task);
@@ -322,11 +333,15 @@ export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: strin
           threadId={task.threadId}
           workspaceRoot={workspaceRoot}
         />
-        <AppText selectable textRole="footnote" className="text-foreground-muted">
-          {gt`Done when: ${{ state: task.doneWhen }}`}
-        </AppText>
+        {task.payment ? null : (
+          <AppText selectable textRole="footnote" className="text-foreground-muted">
+            {gt`Done when: ${{ state: task.doneWhen }}`}
+          </AppText>
+        )}
       </View>
-      <Needs {...about} />
+      {payment}
+      {/* The card has the links of a payment, by their real address. */}
+      <Needs {...about} task={task.payment ? { ...task, links: [] } : task} />
       {task.script ? <Script script={task.script} /> : null}
       {find.length > 0 ? (
         <View className="gap-1 px-1 pb-4">

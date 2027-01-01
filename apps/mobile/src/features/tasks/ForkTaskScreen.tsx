@@ -43,6 +43,7 @@ import {
 } from "../../state/fork-tasks";
 import { InboxPageFrame } from "../inbox/InboxPageFrame";
 import { useInboxNavigation } from "../inbox/useInboxNavigation";
+import { ForkPaymentCard } from "./ForkPaymentCard";
 import { ForkTaskAnswerCard } from "./ForkTaskAnswerCard";
 import { ForkTaskDetails } from "./ForkTaskDetails";
 import { ForkTaskBringBack, ForkTaskUndo, useForkTaskDue } from "./ForkTaskRow";
@@ -241,7 +242,26 @@ function Task(props: {
       ) : task.state === "preparing" ? (
         <Standing>{gt`Still being prepared`}</Standing>
       ) : null}
-      <ForkTaskDetails task={task} bot={bot} nowMs={nowMs} />
+      <ForkTaskDetails
+        task={task}
+        bot={bot}
+        nowMs={nowMs}
+        payment={
+          task.payment ? (
+            <ForkPaymentCard
+              task={task}
+              payment={task.payment}
+              disabled={disabled}
+              onPress={
+                closed
+                  ? null
+                  : (action) =>
+                      void (action.type === "undo" ? null : finish(() => endForkTask(task, action)))
+              }
+            />
+          ) : null
+        }
+      />
       {closed ? (
         <>
           <YourWords task={task} />
@@ -305,16 +325,18 @@ function Facts(props: {
   return (
     <View className="gap-0.5">
       <View className="flex-row flex-wrap items-center gap-x-4 gap-y-0.5">
-        <View className="flex-row items-center gap-1.5">
-          <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
-          <AppText
-            textRole="footnote"
-            accessibilityLabel={`${gt`Length`} ${forkTaskMinutesLabel(task.minutes, m)}`}
-            className="tabular-nums text-foreground-muted"
-          >
-            {forkTaskMinutesLabel(task.minutes, m)}
-          </AppText>
-        </View>
+        {task.payment ? null : (
+          <View className="flex-row items-center gap-1.5">
+            <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
+            <AppText
+              textRole="footnote"
+              accessibilityLabel={`${gt`Length`} ${forkTaskMinutesLabel(task.minutes, m)}`}
+              className="tabular-nums text-foreground-muted"
+            >
+              {forkTaskMinutesLabel(task.minutes, m)}
+            </AppText>
+          </View>
+        )}
         {by ? (
           <View className="flex-row items-center gap-1.5">
             <SymbolView

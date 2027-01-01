@@ -33,6 +33,7 @@ import { type ReactNode, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
+import { PaymentIcon } from "../inbox/InboxServiceIcon";
 import { InboxSource } from "../inbox/InboxSource";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -216,17 +217,25 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
         </span>
       </span>
       <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">
-        <TaskWhere task={task} />
-        <span className="flex items-center gap-3">
-          <span className="min-w-0 flex-1">
-            {task.payment ? (
-              <span className="block truncate">{task.payment.method}</span>
-            ) : (
-              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
-            )}
+        {task.payment ? (
+          <span className="flex items-center gap-3">
+            <span className="flex min-w-0 flex-1">
+              <TaskWhere task={task} />
+            </span>
+            {task.deadline && <TaskDeadline date={task.deadline.date} />}
+            <PaymentIcon method={task.payment.method} link={task.links?.[0]?.url} />
           </span>
-          {task.deadline && <TaskDeadline date={task.deadline.date} />}
-        </span>
+        ) : (
+          <TaskWhere task={task} />
+        )}
+        {!task.payment && (
+          <span className="flex items-center gap-3">
+            <span className="min-w-0 flex-1">
+              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            </span>
+            {task.deadline && <TaskDeadline date={task.deadline.date} />}
+          </span>
+        )}
       </span>
     </>
   );
