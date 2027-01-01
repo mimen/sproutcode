@@ -1,6 +1,7 @@
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskDayLabel } from "@t3tools/client-runtime/state/fork-task-text";
+import { forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -11,25 +12,10 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { useWorkspaceRoot } from "../inbox/useInboxQuestion";
+import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { forkTaskMapUrl } from "./forkTaskMapUrl";
-import { useForkTaskDue } from "./ForkTaskRow";
-
-/** A heading over one part of a task. */
-export function ForkTaskPart(props: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <View className="gap-1 px-1 pb-4">
-      <AppText
-        accessibilityRole="header"
-        textRole="footnote"
-        className="font-t3-medium text-foreground-muted"
-      >
-        {props.label}
-      </AppText>
-      {props.children}
-    </View>
-  );
-}
 
 function RowButton(props: {
   readonly icon: AppSymbolName;
@@ -95,172 +81,271 @@ const Value = (props: { readonly children: string }) => (
   </AppText>
 );
 
-/** Each row draws the line above it, so the first one goes under the card's own edge. */
-function Card(props: { readonly head?: ReactNode; readonly children: ReactNode }) {
-  return (
-    <View className={cn(QUESTION_CARD, "mb-4")}>
-      {props.head}
-      <View style={{ marginTop: props.head ? 0 : -1 }}>{props.children}</View>
-    </View>
-  );
-}
-
-/** Everything needed to do the task: who, when, where, what to say and what to have at hand. */
-export function ForkTaskDetails({
-  task,
-  nowMs,
-}: {
-  readonly task: ForkTaskEntry;
-  readonly nowMs: number;
-}) {
+/** Who to talk to and what to have at hand. Each row draws the line above it. */
+function Needs({ task, nowMs }: About) {
   const gt = useGT();
   const locale = useLocale();
-  const dueOf = useForkTaskDue(nowMs);
-  const { contact, person, place, hours, facts = [], links = [], bring, deadline } = task;
+  const { contact, person, place, hours, facts = [], links = [], bring = [], notBefore } = task;
   const open = (url: string) => void tryOpenExternalUrl(url);
   const phone = contact?.phone;
   const email = contact?.email;
   const address = place?.address;
-  const due = deadline && dueOf(deadline.date);
-  const hasLast = links.length > 0 || bring?.length || task.notBefore || deadline;
+  const other = person !== contact?.name ? person : undefined;
+  const isBare = !contact && !other && !hours && !place && !notBefore;
+  if (isBare && facts.length + links.length + bring.length === 0) return null;
   return (
-    <>
-      {contact || person || hours || place || facts.length > 0 ? (
-        <Card
-          head={
-            contact ? (
-              <View className="flex-row flex-wrap items-center gap-3 px-4 py-3.5">
-                <View className="min-w-32 flex-1">
-                  <AppText selectable textRole="body" className="font-t3-medium">
-                    {contact.name}
-                  </AppText>
-                  {contact.company ? (
-                    <AppText selectable textRole="footnote" className="text-foreground-muted">
-                      {contact.company}
-                    </AppText>
-                  ) : null}
-                </View>
+    <View className={cn(QUESTION_CARD, "mb-4")}>
+      {contact ? (
+        <View className="flex-row flex-wrap items-center gap-3 px-4 py-3.5">
+          <View className="min-w-32 flex-1">
+            <AppText selectable textRole="body" className="font-t3-medium">
+              {contact.name}
+            </AppText>
+            {contact.company ? (
+              <AppText selectable textRole="footnote" className="text-foreground-muted">
+                {contact.company}
+              </AppText>
+            ) : null}
+          </View>
+          {phone ? (
+            <Button
+              tone="primary"
+              icon="phone"
+              label={gt({ context: "verb, phone" })`Call`}
+              accessibilityLabel={gt`Call ${{ name: contact.name }}`}
+              onPress={() => open(forkPhoneHref(phone))}
+            />
+          ) : email ? (
+            <Button
+              tone="primary"
+              icon="envelope"
+              label={gt({ context: "verb, write an email" })`Email`}
+              accessibilityLabel={gt`Write to ${{ name: contact.name }}`}
+              onPress={() => open(`mailto:${email}`)}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {/* The first line goes under the card's own edge. */}
+      <View style={{ marginTop: contact ? 0 : -1 }}>
+        {phone ? (
+          <Row label={gt`Phone`} action={<CopyButton label={gt`Phone`} value={phone} />}>
+            <Value>{forkPhoneNumber(phone)}</Value>
+          </Row>
+        ) : null}
+        {contact && email ? (
+          <Row
+            label={gt`Email`}
+            action={
+              <>
                 {phone ? (
-                  <Button
-                    tone="primary"
-                    icon="phone"
-                    label={gt({ context: "verb, phone" })`Call`}
-                    accessibilityLabel={gt`Call ${{ name: contact.name }}`}
-                    onPress={() => open(forkPhoneHref(phone))}
+                  <RowButton
+                    icon="envelope"
+                    label={gt`Write to ${{ name: contact.name }}`}
+                    onPress={() => open(`mailto:${email}`)}
                   />
                 ) : null}
-              </View>
-            ) : null
-          }
+                <CopyButton label={gt`Email`} value={email} />
+              </>
+            }
+          >
+            <Value>{email}</Value>
+          </Row>
+        ) : null}
+        {other ? (
+          <Row label={gt`With`}>
+            <Value>{other}</Value>
+          </Row>
+        ) : null}
+        {place ? (
+          <Row
+            label={gt`Where`}
+            action={
+              <RowButton
+                icon="arrow.triangle.turn.up.right.diamond"
+                label={gt`Directions to ${{ place: place.name }}`}
+                onPress={() => open(forkTaskMapUrl(address ?? place.name))}
+              />
+            }
+          >
+            <Value>{place.name}</Value>
+            {address ? (
+              <AppText selectable textRole="footnote" className="text-foreground-muted">
+                {address}
+              </AppText>
+            ) : null}
+          </Row>
+        ) : null}
+        {hours ? (
+          <Row label={gt({ context: "opening hours" })`Hours`}>
+            <Value>{hours}</Value>
+          </Row>
+        ) : null}
+        {notBefore ? (
+          <Row label={gt`Not before`}>
+            <Value>{forkTaskDayLabel(notBefore, nowMs, locale)}</Value>
+          </Row>
+        ) : null}
+        {facts.map(({ label, value }) => (
+          <Row
+            key={`${label}\n${value}`}
+            label={label}
+            action={<CopyButton label={label} value={value} />}
+          >
+            <Value>{value}</Value>
+          </Row>
+        ))}
+        {bring.length > 0 ? (
+          <Row label={gt({ context: "things to take along" })`Bring`}>
+            {bring.map((thing) => (
+              <Value key={thing}>{thing}</Value>
+            ))}
+          </Row>
+        ) : null}
+        {links.map(({ label, url }) => (
+          <Pressable
+            key={`${label}\n${url}`}
+            accessibilityRole="link"
+            accessibilityLabel={label}
+            className="min-h-11 flex-row items-center gap-3 border-t border-border px-4 py-2.5 active:bg-subtle"
+            onPress={() => open(url)}
+          >
+            <AppText textRole="body" className="min-w-0 flex-1 text-primary-text">
+              {label}
+            </AppText>
+            <SymbolView name="arrow.up.right" size={14} tintColorClassName="accent-icon-muted" />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** What to say, with room between the lines, since it is read while someone is on the phone. */
+function Script({ script }: { readonly script: string }) {
+  const gt = useGT();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View className={cn(QUESTION_CARD, "mb-4")}>
+      <View className="min-h-11 flex-row items-center ps-4">
+        <AppText
+          accessibilityRole="header"
+          textRole="footnote"
+          className="min-w-0 flex-1 font-t3-medium"
         >
-          {phone ? (
-            <Row label={gt`Phone`} action={<CopyButton label={gt`Phone`} value={phone} />}>
-              <Value>{forkPhoneNumber(phone)}</Value>
-            </Row>
-          ) : null}
-          {contact && email ? (
-            <Row
-              label={gt`Email`}
-              action={
-                <RowButton
-                  icon="envelope"
-                  label={gt`Write to ${{ name: contact.name }}`}
-                  onPress={() => open(`mailto:${email}`)}
+          {gt`What to say`}
+        </AppText>
+        <CopyButton label={gt`What to say`} value={script} />
+      </View>
+      <AppText
+        selectable
+        textRole="body"
+        className="px-4 pb-4"
+        style={{ lineHeight: 27 * fontScale }}
+      >
+        {script}
+      </AppText>
+    </View>
+  );
+}
+
+/** What the bot did and why it stopped, which nobody needs to do the task. */
+function Background({ task, bot }: { readonly task: ForkTaskEntry; readonly bot: string }) {
+  const gt = useGT();
+  const [isOpen, setOpen] = useState(false);
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View className="px-1 pb-2">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: isOpen }}
+        className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-60"
+        onPress={() => setOpen(!isOpen)}
+      >
+        <SymbolView
+          name={isOpen ? "chevron.down" : "chevron.right"}
+          size={12}
+          weight="semibold"
+          tintColorClassName="accent-foreground-muted"
+        />
+        <AppText textRole="footnote" className="shrink text-foreground-muted">
+          {gt`What ${{ bot }} did`}
+        </AppText>
+        <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+          {String(task.did.length)}
+        </AppText>
+      </Pressable>
+      {isOpen ? (
+        <View className="gap-1.5 pb-2">
+          {task.did.map((step) => (
+            <View key={step} className="flex-row gap-2.5">
+              <View className="justify-center" style={{ height: 19 * fontScale }}>
+                <SymbolView
+                  name="checkmark"
+                  size={12}
+                  weight="medium"
+                  tintColorClassName="accent-adaptive-emerald-600-400"
                 />
-              }
-            >
-              <Value>{email}</Value>
-            </Row>
-          ) : null}
-          {person && person !== contact?.name ? (
-            <Row label={gt({ context: "a person" })`Who`}>
-              <Value>{person}</Value>
-            </Row>
-          ) : null}
-          {hours ? (
-            <Row label={gt({ context: "opening hours" })`Hours`}>
-              <Value>{hours}</Value>
-            </Row>
-          ) : null}
-          {place ? (
-            <Row
-              label={gt`Place`}
-              action={
-                <RowButton
-                  icon="arrow.triangle.turn.up.right.diamond"
-                  label={gt`Directions to ${{ place: place.name }}`}
-                  onPress={() => open(forkTaskMapUrl(address ?? place.name))}
-                />
-              }
-            >
-              <Value>{place.name}</Value>
-              {address ? (
-                <AppText selectable textRole="footnote" className="text-foreground-muted">
-                  {address}
-                </AppText>
-              ) : null}
-            </Row>
-          ) : null}
-          {facts.map(({ label, value }) => (
-            <Row
-              key={`${label}\n${value}`}
-              label={label}
-              action={<CopyButton label={label} value={value} />}
-            >
-              <Value>{value}</Value>
-            </Row>
+              </View>
+              <AppText selectable textRole="footnote" className="min-w-0 flex-1">
+                {step}
+              </AppText>
+            </View>
           ))}
-        </Card>
+          <AppText selectable textRole="footnote" className="text-foreground-muted">
+            {task.stopped}
+          </AppText>
+        </View>
       ) : null}
-      {task.script ? (
-        <ForkTaskPart label={gt`What to say`}>
-          <Value>{task.script}</Value>
-        </ForkTaskPart>
-      ) : null}
-      {hasLast ? (
-        <Card>
-          {links.map(({ label, url }) => (
-            <Pressable
-              key={`${label}\n${url}`}
-              accessibilityRole="link"
-              accessibilityLabel={label}
-              className="min-h-11 flex-row items-center gap-3 border-t border-border px-4 py-2.5 active:bg-subtle"
-              onPress={() => open(url)}
-            >
-              <AppText textRole="body" className="min-w-0 flex-1 text-primary-text">
+    </View>
+  );
+}
+
+interface About {
+  readonly task: ForkTaskEntry;
+  readonly nowMs: number;
+}
+
+/** What to do first, then what it takes, then what its bot already did. */
+export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: string }) {
+  const { task } = about;
+  const gt = useGT();
+  const { workspaceRoot } = useWorkspaceRoot(task);
+  // The likely outcome comes first, and what its bot wants to know with it.
+  const find = forkTaskOutcomes(task, "")[0]?.fields ?? [];
+  return (
+    <>
+      <View className="gap-2 px-1 pb-4">
+        <QuestionMarkdown
+          value={task.part}
+          environmentId={task.environmentId}
+          threadId={task.threadId}
+          workspaceRoot={workspaceRoot}
+        />
+        <AppText selectable textRole="footnote" className="text-foreground-muted">
+          {gt`Done when: ${{ state: task.doneWhen }}`}
+        </AppText>
+      </View>
+      <Needs {...about} />
+      {task.script ? <Script script={task.script} /> : null}
+      {find.length > 0 ? (
+        <View className="gap-1 px-1 pb-4">
+          <AppText accessibilityRole="header" textRole="footnote" className="font-t3-medium">
+            {gt`Find out`}
+          </AppText>
+          {find.map(({ id, label }) => (
+            <View key={id} className="flex-row gap-2.5">
+              <AppText textRole="body" className="text-foreground-muted">
+                •
+              </AppText>
+              <AppText selectable textRole="body" className="min-w-0 flex-1">
                 {label}
               </AppText>
-              <SymbolView name="arrow.up.right" size={14} tintColorClassName="accent-icon-muted" />
-            </Pressable>
+            </View>
           ))}
-          {bring?.length ? (
-            <Row label={gt({ context: "things to take along" })`Bring`}>
-              {bring.map((thing) => (
-                <Value key={thing}>{thing}</Value>
-              ))}
-            </Row>
-          ) : null}
-          {task.notBefore ? (
-            <Row label={gt`Not before`}>
-              <Value>{forkTaskDayLabel(task.notBefore, nowMs, locale)}</Value>
-            </Row>
-          ) : null}
-          {deadline && due ? (
-            <Row label={gt`Deadline`}>
-              <AppText
-                selectable
-                textRole="body"
-                className={cn("tabular-nums", due.over && "text-danger-foreground")}
-              >
-                {due.label}
-              </AppText>
-              <AppText selectable textRole="footnote" className="text-foreground-muted">
-                {deadline.lost}
-              </AppText>
-            </Row>
-          ) : null}
-        </Card>
+        </View>
       ) : null}
+      <Background task={task} bot={bot} />
     </>
   );
 }

@@ -244,6 +244,24 @@ export function ForkTaskUndo({ task }: { readonly task: ForkTaskEntry }) {
   );
 }
 
+/** Ends a snooze before its time. */
+export function ForkTaskBringBack({ task }: { readonly task: ForkTaskEntry }) {
+  const gt = useGT();
+  const [busy, setBusy] = useState(false);
+  const canAct = useCanActOnForkTasks(task.environmentId);
+  return (
+    <InboxPill
+      label={gt({ context: "verb, end a task's snooze" })`Bring back`}
+      accessibilityLabel={gt`Bring back ${{ title: task.title }}`}
+      disabled={busy || !canAct || task.offline === true}
+      onPress={() => {
+        setBusy(true);
+        void undoForkTask(task).then(() => setBusy(false));
+      }}
+    />
+  );
+}
+
 /** One the user put away, with when it is back. */
 export function ForkTaskSnoozedRow(props: {
   readonly task: ForkTaskEntry;
@@ -254,8 +272,6 @@ export function ForkTaskSnoozedRow(props: {
   const { task } = props;
   const gt = useGT();
   const m = useMessages();
-  const [busy, setBusy] = useState(false);
-  const canAct = useCanActOnForkTasks(task.environmentId);
   return (
     <View
       className={cn("flex-row items-center gap-3 pr-4", !props.first && "border-t border-border")}
@@ -276,15 +292,7 @@ export function ForkTaskSnoozedRow(props: {
           }}`}
         </AppText>
       </RowPressable>
-      <InboxPill
-        label={gt({ context: "verb, end a task's snooze" })`Bring back`}
-        accessibilityLabel={gt`Bring back ${{ title: task.title }}`}
-        disabled={busy || !canAct || task.offline === true}
-        onPress={() => {
-          setBusy(true);
-          void undoForkTask(task).then(() => setBusy(false));
-        }}
-      />
+      <ForkTaskBringBack task={task} />
     </View>
   );
 }

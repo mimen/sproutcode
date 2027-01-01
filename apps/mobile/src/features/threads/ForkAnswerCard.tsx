@@ -7,21 +7,13 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
-import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, {
-  runOnJS,
-  type SharedValue,
-  useAnimatedReaction,
-  useAnimatedStyle,
-} from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Pressable, useWindowDimensions, View } from "react-native";
+import Animated, { type SharedValue } from "react-native-reanimated";
 
-import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
-import { useBarOverlap } from "../../components/ui/useBarInset";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
@@ -31,9 +23,15 @@ import { useInboxPictures } from "../inbox/InboxQuestionCard";
 import { InboxTalk } from "../inbox/InboxTalk";
 import { useInboxEntryMenu } from "../inbox/useInboxEntryMenu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
-import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
+import { ANSWER_CARD_HEAD } from "./forkAnswerCardLayout";
+import {
+  AnswerCardBody,
+  AnswerCardControl,
+  AnswerCardTopic,
+  useAnswerCardHeight,
+} from "./ForkAnswerCardParts";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
-import { QuestionMarkdown, QuestionOptions } from "./ForkQuestionCard";
+import { QuestionMarkdown } from "./ForkQuestionCard";
 import { QuestionPicture } from "./forkQuestionImages";
 
 type Answer = ReturnType<typeof useForkQuestionAnswer>;
@@ -49,31 +47,9 @@ export function ForkAnswerCard(props: {
   readonly filesHeight: number;
   readonly bottomInset: number;
 }) {
-  const { questions, rowHeight, filesHeight, bottomInset } = props;
+  const { questions } = props;
   const { request, current, isShelved } = questions;
-  const insets = useSafeAreaInsets();
-  const bar = useBarOverlap();
-  // Android's screen starts under its bar, which the window's height does not know.
-  const top = Platform.OS === "android" ? insets.top + 56 : bar;
-  const { height: windowHeight } = useWindowDimensions();
-  const keyboard = useReanimatedKeyboardAnimation();
-  const limit = { windowHeight, top, bottom: bottomInset, filesHeight };
-  const style = useAnimatedStyle(() => ({
-    maxHeight: answerCardMaxHeight({
-      ...limit,
-      keyboardHeight: -keyboard.height.get(),
-      rowHeight: rowHeight?.get() ?? null,
-    }),
-  }));
-  const [resting, setResting] = useState(() =>
-    answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: null }),
-  );
-  useAnimatedReaction(
-    () => answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: rowHeight?.get() ?? null }),
-    (next, previous) => {
-      if (next !== previous) runOnJS(setResting)(next);
-    },
-  );
+  const { style, resting } = useAnswerCardHeight(props);
   if (!current && !request) return null;
   return (
     <Animated.View testID="fork-answer-card" style={style}>
@@ -84,34 +60,6 @@ export function ForkAnswerCard(props: {
         <Elsewhere questions={questions} />
       )}
     </Animated.View>
-  );
-}
-
-function Control(props: {
-  readonly icon: AppSymbolName;
-  readonly label: string;
-  readonly width: number;
-  readonly expanded?: boolean;
-  readonly onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      {...(props.expanded === undefined
-        ? {}
-        : { accessibilityState: { expanded: props.expanded } })}
-      className="h-[44px] items-center justify-center active:opacity-60"
-      style={{ width: props.width }}
-      onPress={props.onPress}
-    >
-      <SymbolView
-        name={props.icon}
-        size={14}
-        weight="semibold"
-        tintColorClassName="accent-icon-muted"
-      />
-    </Pressable>
   );
 }
 
@@ -128,16 +76,10 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
     kinds(category).one;
   const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (
-    <>
-      <InboxKindIcon category={category} via={current?.entry.via} size={16} />
-      <AppText
-        textRole="footnote"
-        numberOfLines={1}
-        className="shrink font-t3-medium text-adaptive-indigo-600-300"
-      >
-        {topic}
-      </AppText>
-    </>
+    <AnswerCardTopic
+      icon={<InboxKindIcon category={category} via={current?.entry.via} size={16} />}
+      topic={topic}
+    />
   );
   return (
     <View className="flex-row items-center pl-4 pr-1" style={{ height: ANSWER_CARD_HEAD }}>
@@ -165,7 +107,7 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
       ) : null}
       {items.length > 1 ? (
         <>
-          <Control
+          <AnswerCardControl
             icon="chevron.left"
             label={gt`Previous request`}
             width={34}
@@ -182,7 +124,7 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
               {`${at}/${items.length}`}
             </AppText>
           </Pressable>
-          <Control
+          <AnswerCardControl
             icon="chevron.right"
             label={gt`Next request`}
             width={34}
@@ -190,14 +132,19 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
           />
         </>
       ) : null}
-      <Control
+      <AnswerCardControl
         icon={isShelved ? "chevron.up" : "chevron.down"}
         label={isShelved ? gt`Open request` : gt`Fold request`}
         expanded={!isShelved}
         width={40}
         onPress={() => questions.onShelve(!isShelved)}
       />
-      <Control icon="xmark" label={gt`Back to the chat`} width={40} onPress={questions.leave} />
+      <AnswerCardControl
+        icon="xmark"
+        label={gt`Back to the chat`}
+        width={40}
+        onPress={questions.leave}
+      />
     </View>
   );
 }
@@ -329,65 +276,47 @@ function Body(props: {
     questions.isDone(request.requestId) ||
     request.responseCapability === "not_resumable" ||
     answer.snoozing;
-  // The words beside a choice do not take its place, as they do in a provider's form.
-  const draft = { selectedOptionValues: answer.picked };
   const images = useInboxPictures({
     single: question,
-    draft,
+    draft: { selectedOptionValues: answer.picked },
     select: (_question, value) => answer.select(value),
     place,
   });
-  const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
-  const measure = (part: keyof typeof heights, height: number) =>
-    setHeights((known) =>
-      Math.abs(known[part] - height) < 1 ? known : { ...known, [part]: height },
-    );
-  const room = isTyping
-    ? null
-    : answerContextRoom({
-        maxHeight: props.maxHeight,
-        around: ANSWER_CARD_HEAD + heights.above + heights.below,
-        context: heights.context,
-      });
-  const isCut = room !== null && heights.context > room + 1;
   const item = questions.itemOf(request);
-  const labels = answer.picked.map(
-    (value) =>
-      question.options.find((option) => (option.value ?? option.label.trim()) === value)?.label ??
-      value,
-  );
+  const choice = answer.picked
+    .map(
+      (value) =>
+        question.options.find((option) => (option.value ?? option.label.trim()) === value)?.label ??
+        value,
+    )
+    .join(", ");
+  const sends = !choice
+    ? sendsChoice(question)
+      ? gt`Only your words go out. Pick an option to send it too.`
+      : gt`Only your words go out.`
+    : sendsChoice(question)
+      ? gt`Your words go out with “${{ choice }}”`
+      : gt`Only your words go out. “${{ choice }}” is not sent.`;
   return (
-    <ScrollView
-      className="shrink"
-      style={{ flexGrow: 0 }}
-      alwaysBounceVertical={false}
-      scrollEnabled={room === null}
-      keyboardShouldPersistTaps="always"
-    >
-      <Pressable
-        accessible={false}
-        onPress={isTyping ? questions.blur : undefined}
-        onLayout={({ nativeEvent }) => measure("above", nativeEvent.layout.height)}
-      >
-        <Notice questions={questions} />
-        <AppText
-          selectable={!isTyping}
-          textRole="body"
-          className="px-4 font-t3-medium text-foreground"
-        >
-          {question.question}
-        </AppText>
-      </Pressable>
-      {isTyping ? null : (
-        <View>
-          <ScrollView
-            nestedScrollEnabled
-            alwaysBounceVertical={false}
-            scrollEnabled={isCut}
-            style={room === null ? undefined : { maxHeight: room }}
-            contentContainerClassName="gap-3 px-4 pb-1 pt-2"
-            onContentSizeChange={(_width, height) => measure("context", height)}
-          >
+    <>
+      <AnswerCardBody
+        question={question}
+        picked={answer.picked}
+        disabled={disabled}
+        isTyping={isTyping}
+        maxHeight={props.maxHeight}
+        onRead={questions.blur}
+        onSelect={answer.select}
+        renderPreview={(preview, value) => (
+          <Preview
+            picture={images.pictures.get(value)}
+            onOpen={() => images.open(value)}
+            otherwise={<QuestionMarkdown value={preview} {...place} />}
+          />
+        )}
+        notice={<Notice questions={questions} />}
+        about={
+          <>
             <Talk questions={questions} request={request} />
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
@@ -396,61 +325,13 @@ function Body(props: {
             {(question.forkRevision ?? 0) > 1 && !questions.conflict ? (
               <ForkPriorAnswers disabled={disabled} {...ref} request={request} />
             ) : null}
-          </ScrollView>
-          {isCut ? (
-            <View
-              pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-composer-panel to-composer-panel/0"
-            />
-          ) : null}
-        </View>
-      )}
-      <View onLayout={({ nativeEvent }) => measure("below", nativeEvent.layout.height)}>
-        {answer.error ? (
-          <AppText
-            accessibilityLiveRegion="polite"
-            textRole="footnote"
-            className="px-4 pt-1 text-danger-foreground"
-          >
-            {answer.error}
-          </AppText>
-        ) : null}
-        <View className="px-2 pb-1 pt-1.5">
-          <QuestionOptions
-            question={question}
-            draft={draft}
-            disabled={disabled}
-            brief={isTyping}
-            tinted
-            onSelect={answer.select}
-            renderPreview={(preview, value) => (
-              <Preview
-                picture={images.pictures.get(value)}
-                onOpen={() => images.open(value)}
-                otherwise={<QuestionMarkdown value={preview} {...place} />}
-              />
-            )}
-          />
-        </View>
-        {answer.hasWords && question.options.length > 0 ? (
-          <AppText
-            accessibilityLiveRegion="polite"
-            textRole="label"
-            className="px-4 pb-1.5 text-foreground-muted"
-          >
-            {labels.length === 0
-              ? sendsChoice(question)
-                ? gt`Only your words go out. Pick an option to send it too.`
-                : gt`Only your words go out.`
-              : sendsChoice(question)
-                ? gt`Your words go out with “${{ choice: labels.join(", ") }}”`
-                : gt`Only your words go out. “${{ choice: labels.join(", ") }}” is not sent.`}
-          </AppText>
-        ) : null}
-      </View>
-      <View className="h-px bg-border" />
+          </>
+        }
+        error={answer.error}
+        sends={answer.hasWords && question.options.length > 0 ? sends : null}
+      />
       {images.viewer}
-    </ScrollView>
+    </>
   );
 }
 

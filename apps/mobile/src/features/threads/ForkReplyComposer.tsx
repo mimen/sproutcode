@@ -40,7 +40,7 @@ type Props = ThreadComposerProps & {
 };
 
 /** The composer's own strip of files, which takes room from what is over it. */
-const FILES_HEIGHT = 84;
+export const FILES_HEIGHT = 84;
 
 /** The thread's composer. While a question is open on it, what it holds is the answer to that. */
 export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: Props) {

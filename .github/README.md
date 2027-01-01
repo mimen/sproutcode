@@ -287,7 +287,7 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 #### Tasks
 
-Some work needs a person: a call only you can make, a signature, an errand. A bot does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. Turn a bot off for this under **Settings → Bots**. <!-- features: tasks -->
+Some work needs a person: a call only you can make, a signature, an errand. A bot does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Open one and it starts with what to do. Then pick how it turned out, give it back to the bot or say you won't do it, with words and files if you like. Words alone ask the bot something and leave the task open. You can snooze a task, and undo each of these. On a phone the answer card sits on the reply box, and stays one line while you read what to say on a call. Turn a bot off for this under **Settings → Bots**. <!-- features: tasks -->
 
 #### Messages between agents
 

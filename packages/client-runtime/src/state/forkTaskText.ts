@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
-import type { ForkTask, ForkTaskError, ForkTaskHandBackReason } from "@t3tools/contracts/forkTasks";
+import type { ForkTask, ForkTaskError } from "@t3tools/contracts/forkTasks";
 import { type M, msg } from "gt-i18n";
 
 import { type ForkTaskLength, ofForkTaskKind } from "./forkTasks.ts";
@@ -28,20 +28,6 @@ export const forkTaskLengthLabel = (length: ForkTaskLength, m: M) =>
     "60": m(msg("Up to 1 hour")),
     long: m(msg("Over 1 hour")),
   })[length];
-
-export const FORK_TASK_REASONS: readonly ForkTaskHandBackReason[] = [
-  "agent-can",
-  "user-cannot",
-  "missing",
-  "not-needed",
-];
-export const forkTaskReasonLabel = (reason: ForkTaskHandBackReason, m: M) =>
-  ({
-    "agent-can": m(msg("An agent can do this")),
-    "user-cannot": m(msg("I can’t do this")),
-    missing: m(msg("Something is missing")),
-    "not-needed": m(msg("Not needed")),
-  })[reason];
 
 export function forkTaskMinutesLabel(minutes: number, m: M) {
   const hours = Math.floor(minutes / 60);

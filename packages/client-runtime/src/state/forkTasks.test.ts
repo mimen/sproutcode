@@ -9,11 +9,8 @@ import { forkPhoneHref, forkPhoneNumber } from "./forkInboxText.ts";
 import { createForkInboxPlaces } from "./forkInboxFilter.ts";
 import {
   arrangeForkTasks,
-  createForkTaskDrafts,
   filterForkTasks,
-  forkTaskAnswers,
   forkTaskChecked,
-  forkTaskKey,
   forkTaskPicks,
   forkTaskUndo,
   mergeForkTasks,
@@ -152,28 +149,6 @@ it("does not call the list empty when the only machine could not read it", () =>
     ["Mini"],
   ]);
   expect(list.answered).toBe(true);
-});
-
-it("keeps an answer with its question, and brings back what was sent after an undo", () => {
-  const drafts = createForkTaskDrafts();
-  const asked = {
-    ...task("refund", "books", { questions: ["When?", "Which?"] }),
-    environmentId: mini,
-  };
-  const key = forkTaskKey(asked);
-  const typed = drafts.answer(new Map(), key, "When?", "Friday");
-  const reordered = { ...asked, questions: ["Which?", "When?"] };
-  expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
-
-  const after = (action: "done" | "hand-back" | "drop", result: ForkTask["result"]) => {
-    const written = drafts.note(typed, key, "Dana was kind");
-    const left = drafts.sent(written, key, action);
-    return drafts.of(drafts.restore(left, { ...asked, ...(result ? { result } : {}) }), key);
-  };
-  const whole = { answers: { "When?": "Friday" }, note: "Dana was kind" };
-  expect(after("done", { answers: ["Friday", ""], note: "Dana was kind" })).toEqual(whole);
-  expect(after("hand-back", { note: "Dana was kind" })).toEqual(whole);
-  expect(after("drop", undefined)).toEqual(whole);
 });
 
 it("dials an extension apart from the number", () => {

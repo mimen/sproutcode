@@ -33,6 +33,26 @@ export function answerCardMaxHeight(input: {
   );
 }
 
+const OPTION = 48;
+/** Its foot, the composer's row and what is under that. */
+const REST = 110;
+/** More than this of the screen, and the card stands on what it is about. */
+const READABLE_SHARE = 0.55;
+
+/**
+ * Whether the card of a task starts as one line: where the page is read while the task is done, such
+ * as what to say on a call, and where the card would leave too little of the page to read.
+ */
+export const answerCardStartsFolded = (input: {
+  readonly isReadMeanwhile: boolean;
+  readonly options: number;
+  readonly windowHeight: number;
+  readonly fontScale: number;
+}): boolean =>
+  input.isReadMeanwhile ||
+  (ANSWER_CARD_HEAD + input.options * OPTION) * input.fontScale + REST >
+    input.windowHeight * READABLE_SHARE;
+
 /**
  * The room the context has to scroll in, between a question and options that stay put. Null when
  * they leave too little, and all of it scrolls together.

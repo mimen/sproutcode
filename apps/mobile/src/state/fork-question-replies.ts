@@ -4,6 +4,7 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { isForkTaskRequest } from "@t3tools/client-runtime/state/fork-task-answer";
 import { setPendingUserInputCustomAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -74,6 +75,9 @@ export function holdsReply(ref: ScopedThreadRef, reply: HeldReply): boolean {
   const text = storedAnswer(ref, reply)?.customAnswer ?? getComposerDraftSnapshot(key).text;
   return (
     text.trim().length > 0 ||
+    // A task has no other place for what was picked on it.
+    (isForkTaskRequest(reply.requestId) &&
+      (storedAnswer(ref, reply)?.selectedOptionValues?.length ?? 0) > 0) ||
     (appAtomRegistry.get(questionAttachmentPreparationAtom)[key] ?? 0) > 0 ||
     draftHoldsMore(key)
   );
@@ -163,6 +167,7 @@ export function adoptSavedReply(ref: ScopedThreadRef, request: ThreadPendingUser
     userInputDraftKey(ref.environmentId, ref.threadId, request.requestId),
     request.questions[0]!,
     typed,
+    isForkTaskRequest(request.requestId),
   );
 }
 
@@ -187,7 +192,13 @@ export function mirrorReply(ref: ScopedThreadRef, request: ThreadPendingUserInpu
     appAtomRegistry.subscribe(userInputDraftsByRequestKeyAtom, show),
     appAtomRegistry.subscribe(composerDraftsAtom, () => {
       const { text } = getComposerDraftSnapshot(key);
-      if (mirroring && text !== answer()) setUserInputDraftCustomAnswer(requestKey, question, text);
+      if (mirroring && text !== answer())
+        setUserInputDraftCustomAnswer(
+          requestKey,
+          question,
+          text,
+          isForkTaskRequest(request.requestId),
+        );
     }),
   ];
   return () => {

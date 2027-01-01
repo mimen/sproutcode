@@ -262,11 +262,9 @@ export interface ForkTaskDraft {
   readonly answers: Readonly<Record<string, string>>;
   readonly note: string;
 }
-type Drafts = ReadonlyMap<string, ForkTaskDraft>;
-const EMPTY_DRAFT: ForkTaskDraft = { answers: {}, note: "" };
 
 /** What goes to the server: an answer for each question, in order. Empty when none has one. */
-export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
+function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
   const given = questions.map((question) => answers[question]?.trim() ?? "");
   return given.some(Boolean) ? given : [];
 }
@@ -302,44 +300,3 @@ export const forkTaskUndo = (task: ForkTask): ForkTaskAction =>
 /** Whether an action only takes something back, which leaves nothing to undo. */
 export const isForkTaskUndo = (action: ForkTaskAction) =>
   action.type === "undo" || (action.type === "snooze" && action.until === null);
-
-/** What the user typed on a task and did not send, kept while they look at something else. */
-export function createForkTaskDrafts() {
-  const draftsAtom = Atom.make<Drafts>(new Map()).pipe(Atom.keepAlive);
-  const of = (drafts: Drafts, key: string) => drafts.get(key) ?? EMPTY_DRAFT;
-  return {
-    draftsAtom,
-    of,
-    note: (drafts: Drafts, key: string, note: string): Drafts =>
-      new Map(drafts).set(key, { ...of(drafts, key), note }),
-    answer(drafts: Drafts, key: string, question: string, answer: string): Drafts {
-      const before = of(drafts, key);
-      return new Map(drafts).set(key, {
-        ...before,
-        answers: { ...before.answers, [question]: answer },
-      });
-    },
-    /** Forgets what an action sent. The rest stays, for an undo to find. */
-    sent(drafts: Drafts, key: string, action: ForkTaskAction["type"]): Drafts {
-      const draft = drafts.get(key);
-      if (!draft || action === "drop" || action === "undo" || action === "snooze") return drafts;
-      const next = new Map(drafts);
-      if (action === "done") next.delete(key);
-      else next.set(key, { ...draft, note: "" });
-      return next;
-    },
-    /** After an undo, what was sent is there to change. Anything still here wins. */
-    restore(drafts: Drafts, task: ForkTaskEntry): Drafts {
-      const key = forkTaskKey(task);
-      const { answers: kept, note } = of(drafts, key);
-      const sent = (task.questions ?? []).flatMap((question, index) => {
-        const answer = task.result?.answers?.[index];
-        return answer ? [[question, answer] as const] : [];
-      });
-      return new Map(drafts).set(key, {
-        answers: { ...Object.fromEntries(sent), ...kept },
-        note: note || (task.result?.note ?? ""),
-      });
-    },
-  };
-}

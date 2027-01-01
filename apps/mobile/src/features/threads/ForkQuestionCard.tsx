@@ -496,6 +496,8 @@ export function QuestionOptions(props: {
   readonly brief?: boolean;
   /** The picked one has a ground of its own, where no card is around them. */
   readonly tinted?: boolean;
+  /** The option with a line under it, for those after it that stand apart. */
+  readonly lineAfter?: string | undefined;
 }) {
   const gt = useGT();
   const { question, draft, disabled, brief, tinted } = props;
@@ -563,6 +565,7 @@ export function QuestionOptions(props: {
           </View>
         </Pressable>
         {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+        {value === props.lineAfter ? <View className="mx-2 my-1 h-px bg-border" /> : null}
       </View>
     );
   });

@@ -33,19 +33,22 @@ export const userInputDraftsByRequestKeyAtom = Atom.make<Record<string, ForkDraf
 
 /**
  * Writes start from the suggested answer the user was looking at. The first words let go of a pick,
- * and one made after them stays beside them.
+ * and one made after them stays beside them. On a task words always go with the pick.
  */
 export function setUserInputDraftCustomAnswer(
   requestKey: string,
   question: ThreadUserInputQuestion,
   customAnswer: string,
+  keepsPick = false,
 ): void {
   appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (all) => {
     const seeded = seedUserInputDraftAnswers([question], all[requestKey] ?? {})[question.id];
     const answer =
       question.allowCustomAnswer === false
         ? setPendingUserInputCustomAnswer(question, seeded, customAnswer)
-        : typeWords(question, seeded ?? {}, customAnswer);
+        : keepsPick
+          ? { ...seeded, customAnswer }
+          : typeWords(question, seeded ?? {}, customAnswer);
     return { ...all, [requestKey]: { ...all[requestKey], [question.id]: answer } };
   });
 }
