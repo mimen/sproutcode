@@ -44,6 +44,42 @@ const tasks = [
   task("Ask Priya to hold the shop rent", "conversation", call("Priya Anand")),
   task("Renew the market permit", "errand", shop),
 ];
+const soon = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+const pay = (payee, amount, reason, method, to, more = {}) =>
+  task(`Pay ${payee}`, "payment", {
+    why: "identity",
+    minutes: 5,
+    deadline: { date: soon, lost: "A late fee." },
+    payment: {
+      payee,
+      amount,
+      currency: "USD",
+      for: reason,
+      method,
+      to,
+      payeeDetails: "known",
+      ...more,
+    },
+  });
+const payments = [
+  pay("Juno Park", "84", "Cabinet hinges", "Venmo", "@juno-park"),
+  pay("Lena Ortiz", "310.50", "Window display materials", "Zelle", "(415) 555-0118"),
+  {
+    ...pay(
+      "Halyard Sound",
+      "1250",
+      "Sound for the reading",
+      "Zelle",
+      "halyard.sound@newbank.example",
+      {
+        payeeDetails: "changed",
+        payeeNote:
+          "The last four went to pay@halyard.example. The new one came by email from Dana.",
+      },
+    ),
+    outcomes: [{ label: "Paid" }, { label: "Ask Halyard to confirm it", confirms: true }],
+  },
+];
 const main = page.locator("[data-slot=sidebar-inset]");
 const toTasks = async () => {
   await page.goto(`${origin}/bots/tasks`);
@@ -136,6 +172,40 @@ try {
     "a kind nobody knows opens the whole page",
     await until(async () => (await main.getByText("Renew the market permit").count()) === 1, 10),
   );
+  await open("invoice-sender");
+  await say(
+    `use t3_user_task_give ${JSON.stringify(pay("Ada", "9", "A", "Wire", "000123456789"))}`,
+  );
+  right(
+    "a payment with a full account number is refused",
+    await until(async () => (await job.words()).includes("Leave out the full card"), 20),
+  );
+  for (const given of payments) {
+    const before = all().length;
+    await say(`use t3_user_task_give ${JSON.stringify(given)}`);
+    await until(() => all().length > before, 20);
+  }
+  await page.goto(`${origin}/bots/tasks?kind=payment`);
+  await main.getByText("Juno Park").waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+  await shot("list-payments");
+  right(
+    "a payment says who and how much, and first of all that its details changed",
+    (await main.getByText("$1,250.00").count()) === 1 &&
+      (await main.getByText("Changed details").count()) === 1 &&
+      (await main.getByText("Sound for the reading").count()) === 0,
+  );
+  await main.getByRole("checkbox", { name: /Pay Juno Park/ }).click();
+  right(
+    "one press finishes it as paid",
+    (await until(() => row("Pay Juno Park").state === "done", 10)) &&
+      (await until(async () => (await main.getByText("Paid", { exact: true }).count()) > 0, 10)),
+    row("Pay Juno Park").state,
+  );
+  await page.goto(`${origin}/bots/tasks`);
+  await main.getByText("Lena Ortiz").waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+  await shot("list-with-payments");
   await page.setViewportSize({ width: 390, height: 844 });
   await snooze("Renew the market permit");
   await toTasks();
