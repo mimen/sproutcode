@@ -61,7 +61,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results; settle-command: offers `/settle` |
 | `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
-| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today; tasks: open Tasks |
+| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today; tasks: open Tasks; agent-messages: offers the open thread's filters |
 | `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile/src/features/threads/ComposerCommandPopover.tsx` | bots: show bot icons on @ results |
 | `apps/web/src/components/CommandPalette.logic.ts` | bots: search bot names and teams, with @ for bots only |
@@ -85,7 +85,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |
 | `apps/mobile-nitro/src/features/thread/Timeline.tsx` | inbox: draws `ForkQuestionRow`; show decision context, authors and revision times |
 | `apps/mobile/src/features/threads/SecretRequestCard.tsx` | inbox: guard and refresh secure responses; inbox: takes the header of an Inbox page |
-| `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls; access-card: mocks the card |
+| `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls; access-card: mocks the card; agent-messages: runs `testing/forkAgentFeedCases.ts` against the real feed, with the state it reads |
 | `packages/contracts/src/providerSetup.ts` | inbox: bind an optional decision to provider sign-in |
 | `AGENTS.md` | fork block at the top |
 | `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: the subagent shell event test also expects questions, secrets, links, and drafts |
@@ -132,7 +132,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/threads/floating-working-status.ts` | inbox: an arrow on the pill that goes to a question off screen |
 | `apps/mobile/src/features/threads/PendingUserInputCard.tsx` | inbox: render the decision context; inbox: option pictures |
 | `apps/mobile-nitro/src/features/thread/ThreadScreen.tsx` | inbox: questions are cards in the conversation; the pill above the composer goes to one off screen; position the list at a decision; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
-| `apps/mobile/src/features/threads/ThreadHeader.tsx` | title-drift: the title menu starts with Regenerate title when the title is out of date |
+| `apps/mobile/src/features/threads/ThreadHeader.tsx` | title-drift: the title menu starts with Regenerate title when the title is out of date; agent-messages: the title menu holds the message filter, and the line under the title names the one that is on |
 | `apps/mobile-nitro/src/features/thread/useThreadTitleMenu.ts` | title-drift: the title menu starts with Regenerate title when the title is out of date |
 | `docs/user/thread-sidebar.md` | title-drift: what the mark beside a title means |
 | `apps/mobile-nitro/src/features/thread/RequestCards.tsx` | inbox: display question context, sign-ins and option pictures in a form of several questions |
@@ -274,7 +274,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
 | `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible, and link delayed replies to visible requests; secure-cards: the answer's message stays behind its card |
 | `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow`; access-card: draws `ForkAccessCard` for secret requests |
-| `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision; access-card: draws `ForkAccessCard` for secret requests |
+| `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision; access-card: draws `ForkAccessCard` for secret requests; agent-messages: takes the calls that sent a message out of the work log, and shows the rows the thread's filter keeps (`useForkAgentFeed.ts`) |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |
 | `packages/client-runtime/src/turnFoldReplies.test.ts` | inbox: an open question keeps the message before it out of the fold |
 | `apps/web/src/questionAttachments.ts` | inbox: keep an unsent reply when its question closes somewhere else, and count dictated words as typed ones |
@@ -331,7 +331,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
-| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks` |
+| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks`; agent-messages: the page with everything a thread and one other agent wrote to each other |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
 | `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |
