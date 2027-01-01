@@ -1,27 +1,25 @@
+import {
+  FORK_CHECK_ICON,
+  type ForkPaymentMark,
+  forkPaymentIcon,
+  forkPaymentWords,
+} from "@t3tools/client-runtime/state/fork-payment-marks";
+import { CreditCardIcon, LandmarkIcon, LinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { cn } from "../../lib/utils";
 import {
   AnthropicIcon,
   AppleIcon,
   GitHubIcon,
   GoogleIcon,
-  type Icon,
   OpenAI,
   OpenRouterIcon,
   SlackIcon,
 } from "../Icons";
 
-/** Stripe's own mark, in its own color. */
-const StripeIcon: Icon = (props) => (
-  // oxlint-disable-next-line shadcn/no-raw-colors -- a brand mark has the color of its brand in every theme
-  <svg viewBox="0 0 24 24" fill="#635BFF" {...props}>
-    <path d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z" />
-  </svg>
-);
-
 const LOOK = { "aria-hidden": true, className: "size-4 shrink-0" } as const;
 const MARKS: Readonly<Record<string, ReactNode>> = {
-  stripe: <StripeIcon {...LOOK} />,
   google: <GoogleIcon {...LOOK} />,
   github: <GitHubIcon {...LOOK} />,
   apple: <AppleIcon {...LOOK} />,
@@ -31,11 +29,80 @@ const MARKS: Readonly<Record<string, ReactNode>> = {
   openrouter: <OpenRouterIcon {...LOOK} />,
 };
 
-/** The mark of a service a bot names first, as in "Stripe payout". Any other name stands alone. */
-export function inboxServiceIcon(service: string): ReactNode {
+/** How someone is paid, drawn as the company draws itself. One that spells its name is its name. */
+function PaymentMark({ mark }: { mark: ForkPaymentMark }) {
+  const { onDark, paths, viewBox } = mark;
+  const isTiled = onDark === "tile";
+  return (
+    <svg
+      viewBox={viewBox.join(" ")}
+      {...(mark.isName ? { role: "img", "aria-label": mark.name } : { "aria-hidden": true })}
+      className={cn(
+        "shrink-0",
+        mark.isName ? "h-3 w-auto" : "size-4",
+        isTiled && "dark:rounded-xs dark:bg-white dark:p-px",
+      )}
+    >
+      {paths.map(({ d, fill }) => (
+        <path
+          key={d}
+          d={d}
+          style={{ fill: onDark && !isTiled ? `light-dark(${fill}, ${onDark})` : fill }}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** The mark of a service a bot names first, as in "GitHub Actions". Any other name stands alone. */
+function serviceMark(service: string): ReactNode {
   const name = service
     .trim()
     .split(/[^\p{L}\p{N}]/u, 1)[0]!
     .toLowerCase();
   return Object.hasOwn(MARKS, name) ? MARKS[name] : null;
+}
+
+const PLAIN = {
+  link: <LinkIcon {...LOOK} />,
+  card: <CreditCardIcon {...LOOK} />,
+  bank: <LandmarkIcon {...LOOK} />,
+  check: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...LOOK}
+    >
+      {FORK_CHECK_ICON.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  ),
+};
+
+/** A service in a bot's own words, with its mark where the app has the real one. */
+export function InboxService({ service }: { service: string }) {
+  const icon = forkPaymentIcon(service);
+  const mark = icon === null || typeof icon === "string" ? null : icon;
+  const words = forkPaymentWords(mark, service);
+  return (
+    <span className="flex items-center gap-2 font-medium">
+      {mark ? (
+        <PaymentMark mark={mark} />
+      ) : typeof icon === "string" ? (
+        PLAIN[icon]
+      ) : (
+        serviceMark(service)
+      )}
+      {words && (
+        <span dir="auto" className="min-w-0 wrap-anywhere">
+          {words}
+        </span>
+      )}
+    </span>
+  );
 }

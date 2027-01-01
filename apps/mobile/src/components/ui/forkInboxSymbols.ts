@@ -1,5 +1,6 @@
 import IconArrowDownLeft from "@tabler/icons-react-native/IconArrowDownLeft";
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
+import IconBuildingBank from "@tabler/icons-react-native/IconBuildingBank";
 import IconCalendar from "@tabler/icons-react-native/IconCalendar";
 import IconCalendarCheck from "@tabler/icons-react-native/IconCalendarCheck";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
@@ -37,6 +38,7 @@ export const FORK_INBOX_SYMBOLS = {
   "arrow.up.arrow.down": IconArrowsSort,
   "rectangle.grid.1x2": IconLayoutList,
   "bolt.fill": IconBoltFilled,
+  "building.columns": IconBuildingBank,
   calendar: IconCalendar,
   "calendar.badge.checkmark": IconCalendarCheck,
   "checkmark.square.fill": IconSquareCheckFilled,
