@@ -316,7 +316,13 @@ function Question(props: {
       <AppText selectable textRole="body">
         {props.question}
       </AppText>
-      <View ref={field} collapsable={false} onFocus={typing.start} onBlur={typing.stop}>
+      <View
+        ref={field}
+        collapsable={false}
+        onFocus={typing.start}
+        onBlur={typing.stop}
+        onLayout={typing.grew}
+      >
         <AppTextInput
           multiline
           maxLength={2000}
