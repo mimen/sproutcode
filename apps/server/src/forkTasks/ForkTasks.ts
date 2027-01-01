@@ -85,7 +85,7 @@ const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 
 const ENDED = { done: "done", "hand-back": "handed-back", drop: "dropped" } as const;
 function resultOf(
-  action: Exclude<ForkTaskAction, { readonly type: "undo" }>,
+  action: Exclude<ForkTaskAction, { readonly type: "undo" | "snooze" }>,
   questions: number,
 ): ForkTaskResult | undefined {
   if (action.type === "drop") return undefined;
@@ -332,6 +332,8 @@ const make = Effect.gen(function* () {
       const { row, task } = found;
       if (row.state === "withdrawn") return yield* new ForkTaskError({ reason: "withdrawn" });
       if (row.version !== version) return yield* new ForkTaskError({ reason: "changed" });
+      // In the contract for the apps to build on. The server takes it with the rest of outcomes.
+      if (action.type === "snooze") return yield* failed;
       const open = isForkTaskOpen(row.state);
       const soon = DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, TELL_AFTER));
       if (open === (action.type === "undo"))

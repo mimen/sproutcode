@@ -3,6 +3,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
 
 export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"));
@@ -47,6 +48,24 @@ const Day = Schema.String.check(
 
 /** Past this a task is probably several. */
 export const FORK_TASK_LONG_MINUTES = 90;
+
+/** Something to fill in with one outcome, such as a date or a case number. */
+export const ForkTaskField = Schema.Struct({
+  id: line(40),
+  label: line(300),
+  kind: Schema.Literals(["text", "number", "choice"]),
+  /** Only for a choice. */
+  options: Schema.optional(list(line(120), 8).check(Schema.isMinLength(2))),
+});
+export type ForkTaskField = typeof ForkTaskField.Type;
+
+/** One way the task can turn out, as a question's option reads. */
+export const ForkTaskOutcome = Schema.Struct({
+  label: line(80),
+  description: Schema.optional(line(300)),
+  fields: Schema.optional(list(ForkTaskField, 10)),
+});
+export type ForkTaskOutcome = typeof ForkTaskOutcome.Type;
 
 export const ForkTaskContentFields = {
   title: line(80),
@@ -95,6 +114,10 @@ export const ForkTaskContentFields = {
   questions: Schema.optional(list(line(300), 10)).annotate({
     description: "What the user should find out. Each gets an answer box.",
   }),
+  outcomes: Schema.optional(list(ForkTaskOutcome, 4).check(Schema.isMinLength(2))).annotate({
+    description:
+      "How it can turn out, the likely one first, in the user's words. fields: what to fill in with that one. Leave out that you should do it or that they won't: both are always offered.",
+  }),
   facts: Schema.optional(list(Schema.Struct({ label: line(60), value: line(300) }), 12)).annotate({
     description:
       "What they will be asked for, such as an account number. Never a password or code.",
@@ -126,6 +149,15 @@ export function forkTaskGap(task: ForkTaskContent): string | null {
     return "voice is only for a conversation. Choose the reason that fits, or keep the work.";
   if (new Set(task.questions).size !== (task.questions?.length ?? 0))
     return "Two of the questions are the same.";
+  const outcomes = task.outcomes ?? [];
+  if (new Set(outcomes.map(({ label }) => label.toLowerCase())).size !== outcomes.length)
+    return "Two of the outcomes have the same label.";
+  for (const { label, fields = [] } of outcomes) {
+    if (new Set(fields.map(({ id }) => id)).size !== fields.length)
+      return `Two fields of the outcome "${label}" have the same id.`;
+    if (fields.some(({ kind, options }) => (kind === "choice") !== (options !== undefined)))
+      return `A field of the outcome "${label}" needs options exactly when it is a choice.`;
+  }
   if (task.deadline && task.notBefore && task.notBefore > task.deadline.date)
     return "notBefore is after the deadline.";
   return null;
@@ -137,6 +169,11 @@ export const ForkTaskResult = Schema.Struct({
   answers: Schema.optional(Schema.Array(Schema.String)),
   note: Schema.optional(Schema.String),
   reason: Schema.optional(ForkTaskHandBackReason),
+  /** The label of the outcome they picked. */
+  outcome: Schema.optional(Schema.String),
+  /** What they filled in with it, by field id. */
+  fields: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  files: Schema.optional(Schema.Array(ChatAttachment)),
 });
 export type ForkTaskResult = typeof ForkTaskResult.Type;
 
@@ -158,6 +195,8 @@ export const ForkTask = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   result: Schema.optional(ForkTaskResult),
+  /** Set by the user only. Out of their way until then. */
+  snoozedUntil: Schema.optional(IsoDateTime),
 });
 export type ForkTask = typeof ForkTask.Type;
 
@@ -169,6 +208,7 @@ export const ForkTasksSnapshot = Schema.Struct({
 export type ForkTasksSnapshot = typeof ForkTasksSnapshot.Type;
 
 const Note = Schema.optional(Schema.String.check(Schema.isMaxLength(4000)));
+const Files = Schema.optional(Schema.Array(ChatAttachment).check(Schema.isMaxLength(20)));
 export const ForkTaskAction = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("done"),
@@ -176,13 +216,19 @@ export const ForkTaskAction = Schema.Union([
       Schema.Array(Schema.String.check(Schema.isMaxLength(2000))).check(Schema.isMaxLength(10)),
     ),
     note: Note,
+    outcome: Schema.optional(line(80)),
+    fields: Schema.optional(Schema.Record(line(40), Schema.String.check(Schema.isMaxLength(2000)))),
+    files: Files,
   }),
   Schema.Struct({
     type: Schema.Literal("hand-back"),
     reason: Schema.optional(ForkTaskHandBackReason),
     note: Note,
+    files: Files,
   }),
-  Schema.Struct({ type: Schema.Literal("drop") }),
+  Schema.Struct({ type: Schema.Literal("drop"), note: Note }),
+  /** Null brings it back now. */
+  Schema.Struct({ type: Schema.Literal("snooze"), until: Schema.NullOr(IsoDateTime) }),
   Schema.Struct({ type: Schema.Literal("undo") }),
 ]);
 export type ForkTaskAction = typeof ForkTaskAction.Type;
@@ -210,3 +256,20 @@ export class ForkTaskError extends Schema.TaggedError<ForkTaskError>()("ForkTask
     return MESSAGES[this.reason];
   }
 }
+
+/** What every app offers: a task given without outcomes has one, with its questions to fill in. */
+export const forkTaskOutcomes = (
+  task: Pick<ForkTaskSaved, "outcomes" | "questions">,
+  /** In the app's own language. */
+  done: string,
+): readonly ForkTaskOutcome[] =>
+  task.outcomes ?? [
+    {
+      label: done,
+      fields: (task.questions ?? []).map((label, index) => ({
+        id: `question-${index}`,
+        label,
+        kind: "text",
+      })),
+    },
+  ];
