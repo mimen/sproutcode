@@ -224,9 +224,7 @@ try {
   await shot("times-scheduled");
   right(
     "it shows as scheduled, and nobody was told yet",
-    (await group("booking").count()) + (await group("scheduled").count()) >= 0 &&
-      (await see("Scheduled")) &&
-      heard("[Book the time") === 0,
+    (await group("booking").count()) === 1 && heard("[Book the time") === 0,
   );
   await main.getByRole("button", { name: "Undo", exact: true }).first().click();
   await page.waitForTimeout(12_000);

@@ -71,7 +71,7 @@ function ChooseTime({ at, ...props }: { at: string } & ComponentProps<typeof But
 }
 
 /** When it is and how sure that is, with what can be done to it. */
-function TimeHead({ group }: { group: ForkTaskGroup }) {
+function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boolean }) {
   const gt = useGT();
   const m = useMessages();
   const words = useCalendarWords();
@@ -112,7 +112,7 @@ function TimeHead({ group }: { group: ForkTaskGroup }) {
               </MenuItem>
             </MenuPopup>
           </Menu>
-        ) : (
+        ) : closes ? (
           <Button
             size="icon-xs"
             variant="ghost-muted"
@@ -122,7 +122,7 @@ function TimeHead({ group }: { group: ForkTaskGroup }) {
           >
             <XIcon />
           </Button>
-        )}
+        ) : null}
       </div>
       <p
         className={cn(
@@ -247,7 +247,7 @@ export function TaskTimeCard(props: { task: ForkTaskEntry; className?: string })
         )}
       >
         <div className="min-w-0 flex-1 [&>header]:bg-transparent">
-          <TimeHead group={group} />
+          <TimeHead group={group} closes={false} />
         </div>
         <span className="max-sm:ps-2 max-sm:pb-2">
           <TimeButton group={group} />

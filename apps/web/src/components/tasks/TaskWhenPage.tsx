@@ -145,6 +145,7 @@ function Which({ ask, choice, choosing, bots, onChange }: Parts) {
   const gt = useGT();
   const m = useMessages();
   const travel = ask.group?.block.travel;
+  const together = ask.tasks.length > 1 || travel !== undefined;
   return (
     <div className={TASK_CARD}>
       <div className="divide-y divide-border/60">
@@ -173,28 +174,30 @@ function Which({ ask, choice, choosing, bots, onChange }: Parts) {
           );
         })}
       </div>
-      <dl className="flex flex-col gap-0.5 border-t bg-foreground/3 px-3 py-2 text-xs leading-5 dark:bg-white/5">
-        {(ask.tasks.length > 1 || travel) && (
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">
-              {travel ? gt`With the way there` : gt`Together`}
-            </dt>
-            <dd className="font-medium tabular-nums">{forkTaskMinutesLabel(choosing.need, m)}</dd>
-          </div>
-        )}
-        {choosing.tasks.flatMap(({ id, hours }) =>
-          hours
-            ? [
-                <div key={id} className="flex justify-between gap-3">
-                  <dt className="shrink-0 text-muted-foreground">{gt`Hours`}</dt>
-                  <dd dir="auto" className="text-end">
-                    {hours}
-                  </dd>
-                </div>,
-              ]
-            : [],
-        )}
-      </dl>
+      {(together || choosing.tasks.some(({ hours }) => hours)) && (
+        <dl className="flex flex-col gap-0.5 border-t bg-foreground/3 px-3 py-2 text-xs leading-5 dark:bg-white/5">
+          {together && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">
+                {travel ? gt`With the way there` : gt`Together`}
+              </dt>
+              <dd className="font-medium tabular-nums">{forkTaskMinutesLabel(choosing.need, m)}</dd>
+            </div>
+          )}
+          {choosing.tasks.flatMap(({ id, hours }) =>
+            hours
+              ? [
+                  <div key={id} className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">{gt`Hours`}</dt>
+                    <dd dir="auto" className="text-end">
+                      {hours}
+                    </dd>
+                  </div>,
+                ]
+              : [],
+          )}
+        </dl>
+      )}
     </div>
   );
 }

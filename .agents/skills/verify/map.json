@@ -43,6 +43,14 @@
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+15"]
     },
+    "task-times": {
+      "what": "The scheduler suggests times for tasks, the user picks one on their week, and the scheduler is asked to book it",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/task-times.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+17"]
+    },
     "secure-cards": {
       "what": "A secure card outlives its turn, a message and a restart, and its answer wakes the agent",
       "cmd": [
