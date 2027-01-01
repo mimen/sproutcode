@@ -160,14 +160,61 @@ function PlaceTitle() {
   );
 }
 
-/** The place, and what can be done to its list. They say nothing of what is set, and so never move. */
-export function InboxListTools() {
+/** Group and Sort in one menu. Two buttons would leave no room for the longest name beside them. */
+function ArrangeMenu() {
+  const gt = useGT();
   const { groups, sorts, names } = useChoices();
   const { group, sort } = useInboxOrder();
+  const section = <T extends string>(
+    id: string,
+    title: string,
+    choices: Choices<T>,
+    value: T,
+    onChange: (value: T) => void,
+  ) => ({
+    action: {
+      id,
+      title,
+      displayInline: true,
+      subactions: choices.map(([choice, label]) => ({
+        id: `${id}:${choice}`,
+        title: label,
+        state: choice === value ? ("on" as const) : ("off" as const),
+      })),
+    },
+    pick: (event: string) => {
+      const picked = choices.find(([choice]) => `${id}:${choice}` === event);
+      if (picked) onChange(picked[0]);
+    },
+  });
+  const sections = [
+    section("group", names.group, groups, group, inboxView.group),
+    section("sort", names.sort, sorts, sort, inboxView.sort),
+  ];
+  const label = gt({ context: "verb, group and sort the list" })`Arrange`;
+  return (
+    <Menu
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      actions={sections.map(({ action }) => action)}
+      onPressAction={({ nativeEvent }) => {
+        for (const { pick } of sections) pick(nativeEvent.event);
+      }}
+    >
+      <Tool icon={SORT_ICON} label={label} />
+    </Menu>
+  );
+}
+
+/** The place, and what can be done to its list. They say nothing of what is set, and so never move. */
+export function InboxListTools() {
+  const { names } = useChoices();
   const filters = useAtomValue(inboxFiltersAtom);
   const { open } = useForkInbox();
   return (
-    <View className="flex-row items-center gap-2">
+    // The bar gives this a little more width than is free beside its own buttons.
+    <View className="flex-row items-center gap-2 pr-3">
       <PlaceTitle />
       <Tool
         icon="line.3.horizontal.decrease"
@@ -175,12 +222,7 @@ export function InboxListTools() {
         disabled={open.length === 0 && filters.length === 0}
         onPress={openSheet}
       />
-      <ChoiceMenu title={names.group} choices={groups} value={group} onChange={inboxView.group}>
-        <Tool icon={GROUP_ICON} label={names.group} />
-      </ChoiceMenu>
-      <ChoiceMenu title={names.sort} choices={sorts} value={sort} onChange={inboxView.sort}>
-        <Tool icon={SORT_ICON} label={names.sort} />
-      </ChoiceMenu>
+      <ArrangeMenu />
     </View>
   );
 }
