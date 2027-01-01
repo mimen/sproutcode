@@ -31,7 +31,7 @@ const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max
  * What a request is about, when its own shape does not say. Stored items also hold `decision`, `date`
  * and `review` from before money and access had a name, so a `decision` there can be any of them.
  */
-const FORK_INBOX_CATEGORIES = ["choice", "money", "access", "content"] as const;
+const FORK_INBOX_CATEGORIES = ["choice", "money", "access", "scheduling", "content"] as const;
 
 /** The user is always the one asked, so naming them says nothing and would lift the request. */
 const someoneElse = text(60).check(
