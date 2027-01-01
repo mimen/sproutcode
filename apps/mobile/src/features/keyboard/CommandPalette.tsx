@@ -113,6 +113,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
   today: "sun.max", // fork: today
+  tasks: "checkmark.square", // fork: tasks
   wrapped: "star",
   archive: "archivebox",
   files: "doc.text",
@@ -858,6 +859,7 @@ export function CommandPalette(props: {
                   contentMatchByKey,
                   query: search.query,
                 }}
+                onTouchStart={search.holdOrder}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => item.key}
                 estimatedItemSize={ROW_MIN_HEIGHT}

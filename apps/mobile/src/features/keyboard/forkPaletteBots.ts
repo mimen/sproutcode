@@ -40,7 +40,7 @@ function withPaletteBots(
   });
 }
 
-/** Upstream's rows with the bots marked, and Today after the commands that start something. */
+/** Upstream's rows with the bots marked, and Today and Tasks after the commands that start something. */
 export function useForkPaletteItems(
   listed: ReadonlyArray<CommandPaletteItem>,
   threads: ReadonlyArray<EnvironmentThreadShell>,
@@ -64,6 +64,13 @@ export function useForkPaletteItems(
       searchTerms: ["daily", "briefing", "priorities"],
       run: () => navigation.navigate("ForkInboxToday"),
     };
-    return [...rows.slice(0, at), today, ...rows.slice(at)];
+    const tasks: CommandPaletteItem = {
+      key: "tasks",
+      kind: "action",
+      title: gt`Open Tasks`,
+      searchTerms: ["to do", "errands", "calls", "conversations"],
+      run: () => navigation.navigate("ForkTasks"),
+    };
+    return [...rows.slice(0, at), today, tasks, ...rows.slice(at)];
   }, [listed, threads, files, environments, gt, navigation]);
 }

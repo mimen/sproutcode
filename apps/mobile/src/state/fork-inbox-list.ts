@@ -109,6 +109,9 @@ export const {
   noticeAtom: inboxNoticeAtom,
   threadCountsAtom: inboxThreadCountsAtom,
   undo: undoInboxAnswer,
+  answersInThread,
+  answerInThread,
+  dismissInThread,
 } = phone;
 
 export function installForkInboxDelivery(): () => void {
@@ -189,10 +192,11 @@ export const useForkPastReports = (
   bot: Pick<ForkInboxBriefingEntry, "environmentId" | "threadId">,
 ) => useAtomValue(inboxAtoms.pastBriefingsAtom(bot));
 
-const botsAtom = forkInboxDirectory(forkInbox);
+/** Every bot on every machine, by its `forkInboxBotKey`. */
+export const inboxBotsAtom = forkInboxDirectory(forkInbox);
 export function useInboxBots() {
   return forkInboxBotNames(
-    useAtomValue(botsAtom),
+    useAtomValue(inboxBotsAtom),
     useAtomValue(environmentThreadShells.threadShellsAtom),
   );
 }

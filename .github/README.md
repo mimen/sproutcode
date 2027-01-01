@@ -285,16 +285,22 @@ The dots beside **Bots** show how many agents are running. The page lists what t
 
 A bot writes a short briefing around your schedule. See what needs a decision, who's waiting, which projects it affects and what is falling behind. Open a recommendation to review the original Inbox items together. Today crosses it off when you answer the last one. <!-- features: today -->
 
+#### Tasks
+
+Some work needs a person: a call only you can make, a signature, an errand. A bot you allow under **Settings → Bots** does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. <!-- features: tasks -->
+
 #### Inbox
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
-- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to read it in the conversation and answer it on the composer. Its options are in the conversation too, so you can press one there. A question a bot has only reported joins the conversation when you open it.
-- When an agent turns a question into another one, the old one stays where it was, marked **Replaced**, and the new one appears where the agent asked it. Long contexts fold once you have answered them.
-- A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request. When an agent answers what you wrote about a request, it opens again, unless you're in the middle of something.
+- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to open it. A question opens whole on a card above the composer, with its context, its options and what you and the agent said about it. Tasks, sign-ins, calendars and message drafts stay in the conversation, where their buttons are.
+- Once you answer a question, the conversation has one line with what you said, at the moment you said it. Click the line to read the context again.
+- A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request.
+- An open question opens by itself when its agent finishes, and when you come back to its thread, unless you're in the middle of something. Close or fold the card and it stays that way. It opens again when the agent answers what you wrote about it.
 - The Inbox page answers the same way on desktop and web. You read the request, and its question and options sit on the reply box, with one button that sends what you picked and typed. Questions in a report and on Today work like this too.
-- Picking the answer sends it and opens the next request, with a few seconds to undo. Choices that pay, send, publish, delete, cancel, sign, book or give access wait for Send. So do pull requests, questions with several answers and anything with words or files. Turn it off under **Settings > Chat > Follow-ups**.
-- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. Typed words go to the agent and leave the question open.
+- A request shows as it reads now, in the Inbox and in History. After you ask about it, your last question and the agent's answer stay with it. Older versions and messages don't show.
+- Picking an option only selects it. Click it again to clear it, or pick another. Nothing goes out until you press Send, and then you have a few seconds to undo.
+- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. This works on phones too. On desktop and web, typed words go to the agent and leave the question open. On a phone they answer it.
 - A password, key or code an agent asks for has no time limit. The secure card stays open after the agent's turn, through other messages and restarts, until you answer or decline it or the agent takes it back. Your answer wakes the agent. <!-- features: secure-cards -->
 - One card covers every password, code, sign-in, phone approval, unlock and captcha. The same card changes from step to step and shows what the agent is doing. You pick where a value is saved, or use it once. If the agent never says whether a value worked, the card says **Sent, not confirmed** instead of asking again. <!-- features: access-card -->
 - Pick **Quick** in the filter for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->

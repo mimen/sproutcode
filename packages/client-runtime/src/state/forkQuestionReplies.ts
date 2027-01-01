@@ -24,7 +24,7 @@ import {
 } from "./threadRequests.ts";
 
 /** Someone who just emptied a message to retype it is still writing to the thread. */
-const MESSAGE_TYPING_IDLE_MS = 1_500;
+const TYPING_IDLE_MS = 1_500;
 
 const Passed = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Array(Schema.String)));
 const decodePassed = Schema.decodeUnknownOption(Passed);
@@ -47,6 +47,8 @@ export interface QuestionReplyDrafts {
 export interface OpenThreadQuestions extends OpenQuestions {
   readonly composerTaken: boolean;
   readonly sending: ReadonlySet<RuntimeRequestId>;
+  /** Those the user is done with. */
+  readonly done: ReadonlySet<RuntimeRequestId>;
 }
 
 /** What each thread's composer is answering, for clients that keep their state in atoms. */
@@ -64,6 +66,8 @@ export function createForkQuestionReplies(
   );
   const kept = new Map<string, { readonly thread: string; readonly requestId: RuntimeRequestId }>();
   const messageTypedAt = new Map<string, number>();
+  const typingAtom = Atom.family((_threadKey: string) => Atom.make(false).pipe(Atom.keepAlive));
+  const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const resolutions = new WeakMap<ThreadRequestsResolved, ThreadRequestsResolved>();
   let saved = "";
   let loading: Promise<void> | undefined;
@@ -129,8 +133,22 @@ export function createForkQuestionReplies(
     drafts.discard(ref, requestId);
   };
 
+  const noteTyping = (ref: ScopedThreadRef, typing: boolean) => {
+    const key = scopedThreadKey(ref);
+    clearTimeout(typingTimers.get(key));
+    typingTimers.delete(key);
+    registry.set(typingAtom(key), typing);
+    if (!typing) return;
+    // oxlint-disable-next-line effecttsgo/global-timers -- typing is over when nothing more arrives, outside Effect
+    const timer = setTimeout(() => noteTyping(ref, false), TYPING_IDLE_MS);
+    typingTimers.set(key, timer);
+  };
+
   return {
     replyAtom,
+    /** Whether someone is in the middle of typing in the thread's composer, whatever it holds. */
+    typingAtom,
+    noteTyping,
     sentAtom,
     readyAtom,
     load,
@@ -142,8 +160,7 @@ export function createForkQuestionReplies(
     sync: (ref: ScopedThreadRef, open: OpenThreadQuestions) => {
       const { reply, message } = holds(ref);
       const typing =
-        drafts.nowMs() - (messageTypedAt.get(scopedThreadKey(ref)) ?? -Infinity) <
-        MESSAGE_TYPING_IDLE_MS;
+        drafts.nowMs() - (messageTypedAt.get(scopedThreadKey(ref)) ?? -Infinity) < TYPING_IDLE_MS;
       send(ref, { type: "questions", ...open, holds: { reply, message: message || typing } });
     },
     /** False when the composer holds text for something else, which it never lets go of. */
@@ -157,6 +174,7 @@ export function createForkQuestionReplies(
       void send(ref, { type: "clear", ...open }),
 
     noteMessageTyping: (ref: ScopedThreadRef, typing: boolean) => {
+      noteTyping(ref, typing);
       if (typing) messageTypedAt.set(scopedThreadKey(ref), drafts.nowMs());
       else messageTypedAt.delete(scopedThreadKey(ref));
     },
@@ -207,23 +225,33 @@ export function openThreadQuestions(input: {
   readonly requests: readonly ThreadPendingUserInput[];
   readonly reply: QuestionReply;
   readonly sent: ReadonlySet<string>;
-  readonly responding: (requestId: RuntimeRequestId) => boolean;
+  /** Something else is being done to it. */
+  readonly responding?: (requestId: RuntimeRequestId) => boolean;
+  /** Answered or dismissed here, whether or not the server has it. */
+  readonly answered: (requestId: RuntimeRequestId) => boolean;
   /** An approval or an edited queued message has the composer. */
   readonly composerTaken: boolean;
   readonly nowMs: number;
 }) {
   const { ref, reply } = input;
   const { inline, forms } = splitQuestions(input.requests);
-  const awake = inline.filter(
-    (request) => !snoozedQuestionUntil(request.questions[0], input.nowMs),
-  );
   const { attached } = reply;
-  const sending = new Set(
-    [...inline, ...(attached ? [attached] : [])].flatMap(({ requestId }) =>
-      input.responding(requestId) ||
+  const known = [...inline, ...(attached ? [attached] : [])];
+  const done = new Set(
+    known.flatMap(({ requestId }) =>
+      input.answered(requestId) ||
       input.sent.has(userInputDraftKey(ref.environmentId, ref.threadId, requestId))
         ? [requestId]
         : [],
+    ),
+  );
+  const awake = inline.filter(
+    (request) =>
+      !done.has(request.requestId) && !snoozedQuestionUntil(request.questions[0], input.nowMs),
+  );
+  const sending = new Set(
+    known.flatMap(({ requestId }) =>
+      done.has(requestId) || input.responding?.(requestId) ? [requestId] : [],
     ),
   );
   return {
@@ -231,6 +259,7 @@ export function openThreadQuestions(input: {
     awake,
     forms,
     sending,
+    done,
     composerTaken: input.composerTaken || forms.length > 0,
     attached,
     conflict:
@@ -245,6 +274,7 @@ export function openQuestionsKey(open: OpenThreadQuestions): string {
     open.pending.map((request) => [request.requestId, request.questions[0]?.id]),
     open.awake.map((request) => request.requestId),
     [...open.sending],
+    [...open.done],
     open.composerTaken,
   ]);
 }

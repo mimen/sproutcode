@@ -40,6 +40,7 @@ import { PullRequestReviewersScreen } from "./features/pull-requests/PullRequest
 import { PullRequestLabelsScreen } from "./features/pull-requests/PullRequestLabelsScreen";
 import { PullRequestEditScreen } from "./features/pull-requests/PullRequestEditScreen";
 import { PullRequestFilterSearchScreen } from "./features/pull-requests/PullRequestFilterSearchScreen";
+import { forkTaskScreens } from "./features/tasks/forkTaskScreens"; // fork: tasks
 import { IssueAssigneesScreen } from "./features/issues/IssueAssigneesScreen";
 import { IssueEditScreen } from "./features/issues/IssueEditScreen";
 import { IssueLabelsScreen } from "./features/issues/IssueLabelsScreen";
@@ -841,6 +842,9 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: IssueEditScreen,
       options: sheetRoute({ detent: 0.75, androidFit: true }),
     }),
+    // fork: tasks. Reached from Chats, the command palette or a link.
+    ForkTasks: createNativeStackScreen({ ...forkTaskScreens.list, options: pageRoute() }),
+    ForkTask: createNativeStackScreen({ ...forkTaskScreens.task, options: pageRoute() }),
     IssueLabels: createNativeStackScreen({
       screen: IssueLabelsScreen,
       options: SEARCH_SHEET_ROUTE,

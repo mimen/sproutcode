@@ -15,6 +15,7 @@ import { useForkReviewCursor } from "./use-fork-review-cursor";
 import * as Dialog from "../components/ui/Dialog";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { appAtomRegistry } from "./atom-registry";
+import { answersFor, type ForkDrafts } from "./fork-answer-drafts";
 import { refreshForkWaiting } from "./fork-inbox";
 import { withoutReplyMirror } from "./fork-question-replies";
 import { serverEnvironment } from "./server";
@@ -211,5 +212,12 @@ export function forkRequestFields<Choice extends readonly unknown[], Dismissed>(
     onDismissUserInput: async () =>
       selection.canSubmit() ? upstream.onDismissUserInput() : undefined,
   };
-  return { inboxBar, ...instead };
+  return {
+    inboxBar,
+    /** The answer to a question in the conversation, or null while it cannot be sent. */
+    readAnswers: (drafts: ForkDrafts, taskDone: boolean | undefined) =>
+      answersFor(selection, drafts, taskDone),
+    canSubmit: selection.canSubmit,
+    ...instead,
+  };
 }

@@ -5,9 +5,9 @@ import {
   type Answering,
   choiceWithWords,
   followAnswering,
-  isShortContext,
   NOT_ANSWERING,
   openAnswering,
+  letGoOfChoice,
   pickChoice,
   splitChoice,
   stepAnswering,
@@ -54,18 +54,6 @@ it("opens nothing by itself, moves on from what was dealt with, and never drops 
   expect(stepAnswering(chat, all, 1)?.key).toBe("a");
 });
 
-it.each([
-  ["", true],
-  ["The venue holds 700.", true],
-  ["x".repeat(161), false],
-  ["One.\n\nTwo.", false],
-  ["- a list", false],
-  ["See [the plan](plan.pdf)", false],
-  ["See https://example.com", false],
-])("%s is short: %s", (text, short) => {
-  expect(isShortContext(text)).toBe(short);
-});
-
 it("reads a choice and the words sent with it apart again, and leaves typed words whole", () => {
   const options = [{ label: "Email" }, { label: "Stories" }, { label: "Grid, twice" }];
   const both = choiceWithWords(["Email"], "From noon.\n\nNot before.");
@@ -91,6 +79,11 @@ it("a pick can be taken back, and the first typed words take its place unless it
   const both = typeWords(one, pickChoice(one, typed, "Email"), "No rush");
   expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
   expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
+
+  // The phones ask first, since a new pick there also moves the words out of the way.
+  expect(letGoOfChoice(one, email, "Email")).toEqual({});
+  expect(letGoOfChoice(one, email, "Stories")).toBeNull();
+  expect(letGoOfChoice(one, undefined, "Email")).toBeNull();
 
   const several = { ...one, multiSelect: true };
   const checked = pickChoice(several, pickChoice(several, {}, "Email"), "Stories");

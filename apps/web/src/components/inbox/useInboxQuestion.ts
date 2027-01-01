@@ -4,9 +4,8 @@ import {
   type PendingUserInputDraftAnswer,
   resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import { choiceWithWords, sendsOnPick } from "@t3tools/client-runtime/state/fork-answering";
+import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
@@ -23,10 +22,9 @@ import type { PendingUserInput } from "../../session-logic";
 import { inboxThreadRef } from "../../state/forkInbox";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
-import { getClientSettings } from "../../hooks/useSettings";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
-import { pickOption, readPicked, requestHoldsText, writeReply } from "../chat/forkQuestionDrafts";
-import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { pickOption, readPicked, writeReply } from "../chat/forkQuestionDrafts";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import { sendsChoice } from "../chat/useForkThreadAnswers";
 import { isInboxSettling } from "./inboxClicks";
 import { useInboxOutcomes } from "./inboxSession";
@@ -178,14 +176,6 @@ export function useInboxQuestion(input: {
     !files.blocked &&
     (given(shown).holdsWords ||
       (answerable && (given(shown).picked.length > 0 || (!talks && isAnswered(shown)))));
-  const isWholeAnswer = () =>
-    single !== null &&
-    answerable &&
-    !files.blocked &&
-    sendsOnPick(single, {
-      holdsWords: given(shown).holdsWords || (!box.hidden && requestHoldsText(threadRef, request)),
-      onCard: isAnsweredOnCard(single),
-    });
   /** The arrow: a choice, with the words beside it, or the words alone. */
   const submit = () => {
     // The question before may have been answered by the first of two presses.
@@ -212,13 +202,11 @@ export function useInboxQuestion(input: {
     onPick: (_: PendingUserInput, id: string, value: string) => {
       if (id !== shown.id || isInboxSettling(window)) return false;
       pickOption(threadRef, requestId, shown, value);
-      if (readPicked(threadRef, requestId, shown).length === 0) return false;
-      return next !== undefined || (getClientSettings().forkSendOnPick && isWholeAnswer());
+      return next !== undefined && readPicked(threadRef, requestId, shown).length > 0;
     },
     /** A moment after the pick, unless something was typed in between. */
-    onSendPicked: () => {
+    onNext: () => {
       if (next) goTo(next);
-      else if (isWholeAnswer()) submit();
     },
     submit,
     facts,
@@ -234,7 +222,6 @@ export function useInboxQuestion(input: {
     box,
     run,
     onStop: run ? () => void actions.stop(entry, run) : undefined,
-    before: forkInboxBefore(item),
     talks,
     say,
     type,

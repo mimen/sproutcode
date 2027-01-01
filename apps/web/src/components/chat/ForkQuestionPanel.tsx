@@ -2,9 +2,19 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { BanIcon } from "lucide-react";
-import { type ComponentProps, type ComponentType, createContext, use } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  createContext,
+  type CSSProperties,
+  type ReactNode,
+  use,
+  useLayoutEffect,
+  useState,
+} from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { markdownFieldsDirection, markdownProseDirection } from "~/textDirection";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -13,7 +23,6 @@ import ChatMarkdown from "../ChatMarkdown";
 import { CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
-import { skipsChat } from "./forkRequestPlace";
 import { ForkDecisionOption, ForkRequestContext, ForkRequestHeader } from "./ForkDecisionPrompt";
 
 // Upstream's question panel draws these pieces under its own names. Each one looks here for the
@@ -31,6 +40,8 @@ interface ForkQuestion {
   readonly readingContext: boolean;
   /** On the composer, under a heading of its own. */
   readonly bare: boolean;
+  /** What the composer shows under the question itself. The Inbox page has it around the card. */
+  readonly about: ReactNode;
   readonly phone: boolean;
 }
 
@@ -51,6 +62,7 @@ export interface ForkQuestionPlace {
   readonly forkInline?: boolean | undefined;
   readonly forkReadingContext?: boolean | undefined;
   readonly forkBare?: boolean | undefined;
+  readonly forkAbout?: ReactNode;
 }
 
 /** Upstream's panel, told which question it shows and where. */
@@ -70,7 +82,9 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
       .activeQuestion;
   if (!prompt || !question) return <Panel {...props} />;
   const { onToggleOption } = props;
-  // Selecting and submitting are separate actions. The panel moves on only after a true.
+  // Selecting and submitting are separate actions. The panel moves on only after a true, and after
+  // the last question that would send the answers.
+  const isLast = props.questionIndex >= prompt.questions.length - 1;
   const selectOnly = (questionId: string, optionValue: string) => {
     onToggleOption(questionId, optionValue);
     return false;
@@ -89,14 +103,13 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         inline: forkInline,
         readingContext: forkReadingContext,
         bare: forkBare,
+        about: props.forkAbout,
         phone,
       }}
     >
       <Panel
         {...props}
-        onToggleOption={
-          forkInline || (question.forkRevision && !forkBare) ? selectOnly : onToggleOption
-        }
+        onToggleOption={forkInline || (isLast && !forkBare) ? selectOnly : onToggleOption}
       />
     </ForkQuestionContext>
   );
@@ -176,20 +189,58 @@ function ForkQuestionDismiss(props: ComponentProps<typeof ComposerBanner.Dismiss
   );
 }
 
-/** A card in the conversation shows all its options at once. */
+/**
+ * A card in the conversation shows all its options at once. So does the composer, where the group
+ * around them has the limit and what is above the options gives way first.
+ */
 function ForkQuestionScroll(props: ComponentProps<typeof ComposerBanner.Scroll>) {
-  const inline = use(ForkQuestionContext)?.inline === true;
+  const fork = use(ForkQuestionContext);
   return (
-    <ComposerBanner.Scroll {...props} className={cn(props.className, inline && "max-h-none")} />
+    <ComposerBanner.Scroll
+      {...props}
+      className={cn(props.className, (fork?.inline || fork?.about) && "max-h-none")}
+    />
   );
 }
 
 function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
-  const inline = use(ForkQuestionContext)?.inline === true;
+  const fork = use(ForkQuestionContext);
+  if (fork?.about) return <ComposerScrollGroup {...props} />;
   return (
     <ComposerBanner.ScrollGroup
       {...props}
-      className={cn(props.className, inline && "max-h-none")}
+      className={cn(props.className, fork?.inline && "max-h-none")}
+    />
+  );
+}
+
+/** What stays free above the card, so that its header is never cut off. */
+const GAP_ABOVE = 24;
+
+/** As tall as the chat leaves it: a long reply, a terminal or a low window all take from it. */
+function ComposerScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
+  const [group, setGroup] = useState<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the room above the composer is known only to the laid-out DOM
+  useLayoutEffect(() => {
+    const overlay = group?.closest<HTMLElement>("[data-chat-composer-overlay]");
+    const chat = overlay?.parentElement;
+    if (!group || !overlay || !chat) return;
+    const measure = () =>
+      setRoom(chat.clientHeight - (overlay.offsetHeight - group.offsetHeight) - GAP_ABOVE);
+    measure();
+    return observeResize([chat, overlay], measure);
+  }, [group]);
+  return (
+    <ComposerBanner.ScrollGroup
+      {...props}
+      ref={setGroup}
+      className={cn(props.className, "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]")}
+      style={
+        room === null
+          ? undefined
+          : ({ "--fork-card-room": `${Math.max(room, 0)}px` } as CSSProperties)
+      }
     />
   );
 }
@@ -227,14 +278,7 @@ function ForkQuestionMarkdown({
           cwd={cwd}
           threadRef={threadRef}
         />
-        {fork.question.forkContext && !fork.readingContext && skipsChat(fork.question) && (
-          <ChatMarkdown
-            text={fork.question.forkContext}
-            cwd={cwd}
-            threadRef={threadRef}
-            className="text-xs text-muted-foreground"
-          />
-        )}
+        {fork.about}
       </>
     );
   if (fork.readingContext) return null;

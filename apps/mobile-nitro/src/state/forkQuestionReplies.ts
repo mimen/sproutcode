@@ -1,3 +1,4 @@
+import { letGoOfChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { setPendingUserInputCustomAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   createForkQuestionReplies,
@@ -190,15 +191,26 @@ export function mirrorReply(ref: ScopedThreadRef, request: ThreadPendingUserInpu
   };
 }
 
-/** Selects an option. Words and files it replaces are the person's, so they become a message. */
+/** Selects an option, or lets go of a picked one. Words and files it replaces are the person's, so they become a message. */
 export function selectReplyOption(
   ref: ScopedThreadRef,
   request: ThreadPendingUserInput,
   value: string,
 ) {
+  const question = request.questions[0]!;
+  const drafts = appAtomRegistry.get(userInputDraftsAtom);
+  const stored = requestKey(ref, request.requestId);
+  const letGo = letGoOfChoice(question, drafts[stored]?.[question.id], value);
+  if (letGo) {
+    appAtomRegistry.set(userInputDraftsAtom, {
+      ...drafts,
+      [stored]: { ...drafts[stored], [question.id]: letGo },
+    });
+    return;
+  }
   const key = replyDraftKey(ref, replyTo(request));
   moveDraftAttachments(key, threadKey(ref), ref.environmentId);
-  selectUserInputOption(ref, request, request.questions[0]!, value);
+  selectUserInputOption(ref, request, question, value);
   writeComposerDraft(ref, key, "");
 }
 

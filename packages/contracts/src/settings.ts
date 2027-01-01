@@ -464,7 +464,6 @@ const SavedTelemetryTier = Schema.Unknown.pipe(
 );
 
 export const ClientSettingsSchema = Schema.Struct({
-  ...Fork.ClientFields, // fork: inbox
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),

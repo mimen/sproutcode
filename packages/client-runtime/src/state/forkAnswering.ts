@@ -104,31 +104,6 @@ export function followAnswering<R extends Request>(
   return closeAnswering(kept);
 }
 
-/**
- * Whether picking an option is the whole answer, so it can go out at once. Not beside words or files,
- * which may still be changing, and never for a pull request or a choice its agent marked, which need a
- * press of their own. One whose agent did not say waits too.
- */
-export const sendsOnPick = (
-  question: Request["questions"][number],
-  draft: { readonly holdsWords: boolean; readonly onCard: boolean },
-) =>
-  !question.multiSelect &&
-  question.forkFacts?.pullRequest === undefined &&
-  question.forkFacts?.confirm === false &&
-  !draft.holdsWords &&
-  !draft.onCard;
-
-const SHORT_CONTEXT = 160;
-
-/** One plain paragraph that fits beside its question, so the chat need not print it. */
-export function isShortContext(context: string | undefined): boolean {
-  const text = context?.trim() ?? "";
-  return (
-    text.length <= SHORT_CONTEXT && !/[\n|`]|!\[|\]\(|https?:\/\/|^(?:[-*+>#]|\d+[.)])\s/.test(text)
-  );
-}
-
 type ChoiceQuestion = Parameters<typeof togglePendingUserInputOptionSelection>[0];
 
 /** Picks an option, or lets go of it when it was picked. Words already typed stay beside it. */
@@ -149,6 +124,18 @@ export function pickChoice(
     ...(customAnswer === undefined ? {} : { customAnswer }),
     ...(isRepeat || after.length === 0 ? {} : { selectedOptionValues: after }),
   };
+}
+
+/** The draft without the single choice, when `value` is what it holds, or null for a new pick. */
+export function letGoOfChoice(
+  question: ChoiceQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  value: string,
+): PendingUserInputDraftAnswer | null {
+  const [picked] = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  return !question.multiSelect && draft && picked === value
+    ? pickChoice(question, draft, value)
+    : null;
 }
 
 /**

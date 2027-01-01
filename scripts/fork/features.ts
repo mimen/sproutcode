@@ -138,7 +138,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-conversation",
-    does: "A question stays in the conversation where it was asked, and never folds away.",
+    does: "An answered question is a line in the conversation where it was asked, and never folds away.",
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
@@ -151,7 +151,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-web",
-    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
+    does: "A question is read and answered on a card above the composer, which opens by itself, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
@@ -187,6 +187,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
     also: [
+      `${runtime}/state/forkInboxPhone.test.ts`,
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",
     ],
@@ -388,6 +389,18 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "tasks",
+    does: "Bots the user allowed hand over the part only a person can do, and hear what came of it.",
+    labels: ["tasks"],
+    jobs: ["ForkTasks"],
+    tests: [
+      `${server}/provider/AgentContextBudget.test.ts`,
+      realServer,
+      `${server}/forkTasks/ForkTasks.test.ts`,
+      `${runtime}/state/forkTasks.test.ts`,
+    ],
+  },
+  {
     id: "pr-repository",
     does: "An agent in a scratch thread can open a pull request from the checkout it names.",
     labels: ["pr-repository"],
@@ -543,8 +556,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   {
     id: "providers-refresh",
     does: "The provider list still refreshes after a refresh was cut off.",
-    labels: ["live-turn-guard"],
-    paths: /provider\/ProviderRegistry/,
+    labels: [],
     tests: [`${server}/provider/forkProviderRegistryRefresh.test.ts`],
   },
   {

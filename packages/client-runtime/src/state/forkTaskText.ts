@@ -1,0 +1,97 @@
+// oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
+
+import type { ForkTask, ForkTaskError, ForkTaskHandBackReason } from "@t3tools/contracts/forkTasks";
+import { type M, msg } from "gt-i18n";
+
+import { type ForkTaskLength, ofForkTaskKind } from "./forkTasks.ts";
+
+/** Fork: what the Tasks page says, the same on every client. */
+
+/** A kind this app does not know goes by its own name. */
+export const forkTaskKindLabel = (kind: string, m: M) =>
+  ofForkTaskKind(
+    {
+      conversation: m(msg("Conversations")),
+      computer: m(msg("Computer")),
+      errand: m(msg("Errands")),
+      hands: m(msg("Hands-on")),
+    },
+    kind,
+    kind.charAt(0).toUpperCase() + kind.slice(1),
+  );
+
+export const forkTaskLengthLabel = (length: ForkTaskLength, m: M) =>
+  ({
+    any: m(msg("Any length")),
+    "15": m(msg("Up to 15 min")),
+    "30": m(msg("Up to 30 min")),
+    "60": m(msg("Up to 1 hour")),
+    long: m(msg("Over 1 hour")),
+  })[length];
+
+export const FORK_TASK_REASONS: readonly ForkTaskHandBackReason[] = [
+  "agent-can",
+  "user-cannot",
+  "missing",
+  "not-needed",
+];
+export const forkTaskReasonLabel = (reason: ForkTaskHandBackReason, m: M) =>
+  ({
+    "agent-can": m(msg("An agent can do this")),
+    "user-cannot": m(msg("I can’t do this")),
+    missing: m(msg("Something is missing")),
+    "not-needed": m(msg("Not needed")),
+  })[reason];
+
+export function forkTaskMinutesLabel(minutes: number, m: M) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return m(msg`${{ minutes }} min`);
+  return rest === 0 ? m(msg`${{ hours }} h`) : m(msg`${{ hours }} h ${{ minutes: rest }} min`);
+}
+
+/** What the user did with a task, for the list of those they finished with. */
+export const forkTaskEndedLabel = (state: ForkTask["state"], m: M) =>
+  state === "done"
+    ? m(msg("Done"))
+    : state === "handed-back"
+      ? m(msg("Handed back"))
+      : m(msg("Dropped"));
+
+const localDay = (day: string) => {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year!, month! - 1, date!);
+};
+const HALF_YEAR_MS = 183 * 86_400_000;
+/** A calendar day in the reader's own words, with the year once it is no longer plain which one. */
+export function forkTaskDayLabel(day: string, nowMs: number, locale: string | undefined) {
+  const date = localDay(day);
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    ...(Math.abs(date.getTime() - nowMs) < HALF_YEAR_MS ? {} : { year: "numeric" }),
+  }).format(date);
+}
+/** Whether the whole day has gone by where the reader is. */
+export function isForkTaskDayOver(day: string, nowMs: number) {
+  const date = localDay(day);
+  date.setDate(date.getDate() + 1);
+  return date.getTime() <= nowMs;
+}
+
+export const forkTaskErrorLabel = (reason: ForkTaskError["reason"] | undefined, m: M) => {
+  switch (reason) {
+    case "gone":
+      return m(msg("This task no longer exists."));
+    case "changed":
+      return m(msg("This task just changed. Look at it again first."));
+    case "closed":
+      return m(msg("This task is already closed."));
+    case "open":
+      return m(msg("This task is already open."));
+    case "withdrawn":
+      return m(msg("Its bot took this task back."));
+    default:
+      return m(msg("That didn’t go through. Try again."));
+  }
+};

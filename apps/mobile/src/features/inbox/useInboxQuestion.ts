@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -11,11 +10,12 @@ import { useGT } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useProject, useThreadShell } from "../../state/entities";
+import { uploadedFiles } from "../../state/fork-answer-files";
 import { inboxActions } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import { useInboxExchange } from "./InboxTalk";
-import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
+import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 
 export function useWorkspaceRoot(ref: ScopedThreadRef) {
   const thread = useThreadShell(ref);
@@ -100,7 +100,6 @@ export function useInboxQuestion(input: {
     exchange,
     run,
     onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
-    before: forkInboxBefore(item),
     talks,
     submit,
     finish,

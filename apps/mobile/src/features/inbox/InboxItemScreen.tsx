@@ -7,7 +7,7 @@ import type {
   ForkInboxSubject,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import {
-  forkInboxBefore,
+  forkInboxLastExchange,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
@@ -77,8 +77,6 @@ import { InboxFactLine, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
   InboxDraftQuestion,
-  InboxEarlierDrafts,
-  InboxEarlierVersions,
   InboxItemError,
   InboxJumpButton,
   InboxReportLink,
@@ -94,10 +92,9 @@ import {
 } from "./InboxQuestionCard";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
-import { InboxNews, InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
+import { InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
-import { InboxTintedText, isPlainProse } from "./InboxTint";
 import { InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -362,11 +359,10 @@ function useTalk(
   const [open, setOpen] = useState(false);
   const exchange = useInboxExchange(entry, item);
   const run = detail?.talkRun;
-  const shown = exchange.latest.length > 0;
+  const shown = forkInboxLastExchange(item, exchange).length > 0;
   return {
     open: open && shown,
     working: exchange.workingSince !== null,
-    before: item && forkInboxBefore(item),
     onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
     /** The bot has the words now, so the box is empty for the next ones. */
     say: (key: string, words: string, attachments: ForkInboxPreparedReply["attachments"]) => {
@@ -395,32 +391,16 @@ type Talk = ReturnType<typeof useTalk>;
 const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkItem | null) =>
   inboxMessageDraftKey(about ? talkAbout(entry, about) : forkInboxVersionId(entry));
 
-/** The brief, with the words tinted that its bot changed since the user last wrote about it. */
 function Brief(props: {
   readonly text: string;
-  readonly before: Talk["before"];
   readonly environmentId: ForkInboxEntry["environmentId"];
   readonly threadId: ForkInboxEntry["threadId"];
   readonly workspaceRoot: string | null;
 }) {
-  const { text, before, ...place } = props;
+  const { text, ...place } = props;
   return (
     <View className="px-1 pb-3.5">
-      {before && isPlainProse(text) ? (
-        <InboxTintedText before={before.context} text={text} className="text-base" />
-      ) : (
-        <QuestionMarkdown value={text} {...place} />
-      )}
-    </View>
-  );
-}
-
-/** Whose news it is goes first, then the dates. */
-function TalkFacts(props: { readonly before: Talk["before"]; readonly children: ReactNode }) {
-  return (
-    <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
-      {props.before ? <InboxNews news="changed" /> : null}
-      {props.children}
+      <QuestionMarkdown value={text} {...place} />
     </View>
   );
 }
@@ -539,7 +519,7 @@ function QuestionItem(
       talk={openTime ? undefined : talk}
       facts={
         <FactsAndReport report={forkInboxBriefingOf(detail, entry)}>
-          <TalkFacts before={talk.before}>
+          <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
             {calendar ? (
               <View className="flex-row items-center gap-1.5">
                 <SymbolView name="clock" size={13} tintColorClassName="accent-foreground-muted" />
@@ -553,7 +533,7 @@ function QuestionItem(
               facts={single ? facts : undefined}
               nowMs={nowMs}
             />
-          </TalkFacts>
+          </View>
         </FactsAndReport>
       }
       renderReply={(onHeight) =>
@@ -590,7 +570,7 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {text ? <Brief text={text} before={talk.before} {...question.place} /> : null}
+      {text ? <Brief text={text} {...question.place} /> : null}
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
@@ -691,7 +671,6 @@ function QuestionItem(
           />
         </View>
       ) : null}
-      <InboxEarlierVersions item={item} bot={bot} nowMs={nowMs} />
       {stopped ? (
         <AppText textRole="footnote" className="px-1 pt-3 text-foreground-muted">
           {gt`This question can no longer be answered here. Open the thread.`}
@@ -733,11 +712,7 @@ function OtherItem(
     <Framed
       {...props}
       talk={talk}
-      facts={
-        <TalkFacts before={talk.before}>
-          <InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />
-        </TalkFacts>
-      }
+      facts={<InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />}
       renderReply={(onHeight) => (
         <InboxMessageReply
           entry={entry}
@@ -756,7 +731,6 @@ function OtherItem(
       {context?.trim() ? (
         <Brief
           text={context}
-          before={asks ? null : talk.before}
           environmentId={environmentId}
           threadId={threadId}
           workspaceRoot={workspaceRoot}
@@ -779,7 +753,6 @@ function OtherItem(
           environmentId={environmentId}
           projectedItem={projected(draft)}
           page={{
-            before: talk.before?.text ?? null,
             held: talk.working,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
@@ -808,7 +781,6 @@ function OtherItem(
           />
         </View>
       )}
-      {draft ? <InboxEarlierDrafts item={draft} bot={bot} nowMs={nowMs} /> : null}
     </Framed>
   );
 }

@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+import { ForkComposerRequestsContext } from "./forkComposerRequests";
 import type { ThreadTimeline } from "./ThreadTimeline";
 import { type ForkQuestions, ForkQuestionsContext, useReleasingReply } from "./useForkQuestions";
 
@@ -8,7 +9,7 @@ type ReplyToResponse = NonNullable<TimelineProps["onReplyToResponse"]>;
 
 const ignoreReply: ReplyToResponse = () => false;
 
-/** The conversation with its question cards. `timeline` is upstream's, so its import stays as is. */
+/** The conversation without the questions the composer shows. `timeline` is upstream's, so its import stays as is. */
 export function ForkThreadTimeline({
   timeline: Timeline,
   questions,
@@ -38,7 +39,12 @@ export function ForkThreadTimeline({
         onDismiss: onDismissQuestion,
       }}
     >
-      <Timeline {...props} {...(onReplyToResponse ? { onReplyToResponse: replyToResponse } : {})} />
+      <ForkComposerRequestsContext value={questions.onComposerIds}>
+        <Timeline
+          {...props}
+          {...(onReplyToResponse ? { onReplyToResponse: replyToResponse } : {})}
+        />
+      </ForkComposerRequestsContext>
     </ForkQuestionsContext>
   );
 }

@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxUndoesIn } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { useIsFocused } from "@react-navigation/native";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
@@ -11,11 +13,31 @@ import { inboxNoticeAtom, inboxSession, undoInboxAnswer } from "../../state/fork
 import { useInboxNavigation } from "./useInboxNavigation";
 
 const NOTICE_MS = 8_000;
+/** The conversations in front of the user, each of which shows the line itself. */
+const inThreadAtom = Atom.make(0).pipe(Atom.keepAlive);
+
+/** Shows the line above a conversation's composer, and in the list beside it no more. */
+export function InboxThreadToast() {
+  const isFocused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the list beside a conversation is another screen, which only learns from here that this one is in front
+  useEffect(() => {
+    if (!isFocused) return;
+    appAtomRegistry.update(inThreadAtom, (count) => count + 1);
+    return () => appAtomRegistry.update(inThreadAtom, (count) => count - 1);
+  }, [isFocused]);
+  return <InboxToast />;
+}
+
+/** The list's own line, for as long as no conversation beside it shows one. */
+export function InboxListToast({ bottom }: { readonly bottom: number }) {
+  return useAtomValue(inThreadAtom) > 0 ? null : <InboxToast bottom={bottom} />;
+}
 const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
 /** The last answer with its Undo, or else what the Inbox last had to say. */
 export function InboxToast(props: {
-  readonly bottom: number;
+  /** Left out where it takes its place among other things, as above a thread's composer. */
+  readonly bottom?: number;
   /** The report that is open. A question answered in it comes back in it. */
   readonly reading?: ForkInboxBriefingEntry | undefined;
   /** Sits over it, wherever it ends. */
@@ -53,7 +75,11 @@ export function InboxToast(props: {
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }}
+      style={
+        props.bottom === undefined
+          ? { paddingHorizontal: 26, paddingBottom: 8, gap: 8 }
+          : { position: "absolute", left: 26, right: 26, bottom: props.bottom, gap: 8 }
+      }
     >
       {props.above}
       {undoes ? (

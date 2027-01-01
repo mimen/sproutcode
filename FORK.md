@@ -47,21 +47,21 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | --- | --- |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts` | inbox: verify direct exposure of T3 questions; live-turn-guard: the upstream steering test expects rejected user steers to remain pending |
 | `apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts` | questions-button: normalize /q and /squeeze for Codex turns and steers; bots: `t3_code_bot_NN` turn/start entries; live-turn-guard: keep rejected user steers pending and bound app-server control/steer/rollback/fork RPCs with `withAppServerDeadline` |
-| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks; inbox: index sending a choice when it is picked |
+| `apps/web/src/components/settings/settingsSearch.ts` | bots: the `/settings/bots` page path, label, nav entry and scope, and its search entries; branding: index sidebar artwork; text-generation-fallbacks: index text generation fallbacks |
 | `apps/web/src/components/AppSidebarLayout.tsx` | branding: match the sidebar toggle contrast to the landscape; inbox: the undo key takes back an answer shown as just sent before the last thread action |
 | `apps/web/src/components/settings/AppearanceSettingsPanel.tsx` | branding: offer automatic and fixed day and night headers |
 | `apps/web/src/components/SidebarStageBackdrop.tsx` | branding: re-export SproutLandscape as SidebarStageBackdrop for local time or a fixed preference |
-| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation; inbox: the row and reset of sending a choice when it is picked |
+| `apps/web/src/components/settings/SettingsPanels.tsx` | branding: show fork attribution in About and label the sidebar header setting; text-generation-fallbacks: render `ForkTextGenerationFallbacksRow` in Text generation |
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
-| `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts` |
+| `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` |
 | `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results; settle-command: offers `/settle` |
 | `apps/mobile-nitro/src/state/preferences.logic.ts` | bots: keep or dismiss bot suggestions on the device |
-| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
+| `apps/mobile/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today; tasks: open Tasks |
 | `apps/mobile/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile/src/features/threads/ComposerCommandPopover.tsx` | bots: show bot icons on @ results |
 | `apps/web/src/components/CommandPalette.logic.ts` | bots: search bot names and teams, with @ for bots only |
@@ -77,9 +77,9 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/native/T3ComposerEditor.native.tsx` | bots: resolve bot references in native composer chips |
 | `apps/mobile-nitro/src/state/preferences.logic.test.ts` | bots: verify persistence of kept and dismissed suggestions |
 | `apps/mobile/src/components/ComposerEditor.ios.test.tsx` | bots: isolate native editor fixtures from the bot lookup |
-| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; secure-cards: delivers a card's answer as a message after the turn; access-card: presses, and when a decline is known |
+| `evals/mcp-tool-use/run.ts` | comma-drafts: exercise the Comma toolkit in MCP tool use evals; inbox: grade fields inside a list; secure-cards: delivers a card's answer as a message after the turn; access-card: presses, and when a decline is known; tasks: load the user task tools |
 | `apps/mobile/src/features/threads/QuestionAttachments.tsx` | inbox: scope answers and attachments to the displayed request, including reported tasks |
-| `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show decision context, authors and revision times |
+| `apps/mobile/src/features/threads/thread-work-log.tsx` | inbox: show a question's answer and its context |
 | `apps/mobile/src/components/ui/AppSymbol.android.tsx` | questions-button: squeeze droplet; inbox: map task, sign-in, mail and reply symbols for Android, and those in `forkInboxSymbols.ts` |
 | `apps/mobile-nitro/src/routes.ts` | inbox: the Inbox's routes, the choice a picture gallery is for, and the decision a search result opens at; inbox: `forkLands` on the pull request route; today: Today view and return from linked requests |
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |
@@ -99,7 +99,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/state/composerDrafts.ts` | inbox: a removed environment takes its unsent replies with it |
 | `apps/mobile-nitro/src/state/threadRun.ts` | inbox: the composer edits the attached reply's draft |
 | `apps/mobile-nitro/src/features/home/HomeScreen.tsx` | inbox: a row on top of Chats opens the Inbox, and threads show its counts; bots: `useForkHomeSections` puts Needs you and Bots above the threads; today: open Today from Chats |
-| `packages/shared/src/t3McpToolPresentation.ts` | inbox: name question tools; bots: `t3_bot_status` and `t3_thread_move_project` copy |
+| `packages/shared/src/t3McpToolPresentation.ts` | inbox: name question tools; bots: `t3_bot_status` and `t3_thread_move_project` copy; tasks: names the user task tools |
 | `packages/provider-core/src/server/orchestrationInstructions.ts` | inbox: route human decisions to shared tools and show the ACP question format; split out the Inbox rules under Codex's per-entry cap via `forkWithInboxInstructions` |
 | `packages/provider-pi/src/server/mcpExtensionSource.test.ts` | inbox: compare the delegation section, which follows the inbox rules |
 | `packages/contracts/src/terminal.ts` | inbox: bind a terminal launch to the reviewed request and revision |
@@ -110,23 +110,24 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/features/terminal/ThreadTerminalScreen.tsx` | inbox: display the dedicated session for a reviewed access action |
 | `apps/server/src/orchestration-v2/ProviderSessionManager.ts` | inbox: validate the live tool credential for the requesting thread and re-issue drifted credentials via `forkMcpCredential.ts` on warm session reuse |
 | `apps/server/src/orchestration-v2/ProviderSessionManager.test.ts` | inbox: verify active, stale, and post-provider-switch credentials |
+| `packages/client-runtime/src/rpc/client.ts` | tasks: `fork.tasks.subscribe` is a subscription |
 | `packages/client-runtime/src/state/threadRequests.ts` | inbox: select an asynchronous question without blocking chat |
 | `apps/web/src/components/chat/usePendingThreadRequests.ts` | inbox: the composer answers the request that is open, and sends and dismisses through the Inbox's session |
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
 | `apps/web/src/components/chat/ThreadDetailsCard.tsx` | inbox: draws `forkBelow`, the Requests box, after the inline card |
 | `apps/web/src/components/chat/ThreadDetailsPanel.tsx` | inbox: passes the thread's open requests to the box under its card |
-| `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
-| `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today |
+| `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today; tasks: open Tasks |
+| `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions and the message before an open one visible in folds |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open requests to the conversation, the composer and the Requests box, give the composer back for what only a message can carry, run the key for the first request, and let Escape leave a request before it stops the agent; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
 | `apps/server/testkit/story/Runner.ts` | bots: `forkBots` runs `ForkBotRetryReactor` in a story and rebuilds it on a restart; title-drift: `forkTitleModel` answers the title check |
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
-| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own; secure-cards: the answer's message stays behind its card |
+| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers in the order the answers arrived, but not an open question, which only the composer shows; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
-| `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
-| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
+| `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts`; only a provider's form is sent from here, a question goes through the Inbox's session |
+| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer, and a form that takes the composer's place waits until typing stops; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
 | `apps/mobile/src/features/threads/floating-working-control.tsx` | inbox: an arrow on the pill that goes to a question off screen |
 | `apps/mobile/src/features/threads/floating-working-status.ts` | inbox: an arrow on the pill that goes to a question off screen |
 | `apps/mobile/src/features/threads/PendingUserInputCard.tsx` | inbox: render the decision context; inbox: option pictures |
@@ -188,7 +189,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/auth/PairingRouteSurface.tsx` | pairing-hash: submits a pairing token that arrives by hashchange (dada3d110b) |
 | `apps/web/src/routes/_chat.index.tsx` | bots: a launch onto the index opens the Chief of staff thread before any draft starts |
 | `apps/web/src/state/shell.ts` | bots: `catalogIsComplete` exported, so the launch to the Chief of staff waits for a complete catalog |
-| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx` | inbox: questions are cards in the conversation, answered from `ForkReplyComposer`; the pill above the composer goes to one off screen; settle-command: runs `/settle` |
+| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx` | inbox: questions are cards in the conversation, answered from `ForkReplyComposer`; the pill above the composer goes to one off screen, and `ForkThreadInbox` there undoes an answer; settle-command: runs `/settle` |
 | `apps/web/src/components/Sidebar.tsx` | bots: `forkSections` takes bots the user has not messaged out of the lists and puts a Needs you section on top, Bot menu dispatch; bots: a bot the user messages joins the thread lists as an ordinary row until its chat is settled. Inbox: keep the global links and request count under search; no-project-label: no-project threads get no display name, and their title joins the time's line; flat-settled: omit group outlines in Settled |
 | `apps/web/src/components/Icons.tsx` | comma-drafts: iMessage and Gmail service marks for draft cards |
 | `vite.config.ts` | mock-allowlist: fork tests written before upstream banned mocks are exempt via `scripts/fork/legacy-mock-soup-allowlist.json`; port them to Story and shrink that list |
@@ -198,7 +199,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/threads/thread-list-items.tsx` | compact-status: `ThreadRowStatus` drops its words in the icon-only form; no-project-label: no icon or name for a thread without a project; bots: a bot in Chats keeps its icon; owner-item: the Owner item draws the owning bots; pin-chip: a pinned group's heading carries the pin, not its rows; collab: an Owners submenu in the thread menu; title-drift: tints an out-of-date title and puts the mark right after it |
 | `apps/mobile-nitro/src/features/home/ThreadListRow.tsx` | compact-status: the status drops its words in the icon-only form; inbox: carry the search match to the thread; no-project-label: no icon or name for a thread without a project; bots: a bot among the threads keeps its icon; owner-item: both cards draw the owning bots; pin-chip: rows in a group draw no pin; collab: an Owners submenu in the thread menu; title-drift: tints an out-of-date title and puts the mark right after it |
 | `apps/mobile-nitro/src/features/home/ThreadRowLines.tsx` | bots: a bot among the threads keeps its icon; owner-item: the Owner item draws the owning bots; title-drift: draws the mark right after the title |
-| `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats |
+| `apps/mobile/src/features/home/HomeScreen.tsx` | inbox: `ForkInboxLink` where the Inbox has no tab, and thread counts from its list; bots-tab: `useForkBotsTabProps` filters the list to the tab it is drawn in; bots-tab: on Bots, `useForkBotsTab` swaps in the bot tree, the usual bots above it, row renderer, and the frame that indents owned rows and leads search rows with their bot; bots: `useForkNeedsYou` lifts threads waiting on the user into a section on top of Chats; tasks: `ForkInboxLink` also leads to Tasks, on iOS too |
 | `apps/web/src/components/threadActionMenu.logic.ts` | bots: Bot submenu splice and menu ids |
 | `apps/server/src/mcp/toolkits/thread/tools.ts` | bots: `set_bot`, `clear_bot`, `deprioritize`, and `reprioritize` actions with a `botId` input; `t3_bot_status` in the toolkit; fleet-search: `t3_thread_search` description, `picker` source, and `author` on hits; bots: `set_owner` and `clear_owner` organize actions; inbox: register scoped decision tools; collab: `add_owner` and `remove_owner` |
 | `apps/server/src/mcp/toolkits/orchestrator/tools.ts` | bots: add `inbox` to the `t3_thread_send` description; scheduled-task-gate-script: add `gateScript` to the `schedule_task` description, both via `forkToolDescriptions.ts`; secure-cards: a card has no time limit; its text is in `forkToolDescriptions.ts`; access-card: `request_secret` text for presses and steps |
@@ -209,11 +210,11 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: the open request sits on the composer, a reply that cannot be sent is held, and a button opens the first request; settle-command: runs `/settle`; access-card: pasted keys fill `ForkAccessCard` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
-| `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting; text-generation-fallbacks: `forkTextGenerationFallbacks` server setting; inbox: the client setting that sends a choice when it is picked |
-| `apps/server/src/auth/RpcAuthorization.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` read scope; inbox: `fork.inbox.*` read scope; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; inbox: a `terminalWrite` carrying `forkInboxAction` also needs operate |
+| `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting; text-generation-fallbacks: `forkTextGenerationFallbacks` server setting |
+| `apps/server/src/auth/RpcAuthorization.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` read scope; inbox: `fork.inbox.*` read scope; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; inbox: a `terminalWrite` carrying `forkInboxAction` also needs operate; tasks: `fork.tasks.*` scopes |
 | `apps/server/benchmarks/WireTransferBenchmarkLayers.integration.ts` | device-sender: carried upstream #20112, drop on merge |
 | `apps/server/src/orchestration-v2/ProjectionControlReads.test.ts` | inbox: `ownsMcpCredential` in the session mock |
-| `apps/server/src/observability/RpcInstrumentation.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` instrumentation entries; inbox: `fork.inbox.*`; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
+| `apps/server/src/observability/RpcInstrumentation.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` instrumentation entries; inbox: `fork.inbox.*`; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history`; tasks: `fork.tasks.*` groups |
 | `apps/server/src/orchestration-v2/ProjectionStore.ts` | inbox: read pending report IDs to avoid duplicate promotions; bots: `thread.bot-set` keeps `updatedAt`; shells copy `botId` and `botReport` without its queue items, and derive `latestRunAgentSent` in memory and in SQL; bots: shells copy `ownerBotThreadId`; bots: shells copy `botReply`; bots: shells copy `botChatAt`; bots: shells copy `botLimit`; bots: `UsageLimitRecoveryWorker` candidates leave out bot threads; collab: shells carry `coOwnerBotThreadIds`; inbox-updates: deleting a thread also removes the files its updates show; secure-cards: a thread shows its open card after the run, and does not settle itself; inbox: `inboxStamp`, which moves when a request in the Inbox does |
 | `apps/server/src/relay/AgentAwarenessRelay.test.ts` | urgent-picker-push: verify which waits reach the relay |
 | `apps/server/src/relay/AgentAwarenessRelay.ts` | bots: `thread.bot-set` raises no awareness; urgent-picker-push: pickers pass `forkGatePickerPush` before publishing; reads `ThreadManagementService` through `Effect.serviceOption` |
@@ -231,7 +232,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/provider-muse/src/server/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
 | `packages/provider-opencode/src/server/adapter.ts` | bots: carries `botInstructions` into the system prompt |
 | `packages/provider-opencode/src/server/v2/adapter.ts` | bots: passes `botInstructions` to runtime instructions |
-| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export shared decision links and the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; bots: `./state/fork-running`, what runs now and the bot behind it; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-inbox-filter`, how the Inbox is filtered, grouped and sorted; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views; inbox-updates: `./state/fork-inbox-updates`, where updates go and what a choice did; inbox-updates: `./state/fork-inbox-stream`, requests and updates as one list; access-card: exports `forkAccessCard.ts` |
+| `packages/client-runtime/package.json` | bots: `./state/fork-bots` subpath export; inbox: export the list rules, `./state/fork-inbox-list`; bots: `./state/fork-bots-section` subpath export, the bots section logic web and mobile share; bots: `./state/fork-running`, what runs now and the bot behind it; inbox: `./state/fork-inbox-{actions,atoms,phone,session,text}`, the Inbox logic web and both phone apps share; inbox: `./state/fork-inbox-{briefings,requests}`, what the Reports section and a report's requests do on every client; inbox: `./state/fork-inbox-filter`, how the Inbox is filtered, grouped and sorted; inbox: `./state/fork-calendar*` and `./state/fork-times`; today: export the shared briefing views; inbox-updates: `./state/fork-inbox-updates`, where updates go and what a choice did; inbox-updates: `./state/fork-inbox-stream`, requests and updates as one list; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` and `forkTaskText.ts` |
 | `packages/client-runtime/src/state/models.ts` | bots: `botId`, `botReport`, and `latestRunAgentSent` on thread shells; bots: shells carry `botReply`; bots: shells carry `ownerBotThreadId`; bots: shells carry `botChatAt`; bots: shells carry `botLimit`; collab: `coOwnerBotThreadIds` on thread shells |
 | `packages/client-runtime/src/state/orchestrationV2Projection.ts` | bots: applies `thread.bot-set` |
 | `packages/client-runtime/src/operations/commands.ts` | bots: give `forkCommands.ts` upstream's own sender; inbox: `startTurn` passes `forkInboxTalk` and `forkBotResolutions`, `respondToThreadUserInput` passes `forkOffer` and `forkRevision` |
@@ -243,7 +244,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/ChatHeader.tsx` | bots: renders the bot breadcrumb; bots: an owned thread's header names its owning bot; title-drift: tints an out-of-date title and puts the mark beside it |
 | `apps/web/src/components/CommandPaletteThreadActions.tsx` | bots: leaves the Bot submenu out of the palette, where a bare bot name read like a jump to that bot |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx` | bots: the Bots nav icon |
-| `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today |
+| `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today; tasks: generated route for /bots/tasks |
 | `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer |
 | `apps/web/src/contextMenuFallback.ts` | bots: `bot` icon for the Bot submenu |
 | `apps/web/src/hooks/useThreadActionMenu.ts` | bots: Bot submenu state and dispatch; bots: the bot menu lists a bot's owned threads |
@@ -255,8 +256,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/settings/SidebarRowLayoutRow.tsx` | owner-item, pin-chip: icons for the Collaborators and Pin items |
 | `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx` | audio-seek: check the scrubber as recording duration becomes known |
 | `apps/web/src/components/files/AudioPreview.tsx` | audio-seek: the inline audio chip renders the fork scrubber between its name and its time |
-| `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to answers and linked work across history pages, and to the request that was opened |
-| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put replaced decisions and a bot's opened items in the chat |
+| `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to the request that was opened, also on an earlier history page, and leave out open questions, which the composer shows |
+| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put questions in the chat at the moment they were over, and a bot's opened items |
 | `apps/mobile/eas.json` | mobile-channel: the `fork` build and submit profiles |
 | `apps/mobile/app.config.ts` | mobile-channel: an `APP_VARIANT=fork` with its own name, bundle id, Apple team and Expo project (identity in `app.config.fork.ts`); issue #4 |
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |
@@ -264,14 +265,14 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/messageSearchIndex.ts` | fleet-search: the index holds messages agents send in; exports foldedMessageSearchText; fleet-search: archived threads stay in the index, and `searchableThreadCondition` takes `includeArchived` |
 | `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations; bots: ensure fork-owned projection indexes via `forkSqliteIndexes.ts`; inbox-updates: the same call creates the fork-owned table `fork_update_contents` |
 | `apps/server/src/persistence/Migrations/069_ThreadMessageSearch.test.ts` | fleet-search: expects sent-in notices indexed |
-| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit; strict-thread-target: `refusesUnknownKeys` marks the tools in `forkStrictTools.ts` strict as every toolkit registers |
-| `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator |
+| `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit; strict-thread-target: `refusesUnknownKeys` marks the tools in `forkStrictTools.ts` strict as every toolkit registers; tasks: registers the user task tools |
+| `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator; tasks: `ForkTasks` layer, shared by /mcp and the WebSocket |
 | `apps/server/src/provider/AgentContextBudget.test.ts` | bots: adds the fork's bytes from `forkAgentContextBudget.ts` to upstream's budget, change them there when fork instructions or tools change; inbox: `t3_ask_user` loads up front |
-| `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate |
+| `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; tasks: guards `fork.tasks.act` |
 | `packages/client-runtime/src/state/server.ts` | comma-drafts: adds the commands of `forkCommaDraftCommand.ts` |
 | `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question; secure-cards: the answer's message stays behind its card; access-card: an access card's preview is its own line |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
-| `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible, and link delayed replies to visible requests; secure-cards: the answer's message stays behind its card |
+| `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: leave out the message of an answer whose question is loaded; secure-cards: the answer's message stays behind its card |
 | `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow`; access-card: draws `ForkAccessCard` for secret requests |
 | `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision; access-card: draws `ForkAccessCard` for secret requests |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |
@@ -282,6 +283,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/features/thread/AgentRequestCards.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: `SecretRequestCard` is exported and takes the header of an Inbox page; access-card: draws `ForkAccessCard` for secret requests |
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.ts` | new-thread-notify: fork-owned. A new top-level thread with no bot queues `New thread: <id> · <title>` to the thread named by `forkNewThreadNotifyThreadId`, once per thread |
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.test.ts` | new-thread-notify: fork-owned. Which threads are announced, and that a replayed event log sends nothing more |
+| `apps/mobile/src/components/ComposerSurface.tsx` | inbox: the glass behind the composer starts anew when the phone turns dark or light. Taller glass, as under a reply's bar, otherwise keeps its old look. Drop it once expo-glass-effect redraws by itself |
 | `apps/mobile/src/features/threads/ThreadComposer.tsx` | questions-button: shows question and squeeze shortcuts beside attach; inbox: `forkReply` makes the draft an answer to a question; settle-command: runs `/settle` |
 | `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx` | one-shot: draws `ForkOneShotToggle` and adds its record to the first message |
 | `apps/mobile/src/features/threads/ThreadInlineFilePreview.tsx` | audio-seek: the progress bar is `ForkAudioSeek`, draggable to seek |
@@ -330,7 +332,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/navigation/detailScreens.tsx` | inbox: registers the Inbox's four screens; today: register the briefing screen |
 | `apps/mobile-nitro/src/navigation/rootNavigation.ts` | inbox: where an Inbox link and an undone answer open; today: route links to Today |
 | `apps/mobile/src/App.tsx` | inbox: `installForkInboxDelivery` sends saved answers |
-| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing |
+| `apps/mobile/src/Stack.tsx` | inbox: the Inbox's five routes; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks` |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
 | `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |
@@ -486,7 +488,6 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/pullRequest/PullRequestService.ts` | inbox: bound `serveHeld` and `summary` stale fallbacks to `STALE_DETAIL_WINDOW` and publish `stateChanges` after `runAction` via `forkPullRequestReliability.ts` |
 | `apps/server/src/terminal/Manager.ts` | live-turn-guard: interruptibly flush unpersisted history on shutdown via `forkTerminalReliability.ts` and advance `snapshotFloor` on `cleared` |
 | `apps/server/src/usage/UsageLimitSources.ts` | bots: exclude Claude `monthly_spend` and Codex `individual` from `hubPoolResetAt` and add optional origin-scoped `refreshOrigin` for `layerResetFallback` via `forkUsageLimitSources.ts` |
-| `apps/server/src/provider/ProviderRegistry.ts` | live-turn-guard: mask interruption around the shared refresh claim and launch, restoring it inside the detached work |
 | `apps/server/src/orchestration-v2/StepRetention.ts` | live-turn-guard: track compacted output watermarks per `(thread_id, provider_thread_id)` with `(ordinal, turn_item_id)` pagination via `forkStepRetention.ts` |
 | `apps/server/src/orchestration-v2/ProjectionMaintenance.ts` | live-turn-guard: delete all per-provider-thread `expired-output` marks on purge via `forkDeleteExpiredOutputMarks`; inbox-updates: deleting a thread purges `fork_update_contents`; a projection rebuild must leave that table alone, since no event holds its rows |
 | `apps/server/src/workflows/WorkflowAgentThreads.ts` | live-turn-guard: treat deleted local workflow threads as stopped and follow moved local project IDs via `forkWorkflowReliability.ts` |

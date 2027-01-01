@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
-  type ForkInboxEntry,
   forkInboxEntryId,
   forkInboxTalkId,
   forkInboxVersionId,
@@ -14,13 +13,15 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
-  forkInboxLabel,
+  forkThreadEntry,
+  forkThreadQuestionItem,
+} from "@t3tools/client-runtime/state/fork-thread-answers";
+import {
   questionAnswerModel,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import { useEffect } from "react";
@@ -56,39 +57,9 @@ function selectForkOpenQuestions(projection: ThreadStructure | null) {
 export const sendsChoice = (question: PendingUserInput["questions"][number]) =>
   question.forkFacts?.pullRequest === undefined;
 
-/** What the server's list calls it, for a request the list does not have yet. */
-const categoryOf = (question: PendingUserInput["questions"][number] | undefined) =>
-  question?.forkSignInInstanceId
-    ? "access"
-    : question?.forkTask
-      ? "task"
-      : question?.forkFacts?.pullRequest
-        ? "code"
-        : question?.forkCalendar
-          ? "date"
-          : "decision";
-
 /** A thread's question as its Inbox entry, whether or not the list has been read yet. */
-function entryOf(threadRef: ScopedThreadRef, request: PendingUserInput): ForkInboxEntry {
-  const { environmentId, threadId } = threadRef;
-  const key = request.requestId;
-  const row = readForkInboxRow({ environmentId, threadId, key });
-  return {
-    type: "question",
-    title: request.questions[0]?.forkFacts?.title ?? forkInboxLabel(request) ?? "",
-    category: categoryOf(request.questions[0]),
-    botId: forkInboxThreadSource(threadId),
-    createdAt: request.createdAt,
-    ...row,
-    environmentId,
-    threadId,
-    key,
-    // The list can be a version behind. A bot's reported item has none there, only another key.
-    ...(row && "reported" in row && row.reported
-      ? {}
-      : { version: String(request.questions[0]?.forkRevision ?? "") }),
-  };
-}
+const entryOf = (threadRef: ScopedThreadRef, request: PendingUserInput) =>
+  forkThreadEntry(threadRef, request, readForkInboxRow({ ...threadRef, key: request.requestId }));
 
 /**
  * Answers a thread's questions the way the Inbox does: what is sent leaves the open ones now, can be
@@ -111,15 +82,7 @@ export function useForkThreadAnswers(input: {
     items.find((item) => item.requestId === requestId);
   /** An old question can be open while the page of history it is on is not loaded. */
   const itemOf = (request: PendingUserInput) =>
-    loadedItem(request.requestId) ??
-    ({
-      type: "user_input_request",
-      threadId: threadRef?.threadId,
-      requestId: request.requestId,
-      responseMode: "message",
-      status: "waiting",
-      questions: request.questions,
-    } as unknown as ForkInboxQuestionItem);
+    loadedItem(request.requestId) ?? forkThreadQuestionItem(threadRef!, request);
   const versionOf = (request: PendingUserInput) =>
     threadRef ? forkInboxVersionId(entryOf(threadRef, request)) : "";
   const talkIdOf = (request: PendingUserInput) =>
@@ -179,6 +142,7 @@ export function useForkThreadAnswers(input: {
   }, [news, see]);
 
   return {
+    itemOf,
     exchangeOf,
     /** What the agent did with the user's words, until the user looks. */
     newsOf: (request: PendingUserInput) => loadedItem(request.requestId)?.forkTalk?.news,
@@ -193,6 +157,19 @@ export function useForkThreadAnswers(input: {
       (isGone(request.requestId) ? ("answer" as const) : null),
     isHeld: (request: PendingUserInput) =>
       session.pending.some(({ closes, held }) => held && closes.includes(versionOf(request))),
+    /** When the user answered or dismissed each request on this device: its id, a tab and the time. */
+    pressed: [...session.submitted.values()]
+      .filter(({ about }) => {
+        const open = inline.find(({ requestId }) => requestId === about.key);
+        return (
+          about.threadId === threadRef?.threadId &&
+          about.environmentId === threadRef.environmentId &&
+          // One that is open again, or in another version, is not over.
+          (!open || session.submitted.has(versionOf(open)))
+        );
+      })
+      .map(({ about, at }) => `${about.key}\t${at}`)
+      .join("\n"),
     /** The answer as it was given here, before the server shows it. */
     answerOf: (request: PendingUserInput) =>
       Object.values(session.submitted.get(versionOf(request))?.answers ?? {})

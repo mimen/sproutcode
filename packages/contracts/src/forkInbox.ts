@@ -221,6 +221,14 @@ export const isForkInboxAnswer = (message: { readonly id: string }) =>
 
 type Asked = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["questions"][number];
 
+/** Its content and its buttons are on a card in the chat. Any other question is on the composer. */
+export const isAnsweredOnCard = (
+  question: Pick<Asked, "forkTask" | "forkSignInInstanceId" | "forkCalendar">,
+) =>
+  question.forkTask === true ||
+  question.forkSignInInstanceId !== undefined ||
+  question.forkCalendar !== undefined;
+
 /**
  * What a request asked over time, oldest first. Other words in the question or on its options make
  * another decision. Any other change belongs to the one it was made to.
@@ -249,10 +257,6 @@ const isSameDecision = (a: Asked, b: Asked) =>
   a.question === b.question &&
   a.options.length === b.options.length &&
   a.options.every(({ label }, at) => label === b.options[at]!.label);
-
-/** The row of a version that another decision replaced. The current one keeps the request's own. */
-export const forkReplacedId = (itemId: string, question: Pick<Asked, "forkRevision">) =>
-  `${itemId}:v${question.forkRevision}`;
 
 export function forkInboxHistory(item: OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;

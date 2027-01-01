@@ -24,7 +24,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { useReplyFiles } from "../threads/ForkReplyComposer";
 import { ThreadComposer } from "../threads/ThreadComposer";
-import { uploadedFiles } from "./useInboxAnswer";
+import { uploadedFiles } from "../../state/fork-answer-files";
 
 const nothing = () => {};
 export type InboxEditorRef = RefObject<ComposerEditorHandle | null>;

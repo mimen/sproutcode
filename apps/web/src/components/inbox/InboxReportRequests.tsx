@@ -12,20 +12,13 @@ import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import type { useInboxBots } from "../../state/forkInbox";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
-import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { useCalendarWords } from "./InboxCalendar";
-import {
-  Changed,
-  ClosedCard,
-  InboxItemFacts,
-  InboxProse,
-  ItemError,
-  ShowInChat,
-} from "./InboxItem";
+import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
 import { inboxSession } from "./inboxSession";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
@@ -181,7 +174,6 @@ function OpenCard(props: {
       title={entry.title}
       end={
         <>
-          <Changed before={question.before} />
           <InboxItemFacts due={single.forkReportDue} facts={question.facts} nowMs={props.nowMs} />
           {entry.snoozedUntil && (
             <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">

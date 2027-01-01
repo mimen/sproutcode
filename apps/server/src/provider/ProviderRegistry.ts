@@ -1,4 +1,3 @@
-import { forkClaimSharedRefresh } from "./forkProviderRegistryRefresh.ts"; // fork: live-turn-guard
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -115,8 +114,8 @@ export class ProviderRegistry extends Context.Service<
       /** Directory the driver scans; the snapshot stays keyed by `cwd`. Defaults to `cwd`. */
       readonly scanCwd?: string;
       readonly fresh?: boolean;
-      /** Skip providers whose scan finds only skills and commands. */
-      readonly modelsOnly?: boolean;
+      /** A rejected option can expose stale machine models even when a list could reuse them. */
+      readonly modelLookup?: "list" | "recheck";
     }) => Effect.Effect<ReadonlyArray<ServerProvider>>;
 
     /**
@@ -960,71 +959,75 @@ export const layer = Layer.effect(
     const refreshAll = Effect.fn("refreshAll")(function* () {
       yield* refreshHostPath;
       const targetGeneration = yield* Ref.get(cacheGenerationRef);
-      // fork: live-turn-guard. An interrupted owner must still start the work it claimed.
-      const claimAndStart = Effect.fnUntraced(function* (restore: typeof Effect.interruptible) {
-        const currentGeneration = yield* Ref.get(cacheGenerationRef);
-        const claimed = yield* Ref.modify(
-          refreshAllInFlightRef,
-          (
-            inFlight,
-          ): readonly [
-            {
-              readonly kind: "owner" | "join" | "wait-stale";
-              readonly completion: RefreshAllCompletion;
-            },
-            Option.Option<{
-              readonly completion: RefreshAllCompletion;
-              readonly generation: number;
-            }>,
-          ] => {
-            if (Option.isSome(inFlight)) {
-              return [
-                {
-                  kind: inFlight.value.generation >= targetGeneration ? "join" : "wait-stale",
-                  completion: inFlight.value.completion,
-                },
-                inFlight,
-              ];
-            }
-            const completion = Deferred.makeUnsafe<ReadonlyArray<ServerProvider>>();
-            return [
-              { kind: "owner", completion },
-              Option.some({ completion, generation: currentGeneration }),
-            ];
-          },
-        );
-        if (claimed.kind === "owner") {
-          // Detach shared passes so the first caller's interruption cannot cancel other callers' work.
-          // Syncing first keeps a refresh right after a rebuild from probing the replaced instance.
-          yield* manifestService.current.pipe(
-            Effect.flatMap(({ updatedAt }) =>
-              syncLiveSourcesAndContinue.pipe(
-                Effect.andThen(Ref.get(liveSubsRef)),
-                Effect.flatMap((instances) =>
-                  Effect.forEach(instances.values(), (instance) => refreshOneSource(instance), {
-                    concurrency: "unbounded",
-                    discard: true,
-                  }),
-                ),
-                Effect.andThen(Ref.get(providersRef)),
-                Effect.tap(() => Ref.set(probedManifestUpdatedAt, updatedAt)),
-              ),
-            ),
-            restore, // fork: live-turn-guard. Restore interruption in the detached work.
-            Effect.onExit((exit) =>
-              Ref.update(refreshAllInFlightRef, (current) =>
-                Option.isSome(current) && current.value.completion === claimed.completion
-                  ? Option.none()
-                  : current,
-              ).pipe(Effect.andThen(Deferred.done(claimed.completion, exit))),
-            ),
-            Effect.forkDetach,
-          );
-        }
-        return claimed; // fork: live-turn-guard
-      });
       while (true) {
-        const claimed = yield* forkClaimSharedRefresh(claimAndStart); // fork: live-turn-guard
+        const currentGeneration = yield* Ref.get(cacheGenerationRef);
+        // Claim and fork together: an interrupt between them would leave a completion nobody settles.
+        const claimed = yield* Effect.uninterruptibleMask((restore) =>
+          Ref.modify(
+            refreshAllInFlightRef,
+            (
+              inFlight,
+            ): readonly [
+              {
+                readonly kind: "owner" | "join" | "wait-stale";
+                readonly completion: RefreshAllCompletion;
+              },
+              Option.Option<{
+                readonly completion: RefreshAllCompletion;
+                readonly generation: number;
+              }>,
+            ] => {
+              if (Option.isSome(inFlight)) {
+                return [
+                  {
+                    kind: inFlight.value.generation >= targetGeneration ? "join" : "wait-stale",
+                    completion: inFlight.value.completion,
+                  },
+                  inFlight,
+                ];
+              }
+              const completion = Deferred.makeUnsafe<ReadonlyArray<ServerProvider>>();
+              return [
+                { kind: "owner", completion },
+                Option.some({ completion, generation: currentGeneration }),
+              ];
+            },
+          ).pipe(
+            Effect.tap((claimed) =>
+              claimed.kind === "owner"
+                ? // Detach shared passes so the first caller's interruption cannot cancel other callers' work.
+                  // Syncing first keeps a refresh right after a rebuild from probing the replaced instance.
+                  restore(
+                    manifestService.current.pipe(
+                      Effect.flatMap(({ updatedAt }) =>
+                        syncLiveSourcesAndContinue.pipe(
+                          Effect.andThen(Ref.get(liveSubsRef)),
+                          Effect.flatMap((instances) =>
+                            Effect.forEach(
+                              instances.values(),
+                              (instance) => refreshOneSource(instance),
+                              { concurrency: "unbounded", discard: true },
+                            ),
+                          ),
+                          Effect.andThen(Ref.get(providersRef)),
+                          Effect.tap(() => Ref.set(probedManifestUpdatedAt, updatedAt)),
+                        ),
+                      ),
+                    ),
+                  ).pipe(
+                    Effect.onExit((exit) =>
+                      Ref.update(refreshAllInFlightRef, (current) =>
+                        Option.isSome(current) && current.value.completion === claimed.completion
+                          ? Option.none()
+                          : current,
+                      ).pipe(Effect.andThen(Deferred.done(claimed.completion, exit))),
+                    ),
+                    Effect.forkDetach,
+                  )
+                : Effect.void,
+            ),
+          ),
+        );
         if (claimed.kind === "wait-stale") {
           // A pass started before `invalidateModelCaches` may have already read stale caches.
           // Wait for it to finish, then start or join a fresh pass for `targetGeneration`.
@@ -1443,7 +1446,7 @@ export const layer = Layer.effect(
       readonly cwd: string;
       readonly scanCwd?: string;
       readonly fresh?: boolean;
-      readonly modelsOnly?: boolean;
+      readonly modelLookup?: "list" | "recheck";
       // Set by an instance's own report that its workspace skills changed.
       readonly rescan?: ProviderInstance;
     }
@@ -1503,7 +1506,13 @@ export const layer = Layer.effect(
       const instance = yield* instanceRegistry.getInstance(input.instanceId);
       const snapshotForCwd = instance?.snapshotForCwd;
       if (!instance || !snapshotForCwd) return providers;
-      if (input.modelsOnly && !instance.listsWorkspaceModels) return providers;
+      // An old folder override still hides the machine models until a scan replaces it.
+      if (input.modelLookup && scannedFrom?.models === undefined) {
+        if (!instance.needsWorkspaceModelScan) return providers;
+        if (input.modelLookup === "list" && !(yield* instance.needsWorkspaceModelScan(scanCwd))) {
+          return providers;
+        }
+      }
       // A report never enrolls a cwd nobody requested, nor outlives the instance that made it.
       if (input.rescan && (input.rescan !== instance || (!runningScan && !scannedFrom))) {
         return providers;
