@@ -124,6 +124,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-places",
+    does: "Each request is filed under one kind of work, which opens as a page of its own.",
+    labels: [],
+    tests: [`${v2}/ForkInboxTitles.test.ts`, `${runtime}/state/forkInboxFolders.test.ts`],
+  },
+  {
     id: "inbox-search",
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],
