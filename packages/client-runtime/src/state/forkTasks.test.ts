@@ -130,7 +130,7 @@ it("reads a deadline as a day where the reader is", () => {
 });
 
 it("does not call the list empty when the only machine could not read it", () => {
-  const { loading, reach } = mergeForkTasks([
+  const { loading, answered, reach } = mergeForkTasks([
     {
       environmentId: mini,
       label: "Mini",
@@ -138,7 +138,12 @@ it("does not call the list empty when the only machine could not read it", () =>
       result: AsyncResult.failure(Cause.fail("busy")),
     },
   ]);
-  expect([loading, reach.unreached.map(({ label }) => label)]).toEqual([false, ["Mini"]]);
+  expect([loading, answered, reach.unreached.map(({ label }) => label)]).toEqual([
+    false,
+    false,
+    ["Mini"],
+  ]);
+  expect(list.answered).toBe(true);
 });
 
 it("keeps an answer with its question, and brings back what was sent after an undo", () => {
