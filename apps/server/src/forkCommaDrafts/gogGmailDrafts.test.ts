@@ -6,6 +6,7 @@ import {
   NodeId,
   ProjectId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
@@ -331,6 +332,7 @@ it.effect(
 const makeGmailScene = (
   initialItems: ReadonlyArray<OrchestrationV2TurnItem>,
   gog: GogGmailClient,
+  commaFetch?: typeof globalThis.fetch,
 ) => {
   const threadId = ThreadId.make("thread:talent");
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
@@ -426,10 +428,14 @@ const makeGmailScene = (
         NodeServices.layer,
         FetchHttpClient.layer.pipe(
           Layer.provide(
-            Layer.succeed(FetchHttpClient.Fetch, (async (url: string | URL) => {
-              commaFetchCalls.push(String(url));
-              return new Response(JSON.stringify({ items: [] }), { status: 200 });
-            }) as typeof globalThis.fetch),
+            Layer.succeed(
+              FetchHttpClient.Fetch,
+              commaFetch ??
+                ((async (url: string | URL) => {
+                  commaFetchCalls.push(String(url));
+                  return new Response(JSON.stringify({ items: [] }), { status: 200 });
+                }) as typeof globalThis.fetch),
+            ),
           ),
         ),
       ),
@@ -637,3 +643,114 @@ it("refuses typed go-ahead if Gmail draft To, Cc, or From changed", () => {
   });
   expect(result).toEqual({ refused: GO_AHEAD_REFUSALS.recipients });
 });
+
+it.effect(
+  "blocks Comma Gmail prepare/send/restore and lets t3_gmail_draft supersede and discard a legacy Comma Gmail card",
+  () => {
+    const legacyCard = {
+      id: TurnItemId.make("comma-draft:legacy-1"),
+      threadId: ThreadId.make("thread:talent"),
+      runId: RunId.make("run:agent-woken"),
+      nodeId: NodeId.make("node:1"),
+      ordinal: 1,
+      type: "comma_draft",
+      status: "completed",
+      startedAt: DateTime.makeUnsafe(0),
+      completedAt: DateTime.makeUnsafe(0),
+      conversationId: "q17legacyconv",
+      draftId: "comma-draft-id-1",
+      draftUpdatedAt: 100,
+      platform: "gmail",
+      recipientName: "Dave",
+      recipientAddress: "dave@agency.example",
+      subject: "Re: Umbrella Weekend",
+      text: "Old Comma draft",
+      attachments: [],
+      url: "https://comma.test/c/q17legacyconv",
+      draftStatus: "open",
+    } as unknown as OrchestrationV2TurnItem;
+
+    const remote: GogGmailDraftSnapshot = {
+      account: "milad@afternoonumbrellafriends.com",
+      draftId: "r-migrated",
+      messageId: "m-migrated",
+      threadId: "t-migrated",
+      internalDateMs: 2_000,
+      fromAccount: "milad@afternoonumbrellafriends.com",
+      to: ["dave@agency.example"],
+      cc: [],
+      subject: "Re: Umbrella Weekend",
+      text: "Migrated body",
+      attachments: [],
+      url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-migrated",
+    };
+
+    const gog: GogGmailClient = {
+      getDraft: () => Effect.succeed(remote),
+      createDraft: () => Effect.succeed(remote),
+      updateDraft: () => Effect.succeed(remote),
+      sendDraft: () => Effect.succeed({ messageId: "m-sent", threadId: "t-migrated" }),
+      deleteDraft: () => Effect.succeed("deleted"),
+      threadHistory: () => Effect.succeed({ messages: [] }),
+    };
+
+    const commaRoutes: Array<string> = [];
+    const scene = makeGmailScene([legacyCard], gog, (async (url: string | URL) => {
+      const route = String(url).split("/comma/t3-drafts/")[1]!;
+      commaRoutes.push(route);
+      if (route === "prepare") {
+        return new Response(
+          JSON.stringify({
+            conversationId: "q17gmailnew",
+            draftId: "d-stray",
+            updatedAt: 500,
+            platform: "gmail",
+            recipient: { name: "Dave", address: "dave@agency.example" },
+            attachments: [],
+            path: "/c/q17gmailnew",
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ status: "discarded" }), { status: 200 });
+    }) as typeof globalThis.fetch);
+
+    return Effect.gen(function* () {
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      const prepErr = yield* Effect.flip(
+        drafts.prepare(
+          { to: "q17gmailnew", text: "Hi", context: "test" },
+          { threadId: scene.threadId },
+        ),
+      );
+      expect(prepErr.message).toContain("Use t3_gmail_draft instead.");
+      expect(commaRoutes).toEqual(["prepare", "discard"]);
+
+      const sendErr = yield* Effect.flip(
+        drafts.act({
+          threadId: scene.threadId,
+          turnItemId: TurnItemId.make("comma-draft:legacy-1"),
+          expected: { draftId: "comma-draft-id-1", draftUpdatedAt: 100 },
+          action: { type: "send", text: "Old Comma draft" },
+        }),
+      );
+      expect(sendErr.message).toContain("Recreate this draft with t3_gmail_draft.");
+
+      const migrated = yield* drafts.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          to: ["dave@agency.example"],
+          subject: "Re: Umbrella Weekend",
+          text: "Migrated body",
+          context: "Migrated off Comma.",
+          requestId: RuntimeRequestId.make("comma-draft:legacy-1"),
+        },
+        { threadId: scene.threadId },
+      );
+      expect(migrated.card).toBe(true);
+      expect(commaRoutes).toEqual(["prepare", "discard", "discard"]);
+      const retired = scene.items.find((item) => item.id === "comma-draft:legacy-1");
+      expect(retired?.type === "comma_draft" && retired.draftStatus).toBe("superseded");
+    }).pipe(Effect.provide(scene.layer));
+  },
+);

@@ -314,7 +314,9 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
   if (!item || !isOpen(item))
     return yield* Effect.fail("That draft was sent, discarded or closed. Nothing changed.");
   if (!item.forkTalk)
-    return yield* Effect.fail("The user has not written about that draft. Use t3_comma_draft.");
+    return yield* Effect.fail(
+      "The user has not written about that draft. Use t3_gmail_draft or t3_comma_draft.",
+    );
   const { forkQuestion: _asked, ...draft } = item;
   const { settledAs, question } = word;
   const next: DraftItem = settledAs

@@ -358,7 +358,9 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 
 const failed = (detail: string) => new ForkCommaDraftError({ reason: "comma_failed", detail });
 const NO_CONVERSATION =
-  "Comma has no conversation for this `to`, so retrying it will not help. A phone number or email only finds an iMessage chat. For Gmail or Slack, look up the conversation id and pass that. If there is no conversation yet, Comma cannot draft one: show the user the text with t3_ask_user.";
+  "Comma has no conversation for this `to`, so retrying it will not help. A phone number or email only finds an iMessage chat. For Slack, look up the conversation id and pass that. For Gmail, use t3_gmail_draft. If there is no conversation yet, Comma cannot draft one: show the user the text with t3_ask_user.";
+const EMAIL_USE_GOG = "Email drafts no longer use Comma. Use t3_gmail_draft instead.";
+const LEGACY_EMAIL_ERROR = "Email drafts moved off Comma. Recreate this draft with t3_gmail_draft.";
 /** Comma answered, but not to this key. */
 const keyRefused = (status: number) =>
   new ForkCommaDraftError({
@@ -697,11 +699,37 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ? undefined
             : yield* gmailCardRun(caller.threadId);
         yield* replaceOpenCards(conversationId);
+        const replacesDraftId =
+          input.requestId?.startsWith("comma-draft:") === true
+            ? TurnItemId.make(input.requestId)
+            : undefined;
+        if (replacesDraftId && caller.threadId) {
+          const prior = (yield* loadCards(caller.threadId)).find(
+            (candidate) =>
+              candidate.id === replacesDraftId &&
+              candidate.draftStatus === "open" &&
+              candidate.forkSettledAs === undefined &&
+              candidate.platform === "gmail" &&
+              !isGogGmailConversationId(candidate.conversationId),
+          );
+          const priorTarget = prior ? targetOf(prior) : undefined;
+          if (prior && priorTarget) {
+            yield* call(
+              "discard",
+              { conversationId: prior.conversationId, draftId: prior.draftId },
+              decodeDiscard,
+            ).pipe(Effect.ignore);
+            yield* record(priorTarget, prior.id, {
+              ...withoutSnooze(cardOf(prior)),
+              draftStatus: "superseded",
+            });
+          }
+        }
         const cardId = TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`);
         if (target !== undefined) {
           yield* record(target, cardId, {
             ...gmailCardFields(snapshot, "open"),
-            ...(input.requestId ? { forkFollows: input.requestId } : {}),
+            ...(input.requestId && !replacesDraftId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
             ...(input.gist ? { forkGist: input.gist } : {}),
@@ -781,6 +809,18 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           },
           decodePrepare,
         );
+        if (prepared.platform === "gmail") {
+          yield* call(
+            "discard",
+            { conversationId: prepared.conversationId, draftId: prepared.draftId },
+            decodeDiscard,
+          ).pipe(Effect.ignore);
+          return yield* new ForkCommaDraftError({
+            reason: "comma_failed",
+            detail: EMAIL_USE_GOG,
+            summary: EMAIL_USE_GOG,
+          });
+        }
         if (prepared.baseline !== undefined) reportsDelivery = true;
         const target = caller.threadId === undefined ? undefined : yield* cardRun(caller.threadId);
         // Comma keeps one agent draft per conversation, so this one replaced any card's, in any thread.
@@ -823,6 +863,13 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           { conversationId, draftId, updatedAt, recipientAddress },
           decodeRead,
         );
+        if (saved.platform === "gmail") {
+          return yield* new ForkCommaDraftError({
+            reason: "comma_failed",
+            detail: EMAIL_USE_GOG,
+            summary: EMAIL_USE_GOG,
+          });
+        }
         if (saved.baseline !== undefined) reportsDelivery = true;
         if (
           saved.conversationId !== conversationId ||
@@ -1495,6 +1542,13 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     if (isGogGmailConversationId(item.conversationId)) {
       return yield* sendGmail(target, item, action, by);
     }
+    if (item.platform === "gmail") {
+      return yield* new ForkCommaDraftError({
+        reason: "comma_failed",
+        detail: LEGACY_EMAIL_ERROR,
+        summary: LEGACY_EMAIL_ERROR,
+      });
+    }
     const edited =
       action.text !== item.text ||
       (action.subject !== undefined && action.subject !== item.subject);
@@ -1720,6 +1774,13 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               ...(item.goAhead ? { goAhead: item.goAhead } : {}),
             });
             return { outcome: "restored" as const };
+          }
+          if (item.platform === "gmail") {
+            return yield* new ForkCommaDraftError({
+              reason: "comma_failed",
+              detail: LEGACY_EMAIL_ERROR,
+              summary: LEGACY_EMAIL_ERROR,
+            });
           }
           const { appOrigin } = yield* getConfig;
           const prepared = yield* call(
