@@ -275,3 +275,34 @@ it.effect("frees a time once every task in it is over, unless that is undone", (
     }),
   ),
 );
+
+it.effect("suggests a new time for what was not done, and leaves the past on the calendar", () =>
+  withLayer((sent) =>
+    Effect.gen(function* () {
+      const { planner, brackets, lantern, say, shown, later } = yield* setup;
+      yield* say({ calendar });
+      const pick = (task: typeof brackets, time: ReturnType<typeof at>) =>
+        planner.plan({ type: "schedule", taskIds: [task.id], ...time });
+      const { block: first } = yield* pick(brackets, at("14:00", "15:00"));
+      const { block: second } = yield* pick(lantern, at("15:00", "16:00"));
+      yield* later;
+      yield* say({
+        booked: [first!, second!].map(({ id, version }) => ({
+          blockId: id,
+          version,
+          eventId: `event-${id}`,
+        })),
+      });
+      yield* TestClock.adjust("2 days");
+      yield* say({ suggest: [{ taskIds: [brackets.id], ...at("09:00", "09:15", "2040-01-05") }] });
+      assert.deepEqual(
+        (yield* shown)!.map(({ state }) => state),
+        ["scheduled", "suggested"],
+      );
+      yield* planner.plan({ type: "clear", blockId: second!.id, version: 2 });
+      yield* later;
+      assert.equal(sent.length, 2);
+      assert.equal((yield* shown)!.length, 1);
+    }),
+  ),
+);

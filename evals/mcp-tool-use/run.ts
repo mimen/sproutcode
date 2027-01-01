@@ -959,6 +959,14 @@ type Base = ReturnType<typeof buildBase> & {
   readonly subagentContext?: string;
 };
 
+/** fork: tasks. T3 offers this tool to the scheduler bot alone; a case says it is that bot in words. */
+const withoutSchedulerTool = (base: Base, { setup }: McpToolUseCase): Base => {
+  if (/\bYou are the Scheduler bot\b/.test(setup.context ?? "")) return base;
+  const others = <T extends { readonly name: string }>(tools: ReadonlyArray<T>) =>
+    tools.filter(({ name }) => name !== `${T3_PREFIX}t3_user_task_schedule`);
+  return { ...base, t3: others(base.t3), deferred: others(base.deferred) };
+};
+
 /** Keep the captured harness prompt and tools; replace app-owned context and the real user. */
 const buildCodexBase = (
   template: typeof ResponsesRequest.Type,
@@ -4164,7 +4172,10 @@ const main = Effect.gen(function* () {
     );
   }
   const baseFor = (testCase: McpToolUseCase) =>
-    inWorldCwd(bases.get(baseKey(testCase)) ?? base, testCase.setup.world?.cwd);
+    inWorldCwd(
+      withoutSchedulerTool(bases.get(baseKey(testCase)) ?? base, testCase), // fork: tasks
+      testCase.setup.world?.cwd,
+    );
   const effort = flags.effort ?? base.codex?.reasoning.effort ?? "high";
   if (flags["dry-run"]) {
     // One JSON line per case. Without --case this also checks that every case builds.

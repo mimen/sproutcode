@@ -236,7 +236,8 @@ const make = Effect.gen(function* () {
     const zone = DateTime.zoneMakeNamedUnsafe(week.timeZone);
     const open = new Map((yield* tasks.open).map((task) => [task.id, task]));
     const held = (yield* holding).filter(({ block }) => isCurrent(block, nowMs));
-    const picked = held.filter(({ block }) => isPicked(block));
+    // One whose time went by is open to a new suggestion, as one that could not be booked is.
+    const picked = held.filter(({ block }) => isPicked(block) && endsAt(block) > nowMs);
     const events = week.events.filter(
       ({ id }) => !id || !held.some(({ block }) => block.eventId === id),
     );
@@ -315,17 +316,18 @@ const make = Effect.gen(function* () {
       } else yield* save(saved, { ...block, state: "cleared" });
     }
     for (const block of next) {
-      // A new time for what could not be booked says what was in the way.
-      const failed = held.find(
+      const over = held.filter(
         (other) =>
-          other.block.state === "failed" &&
+          (other.block.state === "failed" || (isPicked(other.block) && endsAt(other.block) <= nowMs)) &&
           other.block.taskIds.some((id) => block.taskIds.includes(id)),
       );
-      if (failed) yield* save(failed, { ...failed.block, state: "cleared" });
+      for (const other of over) yield* save(other, { ...other.block, state: "cleared" });
+      // A new time for what could not be booked says what was in the way.
+      const problem = over.find((other) => other.block.problem)?.block.problem;
       yield* save(null, {
         ...block,
         id: yield* newId,
-        ...(failed?.block.problem ? { problem: failed.block.problem } : {}),
+        ...(problem ? { problem } : {}),
       });
     }
     return notes;
@@ -521,8 +523,10 @@ const make = Effect.gen(function* () {
             return isPicked(block)
               ? yield* fail("changed")
               : yield* save(saved, { ...block, state: "ignored" }, { before: block });
-          // Only what the scheduler knows of is on a calendar, or on its way there.
-          const known = block.eventId !== undefined || saved.told;
+          // Only what the scheduler knows of is on a calendar, or on its way there. What is over stays
+          // on it, as the record of a day gone by.
+          const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+          const known = (block.eventId !== undefined || saved.told) && endsAt(block) > nowMs;
           return yield* save(
             saved,
             { ...block, state: "cleared" },
