@@ -2,6 +2,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   arrangeForkTasks,
   filterForkTasks,
+  findForkTaskKind,
   type ForkTaskColumn,
   type ForkTaskEntry,
   forkTaskKey,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { cn } from "../../lib/utils";
 import { useInboxBots, useInboxPlaces } from "../../state/forkInbox";
 import { useForkTaskPlan, useForkTaskPlanned, useNowMs } from "../../state/forkTaskPlan";
 import {
@@ -45,13 +47,15 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { TaskFilters } from "./TaskFilters";
-import { type Bots, TASK_CARD, TaskKindIcon, TaskRow } from "./TaskParts";
+import { type Bots, TASK_CARD, TaskKindIcon, TaskRow, useTaskKind } from "./TaskParts";
 import { JustPlanned, TaskGroupCard } from "./TaskTime";
 import { TaskView } from "./TaskView";
 import { TaskWhenPage } from "./TaskWhenPage";
 
 function TaskColumn(props: {
   column: ForkTaskColumn;
+  /** It is the whole page, whose own title says what it is. */
+  alone?: boolean;
   bots: Bots;
   selected?: string | undefined;
   matches: (task: ForkTaskEntry) => boolean;
@@ -61,7 +65,12 @@ function TaskColumn(props: {
   const label = forkTaskKindLabel(kind, m);
   return (
     <section aria-label={label} className={count ? "min-w-0" : "min-w-0 max-sm:hidden"}>
-      <h2 className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium">
+      <h2
+        className={cn(
+          "sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium",
+          props.alone && "sr-only",
+        )}
+      >
         <TaskKindIcon kind={kind} />
         <span className="flex-1">{label}</span>
         <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
@@ -156,12 +165,13 @@ function RecentRow({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
 function SnoozedRow({ task, bots, nowMs }: { task: ForkTaskEntry; bots: Bots; nowMs: number }) {
   const gt = useGT();
   const m = useMessages();
+  const kind = useTaskKind();
   const { act, error, disabled } = useForkTaskAct(task);
   return (
     <li className="flex items-center gap-3 px-3 py-2 text-sm">
       <Link
         to="/bots/tasks"
-        search={{ task: forkTaskKey(task) }}
+        search={{ ...kind, task: forkTaskKey(task) }}
         className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span dir="auto" className="truncate">
@@ -204,13 +214,17 @@ const Page = ({ children }: { children: ReactNode }) => (
 
 /** fork: tasks. The part of the bots' work that only the user can do. */
 export function TasksPage({
+  kind: wanted,
   task: selected,
   when,
 }: {
+  kind?: string | undefined;
   task?: string | undefined;
   when?: string | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const kind = useTaskKind();
   const navigate = useNavigate();
   const { open, recent, reach, loading, answered } = useForkTasks();
   const bots = useInboxBots();
@@ -221,12 +235,23 @@ export function TasksPage({
   const { awake, snoozed } = splitForkTasks(open, nowMs);
   const { groups } = useForkTaskPlan(awake);
   const shown = filterForkTasks(awake, places, filters);
-  const away = filterForkTasks(snoozed, places, filters);
+  const put = filterForkTasks(snoozed, places, filters);
   const planned = useForkTaskPlanned();
-  const columns = arrangeForkTasks(shown, groups);
+  const all = arrangeForkTasks(shown, groups);
+  const only = findForkTaskKind(all, wanted);
+  const columns = only ? [only] : all;
+  const count = columns.reduce((sum, column) => sum + column.count, 0);
+  /** Whether there is anything here when no filter is on. */
+  const any = only
+    ? findForkTaskKind(arrangeForkTasks(awake, groups), only.kind)!.count > 0
+    : awake.length > 0;
+  const isHere = ({ kind }: ForkTaskEntry) => !only || kind === only.kind;
+  const finished = recent.filter(isHere);
+  const away = put.filter(isHere);
+  const title = only ? forkTaskKindLabel(only.kind, m) : gt`Tasks`;
   const matching = new Set(shown.map(forkTaskKey));
   const matches = (task: ForkTaskEntry) => matching.has(forkTaskKey(task));
-  const toList = () => void navigate({ to: "/bots/tasks", search: {} });
+  const toList = () => void navigate({ to: "/bots/tasks", search: kind });
   const unreached = reach.unreached.map(({ label }) => label).join(", ");
   const notice = unreached && (
     <p className="flex shrink-0 items-center gap-2 border-t px-4 py-2 text-xs text-muted-foreground sm:px-6">
@@ -261,7 +286,11 @@ export function TasksPage({
         disabled={to === null}
         onClick={() =>
           to &&
-          void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(to) }, replace: true })
+          void navigate({
+            to: "/bots/tasks",
+            search: { ...kind, task: forkTaskKey(to) },
+            replace: true,
+          })
         }
       >
         {icon}
@@ -281,10 +310,10 @@ export function TasksPage({
             size="sm"
             variant="ghost-muted"
             className="-ms-2"
-            render={<Link to="/bots/tasks" search={{}} />}
+            render={<Link to="/bots/tasks" search={kind} />}
           >
             <ArrowLeftIcon className="rtl:rotate-180" />
-            {gt`Tasks`}
+            {title}
           </Button>
           <span className="flex-1" />
           {step(gt`Previous task`, <ChevronLeftIcon className="rtl:rotate-180" />, previous)}
@@ -329,11 +358,13 @@ export function TasksPage({
     <Page>
       <WorkspacePageHeader className="border-b">
         <span className="flex items-center gap-2">
-          <SquareCheckIcon aria-hidden className="size-4" />
-          <h1 className="text-sm font-medium">{gt`Tasks`}</h1>
-          {awake.length > 0 && (
-            <span className="text-sm text-muted-foreground tabular-nums">{shown.length}</span>
+          {only ? (
+            <TaskKindIcon kind={only.kind} />
+          ) : (
+            <SquareCheckIcon aria-hidden className="size-4" />
           )}
+          <h1 className="text-sm font-medium">{title}</h1>
+          {any && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
         </span>
         <span className="flex min-w-0 flex-1 justify-end px-3">
           {planned ? (
@@ -351,10 +382,21 @@ export function TasksPage({
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {shown.length > 0 ? (
-          <div className="grid items-start gap-x-5 gap-y-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+        {count > 0 ? (
+          <div
+            className={cn(
+              "grid items-start gap-x-5 gap-y-4 px-4 pb-8 sm:px-6",
+              only ? "max-w-172 pt-4" : "sm:grid-cols-2 xl:grid-cols-4",
+            )}
+          >
             {columns.map((column) => (
-              <TaskColumn key={column.kind} column={column} bots={bots} matches={matches} />
+              <TaskColumn
+                key={column.kind}
+                column={column}
+                alone={only !== null}
+                bots={bots}
+                matches={matches}
+              />
             ))}
           </div>
         ) : loading ? (
@@ -380,11 +422,11 @@ export function TasksPage({
                     ? gt`Could not reach ${{ machines: unreached }}`
                     : gt`No tasks`}
               </EmptyTitle>
-              {awake.length === 0 && !cutOff && (
+              {!any && !cutOff && (
                 <EmptyDescription>{gt`Bots put work here that only you can do.`}</EmptyDescription>
               )}
             </EmptyHeader>
-            {awake.length > 0 && (
+            {any && (
               <Button variant="outline" onClick={() => setFilters(NO_FORK_TASK_FILTERS)}>
                 {gt`Show all tasks`}
               </Button>
@@ -401,11 +443,11 @@ export function TasksPage({
             </ul>
           </section>
         )}
-        {recent.length > 0 && (
+        {finished.length > 0 && (
           <section aria-label={gt`Recently finished`} className="px-4 pb-10 sm:px-6">
             <h2 className="flex h-12 items-center px-1 text-sm font-medium">{gt`Recently finished`}</h2>
             <ul className={`${TASK_CARD} max-w-160 divide-y divide-border/60`}>
-              {recent.map((task) => (
+              {finished.map((task) => (
                 <RecentRow key={forkTaskKey(task)} task={task} bots={bots} />
               ))}
             </ul>

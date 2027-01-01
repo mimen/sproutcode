@@ -11,7 +11,7 @@ import {
   isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CarFrontIcon,
@@ -37,6 +37,12 @@ import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export type Bots = ReturnType<typeof useInboxBots>;
+
+/** The kind the page is narrowed to, for every link that stays on it. */
+export function useTaskKind() {
+  const kind = useSearch({ from: "/_chat/bots/tasks", select: (search) => search.kind });
+  return kind === undefined ? {} : { kind };
+}
 
 export const TASK_CARD = "overflow-hidden rounded-xl border bg-card shadow-xs";
 const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
@@ -120,16 +126,18 @@ function TaskCheck(props: {
 }) {
   const { task, action, selected } = props;
   const navigate = useNavigate();
+  const kind = useTaskKind();
   const gt = useGT();
   const draft = useForkTaskDraft(task);
   const [checked, setChecked] = useState(false);
   const label = task.outcomes?.[0]?.label;
   const check = async () => {
     const checks = forkTaskChecked(task, draft);
-    if (!checks) return void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(task) } });
+    if (!checks)
+      return void navigate({ to: "/bots/tasks", search: { ...kind, task: forkTaskKey(task) } });
     setChecked(true);
     if (!(await action.act(checks))) return setChecked(false);
-    if (selected) void navigate({ to: "/bots/tasks", search: {} });
+    if (selected) void navigate({ to: "/bots/tasks", search: kind });
   };
   const circle = (
     <button
@@ -216,6 +224,7 @@ export function TaskRow(props: {
 }) {
   const { task, bots, selected = false } = props;
   const action = useForkTaskAct(task);
+  const kind = useTaskKind();
   return (
     <div
       className={cn(
@@ -227,7 +236,7 @@ export function TaskRow(props: {
       <TaskCheck task={task} action={action} selected={selected} />
       <Link
         to="/bots/tasks"
-        search={{ task: forkTaskKey(task) }}
+        search={{ ...kind, task: forkTaskKey(task) }}
         aria-current={selected || undefined}
         className="flex min-w-0 flex-1 flex-col gap-1 py-2.5 pe-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >

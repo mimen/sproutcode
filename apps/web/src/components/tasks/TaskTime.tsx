@@ -39,7 +39,7 @@ import {
 import { useForkTasks } from "../../state/forkTasks";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { type Bots, TASK_CARD, TaskRow } from "./TaskParts";
+import { type Bots, TASK_CARD, TaskRow, useTaskKind } from "./TaskParts";
 
 /** fork: tasks. When the user does a task, on the list and on the task itself. */
 
@@ -68,7 +68,8 @@ const LOOKS: Record<
 
 /** Opens the week to choose a time, for a whole group or one task. */
 function ChooseTime({ at, ...props }: { at: string } & ComponentProps<typeof Button>) {
-  return <Button {...props} render={<Link to="/bots/tasks" search={{ when: at }} />} />;
+  const kind = useTaskKind();
+  return <Button {...props} render={<Link to="/bots/tasks" search={{ ...kind, when: at }} />} />;
 }
 
 /** When it is and how sure that is, with what can be done to it. */
@@ -76,6 +77,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
   const gt = useGT();
   const m = useMessages();
   const words = useCalendarWords();
+  const kind = useTaskKind();
   const nowMs = useNowMs();
   const { block, status, key, tasks } = group;
   const { icon: Icon, tone, head } = LOOKS[status];
@@ -94,7 +96,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
               {gt({ context: "verb, change a scheduled time" })`Change`}
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem render={<Link to="/bots/tasks" search={{ when: key }} />}>
+              <MenuItem render={<Link to="/bots/tasks" search={{ ...kind, when: key }} />}>
                 <CalendarDaysIcon />
                 {gt`Another time`}
               </MenuItem>

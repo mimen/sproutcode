@@ -83,7 +83,8 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const ended = recent.find((task) => forkTaskKey(task) === id);
   const task = current ?? last ?? ended;
   const unreached = reach.unreached.filter((machine) => machine.environmentId === environmentId);
-  const toList = () => navigation.dispatch(StackActions.popTo("ForkTasks"));
+  const toList = () =>
+    navigation.dispatch(StackActions.popTo("ForkTasks", undefined, { merge: true }));
   const onBack = () => (navigation.canGoBack() ? navigation.goBack() : toList());
 
   if (!task)

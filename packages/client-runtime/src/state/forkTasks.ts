@@ -243,6 +243,12 @@ export function arrangeForkTasks(
   });
 }
 
+/** One kind on its own, for a link to it. A kind that is not on the page opens all of it. */
+export const findForkTaskKind = (
+  columns: readonly ForkTaskColumn[],
+  kind: string | undefined,
+): ForkTaskColumn | null => columns.find((column) => column.kind === kind) ?? null;
+
 /** What an app draws for a kind, or `other` for one it does not know. */
 export const ofForkTaskKind = <T>(known: Record<ForkTaskKind, T>, kind: string, other: T): T =>
   Object.hasOwn(known, kind) ? known[kind as ForkTaskKind] : other;

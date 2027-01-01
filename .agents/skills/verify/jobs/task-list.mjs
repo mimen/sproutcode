@@ -101,6 +101,29 @@ try {
     "an outcome with something to fill in opens the task instead",
     row("Get the double charge refunded").state === "ready",
   );
+  await page.goto(`${origin}/bots/tasks?kind=conversation`);
+  await main.getByText("Get the double charge refunded").first().waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+  await shot("list-one-kind");
+  right(
+    "a link to one kind shows only that one",
+    (await main.getByRole("heading", { level: 1 }).innerText()) === "Conversations" &&
+      (await main.getByText("Renew the market permit").count()) === 0 &&
+      (await main.getByText("Return the wrong shelf brackets").count()) === 0,
+  );
+  await main.getByText("Get the double charge refunded").first().click();
+  await page.waitForURL(/task=/, { timeout: 8000 });
+  await main.getByRole("link", { name: "Conversations" }).click();
+  right(
+    "and is where the way back from a task leads",
+    await until(() => page.url().endsWith("?kind=conversation"), 8),
+    page.url(),
+  );
+  await page.goto(`${origin}/bots/tasks?kind=garden`);
+  right(
+    "a kind nobody knows opens the whole page",
+    await until(async () => (await main.getByText("Renew the market permit").count()) === 1, 10),
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   set("snoozed_until", later, "Renew the market permit");
   await toTasks();
