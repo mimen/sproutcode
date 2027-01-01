@@ -7,7 +7,7 @@ import {
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ServerProvider } from "@t3tools/contracts/server"; // fork: limit-switch
+import type { ModelListSource } from "@t3tools/shared/listedModels"; // fork: limit-switch
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -30,11 +30,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
-  forkProviders = [], // fork: limit-switch
+  forkSource, // fork: limit-switch
 }: {
   thread: EnvironmentThreadShell;
   environmentId: EnvironmentId;
-  forkProviders?: ReadonlyArray<ServerProvider> | undefined; // fork: limit-switch
+  forkSource?: ModelListSource | null; // fork: limit-switch
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -162,6 +162,12 @@ export function UsageLimitRecoveryCard({
             .finally(() => setActionPending(false));
         },
       };
+  // fork: limit-switch
+  if (forkSource) {
+    const timing = { resetText, canSchedule, scheduled, resetPassed, snoozed, toggle, pending };
+    const partner = { chatGptLimit, workspaceLimit, action, actionPending, copied };
+    return <ForkLimitSwitch {...{ thread, forkSource, timing, partner, error, setError }} />;
+  }
   return (
     <View
       accessibilityRole={chatGptLimit ? "alert" : undefined}
@@ -202,13 +208,6 @@ export function UsageLimitRecoveryCard({
         {workspaceLimit && isRetry && resumes && resetText !== null ? (
           <Text className="text-sm text-foreground-muted">{resetText}</Text>
         ) : null}
-        {/* fork: limit-switch */}
-        <ForkLimitSwitch
-          thread={thread}
-          providers={forkProviders}
-          onError={setError}
-          Action={RecoveryAction}
-        />
         {chatGptLimit || canSchedule ? (
           // The margins cancel the 44pt touch height so the links sit 8pt under the text.
           <View className="-mb-3 -mt-2 flex-row flex-wrap gap-x-4">

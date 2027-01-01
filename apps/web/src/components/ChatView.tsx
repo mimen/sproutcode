@@ -49,7 +49,6 @@ import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
-import { ForkLimitSwitch } from "./chat/ForkLimitSwitch"; // fork: limit-switch
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
@@ -3242,13 +3241,10 @@ export default function ChatView(props: ChatViewProps) {
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
           // fork: limit-switch
-          forkSwitch: (
-            <ForkLimitSwitch
-              key={limitRecoveryRun.runId}
-              thread={activeThreadShell}
-              providers={providerStatuses}
-            />
-          ),
+          forkSwitch: serverConfig && {
+            thread: activeThreadShell,
+            source: { ...serverConfig, providers: providerStatuses },
+          },
           onChange: async (limitRecovery) => {
             const result = await updateThreadMetadata({
               environmentId,

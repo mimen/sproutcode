@@ -1,9 +1,15 @@
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { MessageId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 
+import {
+  findProviderModel,
+  isProviderRunnable,
+  type ModelListSource,
+} from "@t3tools/shared/listedModels";
+import { sortModelsForProviderInstance, providerModelKey } from "../modelOrdering.ts";
 import { resolveModelShortName } from "../providerClients.ts";
 import type { StartThreadTurnInput } from "../operations/commands.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
@@ -17,35 +23,62 @@ const LIMIT_SWITCH_MODELS: ReadonlyArray<ModelSelection> = [
 export interface LimitSwitch {
   readonly selection: ModelSelection;
   readonly name: string;
+  readonly modelName: string;
+  readonly key: string;
+  readonly provider: ServerProvider;
 }
 
-/** The model to offer a thread whose own one ran out, or null when none can take it. */
-export function limitSwitchFor(
+/** Keep the picker order independent of the default on the button. */
+export function limitSwitchChoices(
   current: ModelSelection,
-  providers: ReadonlyArray<ServerProvider>,
+  source: ModelListSource,
   now: number,
-): LimitSwitch | null {
-  for (const selection of LIMIT_SWITCH_MODELS) {
-    const provider = providers.find((entry) => entry.instanceId === selection.instanceId);
-    const model = provider?.models.find((entry) => entry.slug === selection.model);
+  projectId: ProjectId | null,
+) {
+  const choices: LimitSwitch[] = [];
+  for (const provider of source.providers) {
+    const { instanceId } = provider;
     if (
-      !provider?.enabled ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      !isProviderAvailable(provider) ||
-      !model ||
-      exhaustedUsageWindow(provider, now, selection.model)
+      !provider.enabled ||
+      provider.auth.status !== "authenticated" ||
+      !isProviderRunnable(source, projectId, provider)
     )
       continue;
-    // The same account only helps when it says the limit was the other model's own, as Fable's is.
-    if (
-      selection.instanceId === current.instanceId &&
-      (selection.model === current.model || !exhaustedUsageWindow(provider, now, current.model))
-    )
+    // The same account only helps when it reports a model-specific limit, as Fable's does.
+    const limited = findProviderModel(provider, current.model)?.slug ?? current.model;
+    if (instanceId === current.instanceId && !exhaustedUsageWindow(provider, now, limited))
       continue;
-    return { selection, name: resolveModelShortName(model, provider.driver) ?? model.name };
+    const preferences = source.settings.providerModelPreferences?.[instanceId];
+    const hidden = new Set(preferences?.hiddenModels);
+    for (const model of sortModelsForProviderInstance(provider.models, preferences)) {
+      const { slug } = model;
+      if (
+        model.isLegacy ||
+        hidden.has(slug) ||
+        provider.subProviders?.some(
+          (sub) => sub.name === model.subProvider && sub.unavailableReason,
+        ) ||
+        slug === "gemini-4-neon" ||
+        (instanceId === current.instanceId && slug === limited) ||
+        exhaustedUsageWindow(provider, now, slug)
+      )
+        continue;
+      choices.push({
+        selection: { instanceId, model: slug },
+        name: resolveModelShortName(model, provider.driver) ?? model.name,
+        modelName: model.name,
+        key: providerModelKey(instanceId, slug),
+        provider,
+      });
+    }
   }
-  return null;
+  for (const { instanceId, model } of LIMIT_SWITCH_MODELS) {
+    const recommended = choices.find(
+      (item) => item.selection.instanceId === instanceId && item.selection.model === model,
+    );
+    if (recommended) return { choices, recommended };
+  }
+  return { choices, recommended: choices[0] ?? null };
 }
 
 /**

@@ -2,7 +2,8 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitSwitchFor } from "./forkLimitSwitch.ts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { limitSwitchChoices } from "./forkLimitSwitch.ts";
 
 const NOW = Date.parse("2027-01-02T12:00:00Z");
 const LATER = "2027-01-02T15:00:00Z";
@@ -39,10 +40,11 @@ const spent = (id: string, more: object = {}) => ({
 });
 const claude = (...windows: object[]) => provider("claudeAgent", opus.model, windows);
 const codex = (...windows: object[]) => provider("codex", astra.model, windows);
-const offered = (...input: Parameters<typeof limitSwitchFor>) =>
-  limitSwitchFor(...input)?.selection ?? null;
+const offered = (current: typeof opus, providers: ServerProvider[], now: number) =>
+  limitSwitchChoices(current, { providers, settings: DEFAULT_SERVER_SETTINGS }, now, null)
+    .recommended?.selection ?? null;
 
-describe("limitSwitchFor", () => {
+describe("limitSwitchChoices", () => {
   it("offers Astra when Claude is out, and Opus when ChatGPT is", () => {
     expect(offered(opus, [claude(spent("five_hour")), codex()], NOW)).toEqual(astra);
     expect(offered(astra, [claude(), codex(spent("primary"))], NOW)).toEqual(opus);
@@ -61,7 +63,13 @@ describe("limitSwitchFor", () => {
   it("offers nothing when every other subscription is out, off or signed out", () => {
     const limited = claude(spent("five_hour"));
     expect(offered(opus, [limited, codex(spent("primary"))], NOW)).toBeNull();
-    for (const extra of [{ enabled: false }, { auth: { status: "unauthenticated" } }]) {
+    for (const extra of [
+      { enabled: false },
+      { installed: false },
+      { availability: "unavailable" },
+      { auth: { status: "unknown" } },
+      { auth: { status: "unauthenticated" } },
+    ]) {
       expect(offered(opus, [limited, provider("codex", astra.model, [], extra)], NOW)).toBeNull();
     }
   });
@@ -72,4 +80,38 @@ describe("limitSwitchFor", () => {
     expect(offered(opus, limited, NOW)).toBeNull();
     expect(offered(neon, limited, Date.parse(LATER) + 1)).toEqual(opus);
   });
+});
+
+it("uses picker order without recommending a hidden, exhausted, legacy or bot-only model", () => {
+  const models = ["hidden", "spent", "offline", "legacy", neon.model, astra.model, "mini"].map(
+    (slug) => ({
+      slug,
+      name: slug,
+      isLegacy: slug === "legacy",
+      subProvider: slug === "offline" ? "offline" : undefined,
+    }),
+  );
+  const available = provider("codex", astra.model, [spent("secondary", { modelIds: ["spent"] })], {
+    models,
+    subProviders: [{ name: "offline", unavailableReason: "Signed out" }],
+  });
+  const settings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    providerModelPreferences: {
+      [astra.instanceId]: { hiddenModels: ["hidden"], modelOrder: ["mini"] },
+    },
+  };
+  const { choices, recommended } = limitSwitchChoices(
+    opus,
+    { settings, providers: [available] },
+    NOW,
+    null,
+  );
+  expect(choices.map((c) => c.selection.model)).toEqual(["mini", astra.model]);
+  expect(recommended?.selection).toEqual(astra);
+  settings.providerModelPreferences[astra.instanceId]!.hiddenModels.push(astra.model);
+  expect(
+    limitSwitchChoices(opus, { settings, providers: [available] }, NOW, null).recommended?.selection
+      .model,
+  ).toBe("mini");
 });
