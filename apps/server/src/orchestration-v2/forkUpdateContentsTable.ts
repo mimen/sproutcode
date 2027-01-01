@@ -1,4 +1,5 @@
 import type { ForkBotReport } from "@t3tools/contracts/forkBots";
+import { forkMediaFiles } from "@t3tools/contracts/forkMedia";
 import { ForkUpdateContent, forkUpdateContentIds } from "@t3tools/contracts/forkUpdates";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,9 +25,7 @@ export const decodeForkUpdateContent = Schema.decodeUnknownOption(ContentJson);
 
 /** The attachments of an update that are its own. A page belongs to the tool call that made it. */
 export const forkUpdateFiles = (content: ForkUpdateContent | undefined): readonly string[] =>
-  [content?.detail, ...(content?.media ?? [])].flatMap((one) =>
-    one?.type === "file" && one.attachmentId ? [one.attachmentId] : [],
-  );
+  forkMediaFiles([...(content?.detail ? [content.detail] : []), ...(content?.media ?? [])]);
 
 /** The files that go when a thread does. A page belongs to the tool call that made it. */
 export const forkUpdateFileIds = (sql: SqlClient.SqlClient, threadId: string) =>

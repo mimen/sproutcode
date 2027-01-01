@@ -15,6 +15,7 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { FreeDiskBytes } from "../assets/AttachmentUpload.ts";
 import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
@@ -270,5 +271,128 @@ it.effect("keeps a review's pictures in order, also when its thread settles or a
     yield* save([]);
     yield* contents.sweep(threadId);
     assert.isEmpty(NodeFS.readdirSync(attachmentsDir));
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+const box = (type: string, ...parts: readonly Buffer[]) => {
+  const body = Buffer.concat(parts);
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(body.length + 8);
+  head.write(type, 4, "latin1");
+  return Buffer.concat([head, body]);
+};
+/** The index of an .mp4 with one video track, as far as anyone reads it here. */
+const mp4 = (format: string, profile = 100) =>
+  Buffer.concat([
+    box("ftyp", Buffer.from("isom")),
+    box(
+      "moov",
+      box("mvhd", Buffer.alloc(100)),
+      box(
+        "trak",
+        box(
+          "mdia",
+          box("hdlr", Buffer.alloc(8), Buffer.from("vide"), Buffer.alloc(13)),
+          box(
+            "minf",
+            box(
+              "stbl",
+              box(
+                "stsd",
+                Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]),
+                box(format, Buffer.alloc(78), box("avcC", Buffer.from([1, profile, 0, 31]))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ]);
+const MB = 1024 * 1024;
+
+it.effect("takes a long video for a question, and refuses one an iPhone cannot play", () =>
+  Effect.gen(function* () {
+    const { contents, folder, attachmentsDir } = yield* setUp;
+    /** Mostly a hole, so a large one takes no room. */
+    const video = (name: string, bytes: Buffer, size = bytes.length) => {
+      const path = NodePath.join(folder, name);
+      NodeFS.writeFileSync(path, bytes);
+      NodeFS.truncateSync(path, size);
+      return { path, alt: name };
+    };
+    const good = video("recap.mp4", mp4("avc1"), 60 * MB);
+    NodeFS.writeFileSync(NodePath.join(folder, "one.png"), PNG);
+    const picture = { path: NodePath.join(folder, "one.png"), alt: "First slide" };
+    const refusal = (...media: Parameters<typeof contents.takeMedia>[1][number][]) =>
+      contents.takeMedia(threadId, [picture, ...media]).pipe(
+        Effect.flip,
+        Effect.map(({ message }) => message),
+      );
+    for (const [piece, why] of [
+      [video("av1.mp4", mp4("av01")), /play this video \(AV1\)\. Send an \.mp4 in H\.264/],
+      [video("deep.mp4", mp4("avc1", 244)), /more color/],
+      [video("empty.mov", box("ftyp", Buffer.from("qt  "))), /no video track/],
+      [video("old.webm", Buffer.from([0x1a, 0x45, 0xdf, 0xa3])), /\.webm video\. Send/],
+      [video("long.mp4", mp4("avc1"), 501 * MB), /over 500 MB/],
+      [video("notes.pdf", Buffer.from("%PDF-1.7")), /`media` takes/],
+      [{ attachmentId: "elsewhere", alt: "A page" }, /html_render returned in this thread/],
+      [{ alt: "Nothing" }, /Give a path/],
+    ] as const)
+      assert.match(yield* refusal(piece), why, piece.alt);
+    const full = yield* refusal(good).pipe(
+      Effect.provideService(FreeDiskBytes, () => Effect.succeed(1_050 * MB)),
+    );
+    assert.match(full, /1050 MB free, and it needs 60 MB/);
+    // One that is refused takes the others with it.
+    assert.isEmpty(NodeFS.readdirSync(attachmentsDir));
+    assert.isEmpty(yield* rows);
+
+    const media = yield* contents.takeMedia(threadId, [picture, good]);
+    assert.deepEqual(
+      media.map(({ alt, mimeType, bytes }) => ({ alt, mimeType, bytes })),
+      [
+        { alt: "First slide", mimeType: "image/png", bytes: PNG.length },
+        { alt: "recap.mp4", mimeType: "video/mp4", bytes: 60 * MB },
+      ],
+    );
+    const [copy] = NodeFS.readdirSync(attachmentsDir).filter((name) => name.endsWith(".mp4"));
+    assert.isTrue(
+      NodeFS.readFileSync(NodePath.join(attachmentsDir, copy!)).equals(
+        NodeFS.readFileSync(good.path),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("keeps a question's files while it shows them, and names them when its thread goes", () =>
+  Effect.gen(function* () {
+    const { sql, contents, folder, attachmentsDir } = yield* setUp;
+    const path = NodePath.join(folder, "slide.png");
+    NodeFS.writeFileSync(path, PNG);
+    const take = contents.takeMedia(threadId, [{ path, alt: "The slide" }]);
+    const asks = (media: unknown) => sql`
+      INSERT INTO orchestration_v2_projection_turn_items (
+        turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+      ) VALUES ('ask', ${threadId}, 1, 'user_input_request', 'waiting', ${AT},
+        ${JSON.stringify({ questions: [{ id: "q", forkFacts: { media } }] })})
+      ON CONFLICT DO UPDATE SET payload_json = excluded.payload_json`;
+    const first = yield* take;
+    yield* asks(first);
+    yield* TestClock.adjust("2 hours");
+    yield* contents.sweep(threadId);
+    assert.lengthOf(NodeFS.readdirSync(attachmentsDir), 1);
+
+    // Asked anew with another picture, it lets go of the first.
+    const second = yield* take;
+    yield* asks(second);
+    yield* contents.sweep(threadId);
+    const [left] = NodeFS.readdirSync(attachmentsDir);
+    assert.include(left, second[0]!.attachmentId);
+    assert.lengthOf(NodeFS.readdirSync(attachmentsDir), 1);
+
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    assert.deepEqual(yield* projections.getThreadAttachmentIds(threadId), [
+      second[0]!.attachmentId!,
+    ]);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

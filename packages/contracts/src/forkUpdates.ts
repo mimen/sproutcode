@@ -5,6 +5,7 @@ import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import type { ForkBotReport } from "./forkBots.ts";
 import { ForkInboxTalk, forkInboxHandled } from "./forkInboxTalk.ts";
+import { ForkMedia, ForkMediaInput } from "./forkMedia.ts";
 
 /**
  * Fork: news a bot tells the user, with nothing to decide. The report carries a light row for each,
@@ -60,13 +61,7 @@ export const ForkBotUpdateInput = Schema.Struct({
   request: Schema.optional(text(256)),
   detail: Schema.optional(ForkUpdateDetailInput),
   review: Schema.optional(Schema.Boolean),
-  /** Shown in this order, as one set. */
-  media: Schema.optional(
-    Schema.Array(Schema.Struct({ path: text(4096), alt: text(300) })).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(6),
-    ),
-  ),
+  media: Schema.optional(ForkMediaInput),
 });
 export type ForkBotUpdateInput = typeof ForkBotUpdateInput.Type;
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
@@ -107,8 +102,8 @@ export type ForkUpdateDetail = typeof ForkUpdateDetail.Type;
 export const ForkUpdateContent = Schema.Struct({
   body: Schema.optional(Schema.String),
   detail: Schema.optional(ForkUpdateDetail),
-  /** Pictures and videos, in the order they are looked at. */
-  media: Schema.optional(Schema.Array(ForkUpdateDetail)),
+  /** In the order it is looked at. */
+  media: Schema.optional(ForkMedia),
 });
 export type ForkUpdateContent = typeof ForkUpdateContent.Type;
 
