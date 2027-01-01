@@ -7,6 +7,7 @@ import {
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server"; // fork: limit-switch
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -22,15 +23,18 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { ForkLimitSwitch } from "./ForkLimitSwitch"; // fork: limit-switch
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
+  forkProviders = [], // fork: limit-switch
 }: {
   thread: EnvironmentThreadShell;
   environmentId: EnvironmentId;
+  forkProviders?: ReadonlyArray<ServerProvider> | undefined; // fork: limit-switch
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -198,6 +202,13 @@ export function UsageLimitRecoveryCard({
         {workspaceLimit && isRetry && resumes && resetText !== null ? (
           <Text className="text-sm text-foreground-muted">{resetText}</Text>
         ) : null}
+        {/* fork: limit-switch */}
+        <ForkLimitSwitch
+          thread={thread}
+          providers={forkProviders}
+          onError={setError}
+          Action={RecoveryAction}
+        />
         {chatGptLimit || canSchedule ? (
           // The margins cancel the 44pt touch height so the links sit 8pt under the text.
           <View className="-mb-3 -mt-2 flex-row flex-wrap gap-x-4">

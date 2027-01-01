@@ -340,6 +340,7 @@ With the Comma messaging integration, agents can prepare drafts for review. Each
 #### Threads
 
 - Pick `/settle` from the slash menu or send it as the whole message. Settled threads appear as individual rows. Unsettle one to return it to its group. <!-- features: settle-command flat-settled -->
+- When a thread hits its usage limit, the notice offers a model that still has room, Opus first and then GPT-6.3 Astra. One tap continues the thread there. Nothing switches until you tap. <!-- features: limit-switch -->
 - A one-shot thread stays open if it's pinned, still busy or waiting for an answer. <!-- features: one-shot -->
 - A tinted title with a small refresh mark, in the list and the open thread's header, means the work has moved on from it. Press the mark to write a new title. In an open thread on a phone, use the title's menu. The text generation model checks the title every five of your messages. <!-- features: title-drift -->
 - Use `/q` for open questions and the droplet (`/squeeze`) to look for unfinished work. Codex receives `$q` and `$squeeze` automatically. Nitro offers **Squeeze thread** under **+**. These shortcuts require the corresponding skills to be installed separately. <!-- features: questions-button -->

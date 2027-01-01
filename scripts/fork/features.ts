@@ -178,6 +178,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${web}/chat/ForkAnswerPanel.browser.test.tsx`,
       `${runtime}/state/forkAnswering.test.ts`,
       "apps/web/src/forkRequestEntries.test.ts",
       `${runtime}/state/threadRequests.test.ts`,
@@ -374,6 +375,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Settled threads stay in settlement order across groups on the phone.",
     labels: ["flat-settled"],
     tests: ["apps/mobile/src/features/threads/threadList.test.ts"],
+  },
+  {
+    id: "limit-switch",
+    does: "A thread that hit its usage limit offers a model that has room, and one tap continues there.",
+    labels: ["limit-switch"],
+    tests: [
+      `${runtime}/state/forkLimitSwitch.test.ts`,
+      `${web}/chat/ForkLimitSwitch.test.tsx`,
+      "apps/server/stories/ForkLimitSwitch.story.ts",
+    ],
   },
   {
     id: "settle-command",

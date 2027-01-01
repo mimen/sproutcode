@@ -15,6 +15,8 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactElement } from "react"; // fork: limit-switch
+import { withForkLimitSwitch } from "./ForkLimitSwitch"; // fork: limit-switch
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { OpenAI } from "../Icons";
 import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
@@ -38,6 +40,7 @@ type RecoveryProps = {
   resetPassed?: boolean;
   displayPassed?: boolean;
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
+  forkSwitch?: ReactElement; // fork: limit-switch
 };
 
 function parseEpochMs(isoDate: string | null): number | null {
@@ -83,6 +86,11 @@ export function useUsageLimitRecoveryBannerItem(
   const resetPassed = useDeadlinePassed(props === null ? null : parseEpochMs(props.resetAt));
   const displayPassed = useDeadlinePassed(parseEpochMs(displayAt));
   if (props === null) return null;
+  // fork: limit-switch
+  if (props.forkSwitch) {
+    const item = usageLimitRecoveryBannerItem({ ...props, resetPassed, displayPassed }, resolve);
+    return withForkLimitSwitch(item, props.forkSwitch);
+  }
   return usageLimitRecoveryBannerItem({ ...props, resetPassed, displayPassed }, resolve);
 }
 
