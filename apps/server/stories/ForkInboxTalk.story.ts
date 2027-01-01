@@ -232,6 +232,8 @@ it.effect("settles on the bot's reading, and Undo puts the item back as it was",
         reply: "I'll leave the draft.",
       }),
     ),
+    Story.when(update("settle again", { revision: 1, settledAs: "You said yes" })),
+    Story.rejected("OrchestratorDispatchError", /already closed, so nothing was changed/),
     item((found, status) => {
       assert.equal(status, "resolved");
       assert.equal(found.status, "completed");

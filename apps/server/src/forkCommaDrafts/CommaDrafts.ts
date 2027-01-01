@@ -132,6 +132,8 @@ export interface PrepareDraftResult {
   readonly recipient: string;
   readonly platform: ForkCommaDraftPlatform;
   /** Whether the user sees a card for it in their thread; otherwise it waits in Comma Drafts. */
+  /** The card it is on now. Every rewrite makes a new one. */
+  readonly requestId?: string;
   readonly card: boolean;
 }
 
@@ -538,8 +540,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         const target = caller.threadId === undefined ? undefined : yield* cardRun(caller.threadId);
         // Comma keeps one agent draft per conversation, so this one replaced any card's, in any thread.
         yield* replaceOpenCards(prepared.conversationId);
+        const cardId = TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`);
         if (target !== undefined) {
-          yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
+          yield* record(target, cardId, {
             ...cardFields(prepared, input.text, appOrigin, "open"),
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
@@ -552,6 +555,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           recipient: prepared.recipient.name,
           platform: prepared.platform,
           card: target !== undefined,
+          ...(target === undefined ? {} : { requestId: cardId }),
         };
       }),
     );

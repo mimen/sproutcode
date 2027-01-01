@@ -471,6 +471,15 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       );
     }
     if (
+      (change.settledAs || change.withdrawReason) &&
+      node?.threadId === threadId &&
+      request &&
+      request.status !== "pending"
+    )
+      return yield* Effect.fail(
+        "This request is already closed, so nothing was changed. You have nothing left to close.",
+      );
+    if (
       !node ||
       node.threadId !== threadId ||
       request?.status !== "pending" ||

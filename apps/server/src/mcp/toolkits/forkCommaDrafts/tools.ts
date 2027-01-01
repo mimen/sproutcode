@@ -56,6 +56,7 @@ export const CommaDraftResult = Schema.Struct({
   recipient: Schema.String,
   platform: ForkCommaDraftPlatform,
   card: Schema.Boolean,
+  requestId: Schema.optional(Schema.String),
   note: Schema.String,
 });
 

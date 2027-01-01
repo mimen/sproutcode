@@ -31,7 +31,11 @@ import {
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
-import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
+import {
+  currentDraft,
+  talkRevision,
+  unansweredWords,
+} from "../../../orchestration-v2/ForkInboxTalk.ts";
 import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -56,16 +60,19 @@ export const refuseInboxAnswer = (
 
 /**
  * Open message drafts with something for the agent to do. One the user wrote about, or that is asked
- * for, comes as it reads now with their own edits, since it is rewritten as a whole.
+ * for, comes as it reads now with their own edits, since it is rewritten as a whole. The id of a
+ * draft that was replaced since stands for the one in its place.
  */
 export const draftsToHandle = (
   items: ReadonlyArray<OrchestrationV2TurnItem>,
   requestId: string | undefined,
   nowMs: number,
-) =>
-  items.flatMap((item) => {
+) => {
+  const named = items.find(({ id }) => id === requestId);
+  const asked = named?.type === "comma_draft" ? currentDraft(items, named).id : requestId;
+  return items.flatMap((item) => {
     if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs) return [];
-    if (requestId && item.id !== requestId) return [];
+    if (asked && item.id !== asked) return [];
     const replyConversationId =
       item.forkThreadId || (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
         ? undefined
@@ -94,6 +101,7 @@ export const draftsToHandle = (
       },
     ];
   });
+};
 
 const common = {
   failure: OrchestratorMcpFailure,

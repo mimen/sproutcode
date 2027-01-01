@@ -831,4 +831,15 @@ it("shows an agent the draft the user wrote about, as it reads now", () => {
     { requestId: "comma-draft:two", text: seen.text },
   ]);
   expect(draftsToHandle(items, "fork:inbox:hold:0", 0)).toEqual([]);
+
+  // Rewriting it makes another card. The agent still holds the id of the first.
+  const replaced = draft("one", { forkTalk: { id: "t" }, draftStatus: "superseded" });
+  const rewritten = draft("four", {
+    conversationId: "conversation-one",
+    text: "Hi, rewritten",
+    forkTalk: { id: "t", awaiting: "m", drafts: [{}] },
+  });
+  const now = [{ requestId: "comma-draft:four", revision: 2, text: "Hi, rewritten" }];
+  expect(draftsToHandle([replaced, rewritten], undefined, 0)).toMatchObject(now);
+  expect(draftsToHandle([replaced, rewritten], "comma-draft:one", 0)).toMatchObject(now);
 });
