@@ -1,4 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 
 import { scopedThreadKey } from "../environment/scoped.ts";
@@ -140,6 +141,23 @@ export const answeringId = (threadRef: ScopedThreadRef, request: Request) => {
     ...options.map(({ label }) => label),
   ]);
 };
+
+/**
+ * What the user puts away with the card: the open one and all it can step to, or the next one would
+ * come up in its place as soon as they are back. One that has a card of its own in the chat never
+ * opens here by itself.
+ */
+export const putAwayIds = <R extends Request>(
+  threadRef: ScopedThreadRef,
+  open: R | null,
+  stepsTo: readonly R[],
+): readonly string[] => [
+  ...new Set(
+    [...(open ? [open] : []), ...stepsTo].flatMap((request) =>
+      isAnsweredOnCard(request.questions[0]!) ? [] : [answeringId(threadRef, request)],
+    ),
+  ),
+];
 
 /** The closed ones with one more, to be kept on the device. The same list when it was in it. */
 export const withClosedAnswering = (closed: readonly string[], id: string): readonly string[] =>
