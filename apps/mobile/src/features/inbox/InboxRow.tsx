@@ -27,7 +27,7 @@ import {
   InboxKindIcon,
   InboxQuick,
   InboxWaiting,
-  useInboxDueLabel,
+  useInboxDueHeading,
   useInboxRequestCount,
 } from "./InboxFacts";
 import { InboxNews } from "./InboxTalk";
@@ -157,16 +157,16 @@ export function InboxEntryRow(props: {
     onClosed: () => {},
   });
   const key = `${entry.environmentId}:${entry.threadId}:${entry.key}`;
-  const dueLabel = useInboxDueLabel(nowMs);
+  const dueHeading = useInboxDueHeading(nowMs);
   const age = props.aged ? forkInboxAgo(entry.createdAt, { nowMs, locale, m }) : null;
   const { due, waiting } = entry;
-  /** In words what is at the end of the title, where only one of these has room. */
+  /** What is at the end of the title, in words that make sense without seeing where it is. */
   const standing =
     mark ??
     (isWorking
       ? gt`Waiting on agent`
       : (forkInboxNewsLabel(entry.talk?.news, m) ??
-        (due ? dueLabel(due) : waiting ? gt`Waiting on ${{ who: waiting.who }}` : null)));
+        (due ? dueHeading(due).when : waiting ? gt`Waiting on ${{ who: waiting.who }}` : null)));
   const line = (
     <Menu
       shouldOpenOnLongPress

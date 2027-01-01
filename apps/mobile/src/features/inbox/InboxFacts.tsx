@@ -101,15 +101,6 @@ const TONES = {
   far: ["text-foreground-muted", "accent-foreground-muted"],
 } as const;
 
-/** A date as a row shows it: the time today, the day before or after that. */
-export function useInboxDueLabel(nowMs: number) {
-  const m = useMessages();
-  const locale = useLocale();
-  const formatTime = useInboxTime();
-  return (due: string, full = false) =>
-    forkInboxDueLabel(due, { nowMs, full, locale, formatTime, m });
-}
-
 export function InboxDue(props: {
   readonly due: string;
   readonly nowMs: number;
@@ -119,8 +110,10 @@ export function InboxDue(props: {
   readonly expired?: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
   const { due, nowMs, full } = props;
-  const date = useInboxDueLabel(nowMs)(due, full);
+  const date = forkInboxDueLabel(due, { nowMs, full, locale, formatTime: useInboxTime(), m });
   const passed = forkBotItemDueMs(due) < nowMs;
   const [text, accent] = TONES[forkInboxTone(due, nowMs)];
   return (
