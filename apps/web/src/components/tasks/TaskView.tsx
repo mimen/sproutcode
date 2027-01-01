@@ -31,6 +31,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Toggle } from "../ui/toggle";
 import { type Bots, TASK_CARD, useTaskDay } from "./TaskParts";
+import { TaskTimeCard } from "./TaskTime";
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -370,6 +371,7 @@ export function TaskView(props: { task: ForkTaskEntry; bots: Bots; onEnded: () =
           <h2 dir="auto" className="text-xl font-medium tracking-tight text-pretty lg:col-span-2">
             {task.title}
           </h2>
+          <TaskTimeCard task={task} className="lg:col-span-2" />
           <div className="flex min-w-0 flex-col gap-6 max-lg:order-2">
             <dl className="flex flex-col gap-2.5 text-sm leading-5.5">
               <Line label={gt`Already done`}>

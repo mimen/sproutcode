@@ -143,14 +143,59 @@ function TaskCheck(props: {
   );
 }
 
-export function TaskRow(props: { task: ForkTaskEntry; bots: Bots; selected?: boolean }) {
-  const { task, bots, selected = false } = props;
+/** What a task is, how long, where, whose and by when. */
+function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
   const m = useMessages();
+  return (
+    <>
+      <span className="flex items-start gap-3">
+        <span
+          dir="auto"
+          className={cn(
+            "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
+            task.state === "preparing" && "text-muted-foreground",
+          )}
+        >
+          {task.title}
+        </span>
+        <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
+          {forkTaskMinutesLabel(task.minutes, m)}
+        </span>
+      </span>
+      <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">
+        <TaskWhere task={task} />
+        <span className="flex items-center gap-3">
+          <span className="min-w-0 flex-1">
+            <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+          </span>
+          {task.deadline && <TaskDeadline date={task.deadline.date} />}
+        </span>
+      </span>
+    </>
+  );
+}
+
+/** A task as the list shows it, with nothing to press. */
+export const TaskSummary = (props: { task: ForkTaskEntry; bots: Bots; className?: string }) => (
+  <div className={cn("flex min-w-0 flex-1 flex-col gap-1 py-2.5 text-sm", props.className)}>
+    <TaskWords task={props.task} bots={props.bots} />
+  </div>
+);
+
+export function TaskRow(props: {
+  task: ForkTaskEntry;
+  bots: Bots;
+  selected?: boolean;
+  /** Only here because of the others in its group. */
+  faded?: boolean;
+}) {
+  const { task, bots, selected = false } = props;
   const action = useForkTaskAct(task);
   return (
     <div
       className={cn(
         "flex text-sm",
+        props.faded && "opacity-50",
         selected ? "bg-primary/8 dark:bg-primary/20" : "hover:bg-accent/50",
       )}
     >
@@ -161,29 +206,7 @@ export function TaskRow(props: { task: ForkTaskEntry; bots: Bots; selected?: boo
         aria-current={selected || undefined}
         className="flex min-w-0 flex-1 flex-col gap-1 py-2.5 pe-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <span className="flex items-start gap-3">
-          <span
-            dir="auto"
-            className={cn(
-              "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
-              task.state === "preparing" && "text-muted-foreground",
-            )}
-          >
-            {task.title}
-          </span>
-          <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
-            {forkTaskMinutesLabel(task.minutes, m)}
-          </span>
-        </span>
-        <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">
-          <TaskWhere task={task} />
-          <span className="flex items-center gap-3">
-            <span className="min-w-0 flex-1">
-              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
-            </span>
-            {task.deadline && <TaskDeadline date={task.deadline.date} />}
-          </span>
-        </span>
+        <TaskWords task={task} bots={bots} />
         {action.error && (
           <span role="alert" className="text-xs text-destructive-foreground">
             {action.error}

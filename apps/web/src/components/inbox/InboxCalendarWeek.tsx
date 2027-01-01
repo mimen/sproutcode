@@ -35,6 +35,7 @@ import {
   type CSSProperties,
   type PointerEvent,
   type ReactElement,
+  type ReactNode,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -43,11 +44,11 @@ import {
 
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { InboxCalendarGone, InboxCalendarTime } from "./InboxCalendarTime";
+import { InboxCalendarFree, InboxCalendarGone, InboxCalendarTime } from "./InboxCalendarTime";
 
 const GUTTER = 52;
 /** Pixels an hour takes. A half-hour tile still fits its time. */
-const HOUR = 38;
+export const HOUR = 38;
 const HEIGHT = 24 * HOUR;
 const LINE = "border-foreground/9 dark:border-white/11";
 /** What a click on a free spot adds. */
@@ -171,7 +172,16 @@ export function InboxCalendarWeek(props: {
   focused: ForkTimeWindow | null;
   onChange: (windows: ForkWindows, changed: ForkTimeWindow | null) => void;
   onKey: Parameters<typeof InboxCalendarTime>[0]["onKey"];
+  /** To choose one time instead: what a press or a drag landed on, in place of `onChange`. */
+  one?: {
+    /** Free spots to point out, drawn behind everything and pressed like the day itself. */
+    readonly free: readonly ForkTimeWindow[];
+    readonly onPress: (day: string, minute: number) => void;
+    readonly onPlace: (window: ForkTimeWindow) => void;
+    readonly Time: (props: Parameters<typeof InboxCalendarTime>[0]) => ReactNode;
+  };
 }) {
+  const Time = props.one?.Time ?? InboxCalendarTime;
   const gt = useGT();
   const { calendar, days, windows, now, words, disabled } = props;
   const scroller = useRef<HTMLDivElement>(null);
@@ -266,6 +276,11 @@ export function InboxCalendarWeek(props: {
     setDrag(null);
     const { kind, moved, previous, day, grabbed } = drag;
     if (!moved && kind !== "add") return;
+    if (props.one) {
+      if (moved) props.one.onPlace(drag.next);
+      else props.one.onPress(day, grabbed);
+      return;
+    }
     // A click takes the half hour it is in.
     const from = Math.min(Math.floor(grabbed / 30) * 30, FORK_DAY_MINUTES - CLICK_MINUTES);
     const next = moved
@@ -399,6 +414,17 @@ export function InboxCalendarWeek(props: {
                     if (canChange(day)) grab(event, "add", null);
                   }}
                 >
+                  {props.one?.free.map(
+                    (window) =>
+                      forkWallDay(window.start) === day && (
+                        <InboxCalendarFree
+                          key={window.start}
+                          window={window}
+                          hour={HOUR}
+                          words={words}
+                        />
+                      ),
+                  )}
                   {calendar.offers
                     .filter(({ gone, start }) => gone && forkWallDay(start) === day)
                     .map((window) => (
@@ -417,7 +443,7 @@ export function InboxCalendarWeek(props: {
                         words={words}
                       />
                     ) : (
-                      <InboxCalendarTime
+                      <Time
                         // The same block all through a drag, so it keeps the focus.
                         key={
                           placed.window === live?.next
