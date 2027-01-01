@@ -7,6 +7,7 @@ import {
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
+  ForkInboxReplacement,
   ForkInboxEvidence,
   ForkInboxWork,
   ForkInboxUpdate,
@@ -16,6 +17,7 @@ import {
 import { ForkTaskCommitment, ForkBotItem } from "@t3tools/contracts/forkBots";
 import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import { ForkMediaInput } from "@t3tools/contracts/forkMedia";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -30,7 +32,12 @@ import {
   recentUserMessages,
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
-import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
+import {
+  inboxRequestIds,
+  inboxEvidence,
+  withoutCopies,
+} from "../../../orchestration-v2/ForkInbox.ts";
+import * as ForkUpdateContents from "../../../orchestration-v2/ForkUpdateContents.ts";
 import {
   currentDraft,
   talkRevision,
@@ -117,13 +124,24 @@ const common = {
   ],
 };
 const ask = Schema.Struct({
-  questions: Schema.Array(ForkInboxQuestion).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
+  questions: Schema.Array(
+    Schema.Struct({
+      ...ForkInboxQuestion.fields,
+      media: Schema.optional(ForkMediaInput).annotate({
+        description:
+          "What the user looks at to answer, in order, instead of in context: pictures and .mp4 or .mov videos by path, html_render pages by attachmentId, each with an alt caption. Of a video send a viewing copy, H.264 about 1080p.",
+      }),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
   clientRequestId: Schema.optional(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
 const Update = Schema.Struct({
   ...ForkInboxUpdate.fields,
+  replacement: Schema.optional(
+    Schema.Struct({ ...ForkInboxReplacement.fields, media: Schema.optional(ForkMediaInput) }),
+  ),
   sendDraft: Schema.optional(Schema.Literal(true)).annotate({
     description: "Sends that comma-draft now. Goes alone with requestId and revision.",
   }),
@@ -310,7 +328,16 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
     });
   const threadId = projection.thread.id;
   const commandId = key
-    ? CommandId.make("fork:ask:" + canonicalJsonDigest([threadId, key, change]))
+    ? CommandId.make(
+        "fork:ask:" +
+          canonicalJsonDigest([
+            threadId,
+            key,
+            change.type === "ask"
+              ? { ...change, questions: change.questions.map(withoutCopies) }
+              : change,
+          ]),
+      )
     : yield* newCommandId();
   if (key && change.type === "ask") {
     if (change.questions.length > 1) {
@@ -333,6 +360,26 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
     })
     .pipe(Effect.mapError(dispatchFailure));
   return change.type === "ask" ? inboxRequestIds(threadId, commandId, change) : [];
+});
+
+/** Copies what a question shows into T3, or refuses the question with what is wrong. */
+const takeMedia = Effect.fn("ForkInboxTools.takeMedia")(function* (
+  media: typeof ForkMediaInput.Type,
+) {
+  const { projection } = yield* readThread();
+  const contents = yield* ForkUpdateContents.ForkUpdateContents;
+  return yield* contents
+    .takeMedia(projection.thread.id, media)
+    .pipe(
+      Effect.mapError(
+        ({ message }) => new OrchestratorMcpFailure({ code: "invalid_request", message }),
+      ),
+    );
+});
+/** Removes what a question no longer shows, once it was asked anew. */
+const sweepMedia = Effect.fn("ForkInboxTools.sweepMedia")(function* () {
+  const { projection } = yield* readThread();
+  yield* (yield* ForkUpdateContents.ForkUpdateContents).sweep(projection.thread.id);
 });
 
 /** A bot that hands over tasks has one place for them. */
@@ -449,10 +496,13 @@ export const inboxHandlers = {
             questions: input.questions,
           })
         : [];
-      const requestIds = yield* record(
-        { type: "ask", questions: input.questions },
-        input.clientRequestId,
+      const questions = yield* Effect.forEach(input.questions, ({ media, ...question }) =>
+        media
+          ? Effect.map(takeMedia(media), (taken) => ({ ...question, media: taken }))
+          : Effect.succeed(question),
       );
+      const requestIds = yield* record({ type: "ask", questions }, input.clientRequestId);
+      if (questions.some((question) => "media" in question)) yield* sweepMedia();
       return {
         requestIds,
         note: `Posted. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
@@ -598,8 +648,14 @@ export const inboxHandlers = {
     Effect.gen(function* () {
       if (input.sendDraft) return yield* sendDraft(input, activeRunId);
       if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
-      const { sendDraft: _send, ...change } = input;
-      yield* record({ ...change, type: "update" });
+      const { sendDraft: _send, replacement, ...change } = input;
+      const media = replacement?.media && (yield* takeMedia(replacement.media));
+      yield* record({
+        ...change,
+        ...(replacement ? { replacement: { ...replacement, media } } : {}),
+        type: "update",
+      });
+      if (media) yield* sweepMedia();
       return {
         requestId: input.requestId,
         open: input.withdrawReason === undefined && input.settledAs === undefined && !input.work,
