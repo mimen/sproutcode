@@ -16,6 +16,7 @@ import {
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   forkBackgroundWorkPolicyMatches,
+  forkBotInstructionsDigest, // fork: bots
   rememberForkDeferredToolNotice,
   takeForkDeferredToolNotice,
 } from "./forkClaudeBackgroundPolicy.ts"; // fork: live-turn-guard
@@ -4851,6 +4852,7 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterRuntimePolicy["workspace"],
+  forkBotInstructions?: string | undefined, // fork: bots
 ): string {
   return JSON.stringify({
     workspace,
@@ -4864,6 +4866,9 @@ export function claudeEffectiveQueryPolicyKey(
     mcpServers: mcpOverrides.mcpServers,
     // Skill switches load at process start, so a change reopens the query.
     sdkSettings: mcpOverrides.sdkSettings,
+    ...(forkBotInstructions
+      ? { forkBotInstructions: forkBotInstructionsDigest(forkBotInstructions) }
+      : {}), // fork: bots
   });
 }
 
@@ -17450,6 +17455,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             queryPolicy,
             { ...mcpOverrides, environmentKey },
             turnInput.runtimePolicy.workspace,
+            turnInput.botInstructions, // fork: bots
           );
           const backgroundWorkPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, {
             ...mcpOverrides,
