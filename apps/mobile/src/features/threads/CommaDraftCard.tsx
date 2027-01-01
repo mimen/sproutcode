@@ -4,11 +4,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  forkCommaDraftState,
-  type ForkCommaDraftAction,
-  type ForkCommaDraftPlatform,
-} from "@t3tools/contracts/forkCommaDrafts";
+import { forkCommaDraftState, type ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
@@ -16,7 +12,6 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import { T, msg, useGT, useMessages } from "gt-react-native";
 import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   commaDraftEdits,
   commaDraftBusy,
@@ -26,79 +21,35 @@ import {
   commaDraftFailureLine,
   commaDraftFields,
   commaDraftMovedLine,
-  forkBotDraftClarificationMessage,
+  commaDraftOriginal,
   isForkCommaDraftSnoozed,
 } from "@t3tools/client-runtime/state/fork-bots";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { cn } from "../../lib/cn";
-import * as Dialog from "../../components/ui/Dialog";
-import { refreshForkWaiting, useForkReply } from "../../state/fork-inbox";
+import { refreshForkWaiting } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useEnvironmentScope } from "../../state/session";
 import { Linking, Pressable, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
 
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useCardTyping } from "../../state/fork-card-typing";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 
 import { CommaConversation } from "./CommaConversation";
-import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
+import {
+  DRAFT_FIELD,
+  DraftActions,
+  DraftFiles,
+  DraftLine,
+  DraftNotice,
+  DraftRecipient,
+} from "./CommaDraftWindow";
+import { CommaServiceIcon } from "./CommaServiceIcon";
 import { useThreadListNow } from "./use-thread-list-now";
 
 type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
-
-export function CommaServiceIcon(props: {
-  readonly platform: ForkCommaDraftPlatform;
-  readonly size: number;
-}) {
-  switch (props.platform) {
-    case "imessage":
-      return (
-        <Svg width={props.size} height={props.size} viewBox="0 0 24 24">
-          <Path
-            fill="#34C759"
-            d="M5.285 0A5.273 5.273 0 0 0 0 5.285v13.43A5.273 5.273 0 0 0 5.285 24h13.43A5.273 5.273 0 0 0 24 18.715V5.285A5.273 5.273 0 0 0 18.715 0ZM12 4.154a8.809 7.337 0 0 1 8.809 7.338A8.809 7.337 0 0 1 12 18.828a8.809 7.337 0 0 1-2.492-.303A8.656 7.337 0 0 1 5.93 19.93a9.929 7.337 0 0 0 1.54-2.155 8.809 7.337 0 0 1-4.279-6.283A8.809 7.337 0 0 1 12 4.154"
-          />
-        </Svg>
-      );
-    case "gmail":
-      return (
-        <Svg width={props.size} height={props.size} viewBox="52 42 88 66">
-          <Path fill="#4285F4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6" />
-          <Path fill="#34A853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15" />
-          <Path fill="#FBBC04" d="M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2" />
-          <Path fill="#EA4335" d="M72 74V48l24 18 24-18v26L96 92" />
-          <Path fill="#C5221F" d="M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2" />
-        </Svg>
-      );
-    case "slack":
-      return (
-        <Svg width={props.size} height={props.size} viewBox="0 0 122.8 122.8">
-          <Path
-            fill="#E01E5A"
-            d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z"
-          />
-          <Path
-            fill="#36C5F0"
-            d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"
-          />
-          <Path
-            fill="#2EB67D"
-            d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z"
-          />
-          <Path
-            fill="#ECB22E"
-            d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z"
-          />
-        </Svg>
-      );
-  }
-}
 
 /** The Inbox gives a draft a page, whose bar holds everything but the message and its Send. */
 interface DraftPage {
@@ -140,8 +91,6 @@ function CommaDraft(props: {
     serverEnvironment.actOnCommaDraft.permissionAtom(props.environmentId),
   );
   const canAct = permitted && props.local;
-  const canReply = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
-  const reply = useForkReply(props.environmentId, item.threadId);
   const busyAtom = commaDraftBusy(props.environmentId, item);
   const edits = commaDraftEdits(props.environmentId, item);
   const busy = useAtomValue(busyAtom);
@@ -264,18 +213,6 @@ function CommaDraft(props: {
       error={error}
       editedInComma={editedInComma}
       onAction={run}
-      onClarify={
-        canReply && props.local
-          ? (value) => {
-              if (!value.trim() || appAtomRegistry.get(busyAtom)) return;
-              appAtomRegistry.set(busyAtom, true);
-              setError(null);
-              void reply(forkBotDraftClarificationMessage(item, value)).finally(() => {
-                appAtomRegistry.set(busyAtom, false);
-              });
-            }
-          : undefined
-      }
     />
   );
 }
@@ -290,18 +227,16 @@ function OpenDraft(props: {
   readonly error: string | null;
   readonly editedInComma: boolean;
   readonly onAction: (action: ForkCommaDraftAction) => Promise<void>;
-  readonly onClarify: ((value: string) => void) | undefined;
 }) {
   const { item, page } = props;
-  const recipient = /^[+\d(]|@/.test(item.recipientName)
-    ? forkPhoneNumber(item.recipientName)
-    : item.recipientName.trim().split(/\s+/)[0];
   const m = useMessages();
   const gt = useGT();
   const edit = useAtomValue(props.edits);
-  const { text, subject } = commaDraftFields(item, props.canAct ? edit : null);
+  const mine = props.canAct ? edit : null;
+  const { text, subject } = commaDraftFields(item, mine);
+  const original = commaDraftOriginal(item, mine);
   const latest = () => commaDraftFields(item, appAtomRegistry.get(props.edits));
-  const update = (change: { text: string } | { subject: string }) => {
+  const update = (change: { readonly text?: string; readonly subject?: string }) => {
     if (!props.canAct) return;
     appAtomRegistry.update(props.edits, (edit) => commaDraftEdit(item, change, edit));
   };
@@ -314,171 +249,114 @@ function OpenDraft(props: {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving a page without sending saves the edited text to Comma, as leaving the field does in a thread
   useEffect(() => () => keepEdit(), []);
-  const [snoozing, setSnoozing] = useState(false);
-  const sendRef = useRef<ComponentRef<typeof View>>(null);
+  const actionsRef = useRef<ComponentRef<typeof View>>(null);
   const typing = useCardTyping(
     scopedThreadKey(props.environmentId, item.threadId),
     item.id,
-    sendRef,
+    actionsRef,
   );
   const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
-  const snoozed = isForkCommaDraftSnoozed(item, now);
   const failure = commaDraftFailureLine(item, m);
   const moved = commaDraftMovedLine(item.moved, m);
+  const recipient = shortRecipient(item.recipientName);
+  const isEdited = text !== original.text || subject !== original.subject;
+  const undo = () => {
+    update(original);
+    // A page saves nothing by itself, so there the agent's words wait for the send like any edit.
+    if (!page && original.text !== item.text)
+      void props.onAction({ type: "save", text: original.text });
+  };
+  const send = () => {
+    const action: ForkCommaDraftAction = {
+      type: "send",
+      text,
+      seenMovedAt: item.moved?.at ?? null,
+      ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+    };
+    if (page) {
+      sent.current = true;
+      page.onSend(action);
+    } else void props.onAction(action);
+  };
 
   return (
-    <View
-      className={cn(
-        "gap-3 rounded-[20px] border border-border p-4",
-        page ? "bg-card" : "mb-3 bg-card-alt",
-      )}
-    >
-      <View className="flex-row items-center gap-3">
-        <CommaServiceIcon platform={item.platform} size={28} />
-        <View className="flex-1">
-          <Text className="font-t3-medium text-base text-foreground">{item.recipientName}</Text>
-          {item.recipientAddress !== "" && item.recipientAddress !== item.recipientName ? (
-            <Text className="font-sans text-xs text-foreground-muted">
-              {forkPhoneNumber(item.recipientAddress)}
-            </Text>
-          ) : null}
-        </View>
-        <Pressable
-          accessibilityRole="link"
-          className="min-h-[44px] min-w-[44px] items-center justify-center"
-          onPress={() => void Linking.openURL(item.url)}
-        >
-          <Text className="font-sans text-sm text-primary-text">
-            <T>Open in Comma</T>
-          </Text>
-        </Pressable>
-      </View>
+    <View className={cn("w-full max-w-[576px]", !page && "mb-3")}>
       {/* Comma shows a conversation beside a draft, and a failed send already took this one. */}
       {props.canAct && failure === null ? (
         <CommaConversation environmentId={props.environmentId} item={item} />
       ) : null}
-      {item.subject !== undefined ? (
+      <View className="rounded-[20px] border border-border bg-card shadow-lg">
+        <DraftRecipient item={item} />
+        {item.subject !== undefined ? (
+          <DraftLine label={gt`Subject`}>
+            <TextInput
+              accessibilityLabel={gt`Subject`}
+              value={subject}
+              // It wraps like text, but a subject is one line.
+              multiline
+              submitBehavior="blurAndSubmit"
+              onChangeText={(next) => update({ subject: next.replace(/\s*\n\s*/g, " ") })}
+              editable={!disabled}
+              className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
+              onFocus={typing.start}
+              onBlur={typing.stop}
+            />
+          </DraftLine>
+        ) : null}
         <TextInput
-          accessibilityLabel={gt`Subject`}
-          value={subject}
-          onChangeText={(subject) => update({ subject })}
+          accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
+          value={text}
+          onChangeText={(next) => update({ text: next })}
           editable={!disabled}
+          multiline
+          className={cn(DRAFT_FIELD, "min-h-24 px-4 pb-4 pt-3.5")}
           onFocus={typing.start}
-          onBlur={typing.stop}
+          onContentSizeChange={typing.reveal}
+          onBlur={() => {
+            typing.stop();
+            // On a page Send can follow at once, and a save would make it one for an older version.
+            if (disabled || page) return;
+            const body = latest().text;
+            if (body !== item.text && body.trim().length > 0) {
+              void props.onAction({ type: "save", text: body });
+            }
+          }}
         />
-      ) : null}
-      <TextInput
-        accessibilityLabel={m(msg`Message to ${{ name: item.recipientName }}`)}
-        value={text}
-        onChangeText={(text) => update({ text })}
-        editable={!disabled}
-        multiline
-        className="min-h-24"
-        onFocus={typing.start}
-        onContentSizeChange={typing.reveal}
-        onBlur={() => {
-          typing.stop();
-          // On a page Send can follow at once, and a save would make it one for an older version.
-          if (disabled || page) return;
-          const body = latest().text;
-          if (body !== item.text && body.trim().length > 0) {
-            void props.onAction({ type: "save", text: body });
-          }
-        }}
-      />
-      {item.attachments.length > 0 ? (
-        <Text className="font-sans text-xs text-foreground-muted">
-          {item.attachments.join(", ")}
-        </Text>
-      ) : null}
-      {failure !== null ? (
-        <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-danger-foreground">
-          {failure}
-        </Text>
-      ) : null}
-      {moved !== null ? (
-        <Text accessibilityLiveRegion="polite" className="font-sans text-xs text-foreground-muted">
-          {moved}
-        </Text>
-      ) : null}
-      {props.error !== null ? (
-        <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
-          {props.error}
-        </Text>
-      ) : props.editedInComma ? (
-        <Text className="font-sans text-xs text-foreground-muted">
-          <T>Edited in Comma</T>
-        </Text>
-      ) : null}
-      <View ref={sendRef} collapsable={false}>
-        <Button
-          label={
+        {item.attachments.length > 0 ? (
+          <View className="px-4 pb-4">
+            <DraftFiles names={item.attachments} />
+          </View>
+        ) : null}
+        {moved !== null ? <DraftNotice>{moved}</DraftNotice> : null}
+        {props.editedInComma && props.error === null ? (
+          <DraftNotice>{gt`Edited in Comma`}</DraftNotice>
+        ) : null}
+        {failure !== null ? <DraftNotice urgent>{failure}</DraftNotice> : null}
+        {props.error !== null ? <DraftNotice urgent>{props.error}</DraftNotice> : null}
+        <DraftActions
+          ref={actionsRef}
+          disabled={disabled}
+          sendLabel={
             failure !== null
               ? gt`Try again`
               : recipient
                 ? gt`Send to ${{ name: recipient }}`
                 : gt`Send`
           }
-          tone="primary"
-          fullWidth
-          disabled={disabled || text.trim().length === 0}
-          onPress={() => {
-            const action: ForkCommaDraftAction = {
-              type: "send",
-              text,
-              seenMovedAt: item.moved?.at ?? null,
-              ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
-            };
-            if (page) {
-              sent.current = true;
-              page.onSend(action);
-            } else void props.onAction(action);
-          }}
+          canSend={!disabled && text.trim().length > 0}
+          onSend={send}
+          onUndo={isEdited ? undo : undefined}
+          // A page has its own snooze and dismiss, in its bar.
+          {...(page
+            ? {}
+            : {
+                isSnoozed: isForkCommaDraftSnoozed(item, now),
+                onSnooze: (snoozedUntil: string | null) =>
+                  void props.onAction({ type: "snooze", snoozedUntil }),
+                onDiscard: () => void props.onAction({ type: "discard" }),
+              })}
         />
       </View>
-      {page ? null : (
-        <>
-          {props.onClarify && (
-            <Button
-              label={gt`Reply to agent`}
-              disabled={props.busy}
-              fullWidth
-              onPress={() =>
-                Dialog.prompt({
-                  title: gt`Reply to agent`,
-                  message: item.recipientName || item.recipientAddress,
-                  initialValue: "",
-                  confirmText: gt`Reply to agent`,
-                  onConfirm: (value) => props.onClarify?.(value),
-                })
-              }
-            />
-          )}
-          <Button
-            label={snoozed ? gt`Wake now` : gt`Snooze`}
-            tone="secondary"
-            fullWidth
-            disabled={disabled}
-            onPress={() => {
-              if (snoozed) void props.onAction({ type: "snooze", snoozedUntil: null });
-              else setSnoozing(true);
-            }}
-          />
-          {snoozing && !disabled && (
-            <CustomSnoozeSheet
-              onClose={() => setSnoozing(false)}
-              onSnooze={(snoozedUntil) => void props.onAction({ type: "snooze", snoozedUntil })}
-            />
-          )}
-          <Button
-            label={gt`Discard`}
-            tone="secondary"
-            fullWidth
-            disabled={disabled}
-            onPress={() => void props.onAction({ type: "discard" })}
-          />
-        </>
-      )}
     </View>
   );
 }

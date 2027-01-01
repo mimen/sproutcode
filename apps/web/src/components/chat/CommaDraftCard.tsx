@@ -4,6 +4,7 @@ import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
+import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { T, msg, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
@@ -22,7 +23,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
 import { CommaDraftRecipient } from "./CommaDraftRecipient";
-import { DraftFiles, firstName, ForkDraftConversation } from "./ForkDraftConversation";
+import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
   type CommaDraftControls,
@@ -212,14 +213,6 @@ function DraftNotices({
       {draft.error !== null ? <Notice urgent>{draft.error}</Notice> : null}
     </>
   );
-}
-
-/** A person by first name, or a channel. A group, number or address stays out of the button. */
-function shortRecipient(name: string) {
-  if (/^#[\w-]{1,24}$/.test(name)) return name;
-  if (name.includes(",")) return null;
-  const first = firstName(name);
-  return /^\p{L}[\p{L}'’.-]{0,19}$/u.test(first) ? first : null;
 }
 
 function DraftActions({

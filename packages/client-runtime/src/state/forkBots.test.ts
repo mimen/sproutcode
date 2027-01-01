@@ -12,6 +12,7 @@ import {
   commaDraftEdit,
   commaDraftEdits,
   commaDraftFields,
+  commaDraftOriginal,
   forkAttachmentQuestionId,
   forkPriorDrafts,
   forkBackgroundActions,
@@ -50,6 +51,10 @@ it("keeps the mobile email subject only through the acknowledged body save", () 
   );
   expect(commaDraftFields(saved, ack)).toEqual({ text: "Friday", subject: "Release" });
   expect(commaDraftFields({ ...saved, draftUpdatedAt: 3 }, ack).subject).toBe(item.subject);
+  // Undo edits goes back to what the agent wrote, past a save and an edit after it.
+  const again = commaDraftEdit(saved, { text: "Saturday" }, ack);
+  expect(commaDraftOriginal(saved, again)).toEqual({ text: "Original", subject: item.subject });
+  expect(commaDraftOriginal({ ...saved, draftUpdatedAt: 3 }, again).text).toBe("Friday");
   expect(commaDraftFields({ ...saved, subject: "Remote" }, ack).subject).toBe("Remote");
   expect(
     commaDraftAfterAction(
