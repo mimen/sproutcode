@@ -1,8 +1,10 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { use, useEffect } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import type { useForkInboxTargets } from "./ForkInboxJump";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { revealForkAgentRow } from "./forkAgentView";
 import { useForkChatPlace } from "./forkChatPlace";
 import { ForkQuestionsContext } from "./useForkQuestions";
 
@@ -31,8 +33,9 @@ export function ForkQuestionJump({
   const approach = useStableCallback((itemId: string) => {
     const target = jumps.targets.get("work:" + itemId) ?? jumps.targets.get(itemId);
     if (!target) {
-      // The next step finds it.
-      if (jumps.reveal(itemId) === "revealed") return Number.NaN;
+      // The next step finds one that a filter left out.
+      if (asked && revealForkAgentRow(scopedThreadKey(asked.threadRef), itemId) === "revealed")
+        return Number.NaN;
       jumps.load?.({ itemId: itemId as TurnItemId });
       return null;
     }

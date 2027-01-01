@@ -11,9 +11,6 @@ import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: 
 import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
 import { useForkChatRows } from "./forkComposerRequests"; // fork: inbox
 import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
-import * as ForkAgents from "./forkAgentView"; // fork: agent-messages
-import { isForkAgentRow } from "./forkAgentTimeline"; // fork: agent-messages
-import { ForkAgentTimelineRow } from "./ForkAgentMessageRows"; // fork: agent-messages
 import {
   historyGapSeamsByRow,
   INITIAL_THREAD_HISTORY_AUTO_LOAD_STATE,
@@ -196,6 +193,9 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import * as ForkAgents from "./forkAgentView"; // fork: agent-messages
+import { isForkAgentRow } from "./forkAgentTimeline"; // fork: agent-messages
+import { ForkAgentTimelineRow } from "./ForkAgentMessageRows"; // fork: agent-messages
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -1268,7 +1268,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         }
       }
     }
-    const firstRow = rawRows[0]; // fork: agent-messages
+    const firstRow = rows[0];
     const leadingItemId =
       firstRow === undefined
         ? null
@@ -1313,7 +1313,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const historyHasMore = historyControls?.hasMoreHistory ?? false;
   const historyLoading = historyControls?.loading ?? false;
   const historyError = historyControls?.error ?? null;
-  const firstHistoryRow = rawRows[0]; // fork: agent-messages
+  const firstHistoryRow = rows[0];
   const historyLeadingItemId =
     firstHistoryRow === undefined
       ? null
@@ -1378,7 +1378,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ],
   );
   // fork: agent-messages. A filter can leave too little to scroll, which is what loads more.
-  ForkAgents.useForkHistoryFill(agents, listRef, historyControls, historyLeadingItemId, () => {
+  ForkAgents.useForkHistoryFill(agents, listRef, historyControls, rawRows[0]?.id, () => {
     dispatchHistoryAutoLoad("intent-up");
     return historyAutoLoadRef.current.phase !== "idle";
   });
@@ -1777,6 +1777,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
   });
 
+  // fork: agent-messages. What find, a citation or a sent message asks for is not left out.
+  const findTarget = activeFindMatch && { ...activeFindMatch, navigationId: findNavigationId };
+  ForkAgents.useForkAgentTargets(agents, findTarget, citationRequest, anchorMessageId);
+
   useThreadFindPositionReader({
     threadKey: listIdentityKey,
     navigate: navigateTimeline,
@@ -1798,11 +1802,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rows,
     listRef,
     ready: findListReady && !restoringThreadPosition,
-    reveal: agents.reveal, // fork: agent-messages
   });
-  // fork: agent-messages. What find, a citation or a sent message asks for is not left out.
-  const findTarget = activeFindMatch && { ...activeFindMatch, navigationId: findNavigationId };
-  ForkAgents.useForkAgentTargets(agents, findTarget, citationRequest, anchorMessageId);
 
   const activeFindDeferredTurnKey =
     activeFindMatch === null
@@ -1897,7 +1897,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listIdentityKey,
     timelineEntries,
     historyControls,
-    agents.reveal, // fork: agent-messages
   ); // fork: inbox
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>

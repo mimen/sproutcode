@@ -184,6 +184,9 @@ export function useForkAgentView(
 }
 
 type Reveal = (id: string) => "shown" | "revealed" | "absent";
+/** By thread, for the jumps to a row that start outside the rows themselves. */
+const revealers = new Map<string, Reveal>();
+export const revealForkAgentRow = (threadKey: string, id: string) => revealers.get(threadKey)?.(id);
 
 export function useForkAgentRows(
   rows: MessagesTimelineRow[],
@@ -207,6 +210,13 @@ export function useForkAgentRows(
     else toggleForkStretch(view.threadKey, stretch);
     return "revealed";
   });
+  const threadKey = view?.threadKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lends the Inbox jumps and a bot's reply the one list that can show the row they want
+  useLayoutEffect(() => {
+    if (threadKey === undefined) return;
+    revealers.set(threadKey, reveal);
+    return () => void revealers.delete(threadKey);
+  }, [threadKey, reveal]);
   return {
     rows: shown,
     reveal,
@@ -263,14 +273,14 @@ export function useForkHistoryFill(
   listRef: RefObject<LegendListRef | null>,
   history: MessagesTimelineHistoryControls | undefined,
   /** Changes with each page that arrives. */
-  firstItemId: string | null,
+  firstRowId: string | undefined,
   /** True once the load was asked for. */
   loadEarlier: () => boolean,
 ) {
   const load = useStableCallback(loadEarlier);
   const page =
     leavesOut !== null && history?.hasMoreHistory && !history.loading && history.error === null
-      ? `${leavesOut}:${firstItemId}`
+      ? `${leavesOut}:${firstRowId}`
       : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- whether the rows fill the list is known only once they are laid out
   useEffect(() => {

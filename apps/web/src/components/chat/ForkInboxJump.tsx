@@ -5,6 +5,7 @@ import type { TimelineEntry } from "../../session-logic";
 import { createContext, use, useRef, useEffect } from "react";
 import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
+import { revealForkAgentRow } from "./forkAgentView";
 import { TimelineRowCtx } from "./timelineRowContext";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
@@ -21,8 +22,6 @@ export function useForkInboxTargets(
   thread: string,
   entries: readonly TimelineEntry[],
   history: MessagesTimelineHistoryControls | undefined,
-  /** Shows a row that a filter leaves out. */
-  reveal: (itemId: string) => unknown,
 ) {
   const targets = new Map<string, Target>();
   rows.forEach((row, index) => {
@@ -92,7 +91,8 @@ export function useForkInboxTargets(
     ? (work: Pending["work"]) => {
         const pending = { thread, work, tried: new Set<string>(), loading: false };
         request.current = pending;
-        loadPage(pending);
+        // A filter can leave out one that is loaded. The effect above finds it then.
+        if (revealForkAgentRow(thread, work.itemId) !== "revealed") loadPage(pending);
       }
     : undefined;
   return {
@@ -101,7 +101,6 @@ export function useForkInboxTargets(
       request.current = null;
       jump(index);
     },
-    reveal,
     loading: history?.loading,
     failed: history?.error,
     load,

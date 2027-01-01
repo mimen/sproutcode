@@ -4358,7 +4358,6 @@ export default function ChatView(props: ChatViewProps) {
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ForkThreadTimeline
                   timeline={ThreadTimeline} // fork: inbox
-                  filterable={!embedded && isServerThread} // fork: agent-messages
                   questions={forkQuestions}
                   cwd={gitCwd ?? undefined}
                   supportsQuestionAttachments={supportsQuestionAttachments}
@@ -4373,6 +4372,7 @@ export default function ChatView(props: ChatViewProps) {
                   entriesInput={timelineEntriesInput}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
                   activeThreadKey={activeThreadKey}
+                  filterable={!embedded && isServerThread} // fork: agent-messages
                   syncing={threadSyncPhase !== null}
                   detailLoading={threadDetailLoading}
                   citationRequest={citationRequest}
