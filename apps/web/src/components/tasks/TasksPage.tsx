@@ -66,10 +66,11 @@ function TaskColumn(props: {
   return (
     <section aria-label={label} className={count ? "min-w-0" : "min-w-0 max-sm:hidden"}>
       <h2
-        className={cn(
-          "sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium",
-          props.alone && "sr-only",
-        )}
+        className={
+          props.alone
+            ? "sr-only"
+            : "sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium"
+        }
       >
         <TaskKindIcon kind={kind} />
         <span className="flex-1">{label}</span>
