@@ -1,6 +1,8 @@
 # T3 Code
 
 > **This checkout is a fork.** Read [FORK.md](FORK.md) and the `fork` skill before changing anything: fork code goes in fork-owned files, upstream files get only small `fork:` hooks, and every touched upstream file is listed in FORK.md. The fork's own copy stays English: mark it for translation as lint requires, but never commit `i18n:generate` output, so the catalogs stay identical to upstream's. Do not launch desktop apps or dev servers unless asked. Before you say a change works, run `~/Documents/milad-vault/ClaudeConfig/bin/proof run` or `~/Documents/milad-vault/ClaudeConfig/bin/proof job all` ([verify](.claude/skills/verify/SKILL.md)).
+>
+> **Nitro is on hold.** Build nothing in `apps/mobile-nitro`, neither features nor fixes, until Milad decides to switch to it. It catches up then. This overrides every line in this file and in [client parity](docs/internals/18_client-parity.md) that asks for it. Still take what upstream merges bring, and keep it compiling when shared code changes. Nitro work that was already finished waits on `wip/nitro-*` branches.
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server connects web, desktop, and mobile clients to provider CLIs and SDKs.
 
