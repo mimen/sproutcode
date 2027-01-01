@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
+import { mirrorHost } from "../forkEnvironmentMirror.ts"; // fork: environment-mirror
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { AVAILABLE_CONNECTION_STATE, type SupervisorConnectionState } from "../connection/model.ts";
 import {
@@ -426,6 +427,7 @@ export function createEnvironmentSummaryAtoms(input: {
   return {
     environmentIdsAtom,
     connectedEnvironmentIdsAtom,
+    mirrorHostAtom: Atom.make((get) => mirrorHost(get(connectedEnvironmentIdsAtom))), // fork: environment-mirror
     identitiesAtom,
     environmentsAtom,
     machineByIdAtom,

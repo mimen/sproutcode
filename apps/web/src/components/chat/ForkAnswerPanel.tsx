@@ -215,7 +215,7 @@ function ForkDraftReply(props: { questions: Questions; request: PendingUserInput
   const gt = useGT();
   return (
     <div className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-4 pb-2 text-sm">
-      <ForkRequestExchange {...props} item={props.questions.answers.itemOf(props.request)} />
+      <ForkRequestExchange {...props} />
       <p className="text-xs text-muted-foreground">
         {gt`Send it from its card in the chat, or say here what to change.`}
       </p>
@@ -223,14 +223,14 @@ function ForkDraftReply(props: { questions: Questions; request: PendingUserInput
   );
 }
 
-/** What was said about the question, what it is about, and the pull request it would ship. */
+/** Where the question stands, what it is about, and the pull request it would ship. */
 function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
   const context = request.questions[0]!.forkContext;
   return (
     <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
-      <ForkRequestExchange questions={questions} request={request} item={item} />
+      <ForkRequestExchange questions={questions} request={request} />
       {context && (
         <ChatMarkdown
           text={context}

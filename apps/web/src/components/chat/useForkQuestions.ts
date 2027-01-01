@@ -396,13 +396,11 @@ export function useForkQuestions(
   const news = items.flatMap((item) => {
     const { request } = item;
     if (!request || !item.onComposer) return [];
-    const said = answers.exchangeOf(request).latest.at(-1);
+    const unsent = answers.exchangeOf(request).unsent.at(-1);
     const why =
-      item.news ??
-      answers.errorOf(request) ??
-      (said?.outgoing?.phase === "failed" ? "failed" : undefined);
+      item.news ?? answers.errorOf(request) ?? (unsent?.phase === "failed" ? "failed" : undefined);
     if (!why) return [];
-    return [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, said?.id].join() }];
+    return [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, unsent?.id].join() }];
   });
   /** What the thread asks or shows. What a bot only reported waits until the user goes to it. */
   const asks = items.flatMap((item) =>

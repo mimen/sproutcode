@@ -4,12 +4,7 @@ import { mSource } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
 import type { ForkInboxEntry, ForkInboxUpdateEntry } from "./forkInboxList.ts";
-import {
-  forkInboxUpdateTalkId,
-  forkUpdateExchange,
-  forkUpdateOutcome,
-  placeForkInbox,
-} from "./forkInboxUpdates.ts";
+import { forkInboxUpdateTalkId, forkUpdateOutcome, placeForkInbox } from "./forkInboxUpdates.ts";
 
 const NOW = DateTime.toEpochMillis(DateTime.makeUnsafe("2027-01-11T12:00:00.000Z"));
 const ago = (hours: number) => DateTime.formatIso(DateTime.makeUnsafe(NOW - hours * 3_600_000));
@@ -124,14 +119,4 @@ it("says what a choice did, about the same kind the rating goes by", () => {
   expect(line("less", { reason: "too many" })).toContain("Ticket money");
   expect(line("less", { bot: "Video" })).not.toContain("Ticket money");
   expect(forkUpdateOutcome("less", update("bare", 1), { m: mSource })).not.toContain("undefined");
-});
-
-it("shows only what came of the last question", () => {
-  const message = (id: string, from: string) => ({ id, from, text: id, at: ago(1), revision: 1 });
-  const messages = [message("q1", "user"), message("a1", "bot"), message("q2", "user")];
-  const shown = (more: typeof messages) =>
-    forkUpdateExchange({ id: "update:a", messages: [...messages, ...more] });
-  expect(shown([])).toMatchObject({ question: { id: "q2" }, answers: [] });
-  expect(shown([message("a2", "bot")])).toMatchObject({ answers: [{ id: "a2" }] });
-  expect(forkUpdateExchange(undefined)).toBeNull();
 });

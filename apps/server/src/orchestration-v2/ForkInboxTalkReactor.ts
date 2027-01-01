@@ -70,7 +70,7 @@ const make = Effect.gen(function* () {
       }>`
         SELECT i.thread_id AS "threadId",
           coalesce(json_extract(i.payload_json, '$.requestId'), i.turn_item_id) AS key,
-          json_extract(i.payload_json, '$.forkTalk.awaiting') AS "messageId"
+          coalesce(json_extract(i.payload_json, '$.forkTalk.awaiting'), i.turn_item_id) AS "messageId"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread.
         CROSS JOIN orchestration_v2_projection_turn_items i
@@ -78,7 +78,9 @@ const make = Effect.gen(function* () {
         WHERE ${input.threadId === null ? sql`1 = 1` : sql`t.thread_id = ${input.threadId}`}
           AND t.deleted_at IS NULL
           AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'departed'
-          AND json_extract(i.payload_json, '$.forkTalk.awaiting') IS NOT NULL
+          AND (json_extract(i.payload_json, '$.forkTalk.awaiting') IS NOT NULL
+            -- One with an answer from before answers went on the item itself.
+            OR ${input.threadId === null ? sql`json_extract(i.payload_json, '$.forkTalk.messages[#-1].from') = 'bot'` : sql`1 = 0`})
           -- A replaced draft keeps a copy. The card that replaced it has the exchange.
           AND coalesce(json_extract(i.payload_json, '$.draftStatus'), '') <> 'superseded'`.pipe(
         NodeSqliteClient.readOnly,

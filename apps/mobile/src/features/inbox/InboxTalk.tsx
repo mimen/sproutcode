@@ -1,13 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  forkInboxAgo,
   forkInboxElapsed,
   type ForkInboxExchange,
   forkInboxExchange,
-  forkInboxLastExchange,
   forkInboxNewsLabel,
-  forkInboxNoteLabel,
-  type ForkInboxSaid,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
@@ -16,29 +12,21 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxOutgoing } from "@t3tools/client-runtime/state/fork-inbox-session";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
-import { Image } from "expo-image";
-import { useGT, useLocale, useMessages } from "gt-react-native";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useGT, useMessages } from "gt-react-native";
+import { Pressable, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
-import { useImageAssetUrlState } from "../../state/assets";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { type InboxBots, inboxSession } from "../../state/fork-inbox-list";
 import { ForkBotIcon } from "../threads/forkBotIcon";
-import { questionPicture, QuestionPicture, useQuestionImages } from "../threads/forkQuestionImages";
-import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
 
 type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
 /** Whose words they are. An update has no more of an entry than this. */
 type Source = Pick<Entry, "environmentId" | "threadId" | "botId">;
-const THUMB = 52;
 
 /** The item behind an entry, which stays the same when its bot replaces a draft with another. */
 export const talkAbout = (
@@ -69,82 +57,15 @@ export function InboxNews({ news }: { readonly news: string | undefined }) {
   );
 }
 
-function AttachedPicture(props: {
-  readonly environmentId: EnvironmentId;
-  readonly file: ChatAttachment;
-}) {
-  const { file } = props;
-  const state = useImageAssetUrlState(
-    props.environmentId,
-    file.type === "image" ? { _tag: "attachment", attachmentId: file.id } : null,
-  );
-  return state._tag === "Success" ? (
-    <Image
-      source={{ uri: state.url }}
-      accessibilityLabel={file.name}
-      contentFit="cover"
-      style={{ width: THUMB, height: THUMB, borderRadius: 9 }}
-    />
-  ) : (
-    <AppText textRole="footnote" className="text-foreground-muted">
-      {file.name}
-    </AppText>
-  );
-}
-
-function Pictures(props: {
-  readonly said: ForkInboxSaid;
-  readonly entry: Source;
-  readonly images: ReturnType<typeof useQuestionImages>;
-}) {
-  const gt = useGT();
-  const { environmentId, threadId } = props.entry;
-  const { before, after } = props.said.pictures;
-  if (after.length === 0) return null;
-  const thumb = (url: string) => {
-    const picture = questionPicture(`![](<${url}>)`, {
-      environmentId,
-      threadId,
-      workspaceRoot: null,
-    });
-    return picture ? (
-      <View key={url} style={{ width: THUMB, height: THUMB, overflow: "hidden", borderRadius: 9 }}>
-        <QuestionPicture
-          picture={picture}
-          width={THUMB}
-          square
-          label={picture.name ?? gt`Picture`}
-          onPress={() => props.images.open(picture)}
-        />
-      </View>
-    ) : null;
-  };
-  return (
-    <View className="mt-2 flex-row items-center gap-1.5">
-      {before ? thumb(before) : null}
-      {before ? (
-        <SymbolView
-          name="chevron.right"
-          size={12}
-          weight="semibold"
-          tintColorClassName="accent-foreground-muted"
-        />
-      ) : null}
-      {after.slice(0, 5).map(thumb)}
-    </View>
-  );
-}
-
-function Yours(props: {
-  readonly said: ForkInboxSaid;
-  readonly entry: Source;
+/** Words that did not go out, with what can be done about it. */
+function Unsent(props: {
+  readonly message: ForkInboxOutgoing;
+  readonly machine: string;
   readonly onEdit: (text: string) => void;
 }) {
-  const { said, entry } = props;
-  const { outgoing } = said;
+  const { message } = props;
   const gt = useGT();
-  const { presentation } = useEnvironmentPresentation(entry.environmentId);
-  const machine = presentation?.entry.target.label ?? "";
+  const isHeld = message.phase === "held";
   const action = (label: string, onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
@@ -160,54 +81,49 @@ function Yours(props: {
   );
   return (
     <View className="max-w-[82%] items-end gap-1 self-end">
-      {said.attachments.length > 0 ? (
-        <View className="flex-row flex-wrap justify-end gap-1.5">
-          {said.attachments.map((file) => (
-            <AttachedPicture key={file.id} environmentId={entry.environmentId} file={file} />
-          ))}
-        </View>
-      ) : null}
-      {said.text ? (
+      {message.attachments?.map(({ id, name }) => (
+        <AppText key={id} textRole="footnote" className="text-foreground-muted">
+          {name}
+        </AppText>
+      ))}
+      {message.text ? (
         <View className="rounded-[20px] bg-user-bubble px-3.5 py-2">
           <AppText selectable textRole="body" className="text-user-bubble-foreground">
-            {said.text}
+            {message.text}
           </AppText>
         </View>
       ) : null}
-      {outgoing?.phase === "failed" || outgoing?.phase === "held" ? (
-        <View accessibilityLiveRegion="polite" className="flex-row flex-wrap justify-end gap-x-4">
-          <AppText
-            textRole="footnote"
-            className={
-              outgoing.phase === "failed" ? "text-danger-foreground" : "text-foreground-muted"
-            }
-          >
-            {outgoing.phase === "held"
-              ? gt`Sends when ${{ machine }} is back`
-              : (outgoing.error ?? gt`This was not sent.`)}
-          </AppText>
-          {outgoing.phase === "failed"
-            ? action(gt`Try again`, () => inboxSession.retry(outgoing.id))
-            : null}
-          {outgoing.editable
-            ? action(gt`Edit`, () => {
-                const text = inboxSession.recall(outgoing.id);
-                if (text !== null) props.onEdit(text);
-              })
-            : null}
-        </View>
-      ) : null}
+      <View accessibilityLiveRegion="polite" className="flex-row flex-wrap justify-end gap-x-4">
+        <AppText
+          textRole="footnote"
+          className={isHeld ? "text-foreground-muted" : "text-danger-foreground"}
+        >
+          {isHeld
+            ? gt`Sends when ${{ machine: props.machine }} is back`
+            : (message.error ?? gt`This was not sent.`)}
+        </AppText>
+        {isHeld ? null : action(gt`Try again`, () => inboxSession.retry(message.id))}
+        {message.editable
+          ? action(gt`Edit`, () => {
+              const text = inboxSession.recall(message.id);
+              if (text !== null) props.onEdit(text);
+            })
+          : null}
+      </View>
     </View>
   );
 }
 
-function Theirs(props: {
+/** What T3 knows of the bot's work: that it has the item, since when, and the step if it named one. */
+function Working(props: {
+  readonly since: string;
+  readonly run: ForkInboxTalkRun | undefined;
+  readonly arrived: boolean;
   readonly entry: Source;
   readonly bots: InboxBots;
-  readonly when: string;
-  readonly end?: ReactNode;
-  readonly children?: ReactNode;
 }) {
+  const gt = useGT();
+  const elapsed = forkInboxElapsed(props.since, useVisibleSecondClock(true));
   const key = forkInboxBotKey(props.entry);
   return (
     <View className="flex-row gap-2.5">
@@ -220,179 +136,65 @@ function Theirs(props: {
             {props.bots.name(key)}
           </AppText>
           <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-            {props.when}
+            {!props.arrived
+              ? gt`Sending`
+              : props.run?.started === false
+                ? gt`Finishing other work first`
+                : gt`Working for ${{ time: elapsed }}`}
           </AppText>
         </View>
-        {props.children}
+        {props.run?.step ? (
+          <AppText textRole="body" numberOfLines={1}>
+            {props.run.step}
+          </AppText>
+        ) : null}
       </View>
-      {props.end ? <View className="min-h-5 justify-center">{props.end}</View> : null}
+      <View className="min-h-5 justify-center">
+        <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+      </View>
     </View>
   );
 }
 
-/** What T3 knows of the bot's work: that it has the item, since when, and the step if it named one. */
-function Working(props: {
-  readonly since: string;
-  readonly run: ForkInboxTalkRun | undefined;
-  /** The server has the words. */
-  readonly arrived: boolean;
-  readonly entry: Source;
-  readonly bots: InboxBots;
-}) {
-  const gt = useGT();
-  const elapsed = forkInboxElapsed(props.since, useVisibleSecondClock(true));
-  return (
-    <Theirs
-      entry={props.entry}
-      bots={props.bots}
-      when={
-        !props.arrived
-          ? gt`Sending`
-          : props.run?.started === false
-            ? gt`Finishing other work first`
-            : gt`Working for ${{ time: elapsed }}`
-      }
-      end={<AppActivityIndicator size="small" colorClassName="accent-icon-muted" />}
-    >
-      {props.run?.step ? (
-        <AppText textRole="body" numberOfLines={1}>
-          {props.run.step}
-        </AppText>
-      ) : null}
-    </Theirs>
-  );
-}
+/** Whether there is something for `InboxTalk` to say. */
+export const showsInboxTalk = ({ unsent, workingSince }: ForkInboxExchange) =>
+  unsent.length > 0 || workingSince !== null;
 
-/**
- * What was said about the item, on the reply box. Closed it is the last word, or the message its
- * bot is at work on. Open it is the whole last exchange, over the lower half of the page.
- */
+/** On the reply box: that its bot has the item, or that the user's words did not go out. */
 export function InboxTalk(props: {
   readonly entry: Source;
-  readonly item: Parameters<typeof forkInboxExchange>[0];
   readonly exchange: ForkInboxExchange;
   readonly run: ForkInboxTalkRun | undefined;
   readonly bots: InboxBots;
-  readonly nowMs: number;
-  readonly open?: boolean;
-  readonly onOpen?: (open: boolean) => void;
   readonly onEdit: (text: string) => void;
   /** Runs on in the page, under the question it is about, rather than over the page. */
   readonly inline?: boolean;
 }) {
-  const { entry, bots, exchange, open } = props;
-  const { workingSince } = exchange;
-  const latest = forkInboxLastExchange(props.item, exchange);
-  const gt = useGT();
-  const m = useMessages();
-  const locale = useLocale();
-  const { height } = useWindowDimensions();
-  const { environmentId, threadId } = entry;
-  const images = useQuestionImages({ environmentId, threadId, workspaceRoot: null });
-  const last = latest.at(-1);
-  if (!last) return null;
-  const word = (said: ForkInboxSaid, brief: boolean) =>
-    said.from === "user" ? (
-      <Yours key={said.id} said={said} entry={entry} onEdit={props.onEdit} />
-    ) : (
-      <Theirs
-        key={said.id}
-        entry={entry}
-        bots={bots}
-        when={forkInboxAgo(said.at, {
-          nowMs: Math.max(props.nowMs, Date.parse(said.at)),
-          locale,
-          m,
-        })}
-        end={
-          brief ? (
-            <SymbolView
-              name="chevron.up"
-              size={13}
-              weight="semibold"
-              tintColorClassName="accent-foreground-muted"
-            />
-          ) : null
-        }
-      >
-        {said.from === "t3" ? (
-          <AppText textRole="body" className="text-foreground-muted">
-            {forkInboxNoteLabel(said.note, m)}
-          </AppText>
-        ) : brief ? (
-          <AppText textRole="body" numberOfLines={3}>
-            {said.text}
-          </AppText>
-        ) : (
-          <QuestionMarkdown
-            value={said.text}
-            environmentId={environmentId}
-            threadId={threadId}
-            workspaceRoot={null}
-          />
-        )}
-        {brief ? null : <Pictures said={said} entry={entry} images={images} />}
-      </Theirs>
-    );
-  const held = latest.some(({ outgoing }) => outgoing?.phase === "held");
-  const working =
-    workingSince && !held ? (
-      <Working
-        since={workingSince}
-        run={props.run}
-        arrived={props.item?.forkTalk?.waitingSince !== undefined}
-        entry={entry}
-        bots={bots}
-      />
-    ) : null;
-  if (props.inline)
-    return (
-      <View className="gap-3.5 px-1 pt-3.5">
-        {latest.map((said) => word(said, false))}
-        {working}
-        {images.viewer}
-      </View>
-    );
-  if (open)
-    return (
-      <View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Hide what was said`}
-          className="h-7 items-center justify-center"
-          onPress={() => props.onOpen?.(false)}
-        >
-          <View className="h-[5px] w-9 rounded-full bg-foreground/20" />
-        </Pressable>
-        <ScrollView
-          style={{ maxHeight: height * 0.5 }}
-          contentContainerStyle={{ gap: 14, paddingHorizontal: 18, paddingBottom: 12 }}
-          keyboardShouldPersistTaps="handled"
-          contentOffset={{ x: 0, y: 100_000 }}
-        >
-          {latest.map((said) => word(said, false))}
-          {working}
-        </ScrollView>
-        {images.viewer}
-      </View>
-    );
-  // As one button it would hide Try again and Edit from a screen reader, which sees no buttons in one.
-  const acts = latest.some(({ outgoing }) => outgoing?.phase === "failed" || outgoing?.editable);
+  const { entry, exchange } = props;
+  const { unsent, workingSince, arrived } = exchange;
+  const { presentation } = useEnvironmentPresentation(entry.environmentId);
+  const machine = presentation?.entry.target.label ?? "";
+  if (!showsInboxTalk(exchange)) return null;
   return (
-    <Pressable
-      accessible={!acts}
-      accessibilityRole="button"
-      accessibilityLabel={gt`Show what was said`}
-      className="mx-3 mb-1 gap-3 rounded-3xl border border-border bg-card px-3.5 pb-3 pt-2.5 shadow-lg active:opacity-80"
-      onPress={() => props.onOpen?.(true)}
+    <View
+      className={
+        props.inline
+          ? "gap-3.5 px-1 pt-3.5"
+          : "mx-3 mb-1 gap-3 rounded-3xl border border-border bg-card px-3.5 pb-3 pt-2.5 shadow-lg"
+      }
     >
-      {working || last.from === "user"
-        ? latest
-            .filter(({ from }) => from === "user")
-            .slice(-1)
-            .map((said) => word(said, false))
-        : word(last, true)}
-      {working}
-    </Pressable>
+      {unsent.map((message) => (
+        <Unsent key={message.id} message={message} machine={machine} onEdit={props.onEdit} />
+      ))}
+      {workingSince ? (
+        <Working
+          since={workingSince}
+          arrived={arrived}
+          run={props.run}
+          entry={entry}
+          bots={props.bots}
+        />
+      ) : null}
+    </View>
   );
 }

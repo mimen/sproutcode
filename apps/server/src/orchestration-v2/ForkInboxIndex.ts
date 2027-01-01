@@ -60,7 +60,7 @@ import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
-import { talkRunOf } from "./ForkInboxTalk.ts";
+import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
@@ -537,9 +537,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       Effect.tapError((cause) => Effect.logWarning("inbox: update content unread", { cause })),
       Effect.orElseSucceed(() => new Map<string, ForkUpdateContent>()),
     );
+    const answered = withSavedAnswer(update.talk, contents.get(update.id)?.body);
     return {
       ...row,
       ...contents.get(update.id),
+      ...(answered ? { body: answered } : {}),
       ...(earlier.length
         ? {
             earlier: earlier.map((entry) => {
@@ -682,7 +684,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
         JOIN orchestration_v2_projection_turn_items i
-          ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
+          -- The plus leaves the index on threads alone, so SQLite finds the item by its node. By thread
+          -- it read the JSON of every question in the thread, for each closed request.
+          ON +i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
         WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${keptThread}
           AND json_extract(i.payload_json, '$.completedAt') IS NOT NULL
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,

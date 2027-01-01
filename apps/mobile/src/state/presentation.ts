@@ -30,7 +30,10 @@ export const { connectedEnvironmentIdsAtom, identitiesAtom: environmentIdentitie
   });
 
 // fork: inbox
-export const { environmentsAtom: environmentSummariesAtom } = createEnvironmentSummaryAtoms({
+export const {
+  environmentsAtom: environmentSummariesAtom,
+  mirrorHostAtom, // fork: environment-mirror
+} = createEnvironmentSummaryAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   presentationAtom: environmentPresentations.presentationAtom,
 });

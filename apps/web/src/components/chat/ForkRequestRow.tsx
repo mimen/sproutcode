@@ -211,7 +211,7 @@ function OpenCard({
       </h3>
       <ForkRequestProse text={question.forkContext} from={from ?? undefined} />
       <div className="flex flex-col gap-2 pt-3 empty:hidden">
-        <ForkRequestExchange questions={questions} request={request} item={item} />
+        <ForkRequestExchange questions={questions} request={request} />
       </div>
       {threadRef && asksForAccess(question) ? (
         <div className="mt-2">

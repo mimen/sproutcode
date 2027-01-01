@@ -89,9 +89,8 @@ export function InboxPageFrame({
   readonly onBack: () => void;
   readonly children: ReactNode;
   readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
-  /** What was said about the entry, on the reply box. Raised, it covers the page's lower half. */
+  /** Where the entry stands with its bot, on the reply box. */
   readonly talk?: ReactNode;
-  readonly raised?: boolean;
   /** What to do with it besides writing, on top of the reply box. The keyboard takes its place. */
   readonly tray?: ReactNode;
   /** Stays above the reply box while the page scrolls under it. */
@@ -132,12 +131,9 @@ export function InboxPageFrame({
     leaving.current = setTimeout(() => setFieldFocused(false), FIELD_LEFT_MS);
   };
   const keyboard = useReanimatedKeyboardAnimation();
-  const tray = props.tray && !props.raised ? trayHeight : 0;
+  const tray = props.tray ? trayHeight : 0;
   const covered =
-    replyHeight +
-    tray +
-    (props.pinned && !props.raised ? pinnedHeight : 0) +
-    (props.talk ? talkHeight : 0);
+    replyHeight + tray + (props.pinned ? pinnedHeight : 0) + (props.talk ? talkHeight : 0);
   const bar = useBarOverlap();
   const room = pageHeight - bar;
   /** What a short item leaves free above it, which is how far the keyboard can push it up. */
@@ -265,13 +261,7 @@ export function InboxPageFrame({
               accessibilityElementsHidden={inField}
               importantForAccessibility={inField ? "no-hide-descendants" : "auto"}
               // A pinned row is where the page ends, so nothing shows through under it.
-              className={
-                props.raised
-                  ? "rounded-t-[32px] border-t border-border bg-screen shadow-lg"
-                  : props.pinned
-                    ? "bg-screen"
-                    : undefined
-              }
+              className={props.pinned ? "bg-screen" : undefined}
               // Centered by its sides: an absolute view with both of them set ignores its alignment.
               style={{
                 // Hidden and not taken out, so its height and the words in it stay.
@@ -282,7 +272,7 @@ export function InboxPageFrame({
                 right: side,
               }}
             >
-              {props.pinned && !props.raised ? (
+              {props.pinned ? (
                 <View
                   // It is the foot of a card on the page, so it keeps the card's width.
                   style={{ paddingHorizontal: side > 0 ? 8 : 16 }}
@@ -302,7 +292,7 @@ export function InboxPageFrame({
                   {props.talk}
                 </View>
               ) : null}
-              {props.tray && !props.raised ? (
+              {props.tray ? (
                 <Animated.View
                   style={trayStyle}
                   pointerEvents={typing ? "none" : "box-none"}

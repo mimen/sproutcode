@@ -199,11 +199,9 @@ function OpenCard(props: {
       <InboxTalk
         inline
         entry={entry}
-        item={item}
         exchange={question.exchange}
         run={question.run}
         bots={props.bots}
-        nowMs={nowMs}
         onEdit={(words) => {
           if (draftKey) setComposerDraftText(draftKey, words);
           props.onReply();
@@ -263,11 +261,9 @@ function ClosedCard(props: {
       <InboxTalk
         inline
         entry={entry}
-        item={item}
         exchange={exchange}
         run={undefined}
         bots={props.bots}
-        nowMs={nowMs}
         onEdit={() => {}}
       />
     </Titled>

@@ -401,13 +401,13 @@ export function useForkQuestions(
   const news = items.flatMap((item) => {
     const { request } = item;
     if (!request || !item.onComposer) return [];
-    const said = exchangeOf(request).latest.at(-1);
+    const unsent = exchangeOf(request).unsent.at(-1);
     const why =
       loadedItem(request.requestId)?.forkTalk?.news ??
       answers.errorOf(request) ??
-      (said?.outgoing?.phase === "failed" ? "failed" : undefined);
+      (unsent?.phase === "failed" ? "failed" : undefined);
     return why
-      ? [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, said?.id].join() }]
+      ? [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, unsent?.id].join() }]
       : [];
   });
   const unseen = attached && loadedItem(attached.requestId)?.forkTalk?.news;

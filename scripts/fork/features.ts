@@ -35,6 +35,12 @@ const realServer = "scripts/fork/server.test.ts";
 
 export const FEATURES: ReadonlyArray<Feature> = [
   {
+    id: "environment-mirror",
+    does: "The phone follows Mini and can finish known pairings through M5.",
+    labels: ["environment-mirror"],
+    tests: [`${runtime}/forkEnvironmentMirror.test.ts`],
+  },
+  {
     id: "collab",
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],

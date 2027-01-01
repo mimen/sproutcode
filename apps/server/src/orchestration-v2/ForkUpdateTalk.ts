@@ -1,6 +1,11 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotReport } from "@t3tools/contracts/forkBots";
-import type { ForkInboxTalk, ForkInboxTalkSend } from "@t3tools/contracts/forkInboxTalk";
+import type { ForkInboxUpdate } from "@t3tools/contracts/forkInbox";
+import {
+  type ForkInboxTalk,
+  type ForkInboxTalkSend,
+  forkInboxHandled,
+} from "@t3tools/contracts/forkInboxTalk";
 import {
   clearForkUpdates,
   findForkUpdate,
@@ -16,12 +21,12 @@ import type {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { askedTalk, botSaid, onlyFromUser, returnedTalk } from "./ForkInboxTalk.ts";
+import { askedTalk, onlyFromUser, returnedTalk } from "./ForkInboxTalk.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
 /**
- * Fork: a question about an update. It takes the path of a reply to a request, and the exchange
- * sits on the update in its bot's report, where a request keeps it on its own item.
+ * Fork: a question about an update. It takes the path of a reply to a request, and where
+ * it stands sits on the update in its bot's report, where a request keeps it on its own item.
  */
 
 type Event = Omit<OrchestrationV2DomainEvent, "id">;
@@ -73,30 +78,21 @@ export const sendUpdateTalk = Effect.fn("ForkUpdateTalk.send")(function* (
   };
 });
 
-/** The bot answers through `t3_update_request`, or clears an update the user only thanked it for. */
-export const answerUpdateTalk = Effect.fn("ForkUpdateTalk.answer")(function* (
+/** The bot clears an update the user wanted nothing more about. Anything else it says is news. */
+export const settleUpdateTalk = Effect.fn("ForkUpdateTalk.settle")(function* (
   thread: OrchestrationV2AppThread,
-  change: {
-    readonly requestId: string;
-    readonly reply?: string | undefined;
-    readonly settledAs?: string | undefined;
-    readonly replacement?: unknown;
-    readonly withdrawReason?: string | undefined;
-    readonly work?: unknown;
-  },
+  change: typeof ForkInboxUpdate.Type,
 ) {
-  const { requestId: key, reply, settledAs, replacement, withdrawReason, work } = change;
-  if (replacement || withdrawReason || work || !(reply || settledAs))
+  const { requestId: key, settledAs, replacement, withdrawReason, work } = change;
+  if (replacement || withdrawReason || work || !settledAs)
     return yield* Effect.fail(
-      "On an update, pass reply to answer the user, or settledAs when they asked nothing. News goes in t3_bot_status.",
+      "On an update, pass settledAs when they asked nothing. An answer goes in t3_bot_status, as an update with the same story.",
     );
   const update = findForkUpdate(thread.botReport, key);
   if (!update?.talk)
     return yield* Effect.fail("The user has not written about that update. Nothing changed.");
-  const now = yield* DateTime.now;
-  const next = botSaid(update.talk, REVISION, { reply, news: settledAs ? null : "replied" }, now);
-  const report = talkedForkUpdate(thread.botReport!, key, next);
-  return saved(thread, settledAs ? clearForkUpdates(report, new Set([update.id])) : report, now);
+  const report = talkedForkUpdate(thread.botReport!, key, forkInboxHandled(update.talk, null));
+  return saved(thread, clearForkUpdates(report, new Set([update.id])), yield* DateTime.now);
 });
 
 /** Brings an update back once the run that had its question is over, however it ended. */
@@ -109,11 +105,11 @@ export const returnUpdateTalk = Effect.fn("ForkUpdateTalk.return")(function* (
   const talk = findForkUpdate(thread.botReport, key)?.talk;
   if (!talk) return [];
   const now = yield* DateTime.now;
-  const next = yield* returnedTalk(threadId, talk, REVISION, store, now);
+  const next = yield* returnedTalk(threadId, talk, store, now);
   return next ? talked(thread, key, next, now) : [];
 });
 
-/** The user opened the answer, so it is no longer news. */
+/** The user opened it, so it is no longer news. */
 export const seenUpdateTalk = Effect.fn("ForkUpdateTalk.seen")(function* (
   thread: OrchestrationV2AppThread,
   key: string,

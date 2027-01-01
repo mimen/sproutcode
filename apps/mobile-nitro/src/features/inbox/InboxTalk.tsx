@@ -1,12 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  forkInboxAgo,
-  forkInboxBefore,
   forkInboxElapsed,
+  type ForkInboxExchange,
   forkInboxExchange,
   forkInboxNewsLabel,
-  forkInboxNoteLabel,
-  type ForkInboxSaid,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
@@ -15,32 +12,26 @@ import {
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkInboxOutgoing } from "@t3tools/client-runtime/state/fork-inbox-session";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { msg } from "gt-i18n";
-import { type ReactNode, useState } from "react";
-import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
+import type { ReactNode } from "react";
+import { Text, View } from "nitro-ui-renderer";
 
-import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
+import { useMessages } from "../../i18n/messages.ts";
 import { useSecondClock } from "../../lib/useSecondClock.ts";
 import { clearComposerDraft, setComposerDraftText } from "../../state/composerDrafts.ts";
 import { clearDraftAttachments } from "../../state/composerAttachments.ts";
 import { type InboxBots, inboxActions, inboxSession } from "../../state/forkInboxList.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { GlassSurface } from "../../ui/GlassSurface.tsx";
-import { Icon } from "../../ui/Icon.tsx";
-import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ForkBotIcon } from "../home/ForkBotIcon.tsx";
-import { MessageMarkdown } from "../thread/MessageMarkdown.tsx";
-import { InboxOptionPicture, optionPicture } from "./InboxOptionPicture.tsx";
-import { useInboxNavigation } from "./useInboxNavigation.ts";
 import { inboxReplyFiles } from "./InboxReplyBox.tsx";
 
 type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
-const THUMB = 52;
-const OPEN_HEIGHT = 380;
 
 /** The item behind an entry, which stays the same when its bot replaces a draft with another. */
 export const talkAbout = (
@@ -86,7 +77,6 @@ export function useInboxTalk(input: {
   const run = detail?.talkRun;
   return {
     working: exchange.workingSince !== null,
-    before: item && forkInboxBefore(item),
     onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
     /** Sends what the box holds and empties it, handing the item to its bot. */
     say: async (key: string, text: string): Promise<boolean> => {
@@ -98,14 +88,12 @@ export function useInboxTalk(input: {
       return true;
     },
     block:
-      exchange.latest.length > 0 ? (
+      exchange.unsent.length > 0 || exchange.workingSince !== null ? (
         <InboxTalk
           entry={entry}
           exchange={exchange}
-          arrived={item?.forkTalk?.waitingSince !== undefined}
           run={run}
           bots={input.bots}
-          nowMs={input.nowMs}
           onEdit={(text) => setComposerDraftText(draftKey, text)}
         />
       ) : null,
@@ -113,9 +101,12 @@ export function useInboxTalk(input: {
 }
 export type InboxTalkState = ReturnType<typeof useInboxTalk>;
 
-function Yours(props: { readonly said: ForkInboxSaid; readonly onEdit: (text: string) => void }) {
-  const { said } = props;
-  const { outgoing } = said;
+function Unsent(props: {
+  readonly message: ForkInboxOutgoing;
+  readonly onEdit: (text: string) => void;
+}) {
+  const { message } = props;
+  const isHeld = message.phase === "held";
   const m = useMessages();
   const theme = useTheme();
   const action = (label: string, onPress: () => void) => (
@@ -127,44 +118,38 @@ function Yours(props: { readonly said: ForkInboxSaid; readonly onEdit: (text: st
   );
   return (
     <View layout={{ alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "82%", gap: 4 }}>
-      {said.attachments.map(({ id, name }) => (
+      {message.attachments?.map(({ id, name }) => (
         <Text key={id} fontSize={14} color={theme.muted} numberOfLines={1}>
           {name}
         </Text>
       ))}
-      {said.text ? (
+      {message.text ? (
         <View
           layout={{ paddingHorizontal: 14, paddingVertical: 8 }}
           style={{ background: theme.userBubble, cornerRadius: 20 }}
         >
           <Text fontSize={16} lineHeight={23} color={theme.userBubbleForeground} numberOfLines={0}>
-            {said.text}
+            {message.text}
           </Text>
         </View>
       ) : null}
-      {outgoing?.phase === "failed" || outgoing?.phase === "held" ? (
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Text
-            fontSize={14}
-            color={outgoing.phase === "failed" ? theme.danger : theme.muted}
-            numberOfLines={2}
-            layout={{ flexShrink: 1 }}
-          >
-            {outgoing.phase === "held"
-              ? m(msg("Waiting to send"))
-              : (outgoing.error ?? m(msg("This was not sent.")))}
-          </Text>
-          {outgoing.phase === "failed"
-            ? action(m(msg("Try again")), () => inboxSession.retry(outgoing.id))
-            : null}
-          {outgoing.editable
-            ? action(m(msg("Edit")), () => {
-                const text = inboxSession.recall(outgoing.id);
-                if (text !== null) props.onEdit(text);
-              })
-            : null}
-        </View>
-      ) : null}
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Text
+          fontSize={14}
+          color={isHeld ? theme.muted : theme.danger}
+          numberOfLines={2}
+          layout={{ flexShrink: 1 }}
+        >
+          {isHeld ? m(msg("Waiting to send")) : (message.error ?? m(msg("This was not sent.")))}
+        </Text>
+        {isHeld ? null : action(m(msg("Try again")), () => inboxSession.retry(message.id))}
+        {message.editable
+          ? action(m(msg("Edit")), () => {
+              const text = inboxSession.recall(message.id);
+              if (text !== null) props.onEdit(text);
+            })
+          : null}
+      </View>
     </View>
   );
 }
@@ -205,44 +190,6 @@ function Theirs(props: {
   );
 }
 
-function Pictures(props: { readonly said: ForkInboxSaid; readonly entry: Entry }) {
-  const theme = useTheme();
-  const { navigation } = useInboxNavigation();
-  const { environmentId, threadId } = props.entry;
-  const { before, after } = props.said.pictures;
-  if (after.length === 0) return null;
-  const thumb = (url: string) => {
-    const picture = optionPicture(`![](<${url}>)`, "", {
-      environmentId,
-      threadId,
-      workspaceRoot: null,
-    });
-    return picture ? (
-      <InboxOptionPicture
-        key={url}
-        environmentId={environmentId}
-        picture={picture}
-        width={THUMB}
-        onPress={() =>
-          navigation.push("ImagePreview", {
-            environmentId,
-            title: picture.title,
-            items: [picture],
-            initialIndex: 0,
-          })
-        }
-      />
-    ) : null;
-  };
-  return (
-    <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
-      {before ? thumb(before) : null}
-      {before ? <Icon name="chevron.right" size={12} color={theme.muted} /> : null}
-      {after.slice(0, 5).map(thumb)}
-    </View>
-  );
-}
-
 /** What T3 knows of the bot's work: that it has the item, since when, and the step if it named one. */
 function Working(props: {
   readonly since: string;
@@ -276,113 +223,33 @@ function Working(props: {
   );
 }
 
-/**
- * What was said about the item, on the reply box. Closed it is the last word, or the message its
- * bot is at work on. Open it is everything.
- */
+/** On the reply box: that its bot has the item, or that the user's words did not go out. */
 function InboxTalk(props: {
   readonly entry: Entry;
-  readonly exchange: ReturnType<typeof forkInboxExchange>;
-  readonly arrived: boolean;
+  readonly exchange: ForkInboxExchange;
   readonly run: ForkInboxTalkRun | undefined;
   readonly bots: InboxBots;
-  readonly nowMs: number;
   readonly onEdit: (text: string) => void;
 }) {
-  const { entry, bots, exchange } = props;
-  const { earlier, latest, workingSince } = exchange;
-  const m = useMessages();
-  const theme = useTheme();
-  const locale = useFormattingLocale();
-  const [open, setOpen] = useState(false);
-  const last = latest.at(-1)!;
-  const word = (said: ForkInboxSaid, brief: boolean) =>
-    said.from === "user" ? (
-      <Yours key={said.id} said={said} onEdit={props.onEdit} />
-    ) : (
-      <Theirs
-        key={said.id}
-        entry={entry}
-        bots={bots}
-        when={forkInboxAgo(said.at, {
-          nowMs: Math.max(props.nowMs, Date.parse(said.at)),
-          locale,
-          m,
-        })}
-        end={brief ? <Icon name="chevron.up" size={13} color={theme.muted} /> : null}
-      >
-        {said.from === "t3" || brief ? (
-          <Text
-            fontSize={16}
-            lineHeight={23}
-            color={said.from === "t3" ? theme.muted : theme.foreground}
-            numberOfLines={brief ? 3 : 0}
-          >
-            {said.from === "t3" ? forkInboxNoteLabel(said.note, m) : said.text}
-          </Text>
-        ) : (
-          <MessageMarkdown
-            threadRef={{ environmentId: entry.environmentId, threadId: entry.threadId }}
-            text={said.text}
-            workspaceRoot={null}
-          />
-        )}
-        {brief ? null : <Pictures said={said} entry={entry} />}
-      </Theirs>
-    );
-  const held = latest.some(({ outgoing }) => outgoing?.phase === "held");
-  const working =
-    workingSince && !held ? (
-      <Working
-        since={workingSince}
-        arrived={props.arrived}
-        run={props.run}
-        entry={entry}
-        bots={bots}
-      />
-    ) : null;
-  if (open)
-    return (
-      <View
-        layout={{ borderWidth: 1, paddingBottom: 4 }}
-        style={{ background: theme.screen, borderColor: theme.border, cornerRadius: 32 }}
-      >
-        <Pressable
-          layout={{ height: 32, alignItems: "center", justifyContent: "center" }}
-          onPress={() => setOpen(false)}
-        >
-          <View
-            layout={{ width: 36, height: 5 }}
-            style={{ background: theme.tertiary, cornerRadius: 2.5 }}
-          />
-        </Pressable>
-        <ScrollView layout={{ height: OPEN_HEIGHT }}>
-          <ScrollViewContent layout={{ gap: 14, paddingHorizontal: 18, paddingBottom: 12 }}>
-            {[...earlier, ...latest].map((said) => word(said, false))}
-            {working}
-          </ScrollViewContent>
-        </ScrollView>
-      </View>
-    );
-  const yours = latest.findLast(({ from }) => from === "user");
-  const waits = working !== null || last.from === "user";
+  const { unsent, workingSince, arrived } = props.exchange;
   return (
     <View layout={{ paddingHorizontal: 12, paddingBottom: 2 }}>
       <GlassSurface
         cornerRadius={24}
         layout={{ gap: 12, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }}
       >
-        {waits ? (yours ? word(yours, false) : null) : word(last, true)}
-        {working}
-        {/* Words that came back have buttons of their own. */}
-        {waits && yours?.outgoing ? null : (
-          <MenuOverlay
-            items={[]}
-            onSelect={() => {}}
-            accessibilityTitle={m(msg("Show what was said"))}
-            onPress={() => setOpen(true)}
+        {unsent.map((message) => (
+          <Unsent key={message.id} message={message} onEdit={props.onEdit} />
+        ))}
+        {workingSince ? (
+          <Working
+            since={workingSince}
+            arrived={arrived}
+            run={props.run}
+            entry={props.entry}
+            bots={props.bots}
           />
-        )}
+        ) : null}
       </GlassSurface>
     </View>
   );
