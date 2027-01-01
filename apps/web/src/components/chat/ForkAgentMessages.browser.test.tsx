@@ -3,13 +3,14 @@ import type { LegendListRef } from "@legendapp/list/react";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { type ComponentProps, createRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "~/session-logic";
 import { ENVIRONMENT_ID, type FakeThread } from "../../../test/fakeEnvironment";
 import { agentThread, CATALOG } from "../../../test/forkAgentThread";
-import { render } from "../../../test/render";
+import { fakeTimers, render } from "../../../test/render";
 import { ForkAgentViewContext, setForkAgentFilter, useForkAgentView } from "./forkAgentView";
 import { MessagesTimeline } from "./MessagesTimeline";
 
@@ -112,12 +113,14 @@ it("opens the stretch that hides what find is at", async () => {
   await vi.waitFor(() => expect(isInView(row("message-stock-count"))).toBe(true));
 });
 
-it("loads earlier turns until the filter has something to show, one page at a time", async () => {
-  const PAGES = 9;
-  // Only the first page has a word of the user's.
-  const turns = Array.from({ length: PAGES }, (_, index) =>
-    index === 0
-      ? [{ user: "The very first question" }, { reply: "The very first answer" }]
+/** A thread whose history comes a turn at a time, with a word of the user's only in `userTurns`. */
+function pagedThread(pages: number, userTurns: ReadonlyArray<number>) {
+  const turns = Array.from({ length: pages }, (_, index) =>
+    userTurns.includes(index)
+      ? [
+          { user: `Question ${index}` },
+          { reply: `Answer ${index}\n\n${"More of the answer.\n\n".repeat(30)}` },
+        ]
       : [
           { from: "print" as const, id: `update-${index}`, text: `Update ${index}` },
           { reply: `Noted ${index}` },
@@ -126,7 +129,7 @@ it("loads earlier turns until the filter has something to show, one page at a ti
   const whole = agentThread("paged", "Paged", turns);
   const loads: number[] = [];
   function Paged() {
-    const [first, setFirst] = useState(PAGES - 1);
+    const [first, setFirst] = useState(pages - 1);
     const [isLoading, setIsLoading] = useState(false);
     const shown = new Set(whole.runs.slice(first).map((run) => run.id));
     const items = whole.items.filter((item) => item.runId !== null && shown.has(item.runId));
@@ -149,11 +152,45 @@ it("loads earlier turns until the filter has something to show, one page at a ti
       />
     );
   }
+  return { Paged, loads };
+}
+/** The list asks for pages on a timer. `vi.waitFor` moves it along, and this runs it out. */
+const runOutFill = () => vi.advanceTimersByTimeAsync(5_000);
+const stretchSays = (count: string) =>
+  vi.waitFor(() => expect(kinds("fork-agent-stretch")[0]?.textContent).toContain(count), 5_000);
+
+it("loads earlier turns only until the filter has enough to show", async () => {
+  using _timers = fakeTimers();
   using _choice = startWith("me");
+  const { Paged, loads } = pagedThread(9, [6]);
   await using _screen = await render(<Paged />, { container: box() });
-  await vi.waitFor(() => expect(scroller().textContent).toContain("The very first answer"), 10_000);
-  expect(loads).toEqual(Array.from({ length: PAGES - 1 }, (_, index) => PAGES - 1 - index));
-  expect(kinds("fork-agent-stretch")[0]!.textContent).toContain(`${PAGES - 1} messages`);
+  await vi.waitFor(() => expect(scroller().textContent).toContain("Answer 6"), 5_000);
+  await runOutFill();
+  expect(loads).toEqual([8, 7]);
+});
+
+it("stops after three pages by itself and leaves the rest to the user", async () => {
+  using _timers = fakeTimers();
+  using _choice = startWith("me");
+  const { Paged, loads } = pagedThread(9, []);
+  await using _screen = await render(<Paged />, { container: box() });
+  await stretchSays("4 messages");
+  await runOutFill();
+  expect(loads).toEqual([8, 7, 6]);
+
+  // Too little to scroll, so the list's own control has to be there.
+  const control = page.getByRole("button", { name: "Load earlier turns" });
+  expect(isInView(control.element() as HTMLElement)).toBe(true);
+  await control.click();
+  await stretchSays("5 messages");
+  await runOutFill();
+  expect(loads).toEqual([8, 7, 6, 5]);
+
+  // Another filter starts over.
+  setForkAgentFilter(KEY, { show: "agents", only: null });
+  await vi.waitFor(() => expect(kinds("fork-agent-message")).toHaveLength(8), 5_000);
+  await runOutFill();
+  expect(loads).toEqual([8, 7, 6, 5, 4, 3, 2]);
 });
 
 it("draws them in a timeline that has no filter and opens no threads", async () => {

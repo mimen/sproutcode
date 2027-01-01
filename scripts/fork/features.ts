@@ -408,7 +408,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkAgentMessages.browser.test.tsx`,
       `${v2}/ProjectionStore.test.ts`,
       `${runtime}/work-log/forkAgentMessages.test.ts`,
+      "apps/mobile/src/lib/filePreview.test.ts",
     ],
+    also: ["apps/mobile/src/features/threads/forkAgentFeedRows.test.ts"],
   },
   {
     id: "pr-repository",

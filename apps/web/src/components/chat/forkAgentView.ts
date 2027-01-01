@@ -263,35 +263,40 @@ export function useForkAgentTargets(
 
 const FILL_CHECK_MS = 150;
 const FILL_CHECKS = 10;
+/** As on the phone. Just me is on for every thread, and must not read all of a long one's history. */
+const MAX_FILL_PAGES = 3;
 
 /**
- * A filter can leave too little to scroll, and only scrolling loads earlier turns. This asks for
- * them while the view is at its top, once for each page, until there is something above or no more.
+ * A filter can leave too little to scroll, and only scrolling loads earlier turns. This asks for a
+ * few pages while the view is at its top, and then leaves it to the list's own "Load earlier turns".
  */
 export function useForkHistoryFill(
   { leavesOut }: Agents,
   listRef: RefObject<LegendListRef | null>,
   history: MessagesTimelineHistoryControls | undefined,
-  /** Changes with each page that arrives. */
-  firstRowId: string | undefined,
-  /** True once the load was asked for. */
-  loadEarlier: () => boolean,
+  /** While something else decides where the list is. */
+  isHeld: boolean,
 ) {
-  const load = useStableCallback(loadEarlier);
-  const page =
-    leavesOut !== null && history?.hasMoreHistory && !history.loading && history.error === null
-      ? `${leavesOut}:${firstRowId}`
-      : null;
+  const threadKey = use(ForkAgentViewContext)?.threadKey;
+  const scope = leavesOut === null ? null : `${threadKey}\n${leavesOut}`;
+  const filled = useRef({ scope, pages: 0 });
+  const load = useStableCallback(() => {
+    const scroller: HTMLElement | null | undefined = listRef.current?.getScrollableNode();
+    if (!history || isHeld || !scroller || scroller.scrollTop > 1) return false;
+    filled.current.pages += 1;
+    history.onLoadEarlier();
+    return true;
+  });
+  const canLoad = history?.hasMoreHistory === true && !history.loading && history.error === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- whether the rows fill the list is known only once they are laid out
   useEffect(() => {
-    if (page === null) return;
+    if (filled.current.scope !== scope) filled.current = { scope, pages: 0 };
+    if (scope === null || !canLoad || filled.current.pages >= MAX_FILL_PAGES) return;
     let checks = 0;
     const timer = setInterval(() => {
       checks += 1;
-      const scroller: HTMLElement | null | undefined = listRef.current?.getScrollableNode();
-      const isAtTop = scroller != null && scroller.scrollTop <= 1;
-      if (checks === FILL_CHECKS || (isAtTop && load())) clearInterval(timer);
+      if (load() || checks === FILL_CHECKS) clearInterval(timer);
     }, FILL_CHECK_MS);
     return () => clearInterval(timer);
-  }, [page, listRef, load]);
+  }, [scope, canLoad, load]);
 }

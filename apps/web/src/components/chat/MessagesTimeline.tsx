@@ -1378,10 +1378,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ],
   );
   // fork: agent-messages. A filter can leave too little to scroll, which is what loads more.
-  ForkAgents.useForkHistoryFill(agents, listRef, historyControls, rawRows[0]?.id, () => {
-    dispatchHistoryAutoLoad("intent-up");
-    return historyAutoLoadRef.current.phase !== "idle";
-  });
+  ForkAgents.useForkHistoryFill(agents, listRef, historyControls, historyAutoLoadSuppressed);
   const citationPositioningIdentityRef = useRef<string | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- citation positioning suppresses onIsAtEndChange during scroll, and settling emits no further scroll event
   useLayoutEffect(() => {
