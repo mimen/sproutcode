@@ -535,11 +535,16 @@ export function useForkQuestions(
     }),
     /** What is typed while a question is open is a reply to it. */
     replyChanges:
-      (change: (questionId: string, value: string) => void) =>
+      (
+        change: (questionId: string, value: string) => void,
+        /** Tells the composer that the words are its own, or it moves the cursor to their end. */
+        writePrompt: (value: string) => void,
+      ) =>
       (questionId: string, value: string) => {
         const question = attached?.questions.find(({ id }) => id === questionId);
         if (!threadRef || !attached || !question) return change(questionId, value);
         guard.onDraftChange();
+        writePrompt(value);
         writeReply(threadRef, attached.requestId, question, value);
         // Emptying a reply that can no longer be sent lets go of it.
         if (conflict) follow();
