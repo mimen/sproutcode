@@ -172,10 +172,14 @@ export function TasksPage({
   const shown = filterForkTasks(open, places, filters);
   const { groups } = useForkTaskPlan(open);
   const planned = useForkTaskPlanned();
+  // Only one Undo fits, and it belongs to what was done last.
+  const isEndedLast = ended && planned && ended.updatedAt > planned.block.updatedAt;
   const columns = arrangeForkTasks(shown, groups);
   const matching = new Set(shown.map(forkTaskKey));
   const matches = (task: ForkTaskEntry) => matching.has(forkTaskKey(task));
   const toList = () => void navigate({ to: "/bots/tasks", search: {} });
+  // A task that just ended leaves the history too, or Back would open it as one that is gone.
+  const leaveEnded = () => void navigate({ to: "/bots/tasks", search: {}, replace: true });
   const unreached = reach.unreached.map(({ label }) => label).join(", ");
   const notice = unreached && (
     <p className="flex shrink-0 items-center gap-2 border-t px-4 py-2 text-xs text-muted-foreground sm:px-6">
@@ -246,7 +250,7 @@ export function TasksPage({
             </aside>
           )}
           {task ? (
-            <TaskView key={selected} task={task} bots={bots} onEnded={toList} />
+            <TaskView key={selected} task={task} bots={bots} onEnded={leaveEnded} />
           ) : loading ? (
             <div className="flex flex-1 items-center justify-center">
               <Spinner />
@@ -285,7 +289,7 @@ export function TasksPage({
           )}
         </span>
         <span className="flex min-w-0 flex-1 justify-end px-3">
-          {planned ? (
+          {planned && !isEndedLast ? (
             <JustPlanned key={`${planned.block.id}${planned.block.version}`} planned={planned} />
           ) : (
             ended && <JustEnded key={forkTaskKey(ended)} task={ended} />

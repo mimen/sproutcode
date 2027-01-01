@@ -230,6 +230,7 @@ export function forkTaskChoosing(
   const day = window && forkWallDay(window.start);
   const late = tasks.find(({ deadline }) => deadline && day && day > deadline.date);
   const early = tasks.find(({ notBefore }) => notBefore && day && day < notBefore);
+  const passed = window !== null && isBefore(window.start, now);
   return {
     tasks,
     need,
@@ -242,10 +243,12 @@ export function forkTaskChoosing(
     over: window ? (forkWindowClash(window, calendar.events) ?? null) : null,
     late: late ?? null,
     early: early ?? null,
+    /** The time has started, so it can't be picked. */
+    passed,
     ready:
       tasks.length > 0 &&
       window !== null &&
-      !isBefore(window.start, now) &&
+      !passed &&
       !(
         own &&
         ask.group?.status !== "suggested" &&
