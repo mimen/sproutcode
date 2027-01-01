@@ -1,8 +1,9 @@
 import { useAtom } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import {
   arrangeForkTasks,
   filterForkTasks,
+  findForkTaskKind,
   type ForkTaskEntry,
   forkTaskKey,
   isForkTaskFiltered,
@@ -41,7 +42,9 @@ import { ForkTaskToast } from "./ForkTaskToast";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
 
 /** fork: tasks. The work bots hand the user, by how it is done. */
-export function ForkTasksScreen() {
+export function ForkTasksScreen({
+  route,
+}: StaticScreenProps<{ readonly kind?: string } | undefined>) {
   const gt = useGT();
   const m = useMessages();
   const navigation = useNavigation();
@@ -54,16 +57,27 @@ export function ForkTasksScreen() {
   const [filters, setFilters] = useAtom(forkTaskFiltersAtom);
   const { awake, snoozed } = splitForkTasks(open, nowMs);
   const shown = filterForkTasks(awake, places, filters);
-  const away = filterForkTasks(snoozed, places, filters);
   const filtered = isForkTaskFiltered(filters);
   const { groups: times } = useForkTaskPlan(awake);
+  const all = arrangeForkTasks(shown, times);
+  const only = findForkTaskKind(all, route.params?.kind);
+  const columns = only ? [only] : all;
+  const total = columns.reduce((sum, column) => sum + column.count, 0);
+  const isHere = ({ kind }: ForkTaskEntry) => !only || kind === only.kind;
+  const away = filterForkTasks(snoozed, places, filters).filter(isHere);
+  const finished = recent.filter(isHere);
+  const title = only ? forkTaskKindLabel(only.kind, m) : gt`Tasks`;
   const matching = new Set(shown.map(forkTaskKey));
   const openTask = (task: ForkTaskEntry) =>
-    navigation.navigate("ForkTask", { environmentId: task.environmentId, taskId: task.id });
+    navigation.navigate("ForkTask", {
+      environmentId: task.environmentId,
+      taskId: task.id,
+      kind: only?.kind,
+    });
   return (
     <>
       <AppBar
-        title={shown.length > 0 ? `${gt`Tasks`} ${shown.length}` : gt`Tasks`}
+        title={total > 0 ? `${title} ${total}` : title}
         onBack={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"))}
       />
       <ScreenContent surface="screen">
@@ -81,26 +95,28 @@ export function ForkTasksScreen() {
             <ForkTaskFilters open={open} places={places} bots={bots} />
           ) : null}
           <ForkTaskUnreached machines={reach.unreached} />
-          {arrangeForkTasks(shown, times).map(({ kind, groups, tasks, count }) =>
+          {columns.map(({ kind, groups, tasks, count }) =>
             count === 0 ? null : (
               <View key={kind} className="gap-3 px-4 pb-3 pt-2">
-                <View className="-mb-3 min-h-9 flex-row items-center gap-2 px-1">
-                  <SymbolView
-                    name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")}
-                    size={16}
-                    tintColorClassName="accent-icon-muted"
-                  />
-                  <AppText
-                    accessibilityRole="header"
-                    textRole="footnote"
-                    className="min-w-0 flex-1 font-t3-medium"
-                  >
-                    {forkTaskKindLabel(kind, m)}
-                  </AppText>
-                  <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-                    {String(count)}
-                  </AppText>
-                </View>
+                {only ? null : (
+                  <View className="-mb-3 min-h-9 flex-row items-center gap-2 px-1">
+                    <SymbolView
+                      name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")}
+                      size={16}
+                      tintColorClassName="accent-icon-muted"
+                    />
+                    <AppText
+                      accessibilityRole="header"
+                      textRole="footnote"
+                      className="min-w-0 flex-1 font-t3-medium"
+                    >
+                      {forkTaskKindLabel(kind, m)}
+                    </AppText>
+                    <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+                      {String(count)}
+                    </AppText>
+                  </View>
+                )}
                 {groups.map((group) => (
                   <ForkTaskGroupCard
                     key={group.key}
@@ -128,7 +144,7 @@ export function ForkTasksScreen() {
               </View>
             ),
           )}
-          {shown.length > 0 ? null : loading ? (
+          {total > 0 ? null : loading ? (
             <AppActivityIndicator
               className="my-16"
               colorClassName="accent-icon-muted"
@@ -173,7 +189,7 @@ export function ForkTasksScreen() {
               </View>
             </View>
           ) : null}
-          {recent.length > 0 ? (
+          {finished.length > 0 ? (
             <View className="px-4 pb-3 pt-2">
               <View className="min-h-9 justify-center px-1">
                 <AppText
@@ -185,7 +201,7 @@ export function ForkTasksScreen() {
                 </AppText>
               </View>
               <View className={QUESTION_CARD}>
-                {recent.map((task, index) => (
+                {finished.map((task, index) => (
                   <ForkTaskEndedRow key={forkTaskKey(task)} task={task} first={index === 0} />
                 ))}
               </View>

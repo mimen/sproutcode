@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { forkTaskErrorLabel } from "@t3tools/client-runtime/state/fork-task-text";
+import { forkGroupUndone } from "@t3tools/client-runtime/state/fork-question-group";
 import {
   forkTaskRequestId,
   forkTaskSentDraft,
@@ -64,7 +65,10 @@ export const taskDraftKey = (task: ForkTaskEntry) =>
 /** After an undo, what was sent is there to change. Anything still on the card wins. */
 const restoreDraft = (task: ForkTaskEntry, done: string) =>
   usePendingUserInputAnswers.setState((drafts) => ({
-    [taskDraftKey(task)]: drafts[taskDraftKey(task)] ?? forkTaskSentDraft(task, done),
+    [taskDraftKey(task)]: forkGroupUndone(
+      drafts[taskDraftKey(task)],
+      forkTaskSentDraft(task, done),
+    ),
   }));
 
 /** Does something with a task. Answers whether the server took it. */

@@ -4,6 +4,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   arrangeForkTasks,
   filterForkTasks,
+  findForkTaskKind,
   type ForkTaskEntry,
   forkTaskKey,
   forkTaskNeighbors,
@@ -49,17 +50,26 @@ import { ForkTaskTimeCard } from "./ForkTaskTimeCard";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
 import { useForkTaskSnooze } from "./useForkTaskSnooze";
 
-type Params = { readonly environmentId: string; readonly taskId: string };
+type Params = {
+  readonly environmentId: string;
+  readonly taskId: string;
+  /** The one type the list shows, which the arrows stay in. */
+  readonly kind?: string | undefined;
+};
 
 /** fork: tasks. One task, with everything needed to do it and to say how it went. */
 export function ForkTaskScreen({ route }: StaticScreenProps<Params>) {
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const id = ForkTaskId.make(route.params.taskId);
   const key = forkTaskKey({ environmentId, id });
-  return <TaskPage key={key} id={key} environmentId={environmentId} />;
+  return <TaskPage key={key} id={key} environmentId={environmentId} kind={route.params.kind} />;
 }
 
-function TaskPage(props: { readonly id: string; readonly environmentId: EnvironmentId }) {
+function TaskPage(props: {
+  readonly id: string;
+  readonly environmentId: EnvironmentId;
+  readonly kind: string | undefined;
+}) {
   const gt = useGT();
   const { id, environmentId } = props;
   const { navigation } = useInboxNavigation();
@@ -72,7 +82,8 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const ended = recent.find((task) => forkTaskKey(task) === id);
   const task = current ?? last ?? ended;
   const unreached = reach.unreached.filter((machine) => machine.environmentId === environmentId);
-  const toList = () => navigation.dispatch(StackActions.popTo("ForkTasks"));
+  const toList = () =>
+    navigation.dispatch(StackActions.popTo("ForkTasks", undefined, { merge: true }));
   const onBack = () => (navigation.canGoBack() ? navigation.goBack() : toList());
   if (task)
     return (
@@ -81,6 +92,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
         isOpen={current !== undefined}
         ended={ended}
         open={open}
+        kind={props.kind}
         unreached={unreached}
         onBack={onBack}
         toList={toList}
@@ -107,6 +119,7 @@ function Task(props: {
   readonly isOpen: boolean;
   readonly ended: ForkTaskEntry | undefined;
   readonly open: readonly ForkTaskEntry[];
+  readonly kind: string | undefined;
   readonly unreached: ComponentProps<typeof ForkTaskUnreached>["machines"];
   readonly onBack: () => void;
   readonly toList: () => void;
@@ -135,7 +148,8 @@ function Task(props: {
   const disabled = !canAct || sending || task.offline === true;
   const isSnoozed = task.snoozedUntil !== undefined && Date.parse(task.snoozedUntil) > nowMs;
   const columns = arrangeForkTasks(filterForkTasks(awake, places, filters), groups);
-  const { previous, next } = forkTaskNeighbors(columns, id);
+  const only = findForkTaskKind(columns, props.kind);
+  const { previous, next } = forkTaskNeighbors(only ? [only] : columns, id);
   const step = (icon: "chevron.up" | "chevron.down", label: string, to: ForkTaskEntry | null) => ({
     icon,
     accessibilityLabel: label,
@@ -144,7 +158,11 @@ function Task(props: {
     onPress: () => {
       if (!to) return;
       Keyboard.dismiss();
-      navigation.navigate("ForkTask", { environmentId: to.environmentId, taskId: to.id });
+      navigation.navigate("ForkTask", {
+        environmentId: to.environmentId,
+        taskId: to.id,
+        kind: props.kind,
+      });
     },
   });
   const finish = async (act: () => ReturnType<typeof sendForkTask>) => {

@@ -73,7 +73,7 @@ import {
 } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
-import { type Bots, TASK_CARD, TaskSummary } from "./TaskParts";
+import { type Bots, TASK_CARD, TaskSummary, useTaskKind } from "./TaskParts";
 
 /** Below this a week's columns are too narrow for a time. */
 const WEEK_WIDTH = 620;
@@ -302,6 +302,7 @@ function Choose(props: {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
+  const kind = useTaskKind();
   const words = useCalendarWords();
   const nowMs = useNowMs();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -366,7 +367,7 @@ function Choose(props: {
   const confirm = async () => {
     if (!choice.window) return;
     if (await act(forkTaskScheduleInput(ask, choosing.tasks, choice.window)))
-      void navigate({ to: "/bots/tasks", search: {} });
+      void navigate({ to: "/bots/tasks", search: kind });
   };
   const refresh = async () => {
     setAsked(true);
@@ -488,6 +489,7 @@ export function TaskWhenPage(props: {
   loading: boolean;
 }) {
   const gt = useGT();
+  const kind = useTaskKind();
   const { open, groups, bots } = props;
   const found = forkTaskAsk(props.at, open, groups);
   // What changes meanwhile must not change the page under the user's hands. The server says so.
@@ -500,7 +502,7 @@ export function TaskWhenPage(props: {
           size="sm"
           variant="ghost-muted"
           className="-ms-2"
-          render={<Link to="/bots/tasks" search={{}} />}
+          render={<Link to="/bots/tasks" search={kind} />}
         >
           <ArrowLeftIcon className="rtl:rotate-180" />
           {gt`Tasks`}
@@ -515,7 +517,7 @@ export function TaskWhenPage(props: {
           <EmptyHeader>
             <EmptyTitle>{gt`This is no longer open`}</EmptyTitle>
           </EmptyHeader>
-          <Button variant="outline" render={<Link to="/bots/tasks" search={{}} />}>
+          <Button variant="outline" render={<Link to="/bots/tasks" search={kind} />}>
             {gt`Back to Tasks`}
           </Button>
         </Empty>

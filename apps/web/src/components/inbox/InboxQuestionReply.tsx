@@ -16,6 +16,7 @@ import { useForkInputColor } from "../chat/forkInputColor";
 import { Button } from "../ui/button";
 import { InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import { InboxReply } from "./InboxReply";
+import { GroupBefore, GroupNext, type QuestionGroupRows } from "./QuestionGroup";
 import type { useInboxQuestion } from "./useInboxQuestion";
 
 interface QuestionReplyProps {
@@ -85,7 +86,10 @@ export type AnsweredItem = Pick<
   | "onPick"
   | "onNext"
 > &
-  Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage">;
+  Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage"> & {
+    /** Set where it is one of several, answered one after the other. */
+    readonly rows?: QuestionGroupRows | undefined;
+  };
 
 /** What the box answers: its topic, and under it the question and its options. */
 export function AnswerPanel({
@@ -102,7 +106,7 @@ export function AnswerPanel({
   const gt = useGT();
   const color = useForkInputColor();
   const [isFolded, setFolded] = useState(false);
-  const { shown, step, onReplyBox, picked, onPage = false } = question;
+  const { shown, step, onReplyBox, picked, onPage = false, rows } = question;
   const heading = (
     <>
       {icon}
@@ -114,6 +118,7 @@ export function AnswerPanel({
   const headingClassName = cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color);
   return (
     <div data-inbox-question>
+      {rows && !isFolded && <GroupBefore {...rows} />}
       <div
         className={cn(
           "flex min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
@@ -212,6 +217,7 @@ export function AnswerPanel({
           }}
         />
       )}
+      {rows && !isFolded && <GroupNext {...rows} />}
     </div>
   );
 }
