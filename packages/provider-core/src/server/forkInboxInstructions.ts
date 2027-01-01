@@ -60,6 +60,11 @@ export const forkBotAskingRules = `- Ask as soon as you find something you can't
 export const forkAcpQuestionExample =
   'Call t3_ask_user with {"questions":[{"header":"…","question":"…","context":"…","options":[{"label":"…","description":"…"}]}]}. Each decision gets its own entry.';
 
+const UPSTREAM_VISUALS_LINE =
+  "- Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to `html_preview`, then `html_render`. A screenshot file or text reply doesn't show it.";
+const FORK_VISUALS_LINE =
+  "- For charts, diagrams, comparisons, or pages: pass HTML to `html_preview`, then `html_render`. Embed UI screenshots directly as image paths in chat or decision cards; never wrap screenshots in `html_render`.";
+
 export function forkWithInboxInstructions(sections: ReadonlyArray<string>): ReadonlyArray<string> {
   const [orchestration, links, ...rest] = sections;
   const intro = "Ordinary coding tasks need no T3 tools.";
@@ -67,23 +72,28 @@ export function forkWithInboxInstructions(sections: ReadonlyArray<string>): Read
   const at = orchestration?.indexOf(intro) ?? -1;
   // The Inbox goes after the whole opening paragraph, which upstream adds sentences to.
   const end = orchestration?.indexOf("\n\n", at) ?? -1;
+  const visualIndex = rest.findIndex((section) => section.includes(UPSTREAM_VISUALS_LINE));
   if (
     orchestration === undefined ||
     at === -1 ||
     end === -1 ||
     at !== orchestration.lastIndexOf(intro) ||
     links === undefined ||
-    !links.includes(login)
+    !links.includes(login) ||
+    visualIndex === -1
   ) {
     throw new Error(
-      "The upstream orchestration instructions changed. Check the Inbox section boundary and credential wording.",
+      "The upstream orchestration instructions changed. Check the Inbox section, visuals, and credential wording.",
     );
   }
   const boundary = end + 2;
+  const patchedRest = rest.map((section, index) =>
+    index === visualIndex ? section.replace(UPSTREAM_VISUALS_LINE, FORK_VISUALS_LINE) : section,
+  );
   return [
     orchestration.slice(0, boundary) + forkInboxInstructions,
     orchestration.slice(boundary),
     links.replace(login, "- A login credential, token,"),
-    ...rest,
+    ...patchedRest,
   ];
 }

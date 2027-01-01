@@ -1,6 +1,7 @@
 import { assert, describe, expect, it } from "@effect/vitest";
 import { withUserDevice } from "@t3tools/shared/forkUserDevice";
 
+import { t3CodeOrchestrationInstructions } from "./orchestrationInstructions.ts";
 import { buildRuntimeInstructions } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
@@ -22,6 +23,17 @@ describe("buildRuntimeInstructions", () => {
       buildRuntimeInstructions({ harness: "Codex", runtimePolicy, botInstructions: bot }),
       `${without}\n\n${bot}`,
     );
+  });
+
+  it("splits charts/pages to html_render and UI screenshots to direct image embeds", () => {
+    const instructions = t3CodeOrchestrationInstructions();
+    expect(instructions).toContain(
+      "For charts, diagrams, comparisons, or pages: pass HTML to `html_preview`, then `html_render`.",
+    );
+    expect(instructions).toContain(
+      "Embed UI screenshots directly as image paths in chat or decision cards; never wrap screenshots in `html_render`.",
+    );
+    expect(instructions).not.toContain("A screenshot file or text reply doesn't show it.");
   });
 });
 
