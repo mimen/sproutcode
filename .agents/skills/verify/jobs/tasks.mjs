@@ -282,7 +282,12 @@ try {
   await main.getByRole("checkbox", { name: /repaired lantern press/ }).hover();
   await page.waitForTimeout(300);
   await shot("tasks-check-hover");
-  await main.getByRole("checkbox", { name: /repaired lantern press/ }).click();
+  const circle = main.getByRole("checkbox", { name: /repaired lantern press/ });
+  const spot = await circle.boundingBox();
+  await page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height + 14);
+  await page.waitForTimeout(800);
+  right("a click under the circle does not finish the task", await circle.isVisible());
+  await circle.click();
   right(
     "a task is checked off from the list, and its bot hears of it",
     await until(() => heard("invoice-sender", "Pick up the repaired lantern press") > 1, 30),

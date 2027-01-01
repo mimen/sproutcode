@@ -321,54 +321,33 @@ const reportStatus = (args: Record<string, unknown>) =>
     Effect.provide(bots(listing)),
   );
 
-it.effect(
-  "t3_bot_status records only what the bot said of the mark, and keeps it when unsaid",
-  () => {
-    const decide = (id: string, more: object = {}) => ({
-      id,
-      kind: "decide" as const,
-      summary: `Decide ${id}`,
-      question: `What about ${id}?`,
-      context: "Both fit.",
-      options: [
-        { label: "One", description: "The first." },
-        { label: "Two", description: "The second." },
-      ],
-      ...more,
-    });
-    const dispatched: Array<OrchestrationV2ServerCommand> = [];
-    const marks = () => {
-      const report = dispatched.at(-1);
-      return report?.type === "thread.bot.report"
-        ? report.items?.map(({ confirm }) => confirm)
-        : [];
-    };
-    return Effect.gen(function* () {
-      const status = "Three for you";
-      const items = [
-        decide("unsaid"),
-        decide("plain", { confirm: false }),
-        decide("pays", { confirm: true }),
-      ];
-      expect((yield* reportStatus({ items, status })).isError).toBe(false);
-      expect(marks()).toEqual([undefined, false, true]);
-      yield* reportStatus({ items: ["unsaid", "plain", "pays"].map((id) => decide(id)), status });
-      expect(marks()).toEqual([undefined, false, true]);
-      // Asked something else under the same ids, only a yes stays.
-      const paid = [
-        { label: "One", description: "I pay $300 for it." },
-        { label: "Two", description: "The second." },
-      ];
-      yield* reportStatus({
-        items: [decide("plain", { options: paid }), decide("pays", { options: paid })],
-        status,
-      });
-      expect(marks()).toEqual([undefined, true]);
-      yield* reportStatus({ items: [decide("plain", { confirm: true })], status });
-      expect(marks()).toEqual([true]);
-    }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
-  },
-);
+it.effect("takes a question and an item that still carry the retired confirm mark", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const asked = {
+    question: "Which mix?",
+    context: "Both fit.",
+    options: [
+      { label: "One", description: "The first." },
+      { label: "Two", description: "The second." },
+    ],
+    confirm: true,
+  };
+  return Effect.gen(function* () {
+    const items = [{ id: "mix", kind: "decide", summary: "Decide the mix", ...asked }];
+    expect((yield* reportStatus({ items, status: "One for you" })).isError).toBe(false);
+    const ask = yield* McpServer.McpServer.use((server) =>
+      server.callTool({
+        name: "t3_ask_user",
+        arguments: { questions: [{ header: "Mix", ...asked }] },
+      }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(McpSchema.McpServerClient, client),
+    );
+    expect(ask.isError).toBe(false);
+    expect(JSON.stringify(dispatched)).not.toContain('"confirm"');
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
 
 it.effect("t3_bot_status reports the queue as items, with [] when nothing is open", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];

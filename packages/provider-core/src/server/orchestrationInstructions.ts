@@ -4,6 +4,7 @@ import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy"
 import type { McpToolExposureMode } from "./mcpSession.ts";
 import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
 import { forkAcpQuestionExample, forkWithInboxInstructions } from "./forkInboxInstructions.ts"; // fork: inbox
+import { mayHaveForkTypedReplyRules, withoutForkTypedReplyRules } from "./forkInboxInstructions.ts"; // fork: inbox
 
 // In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
 // only Codex carries this line.
@@ -246,6 +247,9 @@ export function t3UserTextRange(text: string): readonly [start: number, end: num
 
 /** Unwraps T3's prompt envelope and drops its runtime block when a provider echoes or replays a user prompt. */
 export function stripT3PromptInstructions(text: string): string {
+  // fork: inbox
+  if (mayHaveForkTypedReplyRules(text))
+    return withoutForkTypedReplyRules(text.slice(...t3UserTextRange(text)));
   return text.slice(...t3UserTextRange(text));
 }
 

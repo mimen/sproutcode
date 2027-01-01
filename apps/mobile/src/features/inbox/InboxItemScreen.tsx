@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
@@ -10,11 +9,11 @@ import {
   forkInboxLastExchange,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
-  type ForkInboxBriefingEntry,
-  forkInboxStopId,
-  forkInboxStopsAround,
-} from "@t3tools/client-runtime/state/fork-inbox-briefings";
+  type ForkInboxPagePlace,
+  forkInboxPagesAround,
+} from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
 import { forkInboxBriefingOf } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { forkInboxAllEntries } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
@@ -25,7 +24,6 @@ import {
   followForkInboxEntry,
   forkInboxTalkId,
   forkInboxVersionId,
-  groupForkInbox,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxClosing,
@@ -39,6 +37,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import { isForkUpdateKey } from "@t3tools/contracts/forkUpdates";
 import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
@@ -62,6 +61,7 @@ import {
   useForkInboxItem,
   useInboxBots,
 } from "../../state/fork-inbox-list";
+import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
@@ -73,7 +73,7 @@ import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { ForkAccessCard } from "../threads/ForkAccessCard";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
-import { InboxFactLine, useInboxKinds } from "./InboxFacts";
+import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
   InboxDraftQuestion,
@@ -82,8 +82,8 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
-import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
+import { InboxUpdateItem, useInboxReading } from "./InboxUpdateItem";
 import {
   InboxAnswerButton,
   InboxAnswerRow,
@@ -101,9 +101,10 @@ import { useInboxEntryMenu } from "./useInboxEntryMenu";
 import { useInboxJump } from "./useInboxJump";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useInboxQuestion, useWorkspaceRoot } from "./useInboxQuestion";
-import { useInboxStep, useInboxTurn } from "./useInboxStep";
+import { useInboxSteps, useInboxTurn } from "./useInboxStep";
 
 export type InboxItemParams = {
+  /** A request or an update, by its id. */
   readonly item: string;
   /** It is in the history rather than in the list. */
   readonly past?: boolean;
@@ -125,7 +126,8 @@ interface Page {
 }
 interface OpenPage extends Page {
   readonly entry: ForkInboxEntry;
-  readonly actions: readonly AppBarAction[];
+  /** What a closed one offers. */
+  readonly actions?: readonly AppBarAction[];
   readonly menus: readonly AppBarMenu[];
   readonly version: string;
   readonly notice: ReactNode;
@@ -133,7 +135,13 @@ interface OpenPage extends Page {
 }
 
 export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
-  return route.params.report ? (
+  // The key is the last line of an id, so a link to an update needs to say nothing else.
+  const isUpdate = isForkUpdateKey(
+    route.params.item.slice(route.params.item.lastIndexOf("\n") + 1),
+  );
+  return isUpdate ? (
+    <InboxUpdateItem id={route.params.item} />
+  ) : route.params.report ? (
     <InboxReportItem id={route.params.item} />
   ) : route.params.past ? (
     <PastItem id={route.params.item} />
@@ -159,34 +167,34 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
   const gt = useGT();
   const inbox = useForkInbox();
   const page = usePage(inbox.nowMs);
-  const grouping = useAtomValue(inboxGroupingAtom);
   const [snoozing, setSnoozing] = useState(false);
   // The entry stays readable once it left the list by someone else's hand.
   const [seen, setSeen] = useState<{
     readonly id: string;
     readonly entry: ForkInboxEntry;
   } | null>(null);
-  const [place, setPlace] = useState(0);
+  const [was, setWas] = useState<ForkInboxPagePlace | undefined>(undefined);
+  useInboxReading(id);
   const all = forkInboxAllEntries(inbox);
   const known = seen?.id === id ? seen.entry : null;
   const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
   if (remember && remember !== known) setSeen({ id, entry: remember });
   const { data: detail, failed } = useForkInboxItem(entry);
-  const { bots, nowMs } = page;
-  const order = groupForkInbox(inbox.open, grouping, nowMs).flatMap(({ entries }) => entries);
-  const at = order.findIndex(
-    (other) => entry && forkInboxEntryId(other) === forkInboxEntryId(entry),
+  const { bots } = page;
+  const list = useArrangedInbox(inbox);
+  const around = forkInboxPagesAround(
+    list.inbox,
+    list.placed,
+    list.arranged,
+    entry ? forkInboxEntryId(entry) : id,
+    was,
   );
-  if (at >= 0 && at !== place) setPlace(at);
-  const around = entry
-    ? forkInboxStopsAround(order, inbox.briefings, entry, place)
-    : { previous: undefined, next: undefined };
+  if (around.place.at !== was?.at || around.place.order !== was.order) setWas(around.place);
   const turnTo = useInboxTurn();
-  const step = useInboxStep();
-  /** The next one down opens, a request or a report. After the last one, the list. */
+  /** The next one down opens, whatever it is. After the last one, the list. */
   const onClosed = () => {
     Keyboard.dismiss();
-    if (around.next && !over) turnTo(around.next);
+    if (around.next && !over) turnTo(around.next, "answer");
     else page.onBack();
   };
   if (!entry)
@@ -213,6 +221,7 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
         key={forkInboxTalkId(entry)}
         entry={entry}
         page={page}
+        around={around}
         onClosed={onClosed}
         onCustomSnooze={() => setSnoozing(true)}
       >
@@ -223,12 +232,11 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
               entry={entry}
               detail={detail}
               failed={failed}
-              actions={[step("previous", around.previous), step("next", around.next)]}
               menus={menus}
               version={JSON.stringify([
                 forkInboxVersionId(entry),
-                around.previous && forkInboxStopId(around.previous),
-                around.next && forkInboxStopId(around.next),
+                around.previous?.id,
+                around.next?.id,
                 menuVersion,
               ])}
               onClosed={onClosed}
@@ -260,6 +268,7 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
 function WithMenu(props: {
   readonly entry: ForkInboxEntry;
   readonly page: Page;
+  readonly around: Parameters<typeof useInboxSteps>[0];
   readonly onClosed: () => void;
   readonly onCustomSnooze: () => void;
   readonly children: (menus: readonly AppBarMenu[], version: string) => ReactElement;
@@ -274,6 +283,7 @@ function WithMenu(props: {
     onCustomSnooze: props.onCustomSnooze,
     onClosed: props.onClosed,
   });
+  const steps = useInboxSteps(props.around);
   const toItem = (action: (typeof menu.actions)[number]): AppBarMenuItem => {
     const shared = {
       id: action.id ?? action.title,
@@ -293,12 +303,29 @@ function WithMenu(props: {
           onPress: () => menu.run(shared.id),
         };
   };
+  // Putting it off is the one of these most used, so it has its own button.
+  const snoozes = menu.canOperate && menu.snooze.length > 0;
   const items: AppBarMenuItem[] = [
-    ...menu.actions.map(toItem),
+    steps,
+    ...menu.actions.filter(({ id }) => !snoozes || id !== "snooze").map(toItem),
     ...(menu.dismiss.length ? [{ id: "end", inline: true, items: menu.dismiss.map(toItem) }] : []),
   ];
+  const more: AppBarMenu = {
+    title: gt`More actions`,
+    icon: "ellipsis",
+    separateBackground: false,
+    items,
+  };
+  const snooze: AppBarMenu = {
+    title: gt({ context: "verb, snooze the thread" })`Snooze`,
+    icon: "clock",
+    separateBackground: false,
+    items: menu.snooze.map(toItem),
+  };
+  const menus = snoozes ? [snooze, more] : [more];
   return props.children(
-    [{ title: gt`More actions`, icon: "ellipsis", separateBackground: true, items }],
+    // UIKit fills the right of the bar from the screen edge inward.
+    Platform.OS === "ios" ? [...menus].reverse() : menus,
     JSON.stringify([menu.canOperate, menu.actions.map(({ id }) => id), menu.snooze.length]),
   );
 }
@@ -318,12 +345,8 @@ function OpenItem(
   if (entry.type === "wait") return <OtherItem {...props} item={null} />;
   if (!detail)
     return (
-      <Framed {...props}>
-        {props.failed ? (
-          <AppText className="px-1 text-foreground-muted">{gt`Could not be reached`}</AppText>
-        ) : (
-          <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
-        )}
+      <Framed {...props} loading={!props.failed}>
+        <AppText className="px-1 text-foreground-muted">{gt`Could not be reached`}</AppText>
       </Framed>
     );
   if (item?.type === "user_input_request")
@@ -420,9 +443,31 @@ function FactsAndReport(props: {
   );
 }
 
+/** Whose it is, for the bar, and when it is due or was. */
+function usePageSource(
+  { bots, nowMs, go }: Pick<Page, "bots" | "nowMs" | "go">,
+  entry: ForkInboxEntry | ForkInboxHistoryEntry,
+  due?: string,
+  expired?: boolean,
+) {
+  const key = forkInboxBotKey(entry);
+  return {
+    name: bots.name(key),
+    bot: bots.of(key),
+    ...useInboxDueHeading(nowMs)(due, expired),
+    onPress: () => go.openThread({ environmentId: entry.environmentId, threadId: entry.threadId }),
+  };
+}
+
 function Framed(
-  props: Pick<OpenPage, "entry" | "bots" | "onBack" | "toast" | "version" | "actions" | "menus"> & {
+  props: Pick<
+    OpenPage,
+    "entry" | "bots" | "nowMs" | "go" | "onBack" | "toast" | "version" | "actions" | "menus"
+  > & {
     readonly children: ReactNode;
+    readonly loading?: boolean;
+    /** Only where the request says another than its row. */
+    readonly due?: string | undefined;
     readonly pinned?: ReactNode;
     readonly jump?: ReturnType<typeof useInboxJump> | undefined;
     readonly facts?: ReactNode;
@@ -435,6 +480,8 @@ function Framed(
   const { jump } = props;
   return (
     <InboxPageFrame
+      source={usePageSource(props, props.entry, props.due ?? props.entry.due)}
+      loading={props.loading === true}
       {...(jump ? { scrollRef: jump.ref, onScroll: jump.onScroll } : {})}
       pinned={props.pinned}
       talk={props.talk?.block}
@@ -443,7 +490,7 @@ function Framed(
       kind={kinds(props.entry.category).one}
       title={props.entry.title}
       facts={props.facts}
-      actions={props.actions}
+      {...(props.actions ? { actions: props.actions } : {})}
       menus={props.menus}
       version={props.version}
       onBack={props.onBack}
@@ -516,6 +563,7 @@ function QuestionItem(
         ) : null
       }
       {...props}
+      due={single?.forkReportDue}
       talk={openTime ? undefined : talk}
       facts={
         <FactsAndReport report={forkInboxBriefingOf(detail, entry)}>
@@ -529,6 +577,7 @@ function QuestionItem(
               </View>
             ) : null}
             <InboxFactLine
+              dated
               due={single?.forkReportDue}
               facts={single ? facts : undefined}
               nowMs={nowMs}
@@ -712,7 +761,7 @@ function OtherItem(
     <Framed
       {...props}
       talk={talk}
-      facts={<InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />}
+      facts={<InboxFactLine dated due={entry.due} facts={entry} nowMs={nowMs} />}
       renderReply={(onHeight) => (
         <InboxMessageReply
           entry={entry}
@@ -801,6 +850,7 @@ function SettledDraft(
   const talk = useTalk(props, item, null, messageDraftKey(entry, item));
   return (
     <InboxPageFrame
+      source={usePageSource(props, entry)}
       bot={bot}
       kind={kinds(entry.category).one}
       title={entry.title}
@@ -854,12 +904,18 @@ function ClosedQuestion(
   const talk = useTalk(props, item, null, messageDraftKey(entry, talked));
   return (
     <InboxPageFrame
+      source={usePageSource(
+        props,
+        entry,
+        item.forkExpired ? question?.forkReportDue : undefined,
+        true,
+      )}
       talk={talk.block}
       raised={talk.open}
       bot={bot}
       kind={kinds(entry.category).one}
       title={entry.title}
-      actions={props.actions}
+      {...(props.actions ? { actions: props.actions } : {})}
       menus={props.menus}
       trailing={props.trailing}
       version={props.version}
@@ -878,6 +934,7 @@ function ClosedQuestion(
         <FactsAndReport report={forkInboxBriefingOf(props.detail, entry)}>
           {item.forkExpired ? (
             <InboxFactLine
+              dated
               due={question?.forkReportDue}
               facts={question?.forkFacts}
               nowMs={nowMs}

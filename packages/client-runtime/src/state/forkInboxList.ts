@@ -7,7 +7,6 @@ import {
   type ForkInboxUpdateRow,
   isForkInboxThreadSource,
 } from "@t3tools/contracts/forkInboxList";
-import * as DateTime from "effect/DateTime";
 
 /**
  * Fork: the rules of the Inbox list. Bots state facts and every client puts them in the same order,
@@ -49,9 +48,13 @@ let lastEnds = { nowMs: Number.NaN, today: 0, week: 0 };
 /** Where today and the week end on this device's clock. A list asks this of every row at one time. */
 function endsOf(nowMs: number) {
   if (lastEnds.nowMs !== nowMs) {
-    const now = DateTime.makeZonedUnsafe(nowMs, { timeZone: DateTime.zoneMakeLocal() });
-    const end = (days: number) =>
-      DateTime.toEpochMillis(DateTime.endOf(DateTime.add(now, { days }), "day"));
+    // The iPhone's JavaScript engine gives Effect's named zones the wrong offset. Its dates are right.
+    const end = (days: number) => {
+      // oxlint-disable-next-line effecttsgo/global-date -- the device's own calendar day
+      const day = new Date(nowMs);
+      day.setDate(day.getDate() + days);
+      return day.setHours(23, 59, 59, 999);
+    };
     lastEnds = { nowMs, today: end(0), week: end(WEEK_DAYS) };
   }
   return lastEnds;

@@ -144,7 +144,7 @@ const Page = ({ children }: { children: ReactNode }) => (
 export function TasksPage({ task: selected }: { task?: string | undefined }) {
   const gt = useGT();
   const navigate = useNavigate();
-  const { open, recent, reach, loading } = useForkTasks();
+  const { open, recent, reach, loading, answered } = useForkTasks();
   const bots = useInboxBots();
   const places = useInboxPlaces();
   const [filters, setFilters] = useForkTaskFilters();
@@ -225,6 +225,8 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
     );
   }
 
+  // One machine out of reach is a footnote. All of them means nothing is known.
+  const cutOff = unreached !== "" && !answered;
   const filterable = open.length > 0 || isForkTaskFiltered(filters);
   const filterRow = { tasks: open, places, bots, filters, onChange: setFilters };
   return (
@@ -263,16 +265,16 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                {open.length > 0 ? <SquareCheckIcon /> : <CheckIcon />}
+                {open.length > 0 ? <SquareCheckIcon /> : cutOff ? <ServerOffIcon /> : <CheckIcon />}
               </EmptyMedia>
               <EmptyTitle>
                 {open.length > 0
                   ? gt`No tasks match`
-                  : unreached
+                  : cutOff
                     ? gt`Could not reach ${{ machines: unreached }}`
                     : gt`No tasks`}
               </EmptyTitle>
-              {open.length === 0 && !unreached && (
+              {open.length === 0 && !cutOff && (
                 <EmptyDescription>
                   {gt`Bots you allow in Settings put work here that only you can do.`}
                 </EmptyDescription>

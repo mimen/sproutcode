@@ -6,7 +6,6 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import {
   forkInboxFacts,
-  keptConfirm,
   forkReplyLink,
   ForkReplyConversationId,
   withForkFacts,
@@ -133,7 +132,6 @@ const question = Effect.fn("ForkInbox.question")(function* (
     replySince: _since,
     replyConversationId: _id,
     pullRequest: before,
-    confirm,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -156,10 +154,6 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
-    ...keptConfirm(previous && { confirm, question: previous.title, options: previous.options }, {
-      question: text,
-      options,
-    }),
     ...forkInboxFacts({ ...facts, pullRequest }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),

@@ -117,6 +117,7 @@ import {
   PI_T3_INLINE_CONTEXT_COMMAND,
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
+  piBotPrompt, // fork: bots
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 
@@ -4285,6 +4286,14 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         }
       });
 
+      // fork: bots. Pi reads it as each turn starts, so a thread that becomes a bot's is told next turn.
+      let appliedBotInstructions = "";
+      const syncBotInstructions = Effect.fnUntraced(function* (botInstructions = "") {
+        if (botInstructions === appliedBotInstructions) return;
+        yield* request({ type: "prompt", message: piBotPrompt(botInstructions) });
+        appliedBotInstructions = botInstructions;
+      });
+
       // Before every turn; cleanup runs on wakes too. Best effort: without it Pi compacts as before.
       const syncBackgroundCompaction = Effect.fnUntraced(function* (continuation: boolean) {
         if (yield* backgroundCompactionEnabled) {
@@ -4456,6 +4465,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               turnInput.message.creationSource === "provider";
             if (!continuation) yield* applySelection(turnInput.modelSelection);
             yield* syncBackgroundCompaction(continuation);
+            yield* syncBotInstructions(turnInput.botInstructions); // fork: bots
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({
                 type: "set_session_name",

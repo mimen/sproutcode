@@ -346,23 +346,33 @@ type DraftEdit = {
   readonly text: string;
   readonly subject: string;
   readonly originalSubject: string | undefined;
+  /** What the agent wrote, which a save replaces in Comma. */
+  readonly originalText: string;
 };
-export type CommaDraftEdit = DraftEdit;
+/** What reading the words of an edit takes. */
+export type CommaDraftEdit = Omit<DraftEdit, "originalText">;
 const draftEdits = Atom.family((_key: string) =>
   Atom.make<DraftEdit | null>(null).pipe(Atom.setIdleTTL(30 * 60_000)),
 );
 
-export function commaDraftFields(item: CommaDraftItem, edit: DraftEdit | null) {
+/** The edit, if it is one of the draft as it is now. */
+const currentEdit = <Edit extends CommaDraftEdit>(item: CommaDraftItem, edit: Edit | null) =>
   // Comma saves the body on blur, but accepts a subject edit only at send time.
-  if (
-    edit &&
-    edit.originalSubject === item.subject &&
-    (edit.version === item.draftUpdatedAt ||
-      (edit.savedVersion === item.draftUpdatedAt && edit.text === item.text))
-  ) {
-    return { text: edit.text, subject: edit.subject };
-  }
-  return { text: item.text, subject: item.subject ?? "" };
+  edit &&
+  edit.originalSubject === item.subject &&
+  (edit.version === item.draftUpdatedAt ||
+    (edit.savedVersion === item.draftUpdatedAt && edit.text === item.text))
+    ? edit
+    : null;
+
+export function commaDraftFields(item: CommaDraftItem, edit: CommaDraftEdit | null) {
+  const { text, subject } = currentEdit(item, edit) ?? item;
+  return { text, subject: subject ?? "" };
+}
+
+/** What the agent wrote, for taking back every edit since, saved ones too. */
+export function commaDraftOriginal(item: CommaDraftItem, edit: DraftEdit | null) {
+  return { text: currentEdit(item, edit)?.originalText ?? item.text, subject: item.subject ?? "" };
 }
 
 export function commaDraftBusy(environmentId: EnvironmentId, item: CommaDraftItem) {
@@ -377,12 +387,13 @@ export function commaDraftEdits(environmentId: EnvironmentId, item: CommaDraftIt
 
 export function commaDraftEdit(
   item: CommaDraftItem,
-  patch: { text: string } | { subject: string },
+  patch: { readonly text?: string; readonly subject?: string },
   previous: DraftEdit | null,
 ): DraftEdit {
   return {
     version: item.draftUpdatedAt,
     originalSubject: item.subject,
+    originalText: commaDraftOriginal(item, previous).text,
     ...commaDraftFields(item, previous),
     ...patch,
   };

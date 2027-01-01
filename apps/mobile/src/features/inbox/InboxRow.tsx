@@ -4,24 +4,30 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react-native";
+import {
+  forkInboxAgo,
+  forkInboxNewsLabel,
+} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
 import { type InboxBots, inboxSession } from "../../state/fork-inbox-list";
+import { ForkBotIcon } from "../threads/forkBotIcon";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import {
   InboxDue,
   InboxKindIcon,
   InboxQuick,
   InboxWaiting,
+  useInboxDueHeading,
   useInboxRequestCount,
 } from "./InboxFacts";
 import { InboxNews } from "./InboxTalk";
@@ -36,27 +42,39 @@ export function InboxLine(props: {
   /** What a report says, in one sentence. */
   readonly takeaway?: string;
   readonly subtitle?: string;
+  /** In place of the subtitle: whose it is with its icon, or what came back. */
+  readonly source?: ReactNode;
   readonly end?: ReactNode;
   readonly below?: ReactNode;
-  /** News and notices are quieter than requests. */
+  /** A notice is smaller than a request. */
   readonly small?: boolean;
+  /** News asks nothing, so it is not as strong as a request. */
+  readonly quiet?: boolean;
   readonly trailing?: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
   // Text this large leaves no room beside the title.
-  const stacked = useWindowDimensions().fontScale >= 1.5;
+  const stacked = fontScale >= 1.5;
+  const firstLine = { minHeight: (props.small ? 20 : 23) * fontScale };
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
       {props.icon ? (
-        <View className={cn("w-5 items-center justify-center", props.small ? "h-5" : "h-[23px]")}>
-          {props.icon}
+        <View className="w-5 items-center">
+          <View className="justify-center" style={firstLine}>
+            {props.icon}
+          </View>
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
         <View className={stacked ? undefined : "flex-row gap-3"}>
           <AppText
-            numberOfLines={2}
+            numberOfLines={stacked ? 4 : 2}
             textRole={props.small ? "footnote" : "body"}
-            className={cn("font-t3-medium text-foreground", !stacked && "min-w-0 flex-1")}
+            className={cn(
+              "text-foreground",
+              !props.quiet && "font-t3-medium",
+              !stacked && "min-w-0 flex-1",
+            )}
           >
             {props.title}
           </AppText>
@@ -67,19 +85,40 @@ export function InboxLine(props: {
             {props.takeaway}
           </AppText>
         ) : null}
+        {stacked && (props.end || props.below) ? (
+          <View className="flex-row flex-wrap items-center gap-x-3">
+            {props.end}
+            {props.below}
+          </View>
+        ) : null}
+        {props.source}
         {props.subtitle ? (
           <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
             {props.subtitle}
           </AppText>
         ) : null}
       </View>
-      {props.end || props.below ? (
+      {!stacked && (props.end || props.below) ? (
         <View className="max-w-32 items-end">
-          <View className="h-[23px] justify-center">{props.end}</View>
+          <View className="justify-center" style={firstLine}>
+            {props.end}
+          </View>
           {props.below}
         </View>
       ) : null}
       {props.trailing ? <View className="justify-center">{props.trailing}</View> : null}
+    </View>
+  );
+}
+
+/** Whose it is, with the icon it has everywhere else. */
+function InboxSource(props: { readonly source: string; readonly bots: InboxBots }) {
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <ForkBotIcon bot={props.bots.of(props.source)} size={13} />
+      <AppText textRole="footnote" numberOfLines={1} className="shrink text-foreground-muted">
+        {props.bots.name(props.source)}
+      </AppText>
     </View>
   );
 }
@@ -91,6 +130,10 @@ export function InboxEntryRow(props: {
   readonly nowMs: number;
   /** Its bot has it, or is about to. */
   readonly working?: boolean;
+  /** Its heading names the source already, so the row says how old it is. */
+  readonly aged?: boolean;
+  /** It is open beside the list. */
+  readonly selected?: boolean;
   readonly width: number;
   readonly backgroundColor: string;
   readonly onOpen: (entry: ForkInboxEntry) => void;
@@ -100,6 +143,9 @@ export function InboxEntryRow(props: {
 }) {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const isWorking = props.working === true || entry.talk?.waitingSince !== undefined;
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
   const menu = useInboxEntryMenu({
@@ -111,7 +157,16 @@ export function InboxEntryRow(props: {
     onClosed: () => {},
   });
   const key = `${entry.environmentId}:${entry.threadId}:${entry.key}`;
-  const bot = bots.name(forkInboxBotKey(entry));
+  const dueHeading = useInboxDueHeading(nowMs);
+  const age = props.aged ? forkInboxAgo(entry.createdAt, { nowMs, locale, m }) : null;
+  const { due, waiting } = entry;
+  /** What is at the end of the title, in words that make sense without seeing where it is. */
+  const standing =
+    mark ??
+    (isWorking
+      ? gt`Waiting on agent`
+      : (forkInboxNewsLabel(entry.talk?.news, m) ??
+        (due ? dueHeading(due).when : waiting ? gt`Waiting on ${{ who: waiting.who }}` : null)));
   const line = (
     <Menu
       shouldOpenOnLongPress
@@ -133,20 +188,37 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={[entry.title, mark, bot].filter(Boolean).join(", ")}
-        className="active:bg-subtle"
+        // All the row shows, in its order: a screen reader gets no further into it.
+        accessibilityLabel={[
+          entry.title,
+          standing,
+          entry.quick ? gt`Quick` : null,
+          age ?? bots.name(forkInboxBotKey(entry)),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityState={{ selected: props.selected === true }}
+        className={cn("active:bg-subtle", props.selected && "bg-primary/10")}
         onPress={() => props.onOpen(entry)}
       >
         <InboxLine
           icon={<InboxKindIcon category={entry.category} via={entry.via} />}
           title={entry.title}
-          subtitle={bot}
+          source={
+            age !== null ? (
+              <AppText textRole="footnote" className="text-foreground-muted">
+                {age}
+              </AppText>
+            ) : (
+              <InboxSource source={forkInboxBotKey(entry)} bots={bots} />
+            )
+          }
           end={
             mark ? (
               <AppText textRole="footnote" className="text-danger-foreground">
                 {mark}
               </AppText>
-            ) : props.working || entry.talk?.waitingSince ? (
+            ) : isWorking ? (
               <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
             ) : entry.talk?.news ? (
               <InboxNews news={entry.talk.news} />
@@ -236,14 +308,22 @@ export function InboxReportRow(props: {
   );
 }
 
-export function InboxHeading(props: { readonly label: string; readonly count: number }) {
+export function InboxHeading(props: {
+  readonly label: string;
+  readonly count: number;
+  readonly icon?: ReactNode;
+  /** Under the heading before it. */
+  readonly nested?: boolean;
+}) {
   return (
-    <View className="h-[34px] flex-row items-end justify-between bg-screen px-5 pb-1.5">
+    <View className="min-h-[34px] flex-row items-end gap-2 bg-screen px-5 pb-1.5 pt-1">
+      {props.nested ? <View className="w-4" /> : null}
+      {props.icon}
       <AppText
         accessibilityRole="header"
         textRole="footnote"
         numberOfLines={1}
-        className="shrink font-t3-medium text-foreground-muted"
+        className="min-w-0 flex-1 font-t3-medium text-foreground-muted"
       >
         {props.label}
       </AppText>
@@ -264,7 +344,7 @@ export function InboxFold(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ expanded: props.open }}
-      className="h-11 flex-row items-center justify-between pl-[52px] pr-5 active:opacity-60"
+      className="min-h-[44px] flex-row items-center justify-between pl-[52px] pr-5 active:opacity-60"
       onPress={props.onPress}
     >
       <AppText textRole="footnote" numberOfLines={1} className="shrink text-foreground-muted">
@@ -280,38 +360,65 @@ export function InboxFold(props: {
   );
 }
 
-/** What is out of the list for now: a count that opens. */
-export function InboxAside(props: {
+/** What is not in the list now: a row at its end that opens, or leads to another page. */
+export function InboxFootRow(props: {
+  readonly icon: AppSymbolName;
   readonly label: string;
-  readonly count: number;
-  readonly open: boolean;
-  readonly first: boolean;
+  readonly count?: number | undefined;
+  /** Left out where it leads to another page. */
+  readonly open?: boolean;
+  readonly first?: boolean;
+  readonly nested?: boolean;
+  readonly end?: ReactNode;
   readonly onPress: () => void;
 }) {
+  const { count, open } = props;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${props.label}, ${props.count}`}
-      accessibilityState={{ expanded: props.open }}
+    <View
       className={cn(
-        "h-11 flex-row items-center gap-2 px-5 active:opacity-60",
-        props.first && "mt-1.5 border-t border-border",
+        "flex-row items-center pr-5",
+        props.first && "mt-2 border-t border-border pt-1.5",
       )}
-      onPress={props.onPress}
     >
-      <SymbolView
-        name={props.open ? "chevron.down" : "chevron.right"}
-        size={10}
-        weight="semibold"
-        tintColorClassName="accent-foreground-muted"
-      />
-      <AppText textRole="footnote" className="flex-1 font-t3-medium text-foreground-muted">
-        {props.label}
-      </AppText>
-      <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-        {String(props.count)}
-      </AppText>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={count === undefined ? props.label : `${props.label}, ${count}`}
+        accessibilityState={open === undefined ? undefined : { expanded: open }}
+        className={cn(
+          "min-h-[48px] min-w-0 flex-1 flex-row items-center gap-3 active:opacity-60",
+          props.nested ? "pl-[52px]" : "pl-5",
+        )}
+        onPress={props.onPress}
+      >
+        <View className="w-5 items-center">
+          <SymbolView
+            name={props.icon}
+            size={18}
+            weight="medium"
+            tintColorClassName="accent-foreground-muted"
+          />
+        </View>
+        <AppText textRole="body" className="min-w-0 flex-1 text-foreground-muted">
+          {props.label}
+        </AppText>
+        {props.end ? null : (
+          <>
+            {count === undefined ? null : (
+              <AppText textRole="body" className="tabular-nums text-foreground-muted">
+                {String(count)}
+              </AppText>
+            )}
+            <SymbolView
+              name={open ? "chevron.down" : "chevron.right"}
+              size={12}
+              weight="semibold"
+              tintColorClassName="accent-foreground-muted"
+            />
+          </>
+        )}
+      </Pressable>
+      {props.end}
+    </View>
   );
 }
 

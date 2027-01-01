@@ -382,7 +382,7 @@ export function InboxList(props: {
     },
   );
   const { placed } = props;
-  const fresh = forkInboxStream(requests, placed, { byDue: grouping === "priority" });
+  const fresh = forkInboxStream(requests, placed, { group: grouping });
   // A view the user just changed is drawn at once; anything else waits for the pointer to leave.
   const view = JSON.stringify([grouping, sort, props.filters, search, [...unfolded]]);
   const holds = resting && held.view === view;

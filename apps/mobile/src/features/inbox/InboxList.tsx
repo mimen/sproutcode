@@ -1,84 +1,97 @@
 import { LegendList } from "@legendapp/list/react-native";
+import { forkInboxStanding } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { matchesForkInboxBriefing } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
-  type ForkInboxLess,
-  forkInboxStanding,
-} from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import {
-  forkInboxBriefingId,
-  type ForkInboxBriefingLine,
-  forkInboxBriefingLines,
-  matchesForkInboxBriefing,
-} from "@t3tools/client-runtime/state/fork-inbox-briefings";
-import {
-  type ForkInboxPhoneLine,
-  forkInboxPhoneLines,
-} from "@t3tools/client-runtime/state/fork-inbox-phone";
+  type ForkInboxFoot,
+  type ForkInboxPhoneRow,
+  forkInboxPhoneRows,
+} from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxGrouping,
-  matchesForkInboxSearch,
+  type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { FORK_GOOD_TO_KNOW } from "@t3tools/client-runtime/state/fork-inbox-stream";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
-import { useFocusEffect } from "@react-navigation/native";
-import * as Atom from "effect/reactivity/Atom";
-import { useAtom } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { useCallback, useRef, useState } from "react";
-import { Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { useRef, useState } from "react";
+import { Platform, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { withUniwind } from "uniwind";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { environmentCatalog } from "../../connection/catalog";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { inboxActions, inboxAtoms, useForkInbox, useInboxBots } from "../../state/fork-inbox-list";
+import {
+  inboxActions,
+  inboxAtoms,
+  inboxReadingAtom,
+  useForkInbox,
+  useInboxBots,
+} from "../../state/fork-inbox-list";
+import { inboxView, useArrangedInbox } from "../../state/fork-inbox-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
+import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
-import { TodayLink } from "./ForkInboxLink";
-import { InboxReportIcon, useInboxKinds, useInboxTime } from "./InboxFacts";
-import { type InboxFilter, InboxListControls } from "./InboxListControls";
 import {
-  InboxAside,
+  InboxKindIcon,
+  InboxReportIcon,
+  useInboxKinds,
+  useInboxMoment,
+  useInboxTime,
+} from "./InboxFacts";
+import {
   InboxEntryRow,
   InboxFold,
+  InboxFootRow,
   InboxHeading,
   InboxLine,
   InboxPill,
   InboxReportRow,
 } from "./InboxRow";
+import { InboxFilterSheet } from "./InboxFilterSheet";
+import { InboxFilterIcon, InboxListChips, InboxListTools } from "./InboxListTools";
 import { InboxListToast } from "./InboxToast";
-import { InboxLessRow, InboxUpdateRow } from "./InboxUpdateRow";
+import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
 
-/** How the list is grouped, which is also the order the arrows on an entry follow. */
-export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
-
-type Line =
-  | ForkInboxPhoneLine
-  | { readonly type: "reports"; readonly id: "reports"; readonly count: number }
-  | ForkInboxBriefingLine;
+const FOOT_ICONS: Record<ForkInboxFoot, AppSymbolName> = {
+  quiet: "newspaper",
+  allQuiet: "ellipsis",
+  deprioritized: "arrow.down",
+  agents: "clock",
+  more: "ellipsis",
+  reports: "doc.text",
+  snoozed: "moon",
+  others: "person",
+  history: "clock.arrow.circlepath",
+};
 
 const ServerOff = withUniwind(IconServerOff);
 /** Everything bots need the user for, in one list. Its host brings the bar and the search. */
 export function InboxList(props: {
   readonly search: string;
+  /** Its host has no room for them in a bar. */
+  readonly tools?: boolean;
   readonly topInset: number;
   readonly bottomInset: number;
   readonly initialScrollOffset?: number;
   readonly onScrollOffset?: (offset: number) => void;
-  readonly onOpen: (entryId: string) => void;
-  /** Null opens every update but the one already in the list. */
-  readonly onOpenUpdates: (only: string | null, act?: "reply") => void;
+  /** A request or an update, by its id. */
+  readonly onOpen: (id: string) => void;
   readonly onOpenReport: (reportId: string) => void;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
+  readonly onOpenThread: (update: ForkInboxUpdateEntry) => void;
+  readonly onHistory: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -86,18 +99,12 @@ export function InboxList(props: {
   const formatTime = useInboxTime();
   const { width } = useWindowDimensions();
   const { colors } = useControlTheme();
-  const inbox = useForkInbox();
+  const whole = useForkInbox();
   const bots = useInboxBots();
   const kinds = useInboxKinds();
-  const [grouping, setGrouping] = useAtom(inboxGroupingAtom);
-  const [chosen, setFilter] = useState<InboxFilter>("all");
-  const [allReports, setAllReports] = useState(false);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const [openAsides, setOpenAsides] = useState<ReadonlySet<string>>(new Set());
+  const [openFoot, setOpenFoot] = useState<ReadonlySet<ForkInboxFoot>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
-  const [less, setLess] = useState<ForkInboxLess | null>(null);
-  // Opening anything else is moving on.
-  useFocusEffect(useCallback(() => () => setLess(null), []));
   const openSwipeable = useRef<SwipeableMethods | null>(null);
   const openOneSwipeable = (methods: SwipeableMethods) => {
     if (openSwipeable.current !== methods) openSwipeable.current?.close();
@@ -109,59 +116,62 @@ export function InboxList(props: {
   });
   const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
 
-  const { nowMs } = inbox;
+  const { nowMs } = whole;
+  const moment = useInboxMoment(nowMs);
+  const { layout } = useAdaptiveWorkspaceLayout();
+  const reading = useAtomValue(inboxReadingAtom);
+  const selected = layout.usesSplitView ? reading?.id : undefined;
   const search = props.search.trim();
-  const standing = forkInboxStanding(inbox);
-  // The Reports chip goes with the last report, and with the requests it sets reports apart from.
-  if (chosen === "reports" && inbox.briefings.length === 0) setFilter("all");
-  const filter = chosen === "reports" && standing !== "open" ? "all" : chosen;
-  const quickOnly = filter === "quick";
-  const quick = inbox.open.filter((entry) => entry.quick);
-  const visible = (quickOnly ? quick : inbox.open).filter(
-    (entry) =>
-      search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search),
+  const standing = forkInboxStanding(whole);
+  const { inbox, placed, places, filters, arranged } = useArrangedInbox(whole, search);
+  const { group } = arranged;
+  const reports = inbox.briefings.filter(
+    (briefing) =>
+      search === "" ||
+      matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), search),
   );
-  const plain = search === "" && !quickOnly;
-  const reports = quickOnly
-    ? []
-    : inbox.briefings.filter(
-        (briefing) =>
-          search === "" ||
-          matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), search),
-      );
-  const reportLines: readonly Line[] =
-    search !== "" || filter === "reports"
-      ? forkInboxBriefingLines(reports, true).filter(({ type }) => type === "briefing")
-      : forkInboxBriefingLines(reports, allReports);
-  const lines: readonly Line[] =
-    filter === "reports"
-      ? reportLines
-      : [
-          ...forkInboxPhoneLines(inbox, {
-            visible,
-            grouping,
-            searching: search !== "",
-            quickOnly,
-            unfolded,
-            openAsides,
-            less,
-          }),
-          ...(reports.length
-            ? [{ type: "reports" as const, id: "reports" as const, count: reports.length }]
-            : []),
-          ...reportLines,
-        ];
-  const toggle = (set: typeof setUnfolded, id: string) =>
+  const rows = forkInboxPhoneRows(inbox, {
+    arranged,
+    reports,
+    placed,
+    searching: search !== "",
+    unfolded,
+    open: openFoot,
+  });
+  const toggle = <T extends string>(
+    set: (update: (current: ReadonlySet<T>) => ReadonlySet<T>) => void,
+    id: T,
+  ) =>
     set((current) => {
       const next = new Set(current);
       if (!next.delete(id)) next.add(id);
       return next;
     });
+  const footLabels: Record<ForkInboxFoot, string> = {
+    quiet: gt`Quiet updates`,
+    allQuiet: gt`Show fewer`,
+    deprioritized: gt`Deprioritized`,
+    agents: gt`Waiting on agents`,
+    more: gt({ context: "the rest of the inbox" })`More`,
+    reports: gt`Reports`,
+    snoozed: gt({ context: "sidebar section" })`Snoozed`,
+    others: gt`Waiting on others`,
+    history: gt`History`,
+  };
   const groupLabel = (key: string) => {
-    if (key === "other") return gt({ context: "group of single items" })`Other`;
-    if (grouping === "kind") return kinds(key).many;
-    if (grouping === "bot") return bots.name(key);
+    if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
+    if (group === "kind") return kinds(key).many;
+    if (group === "bot") return bots.name(key);
+    if (group === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
+  };
+
+  const groupIcon = (key: string) => {
+    if (key === FORK_GOOD_TO_KNOW) return null;
+    if (group === "kind") return <InboxKindIcon category={key} size={14} />;
+    return group === "bot" || group === "project" ? (
+      <InboxFilterIcon filter={{ level: group, key }} places={places} bots={bots} size={15} />
+    ) : null;
   };
 
   /** Only the time says it for today. */
@@ -172,13 +182,20 @@ export function InboxList(props: {
       : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
   };
 
-  const listKey = JSON.stringify([filter, search, visible.length > 0]);
+  const listKey = JSON.stringify([filters, arranged.group, search, arranged.groups.length > 0]);
   const [firstKey] = useState(listKey);
 
-  const renderLine = (line: Line) => {
+  const renderRow = (line: ForkInboxPhoneRow) => {
     switch (line.type) {
       case "group":
-        return <InboxHeading label={groupLabel(line.key)} count={line.count} />;
+        return (
+          <InboxHeading
+            label={groupLabel(line.key)}
+            count={line.count}
+            icon={groupIcon(line.key)}
+            nested={line.depth === 1}
+          />
+        );
       case "fold":
         return (
           <InboxFold
@@ -197,6 +214,8 @@ export function InboxList(props: {
             entry={line.entry}
             bots={bots}
             working={inbox.bots.includes(line.entry)}
+            selected={line.id === selected}
+            aged={group === "bot"}
             nowMs={nowMs}
             width={width}
             backgroundColor={colors["--color-screen"]}
@@ -233,64 +252,20 @@ export function InboxList(props: {
             />
           </View>
         );
-      case "update": {
-        const { update } = line;
+      case "update":
         return (
-          <View className={line.last ? "mb-1 border-b border-border pb-1.5" : undefined}>
-            {line.less ? (
-              <InboxLessRow less={line.less} onLess={setLess} />
-            ) : (
-              <InboxUpdateRow
-                update={update}
-                thumbs="beside"
-                backgroundColor={colors["--color-screen"]}
-                onPress={() => props.onOpenUpdates(line.id)}
-                onReply={() => props.onOpenUpdates(line.id, "reply")}
-                onRead={() => inboxActions.acknowledge([update], update.text)}
-                onRate={(rating) => {
-                  inboxActions.rate(update, rating);
-                  setLess(rating === "less" ? { update } : null);
-                }}
-                onSwipeableWillOpen={openOneSwipeable}
-              >
-                <InboxLine
-                  small
-                  icon={
-                    <SymbolView
-                      name="bubble.left"
-                      size={18}
-                      weight="medium"
-                      tintColorClassName="accent-icon-muted"
-                    />
-                  }
-                  title={update.text}
-                  subtitle={bots.name(forkInboxBotKey(update))}
-                />
-              </InboxUpdateRow>
-            )}
-          </View>
-        );
-      }
-      case "updates":
-        return (
-          <Pressable
-            accessibilityRole="button"
-            className="mb-1 h-11 flex-row items-center gap-2 border-b border-border pl-[52px] pr-5 active:opacity-60"
-            onPress={() => props.onOpenUpdates(null)}
-          >
-            <AppText textRole="footnote" className="flex-1 text-foreground-muted">
-              {gt`More updates`}
-            </AppText>
-            <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-              {String(line.count)}
-            </AppText>
-            <SymbolView
-              name="chevron.right"
-              size={11}
-              weight="semibold"
-              tintColorClassName="accent-foreground-muted"
-            />
-          </Pressable>
+          <InboxUpdateRow
+            update={line.update}
+            bots={bots}
+            when={moment(line.update.at)}
+            beside={line.beside === true}
+            working={placed.waiting.includes(line.update)}
+            selected={line.id === selected}
+            backgroundColor={colors["--color-screen"]}
+            onOpen={props.onOpen}
+            onOpenThread={props.onOpenThread}
+            onSwipeableWillOpen={openOneSwipeable}
+          />
         );
       case "more":
         return (
@@ -298,9 +273,7 @@ export function InboxList(props: {
             {gt`${{ count: line.count }} more are not shown.`}
           </AppText>
         );
-      case "reports":
-        return <InboxHeading label={gt`Reports`} count={line.count} />;
-      case "briefing":
+      case "report":
         return (
           <InboxReportRow
             icon={<InboxReportIcon />}
@@ -308,45 +281,62 @@ export function InboxList(props: {
             takeaway={line.briefing.takeaway}
             bot={bots.name(forkInboxBotKey(line.briefing))}
             requests={forkInboxBriefingOpen(line.briefing, inbox.open)}
-            onPress={() => props.onOpenReport(forkInboxBriefingId(line.briefing))}
+            onPress={() => props.onOpenReport(line.id)}
           />
         );
-      case "briefings":
+      case "foot": {
+        const { id, count, open } = line;
+        if (id === "allQuiet")
+          return (
+            <InboxFold
+              label={open ? footLabels.allQuiet : gt`${{ count: count ?? 0 }} more`}
+              open={open}
+              onPress={() => toggle(setOpenFoot, id)}
+            />
+          );
         return (
-          <InboxFold
-            label={line.open ? gt`Show fewer` : gt`${{ count: line.count }} more`}
-            open={line.open}
-            onPress={() => setAllReports(!line.open)}
-          />
-        );
-      case "aside":
-        return (
-          <InboxAside
-            label={
-              line.id === "bots"
-                ? gt`Waiting on agents`
-                : line.id === "snoozed"
-                  ? gt({ context: "sidebar section" })`Snoozed`
-                  : line.id === "deprioritized"
-                    ? gt`Deprioritized`
-                    : gt`Waiting on others`
+          <InboxFootRow
+            icon={FOOT_ICONS[id]}
+            label={footLabels[id]}
+            count={count}
+            {...(id === "history" ? {} : { open })}
+            first={line.first === true}
+            nested={line.nested === true}
+            end={
+              id === "quiet" && open && count ? (
+                <InboxPill
+                  label={gt`Got it, all ${{ count }}`}
+                  onPress={() => inboxActions.acknowledge(placed.quiet, gt`${{ count }} updates`)}
+                />
+              ) : undefined
             }
-            count={line.count}
-            open={line.open}
-            first={line.first}
-            onPress={() => toggle(setOpenAsides, line.id)}
+            onPress={() => (id === "history" ? props.onHistory() : toggle(setOpenFoot, id))}
           />
         );
+      }
     }
   };
 
+  const isEmpty = !rows.some(
+    ({ type }) => type === "entry" || type === "update" || type === "report",
+  );
+  const narrowed = search !== "" || filters.length > 0;
   const nothing =
-    reports.length > 0 ? null : standing === "loading" ? (
+    isEmpty && narrowed ? (
+      <>
+        <AppText className="text-foreground-muted">
+          {filters.length > 0 ? gt`No requests match` : gt`No results`}
+        </AppText>
+        {filters.length > 0 ? (
+          <Button size="compact" label={gt`Clear filters`} onPress={inboxView.unfilter} />
+        ) : null}
+      </>
+    ) : whole.briefings.length > 0 ? null : standing === "loading" ? (
       <AppActivityIndicator
         colorClassName="accent-icon-muted"
         accessibilityLabel={gt`Loading inbox…`}
       />
-    ) : standing === "clear" && inbox.briefings.length === 0 && openAsides.size === 0 ? (
+    ) : standing === "clear" && openFoot.size === 0 ? (
       <>
         <SymbolView
           name="checkmark"
@@ -356,60 +346,52 @@ export function InboxList(props: {
         />
         <AppText textRole="title" className="font-t3-medium">{gt`Inbox cleared`}</AppText>
       </>
-    ) : (standing === "open" || inbox.briefings.length > 0) && visible.length === 0 && !plain ? (
-      <AppText className="text-foreground-muted">{gt`No results`}</AppText>
     ) : null;
-  const controls = standing === "open" || quickOnly;
 
   return (
     <View className="flex-1 bg-screen">
       <View style={{ paddingTop: props.topInset }}>
-        {search === "" ? <TodayLink /> : null}
-        {controls ? (
-          <InboxListControls
-            total={inbox.open.length}
-            quick={quick.length}
-            reports={inbox.briefings.length}
-            filter={filter}
-            onFilter={setFilter}
-            grouping={grouping}
-            onGrouping={setGrouping}
-          />
+        {props.tools ? (
+          <View className="px-4">
+            <InboxListTools />
+          </View>
         ) : null}
+        <InboxListChips places={places} bots={bots} />
       </View>
-      {lines.length === 0 ? null : (
+      {rows.length === 0 ? null : (
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
-          <LegendList<Line>
-            // A sticky heading that moves up without a scroll stays drawn where it was.
-            key={listKey}
-            data={lines}
-            renderItem={({ item }) => renderLine(item)}
-            keyExtractor={(line) => line.id}
-            getItemType={(line) => line.type}
-            estimatedItemSize={56}
-            drawDistance={400}
-            recycleItems
-            extraData={[nowMs, unfolded, allReports, inbox.open]}
-            // Nor does one move down when the row above it grows, as it does for the reasons.
-            stickyHeaderIndices={lines.flatMap((line, index) =>
-              !less && (line.type === "group" || line.type === "reports") ? [index] : [],
-            )}
-            renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
-            contentInsetAdjustmentBehavior="never"
-            initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
-            contentContainerStyle={{ paddingBottom: props.bottomInset }}
-            keyboardDismissMode="on-drag"
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={Platform.OS !== "android"}
-            style={{ flex: 1 }}
-            {...scrollGateHandlers}
-            scrollEventThrottle={16}
-          />
+          <InboxRowsSwipe value={swipeEnabled}>
+            <LegendList<ForkInboxPhoneRow>
+              // A sticky heading that moves up without a scroll stays drawn where it was.
+              key={listKey}
+              data={rows}
+              renderItem={({ item }) => renderRow(item)}
+              keyExtractor={(line) => line.id}
+              getItemType={(line) => line.type}
+              estimatedItemSize={56}
+              drawDistance={400}
+              recycleItems
+              extraData={[nowMs, unfolded, openFoot, inbox, selected, group]}
+              stickyHeaderIndices={rows.flatMap((row, index) =>
+                row.type === "group" ? [index] : [],
+              )}
+              renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
+              contentInsetAdjustmentBehavior="never"
+              initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
+              contentContainerStyle={{ paddingBottom: props.bottomInset }}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={Platform.OS !== "android"}
+              style={{ flex: 1 }}
+              {...scrollGateHandlers}
+              scrollEventThrottle={16}
+            />
+          </InboxRowsSwipe>
         </SwipeableScrollGateProvider>
       )}
       {nothing ? (
         <View
-          pointerEvents="none"
+          pointerEvents="box-none"
           className="absolute inset-x-0 items-center justify-center gap-3.5"
           style={{ top: props.topInset + 40, bottom: props.bottomInset }}
         >
@@ -417,6 +399,7 @@ export function InboxList(props: {
         </View>
       ) : null}
       <InboxListToast bottom={props.bottomInset} />
+      <InboxFilterSheet open={whole.open} places={places} bots={bots} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}

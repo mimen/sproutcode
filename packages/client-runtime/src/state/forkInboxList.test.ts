@@ -1,6 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   canDismissForkInboxEntry,
@@ -52,6 +52,30 @@ const read = (lines: ReturnType<typeof draw>) =>
   );
 
 describe("the Inbox list", () => {
+  it("ends today at the device's midnight, where the engine cannot name its time zone's offset", () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const real = Intl.DateTimeFormat.prototype.formatToParts;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockImplementation(function (
+      this: Intl.DateTimeFormat,
+      date,
+    ) {
+      return real
+        .call(this, date)
+        .map((part) => (part.type === "timeZoneName" ? { ...part, value: "GMT" } : part));
+    });
+    try {
+      // 7:40 in the evening, and due at 10:39 the same evening.
+      const now = Date.parse("2027-01-15T03:40:00.000Z");
+      const due = (value: string) => forkInboxSection(entry("rooftop", { due: value }), now);
+      expect(due("2027-01-15T06:39:00.000Z")).toBe("today");
+      expect(due("2027-01-14")).toBe("today");
+      expect(due("2027-01-15")).toBe("week");
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("puts a date first, then someone waiting, then the oldest, in every section", () => {
     const entries = [
       entry("young"),

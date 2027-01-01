@@ -7,10 +7,13 @@ import IconCreditCard from "@tabler/icons-react-native/IconCreditCard";
 import IconDirectionSign from "@tabler/icons-react-native/IconDirectionSign";
 import IconHelpCircle from "@tabler/icons-react-native/IconHelpCircle";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
+import IconLayoutList from "@tabler/icons-react-native/IconLayoutList";
+import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import IconHourglass from "@tabler/icons-react-native/IconHourglass";
 import IconInbox from "@tabler/icons-react-native/IconInbox";
 import IconMapPin from "@tabler/icons-react-native/IconMapPin";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
+import IconNews from "@tabler/icons-react-native/IconNews";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
@@ -26,6 +29,8 @@ export const FORK_INBOX_SYMBOLS = {
   "apple.terminal": IconTerminal2,
   "arrow.down.left": IconArrowDownLeft,
   "arrow.triangle.turn.up.right.diamond": IconDirectionSign,
+  "arrow.up.arrow.down": IconArrowsSort,
+  "rectangle.grid.1x2": IconLayoutList,
   "bolt.fill": IconBoltFilled,
   calendar: IconCalendar,
   "clock.arrow.circlepath": IconHistory,
@@ -36,6 +41,7 @@ export const FORK_INBOX_SYMBOLS = {
   hourglass: IconHourglass,
   mappin: IconMapPin,
   "minus.circle": IconCircleMinus,
+  newspaper: IconNews,
   paperplane: IconSend,
   person: IconUser,
   phone: IconPhone,

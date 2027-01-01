@@ -11,6 +11,7 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxHistoryEntry,
+  type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxBriefingOpen,
@@ -18,6 +19,11 @@ import {
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
+import {
+  forkInboxUpdateItem,
+  holdForkUpdateNews,
+  placeForkInbox,
+} from "@t3tools/client-runtime/state/fork-inbox-updates";
 import {
   type AtomCommand,
   runAtomCommand,
@@ -133,6 +139,39 @@ export function useForkInbox() {
 }
 export type ForkInbox = ReturnType<typeof useForkInbox>;
 
+/**
+ * What is on an Inbox page in front of the user, by its id. An update is kept as it was opened, so
+ * an answered one holds its place while it is read.
+ */
+export const inboxReadingAtom = Atom.make<{
+  readonly id: string;
+  readonly update?: ForkInboxUpdateEntry | undefined;
+} | null>(null).pipe(Atom.keepAlive);
+
+/** Where each request and update goes, for everything or for what a search left. */
+export function usePlacedInbox(
+  inbox: ForkInbox,
+  {
+    open,
+    updates,
+  }: {
+    readonly open: readonly ForkInboxEntry[];
+    readonly updates: readonly ForkInboxUpdateEntry[];
+  } = inbox,
+) {
+  const held = forkInboxHeld(useAtomValue(inboxSession.stateAtom));
+  const reading = useAtomValue(inboxReadingAtom);
+  return placeForkInbox(
+    {
+      open,
+      updates: holdForkUpdateNews(updates, reading?.update ?? null),
+      verdicts: inbox.verdicts,
+    },
+    inbox.nowMs,
+    held,
+  );
+}
+
 export const useForkInboxCounts = () => useAtomValue(inboxThreadCountsAtom);
 /** An atom, so the tab bar draws again when the number changes and not on every thread update. */
 export const useForkInboxCount = () => useAtomValue(phone.countAtom);
@@ -157,8 +196,30 @@ export function useForkInboxItem(entry: ForkInboxEntry | ForkInboxHistoryEntry |
   };
 }
 
-export const warmForkInboxItem = (entry: ForkInboxEntry) =>
+export const warmForkInboxItem = (entry: Parameters<typeof inboxAtoms.warmItem>[1]) =>
   inboxAtoms.warmItem(appAtomRegistry, entry);
+
+/** What an opened update shows, read again while its bot has the user's question. */
+export function useForkInboxUpdate(update: ForkInboxUpdateEntry) {
+  const item = forkInboxUpdateItem(update);
+  const stage = [
+    forkInboxEntryId(item),
+    update.id,
+    item.talk?.waitingSince,
+    item.talk?.news,
+  ].join();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the server for the update on screen, for as long as its bot has it
+  useEffect(
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the stage says when the update moved, and a new object for the same one must not restart the watch
+    () => inboxAtoms.watchItem(appAtomRegistry, item),
+    [stage],
+  );
+  const result = useAtomValue(inboxAtoms.itemAtom(item));
+  return {
+    data: AsyncResult.getOrElse(result, () => null),
+    loading: result._tag === "Initial",
+  };
+}
 
 /** A report's questions as they stand, read while it is on screen, and those the Inbox counts. */
 export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {

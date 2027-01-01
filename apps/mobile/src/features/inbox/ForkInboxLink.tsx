@@ -26,7 +26,7 @@ export function ForkInboxLink() {
   );
 }
 
-export function TodayLink() {
+function TodayLink() {
   const gt = useGT();
   return <PageLink route="ForkInboxToday" label={gt`Today`} icon="sun.max" />;
 }

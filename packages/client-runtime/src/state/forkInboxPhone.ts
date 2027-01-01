@@ -125,6 +125,7 @@ export function createForkInboxPhone(input: {
           text: action.text,
           subject: action.subject ?? written.subject ?? "",
           originalSubject: written.subject,
+          originalText: written.text,
         });
       }),
       stillOpen: (closes) => {
@@ -299,7 +300,9 @@ export type ForkInboxPhoneLine =
       readonly first: boolean;
     };
 
-function unreachedLine(machines: readonly Machine[]): readonly ForkInboxPhoneLine[] {
+export function forkInboxUnreachedLine(
+  machines: readonly Machine[],
+): readonly Extract<ForkInboxPhoneLine, { readonly type: "machine" }>[] {
   const [only] = machines;
   if (!only) return [];
   return [
@@ -342,7 +345,7 @@ export function forkInboxPhoneLines(
     (id) => plain && (id === "deprioritized" ? deprioritizedCount > 0 : inbox[id].length > 0),
   );
   return [
-    ...unreachedLine(inbox.reach.unreached),
+    ...forkInboxUnreachedLine(inbox.reach.unreached),
     ...(first
       ? [
           {

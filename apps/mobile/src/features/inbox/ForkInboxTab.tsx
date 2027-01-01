@@ -5,7 +5,6 @@ import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
-import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -16,6 +15,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { InboxList } from "./InboxList";
+import { InboxListTools } from "./InboxListTools";
 import { useInboxNavigation } from "./useInboxNavigation";
 
 /** fork: inbox. The Inbox as a workspace tab, whose bar and search the workspace draws. */
@@ -25,7 +25,7 @@ export function ForkInboxTab() {
     state.tabs.inbox.searchMode === "resting" ? "" : state.tabs.inbox.query,
   );
   const topInset = useContentTopInset();
-  const { openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
+  const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const [initialScrollOffset] = useState(() => workspace.getScrollOffset("inbox"));
   return (
     <InboxList
@@ -35,36 +35,28 @@ export function ForkInboxTab() {
       initialScrollOffset={initialScrollOffset}
       onScrollOffset={(offset) => workspace.recordScrollOffset("inbox", offset)}
       onOpen={openEntry}
-      onOpenUpdates={openUpdates}
       onOpenReport={openReport}
       onShowInChat={showInChat}
+      onOpenThread={openThread}
+      onHistory={() => navigation.navigate("ForkInboxHistory")}
     />
   );
 }
 
+/** What can be done to the list takes the place of its name, which the tab under it says. */
 export function ForkInboxTabTitle() {
-  const gt = useGT();
-  return (
-    <AppText
-      accessibilityRole="header"
-      textRole="title"
-      numberOfLines={1}
-      className="font-t3-medium text-foreground"
-      style={{ letterSpacing: -0.2 }}
-    >
-      {gt`Inbox`}
-    </AppText>
-  );
+  return <InboxListTools inBar />;
 }
 
-export function useForkInboxHistoryButton(tab: string) {
+/** The day's briefing, beside the search of the Inbox. */
+export function useForkTodayButton(tab: string) {
   const gt = useGT();
   const navigation = useNavigation();
   return tab === "inbox" ? (
     <Toolbar.Button
-      accessibilityLabel={gt`History`}
-      icon="clock.arrow.circlepath"
-      onPress={() => navigation.navigate("ForkInboxHistory")}
+      accessibilityLabel={gt`Today`}
+      icon="sun.max"
+      onPress={() => navigation.navigate("ForkInboxToday")}
     />
   ) : null;
 }
@@ -75,7 +67,7 @@ export function InboxRouteScreen({
 }: StaticScreenProps<{ readonly item?: string } | undefined>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const { navigation, openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
+  const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const hasTab = useEnabledNavigationTabs().includes("inbox");
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
@@ -97,10 +89,10 @@ export function InboxRouteScreen({
         onBack={() => navigation.goBack()}
         actions={[
           {
-            accessibilityLabel: gt`History`,
-            icon: "clock.arrow.circlepath",
+            accessibilityLabel: gt`Today`,
+            icon: "sun.max",
             separateBackground: false,
-            onPress: () => navigation.navigate("ForkInboxHistory"),
+            onPress: () => navigation.navigate("ForkInboxToday"),
           },
         ]}
         search={{
@@ -113,13 +105,15 @@ export function InboxRouteScreen({
       />
       <ScreenContent>
         <InboxList
+          tools
           search={search}
           topInset={0}
           bottomInset={insets.bottom + 16}
           onOpen={openEntry}
-          onOpenUpdates={openUpdates}
           onOpenReport={openReport}
           onShowInChat={showInChat}
+          onOpenThread={openThread}
+          onHistory={() => navigation.navigate("ForkInboxHistory")}
         />
       </ScreenContent>
     </>

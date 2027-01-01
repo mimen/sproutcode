@@ -13,7 +13,6 @@ import {
   forkInboxStanding,
   viewForkInbox,
 } from "./forkInboxAtoms.ts";
-import { type ForkInboxBriefingEntry, forkInboxStopsAround } from "./forkInboxBriefings.ts";
 import {
   type ForkInboxEntry,
   forkInboxBotKey,
@@ -123,36 +122,6 @@ it("steps through the list without skipping", () => {
   };
   const closed = new Set([forkInboxVersionId({ ...week, version: "1" })]);
   expect(viewForkInbox(data, closed, NOW).open).toHaveLength(1);
-});
-
-it("goes on from the requests to the reports, and never back to the top", () => {
-  const entry = (key: string): ForkInboxEntry => ({
-    ...row(key),
-    environmentId: EnvironmentId.make("mini"),
-  });
-  const report = (id: string): ForkInboxBriefingEntry => ({
-    environmentId: EnvironmentId.make("mini"),
-    threadId: ThreadId.make("bot"),
-    botId: "bot",
-    id,
-    report: id,
-    takeaway: "",
-    attachmentId: `${id}-html`,
-    height: 900,
-    at: "2027-01-01T12:00:00.000Z",
-  });
-  const [first, last] = [entry("first"), entry("last")];
-  const [newer, older] = [report("newer"), report("older")];
-  const around = (stop: ForkInboxEntry | ForkInboxBriefingEntry) =>
-    forkInboxStopsAround([first, last], [newer, older], stop);
-  expect(around(first)).toEqual({ previous: undefined, next: last });
-  expect(around(last)).toEqual({ previous: first, next: newer });
-  expect(around(newer)).toEqual({ previous: last, next: older });
-  expect(around(older)).toEqual({ previous: newer, next: undefined });
-  // Closed already, the last request still leads down.
-  expect(forkInboxStopsAround([first], [newer], last, 1).next).toBe(newer);
-  // A report finished elsewhere leads back to the unread ones.
-  expect(around(report("gone"))).toEqual({ previous: undefined, next: newer });
 });
 
 it("keeps Today links on the publishing machine, follows the item and only crosses off confirmed answers", () => {

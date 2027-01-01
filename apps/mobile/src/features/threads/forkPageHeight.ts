@@ -5,8 +5,8 @@ import { useState } from "react";
 
 const MESSAGE_TYPE = "t3-fork-page-height";
 
-/** Room for the spinner or an error, until the page says how tall it is. */
-const LOADING_HEIGHT = 320;
+/** Until the page says how tall it is. Most fill a screen, and then nothing above them moves. */
+const LOADING_HEIGHT = 640;
 
 // The box of the page and not its scroll height, which is never less than the frame's.
 export const FORK_PAGE_HEIGHT_SCRIPT = `(function(){var last;function report(){var h=Math.ceil(document.documentElement.getBoundingClientRect().height);if(h===last)return;last=h;window.ReactNativeWebView.postMessage(JSON.stringify({type:${JSON.stringify(MESSAGE_TYPE)},height:h}));}report();if(window.ResizeObserver)new ResizeObserver(report).observe(document.documentElement);window.addEventListener("load",report);})();true;`;

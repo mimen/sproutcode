@@ -153,7 +153,7 @@ export function InboxListTop(props: {
     ["kind", gt`Kind`],
     ["bot", gt`Bot or thread`],
     ["project", gt`Project`],
-    ["none", gt({ context: "no grouping" })`None`],
+    ["none", gt`No groups`],
   ];
   const sorts: Choices<ForkInboxSort> = [
     ["due", gt`Due date`],

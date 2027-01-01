@@ -58,6 +58,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import { forkBotAskingRules } from "@t3tools/provider-core/server/forkInboxInstructions";
 import type * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
@@ -1138,7 +1139,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         const bot = yield* openWith(yield* botTurn("needs-you"));
         assert.equal(
           appendOf(bot),
-          `${appendOf(plain)}\n\n<bot id="needs-you">\nThis thread holds a standing bot. End every run with \`t3_bot_status\`: your open asks for the user and a one-line status. Its brief, from needs-you.md:\n\nTriage the needs-you queue.\n</bot>`,
+          `${appendOf(plain)}\n\n<bot id="needs-you">\nThis thread holds a standing bot. End every run with \`t3_bot_status\`: your open asks for the user and a one-line status.\n\n${forkBotAskingRules}\n\nIts brief, from needs-you.md:\n\nTriage the needs-you queue.\n</bot>`,
         );
         const missing = yield* openWith(yield* botTurn("gone"));
         assert.equal(appendOf(missing), appendOf(plain));

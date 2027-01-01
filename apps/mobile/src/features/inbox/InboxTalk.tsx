@@ -36,6 +36,8 @@ import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
 
 type Entry = ForkInboxEntry | ForkInboxHistoryEntry;
+/** Whose words they are. An update has no more of an entry than this. */
+type Source = Pick<Entry, "environmentId" | "threadId" | "botId">;
 const THUMB = 52;
 
 /** The item behind an entry, which stays the same when its bot replaces a draft with another. */
@@ -92,7 +94,7 @@ function AttachedPicture(props: {
 
 function Pictures(props: {
   readonly said: ForkInboxSaid;
-  readonly entry: Entry;
+  readonly entry: Source;
   readonly images: ReturnType<typeof useQuestionImages>;
 }) {
   const gt = useGT();
@@ -135,7 +137,7 @@ function Pictures(props: {
 
 function Yours(props: {
   readonly said: ForkInboxSaid;
-  readonly entry: Entry;
+  readonly entry: Source;
   readonly onEdit: (text: string) => void;
 }) {
   const { said, entry } = props;
@@ -146,6 +148,7 @@ function Yours(props: {
   const action = (label: string, onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       hitSlop={10}
       className="active:opacity-60"
       onPress={onPress}
@@ -199,7 +202,7 @@ function Yours(props: {
 }
 
 function Theirs(props: {
-  readonly entry: Entry;
+  readonly entry: Source;
   readonly bots: InboxBots;
   readonly when: string;
   readonly end?: ReactNode;
@@ -208,11 +211,11 @@ function Theirs(props: {
   const key = forkInboxBotKey(props.entry);
   return (
     <View className="flex-row gap-2.5">
-      <View className="h-5 justify-center">
+      <View className="min-h-5 justify-center">
         <ForkBotIcon bot={props.bots.of(key)} size={18} />
       </View>
       <View className="min-w-0 flex-1">
-        <View className="h-5 flex-row items-center gap-2">
+        <View className="min-h-5 flex-row items-center gap-2">
           <AppText textRole="footnote" numberOfLines={1} className="shrink font-t3-medium">
             {props.bots.name(key)}
           </AppText>
@@ -222,7 +225,7 @@ function Theirs(props: {
         </View>
         {props.children}
       </View>
-      {props.end ? <View className="h-5 justify-center">{props.end}</View> : null}
+      {props.end ? <View className="min-h-5 justify-center">{props.end}</View> : null}
     </View>
   );
 }
@@ -233,7 +236,7 @@ function Working(props: {
   readonly run: ForkInboxTalkRun | undefined;
   /** The server has the words. */
   readonly arrived: boolean;
-  readonly entry: Entry;
+  readonly entry: Source;
   readonly bots: InboxBots;
 }) {
   const gt = useGT();
@@ -265,8 +268,8 @@ function Working(props: {
  * bot is at work on. Open it is the whole last exchange, over the lower half of the page.
  */
 export function InboxTalk(props: {
-  readonly entry: Entry;
-  readonly item: ForkInboxTalkItem | null;
+  readonly entry: Source;
+  readonly item: Parameters<typeof forkInboxExchange>[0];
   readonly exchange: ForkInboxExchange;
   readonly run: ForkInboxTalkRun | undefined;
   readonly bots: InboxBots;
@@ -373,8 +376,11 @@ export function InboxTalk(props: {
         {images.viewer}
       </View>
     );
+  // As one button it would hide Try again and Edit from a screen reader, which sees no buttons in one.
+  const acts = latest.some(({ outgoing }) => outgoing?.phase === "failed" || outgoing?.editable);
   return (
     <Pressable
+      accessible={!acts}
       accessibilityRole="button"
       accessibilityLabel={gt`Show what was said`}
       className="mx-3 mb-1 gap-3 rounded-3xl border border-border bg-card px-3.5 pb-3 pt-2.5 shadow-lg active:opacity-80"
