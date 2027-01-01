@@ -8,6 +8,7 @@ import {
 import {
   stripT3PromptInstructions,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationInstructions,
 } from "./orchestrationInstructions.ts";
 
 const typed = "[Inbox reply · Send [it] · v1 · fork:inbox:1:0 · still open]\nyes, send it";
@@ -52,4 +53,13 @@ it("takes the rules out of a prompt a provider hands back, whatever they said th
   dropForkTypedReplyRules(imported);
   expect(imported).toEqual([{ role: "user", text: typed }, imported[1]]);
   expect(imported[1]!.text).toContain("how to handle this");
+});
+
+it("treats 60 words as a target on Inbox cards rather than a hard cap", () => {
+  const text = t3CodeOrchestrationInstructions();
+  expect(text).toContain(
+    "Aim for about 60 words, running longer when needed to make sense on its own.",
+  );
+  expect(text).toContain("a real example when the choice is abstract");
+  expect(text).not.toContain("60 words at most");
 });

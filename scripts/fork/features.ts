@@ -648,7 +648,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
   {
     id: "cross-project-delegate",
     does: "An agent can hand work to another project.",
-    labels: ["cross-project-delegate"],
+    labels: [],
+    upstream: {
+      path: `${server}/mcp/OrchestratorMcpService.ts`,
+      lines: /^\s*: yield\* requireProject\(input\.target\.projectId\);$/,
+    },
     tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
   },
   {
