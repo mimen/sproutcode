@@ -1,4 +1,5 @@
 import type {
+  ForkInboxShownDraft,
   ForkInboxTalk,
   ForkInboxTalkMessage,
   ForkInboxTalkSend,
@@ -24,7 +25,12 @@ import * as Effect from "effect/Effect";
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
-import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import type {
+  ProjectionRecordField,
+  ProjectionRecordFilter,
+  ProjectionRecords,
+  ProjectionStoreV2Shape,
+} from "./ProjectionStore.ts";
 
 /**
  * Fork: the back and forth about an Inbox item. A typed message leaves the item open and with its
@@ -40,6 +46,15 @@ type Store = Pick<
   ProjectionStoreV2Shape,
   "getThreadRecords" | "getTurnItem" | "getRuntimeResponseContext" | "getMessagesById"
 >;
+
+/** Reads a thread's records, from the store or through the service that owns threads. */
+interface RecordReader<E> {
+  readonly getThreadRecords: <K extends ProjectionRecordField>(
+    threadId: ThreadId,
+    fields: ReadonlyArray<K>,
+    filter?: ProjectionRecordFilter,
+  ) => Effect.Effect<ProjectionRecords<K>, E>;
+}
 
 const MAX_MESSAGES = 80;
 const MAX_BOT_WORDS = 4_000;
@@ -85,7 +100,7 @@ const updated = (item: TalkItem, now: DateTime.Utc): Event => ({
 });
 
 /** The card that now stands for a draft its bot has replaced since, in this thread. */
-const currentDraft = (drafts: readonly OrchestrationV2TurnItem[], from: DraftItem) => {
+export const currentDraft = (drafts: readonly OrchestrationV2TurnItem[], from: DraftItem) => {
   if (from.draftStatus !== "superseded") return from;
   const talkId = from.forkTalk?.id;
   return (
@@ -183,7 +198,11 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   }
   const open = isOpen(item);
   const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
-  const next = yield* askedTalk(command, send, talk, talkRevision(item), now);
+  const shown =
+    item.type === "comma_draft" && send.draft && isShownDraft(item, send.draft)
+      ? send.draft
+      : undefined;
+  const next = yield* askedTalk(command, send, talk, talkRevision(item), now, shown);
   return {
     events: [updated({ ...item, forkTalk: next }, now)],
     text: messageText(item, send, open),
@@ -209,6 +228,7 @@ export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
   previous: ForkInboxTalk,
   revision: number,
   now: DateTime.Utc,
+  shown?: ForkInboxShownDraft,
 ) {
   if (!send.text.trim() && command.attachments.length === 0)
     return yield* Effect.fail("Write something before sending.");
@@ -222,13 +242,23 @@ export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
       at,
       revision: Math.min(send.revision ?? revision, revision),
       ...(command.attachments.length ? { attachments: command.attachments } : {}),
+      ...(shown ? { draft: shown } : {}),
     }),
     awaiting: command.messageId,
     waitingSince: at,
   } satisfies ForkInboxTalk;
 });
 
-const isOpen = (item: TalkItem) =>
+/** Whether a card still says what the user saw. Saving their own edit moves only its version. */
+export const isShownDraft = (
+  card: Pick<DraftItem, "draftId" | "draftUpdatedAt" | "text" | "subject">,
+  shown: ForkInboxShownDraft,
+) =>
+  card.draftId === shown.draftId &&
+  (card.draftUpdatedAt === shown.draftUpdatedAt ||
+    (card.text === shown.text && (card.subject ?? "") === (shown.subject ?? "")));
+
+export const isOpen = (item: TalkItem) =>
   item.type === "comma_draft"
     ? item.draftStatus === "open" && !item.forkSettledAs
     : item.status === "waiting";
@@ -468,10 +498,10 @@ export function talkRunOf(
 }
 
 const RECENT_RUNS = 100;
-const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* (
+export const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* <E>(
   threadId: ThreadId,
   message: Pick<OrchestrationV2ConversationMessage, "id" | "runId">,
-  store: Pick<Store, "getThreadRecords">,
+  store: RecordReader<E>,
 ) {
   const recent = yield* store.getThreadRecords(threadId, ["runs"], { latestRunLimit: RECENT_RUNS });
   const run = talkRunOf(message, recent.runs);
@@ -581,11 +611,11 @@ export const returnedTalk = Effect.fn("ForkInboxTalk.returned")(function* (
   };
 });
 
-const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* (
+export const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* <E>(
   threadId: ThreadId,
   run: OrchestrationV2Run,
   messageId: MessageId,
-  store: Pick<Store, "getThreadRecords">,
+  store: RecordReader<E>,
 ) {
   if (run.userMessageId === messageId) return false;
   const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {

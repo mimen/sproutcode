@@ -413,6 +413,9 @@ it("sends typed words at once, about the version on screen, and again as the sam
   const item = {
     type: "comma_draft",
     id: TurnItemId.make("comma-draft:two"),
+    draftId: "d",
+    draftUpdatedAt: 7,
+    subject: "Friday",
     text: "Hi",
     forkTalk: { id: "comma-draft:one", messages: [], drafts: [{}] },
   } as unknown as Parameters<typeof actions.say>[1];
@@ -426,7 +429,12 @@ it("sends typed words at once, about the version on screen, and again as the sam
   expect(sent[1]).toEqual(sent[0]);
   expect(sent[0]!.input).toMatchObject({
     message: { text: "[Inbox reply · Restart the Mac Mini]\nshorter" },
-    forkInboxTalk: { requestId: "comma-draft:two", revision: 2, text: "shorter" },
+    forkInboxTalk: {
+      requestId: "comma-draft:two",
+      revision: 2,
+      text: "shorter",
+      draft: { draftId: "d", draftUpdatedAt: 7, text: "Hi", subject: "Friday" },
+    },
   });
   expect(state().outgoing).toMatchObject([{ about: "mini\nbot\ncomma-draft:one", phase: "sent" }]);
 });

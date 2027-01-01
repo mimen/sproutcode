@@ -266,7 +266,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/persistence/Sqlite.ts` | fleet-search: one-time index upgrade after migrations; bots: ensure fork-owned projection indexes via `forkSqliteIndexes.ts`; inbox-updates: the same call creates the fork-owned table `fork_update_contents` |
 | `apps/server/src/persistence/Migrations/069_ThreadMessageSearch.test.ts` | fleet-search: expects sent-in notices indexed |
 | `apps/server/src/mcp/McpHttpServer.ts` | comma-drafts: registers the `t3_comma_draft` toolkit; strict-thread-target: `refusesUnknownKeys` marks the tools in `forkStrictTools.ts` strict as every toolkit registers; tasks: registers the user task tools |
-| `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`; bots: provides `ForkBotLimits` to the orchestrator; tasks: `ForkTasks` layer, shared by /mcp and the WebSocket |
+| `apps/server/src/orchestration-v2/runtimeLayer.ts` | comma-drafts: provides `CommaDrafts`, and `ForkDraftSender` for the MCP tools; bots: provides `ForkBotLimits` to the orchestrator; tasks: `ForkTasks` layer, shared by /mcp and the WebSocket |
 | `apps/server/src/provider/AgentContextBudget.test.ts` | bots: adds the fork's bytes from `forkAgentContextBudget.ts` to upstream's budget, change them there when fork instructions or tools change; inbox: `t3_ask_user` loads up front |
 | `packages/contracts/src/clientRpcPermissions.ts` | comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` need operate; tasks: guards `fork.tasks.act` |
 | `packages/client-runtime/src/state/server.ts` | comma-drafts: adds the commands of `forkCommaDraftCommand.ts` |

@@ -1,4 +1,9 @@
-import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  type RunId,
+  TurnItemId,
+  RuntimeRequestId,
+} from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
@@ -29,6 +34,7 @@ import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInb
 import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import { ForkDraftSender } from "../../forkDraftSender.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
@@ -60,6 +66,12 @@ const ask = Schema.Struct({
   clientRequestId: Schema.optional(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
+});
+const Update = Schema.Struct({
+  ...ForkInboxUpdate.fields,
+  sendDraft: Schema.optional(Schema.Literal(true)).annotate({
+    description: "Sends that comma-draft now. Goes alone with requestId and revision.",
+  }),
 });
 const { quiet: _quiet, since: _since, ...reportedFields } = ForkBotItem.fields;
 const ReportedItem = Schema.Struct(reportedFields);
@@ -179,10 +191,14 @@ export const inboxTools = [
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
   Tool.make("t3_update_request", {
     ...common,
-    parameters: ForkInboxUpdate,
+    parameters: Update,
     description:
-      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft or update: id, or a request_secret card's: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
-    success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
+      'Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft or update: id, or a request_secret card\'s: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets. sendDraft:true sends an open comma-draft, the one case where typed words replace its Send button: only when the [Inbox reply] on that very draft plainly says to send it now ("yes, send it", "looks good"), as it is or with a change it names. Make just that change first via t3_comma_draft, then sendDraft in the same turn. It closes the card, so no settledAs. Never send on a question, criticism, a later time, a wish to see it first, or words about something else. Never send a contract, terms, a legal letter, a negotiation, or a letter about money or to an investor, whatever they typed: reply that its Send button is ready. An everyday message that mentions a price is fine. In doubt, do not send. If refused, never send it another way.',
+    success: Schema.Struct({
+      requestId: RuntimeRequestId,
+      open: Schema.Boolean,
+      note: Schema.optional(Schema.String),
+    }),
   })
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false)
@@ -236,6 +252,37 @@ const refuseInboxTask = Effect.fn("ForkInboxTools.refuseTask")(function* () {
       code: "invalid_request",
       message: "Your tasks for the user go on their Tasks page. Use t3_user_task_give.",
     });
+});
+
+const sendDraft = Effect.fn("ForkInbox.sendDraft")(function* (
+  { requestId, revision: _revision, sendDraft: _send, ...rest }: typeof Update.Type,
+  runId: RunId | null,
+) {
+  const refuse = (message: string) =>
+    new OrchestratorMcpFailure({ code: "invalid_request", message });
+  const { thread } = yield* McpInvocationContext.McpInvocationContext;
+  if (!thread || thread.subagent || runId === null)
+    return yield* refuse("Send a draft from its owning thread's active run.");
+  if (Object.values(rest).some((value) => value !== undefined))
+    return yield* refuse("Pass sendDraft on its own. Nothing was sent.");
+  const drafts = yield* ForkDraftSender;
+  const stop = "Do not send it another way. Tell the user its card is there for them to check.";
+  const sent = yield* drafts
+    .sendOnGoAhead({ threadId: thread.threadId, runId, requestId })
+    .pipe(Effect.mapError((error) => refuse(`${error.message} ${stop}`)));
+  if (sent.outcome !== "sent")
+    return yield* refuse(
+      `Nothing was sent. ${
+        sent.moved
+          ? "Someone wrote in the conversation after the draft was written."
+          : "The draft was changed or removed in Comma."
+      } ${stop}`,
+    );
+  return {
+    requestId: RuntimeRequestId.make(sent.requestId),
+    open: false,
+    note: `On its way to ${sent.recipient}. T3 tells you if it fails, so never send it again. Quote what went out:\n\n${sent.text}`,
+  };
 });
 
 export const inboxHandlers = {
@@ -405,10 +452,12 @@ export const inboxHandlers = {
         };
       }),
   ),
-  t3_update_request: McpToolAccess.actsAsCaller((input: typeof ForkInboxUpdate.Type) =>
+  t3_update_request: McpToolAccess.actsAsCaller((input: typeof Update.Type, activeRunId) =>
     Effect.gen(function* () {
+      if (input.sendDraft) return yield* sendDraft(input, activeRunId);
       if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
-      yield* record({ ...input, type: "update" });
+      const { sendDraft: _send, ...change } = input;
+      yield* record({ ...change, type: "update" });
       return {
         requestId: input.requestId,
         open: input.withdrawReason === undefined && input.settledAs === undefined && !input.work,

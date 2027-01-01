@@ -774,9 +774,21 @@ export function createForkInboxActions(
   };
 
   /** What a phone still holds of an edit, which it saves to Comma only when the page closes. */
-  const unsavedDraftText = (environmentId: EnvironmentId, item: ForkInboxDraftItem) => {
-    const { text } = commaDraftFields(item, client.readDraftEdit?.(environmentId, item) ?? null);
-    return text.trim() && text !== item.text ? text : undefined;
+  const unsavedDraftText = (item: ForkInboxDraftItem, text: string) =>
+    text.trim() && text !== item.text ? text : undefined;
+
+  /** The draft exactly as it is on this screen, which a typed go-ahead may send. */
+  const shownDraft = (environmentId: EnvironmentId, item: ForkInboxDraftItem) => {
+    const { text, subject } = commaDraftFields(
+      item,
+      client.readDraftEdit?.(environmentId, item) ?? null,
+    );
+    return {
+      draftId: item.draftId,
+      draftUpdatedAt: item.draftUpdatedAt,
+      text,
+      ...(item.subject === undefined ? {} : { subject }),
+    };
   };
 
   const talkOf = (
@@ -818,12 +830,14 @@ export function createForkInboxActions(
       onLeave?: () => void,
     ) {
       const messageId = MessageId.make(client.newId());
+      const draft = item.type === "comma_draft" ? shownDraft(entry.environmentId, item) : undefined;
       const edited =
-        item.type === "comma_draft" ? unsavedDraftText(entry.environmentId, item) : undefined;
+        item.type === "comma_draft" && draft ? unsavedDraftText(item, draft.text) : undefined;
       const times = item.type === "comma_draft" ? undefined : client.readTimes?.(entry, item);
       const talk = {
         ...talkOf(entry, item),
         ...(edited === undefined ? {} : { draftText: edited }),
+        ...(draft?.text.trim() ? { draft } : {}),
         ...(times ? { times } : {}),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
