@@ -77,6 +77,7 @@ export const ForkBotUpdateSent = Schema.Struct({
   kinds: ForkBotUpdateInput.fields.kinds,
   story: ForkBotUpdateInput.fields.story,
   request: ForkBotUpdateInput.fields.request,
+  review: Schema.optional(Schema.Literal(true)),
   id: Schema.optional(TrimmedNonEmptyString),
   detail: Schema.optional(TrimmedNonEmptyString),
   content: Schema.optional(Schema.Literal(true)),
@@ -105,6 +106,8 @@ export type ForkUpdateDetail = typeof ForkUpdateDetail.Type;
 export const ForkUpdateContent = Schema.Struct({
   body: Schema.optional(Schema.String),
   detail: Schema.optional(ForkUpdateDetail),
+  /** Pictures and videos, in the order they are looked at. */
+  media: Schema.optional(Schema.Array(ForkUpdateDetail)),
 });
 export type ForkUpdateContent = typeof ForkUpdateContent.Type;
 
@@ -119,8 +122,13 @@ const RowFields = {
   kinds: Schema.optional(Schema.Array(Schema.String)),
   story: Schema.optional(TrimmedNonEmptyString),
   request: Schema.optional(TrimmedNonEmptyString),
-  /** The type of its detail. */
+  /** The type of its detail, or `media`. */
   detail: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * From a thread that is no bot: work it merged that the user has not seen. Without it, what such a
+   * thread still carries from when it was a bot would show.
+   */
+  review: Schema.optional(Schema.Literal(true)),
   /** The user gave it lower priority. It stays unread. */
   lowered: Schema.optional(Schema.Literal(true)),
 };

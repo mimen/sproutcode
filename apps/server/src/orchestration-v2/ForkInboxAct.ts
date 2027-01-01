@@ -21,6 +21,7 @@ import {
   isForkInboxItemRequest,
 } from "@t3tools/contracts/forkInbox";
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 import {
   lowerForkUpdate,
   rateForkUpdate,
@@ -534,7 +535,11 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
           case "restore":
             return restoreForkUpdates(report, new Set(change.updateIds));
           case "lower":
-            return botId ? lowerForkUpdate(report, { ...change, botId }, now) : report;
+            return lowerForkUpdate(
+              report,
+              { ...change, botId: botId ?? forkInboxThreadSource(threadId) },
+              now,
+            );
           case "rate":
             return botId ? rateForkUpdate(report, { ...change, botId }, now) : report;
         }

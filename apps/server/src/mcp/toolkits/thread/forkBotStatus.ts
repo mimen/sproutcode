@@ -104,11 +104,34 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
         });
       }
       const { id, botId } = projection.thread;
+      const contents = yield* ForkUpdateContents.ForkUpdateContents;
       if (!botId) {
-        return yield* new OrchestratorMcpFailure({
-          code: "invalid_request",
-          message: "This thread has no bot. Only a bot thread reports its status.",
-        });
+        const { updates: reviews, status: _status, ...rest } = input;
+        // Empty lists say nothing, and some models fill every field.
+        const says = (value: unknown) =>
+          value !== undefined && !(Array.isArray(value) && value.length === 0);
+        if (!reviews?.length || Object.values(rest).some(says))
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "This thread has no bot, so it passes only `updates`: a review of work it merged that the user has not seen. Ask with t3_ask_user.",
+          });
+        const { updates, notes } = yield* contents.prepare(id, reviews);
+        const result = yield* threads
+          .dispatch({
+            type: "thread.bot.report",
+            commandId: yield* newCommandId(),
+            threadId: id,
+            session: scope.thread.providerSessionId,
+            asks: 0,
+            status: "",
+            due: false,
+            preserveItems: true,
+            updates: updates.map((update) => ({ ...update, review: true as const })),
+          })
+          .pipe(Effect.mapError(dispatchFailure));
+        yield* contents.sweep(id);
+        return { sequence: result.sequence, ...(notes.length ? { notes } : {}) };
       }
       const { status } = input;
       if (status === undefined) {
@@ -136,7 +159,6 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
             Effect.mapError(dispatchFailure),
           ),
       });
-      const contents = yield* ForkUpdateContents.ForkUpdateContents;
       // Saved before the report points at it, so no headline is ever without its body.
       const { updates, notes } = yield* contents.prepare(id, input.updates ?? []);
       const result = yield* threads

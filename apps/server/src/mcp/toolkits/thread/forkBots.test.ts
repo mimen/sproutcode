@@ -654,15 +654,25 @@ it.effect("t3_bot_status links a report only to questions its own thread asked",
   }).pipe(Effect.provide(withServer(dispatched, "needs-you", [], turnItems)));
 });
 
-it.effect("t3_bot_status refuses a thread with no bot", () => {
+it.effect("takes only a review from a thread with no bot, marked as one", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const updates = [{ text: "Evening orders show under the right day", body: "It was wrong." }];
   return Effect.gen(function* () {
-    const plain = yield* reportStatus({ items: [], status: "hi" });
-    expect(declaredFailure(plain)).toMatchObject({
-      code: "invalid_request",
-      message: "This thread has no bot. Only a bot thread reports its status.",
-    });
+    for (const args of [
+      { items: [], status: "hi" },
+      { updates, reports: [{ report: "Fees", takeaway: "Up.", attachmentId: "fees" }] },
+      { updates, clearItems: true },
+    ])
+      expect(declaredFailure(yield* reportStatus(args))).toMatchObject({ code: "invalid_request" });
     expect(dispatched).toEqual([]);
+    yield* reportStatus({ items: [], updates });
+    expect(dispatched).toMatchObject([
+      {
+        type: "thread.bot.report",
+        preserveItems: true,
+        updates: [{ text: updates[0]!.text, review: true }],
+      },
+    ]);
   }).pipe(Effect.provide(withServer(dispatched)));
 });
 
