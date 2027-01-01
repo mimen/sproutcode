@@ -88,6 +88,7 @@ import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts, agent-messages
 import { type ForkAgentFeed, useForkAgentFeed, useForkAgentRows } from "./useForkAgentFeed"; // fork: agent-messages
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
+import { useForkShownRows } from "./useForkFeedOrder"; // fork: inbox
 import { expandForkFeedJump, useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
 import { HandoffRequestCard } from "./HandoffRequestCard";
@@ -3589,7 +3590,8 @@ function useThreadFeedPresentation(
     props.queuedMessages,
   );
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun, feedCache);
-  const arranged = useForkAgentRows(presentation, props, expandedWorkGroups); // fork: agent-messages
+  const shownRows = useForkShownRows(presentation); // fork: inbox
+  const arranged = useForkAgentRows(shownRows, props, expandedWorkGroups); // fork: agent-messages
   if (arranged !== presentation) return { presentation: arranged, failedRunIds }; // fork: agent-messages
   return { presentation, failedRunIds };
 }

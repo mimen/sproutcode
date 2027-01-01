@@ -117,6 +117,7 @@ export const {
   answersInThread,
   answerInThread,
   dismissInThread,
+  sayInThread,
 } = phone;
 
 export function installForkInboxDelivery(): () => void {

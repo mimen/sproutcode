@@ -273,6 +273,7 @@ import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
 import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
 import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
+import { useForkFeedOrder } from "./useForkFeedOrder"; // fork: inbox
 import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
 import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
@@ -538,8 +539,9 @@ function ThreadTimelineFeed(
     sequence,
     projectedMessages,
   });
+  const orderedFeed = useForkFeedOrder(baseFeed); // fork: inbox
   const feed = appendAcceptedThreadMessages(
-    baseFeed,
+    orderedFeed,
     pendingAcknowledgments,
     pendingCreation.length > 0 ? pendingCreationMessage : null,
   );
@@ -2219,10 +2221,7 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {/* fork: inbox */}
-                    <ForkThreadInbox
-                      questions={props.forkQuestions}
-                      isBlocked={!!props.activePendingApproval || !!props.activePendingUserInput}
-                    />
+                    <ForkThreadInbox isShown={props.forkQuestions !== undefined} />
                     <ReadAloudBar
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}

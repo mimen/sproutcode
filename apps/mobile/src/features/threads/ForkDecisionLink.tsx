@@ -1,6 +1,8 @@
+import { forkAnswerOutcome } from "@t3tools/client-runtime/state/fork-answering";
 import type { ThreadFeedActivity } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { getQuestionAnswerHistory } from "@t3tools/client-runtime/work-log/user-input";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { forkInboxTopic } from "@t3tools/contracts/forkInbox";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -11,68 +13,77 @@ import { WorkLogIconSlot } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
 
-/** What a question's row says: the question, then its answer or how it closed, such as dismissed. */
+/** What the line of a question says: what it was about, then its answer or how it closed. */
 export function forkQuestionLead(
   item: ThreadFeedActivity["projectedItem"]["item"],
   answer: string | undefined,
   answered: boolean,
 ) {
   if (item.type !== "user_input_request" || !item.questions[0]?.forkRevision) return undefined;
-  const { question } = item.questions[0];
-  const preview = answer ?? (item.status === "cancelled" ? item.title : undefined);
-  return { question, preview, answered, label: [question, preview].filter(Boolean).join(": ") };
+  const [asked] = item.questions;
+  const { question } = asked;
+  const title = asked.forkFacts?.title ?? forkInboxTopic(item) ?? question;
+  const preview = answered
+    ? answer && forkAnswerOutcome(asked, answer)
+    : item.status === "cancelled"
+      ? item.title
+      : undefined;
+  const isOpen = !answered && item.status === "waiting";
+  return {
+    question,
+    title,
+    preview,
+    answered,
+    isOpen,
+    label: [title, preview].filter(Boolean).join(": "),
+  };
 }
 
+/** A question that is over is one line, and opens to all that was asked and said. */
 export function ForkQuestionLead({
   question,
+  title,
   preview,
   answered,
+  isOpen,
   expanded,
 }: {
-  question: string;
-  preview: string | null | undefined;
+  readonly question: string;
+  readonly title: string;
+  readonly preview: string | null | undefined;
   /** Otherwise the preview says how it closed, such as dismissed. */
-  answered: boolean;
-  expanded: boolean;
+  readonly answered: boolean;
+  readonly isOpen: boolean;
+  readonly expanded: boolean;
 }) {
+  const gt = useGT();
+  const outcome = preview || (answered ? gt`Answered` : isOpen ? null : gt`Dismissed`);
   return (
-    <View className="flex-1 gap-1 py-1">
-      <View className="flex-row items-start gap-1.5">
-        <WorkLogIconSlot>
-          <SymbolView
-            name="questionmark.bubble"
-            size={15}
-            weight="medium"
-            tintColorClassName="accent-adaptive-indigo-600-300"
-          />
-        </WorkLogIconSlot>
-        <Text
-          className="flex-1 font-t3-medium text-base text-foreground"
-          numberOfLines={expanded ? 0 : 1}
-        >
-          {question}
+    <View className="min-w-0 flex-1 flex-row items-start gap-1.5 py-1">
+      <WorkLogIconSlot>
+        <SymbolView
+          name={answered ? "checkmark.circle" : isOpen ? "questionmark.bubble" : "slash.circle"}
+          size={15}
+          weight="medium"
+          tintColorClassName={
+            answered
+              ? "accent-adaptive-emerald-600-400"
+              : isOpen
+                ? "accent-adaptive-indigo-600-300"
+                : "accent-foreground-muted"
+          }
+        />
+      </WorkLogIconSlot>
+      <Text
+        className="shrink font-t3-medium text-base text-foreground"
+        {...(expanded ? {} : { numberOfLines: 1 })}
+      >
+        {expanded ? question : title}
+      </Text>
+      {!expanded && outcome ? (
+        <Text className="min-w-[30%] flex-1 text-base text-foreground-muted" numberOfLines={1}>
+          {outcome}
         </Text>
-      </View>
-      {!expanded && preview ? (
-        <View className="flex-row items-start gap-1.5">
-          <WorkLogIconSlot>
-            <SymbolView
-              name={answered ? "checkmark.circle" : "slash.circle"}
-              size={15}
-              tintColorClassName={
-                answered ? "accent-adaptive-emerald-600-400" : "accent-foreground-muted"
-              }
-            />
-          </WorkLogIconSlot>
-          <Text
-            className={
-              answered ? "flex-1 text-base text-foreground" : "flex-1 text-sm text-foreground-muted"
-            }
-            numberOfLines={1}
-          >
-            {preview}
-          </Text>
-        </View>
       ) : null}
     </View>
   );

@@ -1,6 +1,5 @@
-import { splitChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkAnswerOutcome, splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxKind, forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
-import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
@@ -74,7 +73,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
       }
       title={question.forkFacts?.title ?? record.topic ?? question.question}
       status={status}
-      outcome={outcomeOf(question, answer) || status}
+      outcome={forkAnswerOutcome(question, answer) || status}
       question={question}
       whenOpen={
         threadRef && (
@@ -239,17 +238,6 @@ function OpenCard({
     </section>
   );
 }
-
-/** What the user said, on one line. */
-const outcomeOf = (question: QuestionItem["questions"][number], answer: string) =>
-  splitChoice(question, answer)
-    .map((said) => {
-      const option = question.options.find(({ label, value }) => (value ?? label) === said);
-      return option ? recommendedOption(option).label : said;
-    })
-    .join(", ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 /** What was picked, with the words that went out beside it, or what was typed in its place. */
 function Answer(props: { question: QuestionItem["questions"][number]; answer: string }) {

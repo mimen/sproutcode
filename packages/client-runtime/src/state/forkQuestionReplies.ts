@@ -39,6 +39,8 @@ export interface QuestionReplyDrafts {
   readonly heldReplies: (ref: ScopedThreadRef) => readonly HeldReply[];
   readonly discard: (ref: ScopedThreadRef, requestId: RuntimeRequestId) => void;
   readonly nowMs: () => number;
+  /** The question the composer is on, for an app that keeps that itself. */
+  readonly attached?: (ref: ScopedThreadRef) => ThreadPendingUserInput | null;
   /** Reads and writes the questions the person cleared, which outlive the app. */
   readonly load: () => Promise<string | null | undefined>;
   readonly save: (passed: string) => void;
@@ -200,7 +202,7 @@ export function createForkQuestionReplies(
       const ref = { environmentId: event.environmentId, threadId: event.threadId };
       const sent = registry.get(sentAtom);
       const result = keepHeldReplies(event, {
-        attached: read(ref).attached,
+        attached: drafts.attached ? drafts.attached(ref) : read(ref).attached,
         stored: drafts.heldReplies(ref),
         sent: (requestId) => sent.has(draftKey(ref, requestId)),
         holds: (reply) => drafts.holdsReply(ref, reply),

@@ -173,6 +173,8 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
+  /** fork: inbox. The request that is open, over the editor, and the way to all of them. */
+  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode };
   /** fork: inbox. The draft is an answer to a question instead of a message. */
   readonly forkReply?: {
     readonly settingsDraftKey: string | undefined;
@@ -1141,7 +1143,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
-          {props.forkReply?.bar /* fork: inbox */}
+          {props.forkAsks?.card ?? props.forkReply?.bar /* fork: inbox */}
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
@@ -1182,6 +1184,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                   : {})}
               />
+              {props.forkAsks?.button /* fork: inbox */}
               {/* fork: questions-button */}
               {hasContent || queuedEdit !== null || props.forkReply ? null : (
                 <ForkQuestionsButton

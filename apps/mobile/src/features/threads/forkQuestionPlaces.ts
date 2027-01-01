@@ -13,11 +13,8 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import type { SharedValue } from "react-native-reanimated";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  type ForkQuestions,
-  ForkQuestionsContext,
-  questionJumpAtom as jumpAtom,
-} from "../../state/use-fork-questions";
+import { ForkQuestionsContext } from "../../state/fork-questions-context";
+import { type ForkQuestions, questionJumpAtom as jumpAtom } from "../../state/use-fork-questions";
 import { feedScrollers } from "../../state/fork-card-typing";
 import type { FloatingWorkingStatus } from "./floating-working-status";
 
@@ -81,9 +78,7 @@ export function useForkQuestionPlaces(input: {
     let next: string | null = null;
     for (const target of questions?.targets ?? []) {
       const where = place(target.id);
-      // The attached question comes first and is the only one offered while there is one.
       if (where) next = where + " " + target.id;
-      if (target.kind === "attached") break;
     }
     appAtomRegistry.set(jumpAtom(input.threadKey), next);
   });
@@ -120,7 +115,7 @@ export function useForkQuestionPlaces(input: {
   return { passages, measure };
 }
 
-/** Goes to the attached question, or to an open one, while its card is out of view. */
+/** Goes to a request that has its card in the chat, while that is out of view. */
 export function useForkQuestionJump(
   questions: ForkQuestions | undefined,
   threadKey: string,
@@ -131,12 +126,7 @@ export function useForkQuestionJump(
   const [where, id] = [jump.slice(0, 5), jump.slice(6)];
   const target = questions.targets.find((entry) => entry.id === id);
   if (!target) return null;
-  const state =
-    target.kind === "attached"
-      ? gt`Replying`
-      : target.kind === "waiting"
-        ? gt`Waiting for you`
-        : gt`Open question`;
+  const state = target.kind === "waiting" ? gt`Waiting for you` : gt`Open question`;
   const label = target.topic + " · " + state;
   return {
     kind: "child-input",
@@ -148,12 +138,15 @@ export function useForkQuestionJump(
 }
 
 /** One step up, for the answer the user came back to read. */
-export const forkLargeText = <T extends { readonly fontSize: number; readonly lineHeight: number }>(
+export const LARGE_TEXT = 1.125;
+
+export const forkTextAt = <T extends { readonly fontSize: number; readonly lineHeight: number }>(
   style: T,
+  scale: number,
 ): T => ({
   ...style,
-  fontSize: Math.round(style.fontSize * 1.125),
-  lineHeight: Math.round(style.lineHeight * 1.125),
+  fontSize: Math.round(style.fontSize * scale),
+  lineHeight: Math.round(style.lineHeight * scale),
 });
 
 export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";

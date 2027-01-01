@@ -45,9 +45,9 @@ export const placeForkFeed = (feed: readonly ThreadFeedEntry[], pressed = "") =>
  * the message before a request is kept from folding by the request itself.
  */
 export function hideForkRequests<Row extends { readonly type: string }>(
-  rows: Row[],
+  rows: ReadonlyArray<Row>,
   onComposer: string,
-): Row[] {
+): ReadonlyArray<Row> {
   const ids = new Set(onComposer.split("\n"));
   const shown = rows.filter((row) => {
     const activity = only(row as unknown as ThreadFeedEntry);

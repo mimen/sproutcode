@@ -139,7 +139,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-conversation",
-    does: "An answered question is a line in the conversation where it was asked, and never folds away.",
+    does: "An answered question is a line in the conversation where it was answered, and never folds away.",
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
@@ -183,11 +183,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-phone",
-    does: "Questions are cards on the iPhone, answered in place or from the composer.",
+    does: "A question is read and answered on a card on the iPhone's composer, which opens by itself.",
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
     also: [
+      "apps/mobile/src/features/threads/forkAnswerCardLayout.test.ts",
+      `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/forkInboxPhone.test.ts`,
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",

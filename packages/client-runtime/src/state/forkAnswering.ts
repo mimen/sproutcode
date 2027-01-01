@@ -1,6 +1,8 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 
 import { scopedThreadKey } from "../environment/scoped.ts";
+import { recommendedOption } from "../work-log/forkQuestionPassages.ts";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
@@ -255,3 +257,17 @@ export function splitChoice(
   if (!picked.every((value) => values.includes(value))) return [answer];
   return rest.length > 0 ? [...picked, rest.join("\n\n")] : picked;
 }
+
+/** What the user said, on one line, with a picked option by its name. */
+export const forkAnswerOutcome = (
+  question: ThreadPendingUserInput["questions"][number] | OrchestrationV2UserInputQuestion,
+  answer: string,
+): string =>
+  splitChoice(question, answer)
+    .map((said) => {
+      const option = question.options.find(({ label, value }) => (value ?? label) === said);
+      return option ? recommendedOption(option).label : said;
+    })
+    .join(", ")
+    .replace(/\s+/g, " ")
+    .trim();

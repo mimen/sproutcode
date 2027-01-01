@@ -1,17 +1,13 @@
-import {
-  forkInboxLabel,
-  type ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
 import { nextPastedTextFileName } from "@t3tools/client-runtime/text-paste";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
-import { useLayoutEffect, type ComponentProps, type ReactNode } from "react";
-import { Keyboard, Pressable, View } from "react-native";
+import { type ComponentProps, useLayoutEffect, useState } from "react";
+import { Pressable, View } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   type ComposerMediaSource,
@@ -31,6 +27,8 @@ import {
   setComposerDraftText,
 } from "../../state/use-composer-drafts";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
+import { ForkAnswerCard, ForkRequestsButton } from "./ForkAnswerCard";
+import { ForkRequestsSheet } from "./ForkRequestsSheet";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { ThreadComposer, type ThreadComposerProps } from "./ThreadComposer";
 import { threadTakesListActions } from "@t3tools/client-runtime/state/thread-list";
@@ -41,7 +39,10 @@ type Props = ThreadComposerProps & {
   readonly canRunThreadCommand: boolean;
 };
 
-/** The thread's composer. While a question is attached, what it holds is the answer to it. */
+/** The composer's own strip of files, which takes room from what is over it. */
+const FILES_HEIGHT = 84;
+
+/** The thread's composer. While a question is open on it, what it holds is the answer to that. */
 export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: Props) {
   const gt = useGT();
   const { settleThread } = useThreadListActions();
@@ -49,105 +50,124 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
   const attached = questions?.draftKey ? questions.attached : null;
   const answer = useForkQuestionAnswer(questions ?? null, attached);
   const files = useReplyFiles(questions?.draftKey ?? null, props.serverConfig);
-  const { editorRef } = props;
+  const { editorRef, onEditorFocusChange } = props;
+  const [isFocused, setFocused] = useState(false);
+  const hasKeyboard = useKeyboardState((state) => state.isVisible);
   const setComposer = questions?.setComposer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets a card in the conversation focus the native editor
   useLayoutEffect(() => {
-    setComposer?.({ focus: () => editorRef?.current?.focus() });
+    setComposer?.({
+      focus: () => editorRef?.current?.focus(),
+      // `Keyboard.dismiss` does not reach the native editor.
+      blur: () => editorRef?.current?.blur(),
+    });
     return () => setComposer?.(null);
   }, [setComposer, editorRef]);
+  const isTyping = isFocused && hasKeyboard;
+  const own = {
+    ...props,
+    onEditorFocusChange: (focused: boolean) => {
+      setFocused(focused);
+      onEditorFocusChange?.(focused);
+    },
+    ...(questions?.ref && !questions.isBlocked
+      ? {
+          forkAsks: {
+            card:
+              questions.current || questions.request ? (
+                <ForkAnswerCard
+                  questions={questions}
+                  answer={answer}
+                  workspaceRoot={props.projectCwd}
+                  isTyping={isTyping}
+                  rowHeight={props.rowHeight}
+                  filesHeight={answer.draft?.attachmentCount && isFocused ? FILES_HEIGHT : 0}
+                  bottomInset={props.bottomInset ?? 0}
+                />
+              ) : null,
+            button:
+              questions.current || questions.request ? null : (
+                <ForkRequestsButton questions={questions} size={18} />
+              ),
+          },
+        }
+      : {}),
+  };
+  const sheet = questions ? <ForkRequestsSheet questions={questions} /> : null;
   if (!questions?.ref || !questions.draftKey || !attached) {
     const ref = questions?.ref;
     return (
-      <ThreadComposer
-        {...props}
-        onSettleThread={settles ? () => void settleThread(props.selectedThread) : undefined}
-        onChangeDraftMessage={(text) => {
-          if (ref) questionReplies.noteMessageTyping(ref, true);
-          props.onChangeDraftMessage(text);
-        }}
-        onSendMessage={async (...args) => {
-          const sent = await props.onSendMessage(...args);
-          if (ref && sent !== null) questionReplies.noteMessageTyping(ref, false);
-          return sent;
-        }}
-      />
+      <>
+        <ThreadComposer
+          {...own}
+          onSettleThread={settles ? () => void settleThread(props.selectedThread) : undefined}
+          onChangeDraftMessage={(text) => {
+            if (ref) questionReplies.noteMessageTyping(ref, true);
+            props.onChangeDraftMessage(text);
+          }}
+          onSendMessage={async (...args) => {
+            const sent = await props.onSendMessage(...args);
+            if (ref && sent !== null) questionReplies.noteMessageTyping(ref, false);
+            return sent;
+          }}
+        />
+        {sheet}
+      </>
     );
   }
   const { draftKey, conflict, ref } = questions;
-  const sending = questions.sending.has(attached.requestId);
-  const task = attached.questions[0]!.forkTask;
-  const hasReply = !!answer.draft?.customAnswer?.trim() || !!answer.draft?.attachmentCount;
+  const isDone = questions.isDone(attached.requestId);
   return (
-    <ThreadComposer
-      {...props}
-      draftKey={draftKey}
-      placeholder={gt`Type your reply`}
-      promptSuggestion={null}
-      compactBeforeSend={null}
-      onFreshSession={undefined}
-      onForkLatest={undefined}
-      onSettleThread={undefined}
-      offersSideChat={false}
-      hasCompactableConversation={false}
-      queueCount={0}
-      activeThreadBusy={false}
-      redirectsApproval={false}
-      canStopThread={false}
-      onResumeQueue={null}
-      sendBlockedReason={
-        conflict
-          ? gt`This question changed or closed`
-          : sending
-            ? gt`Submitting...`
-            : !questions.canOperate
-              ? gt`This connection cannot submit answers.`
-              : null
-      }
-      onChangeDraftMessage={(text) => {
-        questionReplies.noteTyping(ref, true);
-        setComposerDraftText(draftKey, text);
-        questions.onReplyChange();
-      }}
-      onPickDraftMedia={(source) => files.pick(source)}
-      onPickDraftFiles={() => files.pick("files")}
-      onNativePasteImages={files.pasteImages}
-      onNativePasteText={files.pasteText}
-      onRemoveDraftImage={(id) => removeComposerDraftAttachment(draftKey, id)}
-      forkReply={{
-        settingsDraftKey: props.draftKey,
-        ready: task ? hasReply : answer.ready,
-        bar: <ReplyBar questions={questions} attached={attached} />,
-        send: async () => {
-          // An answer needs no thread run to follow, so the conversation comes back into view.
-          if (!answer.submit(task ? false : undefined)) return;
-          questionReplies.noteTyping(ref, false);
-          Keyboard.dismiss();
-        },
-      }}
-    />
-  );
-}
-
-function BarControl(props: {
-  readonly icon: "chevron.left" | "chevron.right" | "xmark";
-  readonly label: string;
-  readonly onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      className="size-[44px] items-center justify-center active:opacity-60"
-      onPress={props.onPress}
-    >
-      <SymbolView
-        name={props.icon}
-        size={14}
-        weight="semibold"
-        tintColorClassName="accent-icon-muted"
+    <>
+      <ThreadComposer
+        {...own}
+        draftKey={draftKey}
+        placeholder={gt`Reply to the agent`}
+        promptSuggestion={null}
+        compactBeforeSend={null}
+        onFreshSession={undefined}
+        onForkLatest={undefined}
+        onSettleThread={undefined}
+        offersSideChat={false}
+        hasCompactableConversation={false}
+        queueCount={0}
+        activeThreadBusy={false}
+        redirectsApproval={false}
+        canStopThread={false}
+        onResumeQueue={null}
+        sendBlockedReason={
+          conflict
+            ? gt`This question changed or closed`
+            : isDone
+              ? gt`Submitting...`
+              : !questions.canOperate
+                ? gt`This connection cannot submit answers.`
+                : null
+        }
+        onChangeDraftMessage={(text) => {
+          questionReplies.noteTyping(ref, true);
+          setComposerDraftText(draftKey, text);
+          questions.onReplyChange();
+        }}
+        onPickDraftMedia={(source) => files.pick(source)}
+        onPickDraftFiles={() => files.pick("files")}
+        onNativePasteImages={files.pasteImages}
+        onNativePasteText={files.pasteText}
+        onRemoveDraftImage={(id) => removeComposerDraftAttachment(draftKey, id)}
+        forkReply={{
+          settingsDraftKey: props.draftKey,
+          ready: answer.ready,
+          bar: null,
+          send: async () => {
+            // An answer needs no thread run to follow, so the conversation comes back into view.
+            if (!answer.submit()) return;
+            questionReplies.noteTyping(ref, false);
+            editorRef?.current?.blur();
+          },
+        }}
       />
-    </Pressable>
+      {sheet}
+    </>
   );
 }
 
@@ -156,7 +176,6 @@ export function ForkReplyTarget(props: {
   readonly topic: string;
   readonly onShow: () => void;
   readonly onClear: () => void;
-  readonly children?: ReactNode;
 }) {
   const gt = useGT();
   return (
@@ -180,77 +199,19 @@ export function ForkReplyTarget(props: {
           {gt`Reply to ${{ topic: props.topic }}`}
         </AppText>
       </Pressable>
-      {props.children}
-      <BarControl icon="xmark" label={gt`Stop replying to this question`} onPress={props.onClear} />
-    </View>
-  );
-}
-
-/** Names the question the composer is answering. Without it, the composer sends to the thread. */
-export function ReplyBar({
-  questions,
-  attached,
-}: {
-  readonly questions: ForkQuestions;
-  readonly attached: ThreadPendingUserInput;
-}) {
-  const gt = useGT();
-  const { conflict, position } = questions;
-  const notice =
-    conflict &&
-    {
-      revised: gt`This question changed while you were writing`,
-      answered: gt`Already answered somewhere else. Your reply was not sent`,
-      closed: gt`This question was closed. Your reply was not sent`,
-    }[conflict];
-  return (
-    <View>
-      <ForkReplyTarget
-        topic={forkInboxLabel(attached) ?? ""}
-        onShow={() => questions.show(attached.requestId)}
-        onClear={questions.onClear}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Stop replying to this question`}
+        className="size-[44px] items-center justify-center active:opacity-60"
+        onPress={props.onClear}
       >
-        {position.total > 1 && (!conflict || conflict === "revised") ? (
-          <View className="flex-row items-center">
-            <BarControl
-              icon="chevron.left"
-              label={gt`Previous question`}
-              onPress={() => questions.onStep(-1)}
-            />
-            <AppText
-              accessibilityLiveRegion="polite"
-              textRole="footnote"
-              className="tabular-nums text-foreground-muted"
-            >
-              {gt`${{ index: position.index + 1 }} of ${{ total: position.total }}`}
-            </AppText>
-            <BarControl
-              icon="chevron.right"
-              label={gt`Next question`}
-              onPress={() => questions.onStep(1)}
-            />
-          </View>
-        ) : null}
-      </ForkReplyTarget>
-      {notice ? (
-        <View
-          accessibilityLiveRegion="polite"
-          className="flex-row flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2"
-        >
-          <AppText textRole="footnote" className="min-w-0 shrink text-warning-foreground">
-            {notice}
-          </AppText>
-          <Button
-            size="compact"
-            label={conflict === "revised" ? gt`Reply to the new version` : gt`Move to message`}
-            onPress={() =>
-              conflict === "revised"
-                ? questions.onUseNewVersion()
-                : questions.onMoveToMessage(attached.requestId)
-            }
-          />
-        </View>
-      ) : null}
+        <SymbolView
+          name="xmark"
+          size={14}
+          weight="semibold"
+          tintColorClassName="accent-icon-muted"
+        />
+      </Pressable>
     </View>
   );
 }

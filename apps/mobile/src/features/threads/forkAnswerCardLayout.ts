@@ -1,0 +1,48 @@
+/** Fork: how tall the card of an open question may be, above the row it is answered in. */
+
+/** With the composer's own row. */
+const MAX_HEIGHT = 600;
+/** What is left of the screen keeps some of the chat in view, on a small phone and with large text. */
+const MAX_SHARE = 0.7;
+/** Its name and the way around, which never leave. */
+export const ANSWER_CARD_HEAD = 46;
+const ROW_HEIGHT = 44;
+const GAP = 24;
+/** Less of the context than this is not worth a place of its own. */
+const MIN_CONTEXT = 96;
+
+/** Everything on top of the composer's row, so that Send stays on screen. */
+export function answerCardMaxHeight(input: {
+  readonly windowHeight: number;
+  readonly keyboardHeight: number;
+  /** The navigation bar. */
+  readonly top: number;
+  /** What the composer keeps free under itself. */
+  readonly bottom: number;
+  readonly rowHeight: number | null;
+  /** Files above the text. */
+  readonly filesHeight: number;
+}): number {
+  "worklet";
+  const free =
+    input.windowHeight - Math.max(0, input.keyboardHeight) - input.top - input.bottom - GAP;
+  const whole = Math.min(MAX_HEIGHT, input.windowHeight * MAX_SHARE, free);
+  return Math.max(
+    ANSWER_CARD_HEAD,
+    Math.floor(whole - (input.rowHeight ?? ROW_HEIGHT) - input.filesHeight),
+  );
+}
+
+/**
+ * The room the context has to scroll in, between a question and options that stay put. Null when
+ * they leave too little, and all of it scrolls together.
+ */
+export function answerContextRoom(input: {
+  readonly maxHeight: number;
+  /** The heights of what is around the context, and of the context itself. */
+  readonly around: number;
+  readonly context: number;
+}): number | null {
+  const room = Math.floor(input.maxHeight - input.around);
+  return room < Math.min(input.context, MIN_CONTEXT) ? null : room;
+}

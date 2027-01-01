@@ -26,17 +26,16 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
-import {
-  type ForkQuestions,
-  ForkQuestionsContext,
-  useForkQuestionAnswer,
-} from "../../state/use-fork-questions";
+import { ForkQuestionsContext } from "../../state/fork-questions-context";
+import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
+import { Talk } from "./ForkAnswerCard";
+import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink";
 import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
 import { QuestionText } from "./PendingUserInputCard";
@@ -95,6 +94,16 @@ function OwnQuestion({
   const questions = use(ForkQuestionsContext);
   const request = questions?.pending.find((entry) => entry.requestId === item.requestId);
   if (!questions?.ref) return children;
+  const left = request && questions.leftAs(request);
+  if (left)
+    return (
+      <View className="px-0.5">
+        <ForkQuestionLead
+          {...forkQuestionLead(item, left.answer, left.isAnswer)!}
+          expanded={false}
+        />
+      </View>
+    );
   if (!request)
     return (
       <>
@@ -103,10 +112,9 @@ function OwnQuestion({
           <ForkPullRequestCard threadRef={questions.ref} item={item} className="mb-3" />
         ) : null}
         {/* The composer already shows a reply it still holds. */}
-        {questions.attached?.requestId !== item.requestId &&
-          !questions.sending.has(item.requestId) && (
-            <UnsentReply questions={questions} requestId={item.requestId} />
-          )}
+        {questions.attached?.requestId !== item.requestId && !questions.isGone(item.requestId) && (
+          <UnsentReply questions={questions} requestId={item.requestId} />
+        )}
       </>
     );
   if (snoozedQuestionUntil(request.questions[0], questions.nowMs))
@@ -157,8 +165,8 @@ function QuestionCard({
   const question = request.questions[0]!;
   const answer = useForkQuestionAnswer(questions, request);
   const attached = questions.attached?.requestId === request.requestId;
-  const sending = questions.sending.has(request.requestId);
-  const sent = !sending ? null : questions.isHeld(request.requestId) ? "held" : "answered";
+  /** With its agent, or on the way there. */
+  const sending = questions.isDone(request.requestId);
   const stopped = request.responseCapability === "not_resumable";
   const disabled = !questions.canOperate || sending || stopped || answer.snoozing;
   const ready = !disabled && answer.ready && !(attached && questions.conflict !== null);
@@ -197,6 +205,7 @@ function QuestionCard({
           {markdown(context)}
         </View>
       ) : null}
+      <Talk questions={questions} request={request} />
       <ForkPullRequestCard threadRef={threadRef} item={item} />
       {asksForAccess(question) ? (
         <View
@@ -291,7 +300,6 @@ function QuestionCard({
               ) : (
                 <AnswerButton
                   sending={sending}
-                  sent={sent}
                   answered={answer.ready}
                   ready={ready}
                   onPress={() => answer.submit()}
@@ -388,12 +396,12 @@ export function QuestionMarkdown(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
-  /** What the page is read for, over the rest of it. */
-  readonly large?: boolean;
+  /** The size of its text. More where it is what the page is read for, less beside other things. */
+  readonly scale?: number;
 }) {
   return (
     <QuestionText
-      forkLarge={props.large === true}
+      forkScale={props.scale}
       markdown={props.value}
       environmentId={props.environmentId}
       threadId={props.threadId}
@@ -406,8 +414,6 @@ export function QuestionMarkdown(props: {
 
 export function AnswerButton(props: {
   readonly sending: boolean;
-  /** Where an answer given in the conversation is, which stays on screen while it leaves. */
-  readonly sent?: "answered" | "held" | null;
   /** Something was picked or typed. */
   readonly answered: boolean;
   readonly ready: boolean;
@@ -422,13 +428,9 @@ export function AnswerButton(props: {
       <Button
         size="compact"
         label={
-          props.sent
-            ? props.sent === "held"
-              ? gt`Waiting to send`
-              : gt`Answered`
-            : props.sending
-              ? gt`Submitting...`
-              : gt({ context: "verb, sends the answer to a question" })`Answer`
+          props.sending
+            ? gt`Submitting...`
+            : gt({ context: "verb, sends the answer to a question" })`Answer`
         }
         tone={props.answered ? "primary" : "secondary"}
         disabled={!props.ready}
@@ -450,7 +452,7 @@ export function QuestionBody(props: {
   readonly trailing?: ReactNode;
 }) {
   const gt = useGT();
-  const { question, draft, disabled } = props;
+  const { question } = props;
   return (
     <View className="gap-1 px-4 pt-3">
       <View className="flex-row items-start gap-2">
@@ -481,70 +483,91 @@ export function QuestionBody(props: {
           {gt`Select all that apply`}
         </AppText>
       ) : null}
-      {(question.forkSignInInstanceId ? [] : question.options).map((option) => {
-        const value = option.value ?? option.label.trim();
-        const selected = isPendingUserInputOptionSelected(question, draft, value);
-        const { label, description, recommended } = recommendedOption(option);
-        return (
-          <View key={value}>
-            <Pressable
-              accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
-              accessibilityState={{ checked: selected, disabled }}
-              disabled={disabled}
-              className={cn(
-                "min-h-[48px] flex-row items-start gap-3 py-2 active:opacity-60",
-                disabled && "opacity-45",
-              )}
-              onPress={() => props.onSelect(value)}
-            >
-              <View
-                className={cn(
-                  "mt-0.5 size-5 items-center justify-center border",
-                  question.multiSelect ? "rounded-md" : "rounded-full",
-                  selected ? "border-primary bg-primary" : "border-input-border",
-                )}
-              >
-                {selected ? (
-                  <SymbolView
-                    name="checkmark"
-                    size={11}
-                    weight="bold"
-                    tintColorClassName="accent-primary-foreground"
-                  />
-                ) : null}
-              </View>
-              <View className="min-w-0 flex-1 gap-0.5">
-                <View className="flex-row flex-wrap items-center gap-x-2">
-                  <AppText textRole="body" className="shrink text-foreground">
-                    {label}
-                  </AppText>
-                  {recommended ? (
-                    <View className="flex-row items-center gap-1">
-                      <SymbolView
-                        name="star.fill"
-                        size={11}
-                        tintColorClassName="accent-primary-text"
-                      />
-                      <AppText
-                        textRole="footnote"
-                        className="font-t3-medium text-primary-text"
-                      >{gt`Recommended`}</AppText>
-                    </View>
-                  ) : null}
-                </View>
-                {description ? (
-                  <AppText textRole="footnote" className="text-foreground-secondary">
-                    {description}
-                  </AppText>
-                ) : null}
-              </View>
-            </Pressable>
-            {option.preview ? props.renderPreview(option.preview, value) : null}
-          </View>
-        );
-      })}
+      <QuestionOptions {...props} />
     </View>
   );
+}
+
+/** What can be picked. A row tells only its name while there is no room for more. */
+export function QuestionOptions(props: {
+  readonly question: ThreadPendingUserInput["questions"][number];
+  readonly draft: PendingUserInputDraftAnswer | undefined;
+  readonly disabled: boolean;
+  readonly onSelect: (value: string) => void;
+  readonly renderPreview: (markdown: string, value: string) => ReactNode;
+  readonly brief?: boolean;
+  /** The picked one has a ground of its own, where no card is around them. */
+  readonly tinted?: boolean;
+}) {
+  const gt = useGT();
+  const { question, draft, disabled, brief, tinted } = props;
+  if (question.forkSignInInstanceId) return null;
+  return question.options.map((option) => {
+    const value = option.value ?? option.label.trim();
+    const selected = isPendingUserInputOptionSelected(question, draft, value);
+    const { label, description, recommended } = recommendedOption(option);
+    return (
+      <View key={value}>
+        <Pressable
+          accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
+          accessibilityState={{ checked: selected, disabled }}
+          disabled={disabled}
+          className={cn(
+            "flex-row gap-3 py-2 active:opacity-60",
+            brief ? "min-h-[44px] items-center" : "min-h-[48px] items-start",
+            tinted && "rounded-[13px] px-2",
+            tinted && selected && "bg-primary/10",
+            disabled && "opacity-45",
+          )}
+          onPress={() => props.onSelect(value)}
+        >
+          <View
+            className={cn(
+              "size-5 items-center justify-center border",
+              !brief && "mt-0.5",
+              question.multiSelect ? "rounded-md" : "rounded-full",
+              selected ? "border-primary bg-primary" : "border-input-border",
+            )}
+          >
+            {selected ? (
+              <SymbolView
+                name="checkmark"
+                size={11}
+                weight="bold"
+                tintColorClassName="accent-primary-foreground"
+              />
+            ) : null}
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <View className={cn("flex-row items-center gap-x-2", !brief && "flex-wrap")}>
+              <AppText
+                textRole="body"
+                className="shrink text-foreground"
+                {...(brief ? { numberOfLines: 1 } : {})}
+              >
+                {label}
+              </AppText>
+              {recommended ? (
+                <View className="flex-row items-center gap-1">
+                  <SymbolView name="star.fill" size={11} tintColorClassName="accent-primary-text" />
+                  <AppText
+                    textRole="footnote"
+                    className="font-t3-medium text-primary-text"
+                  >{gt`Recommended`}</AppText>
+                </View>
+              ) : null}
+            </View>
+            {description && !brief ? (
+              <AppText textRole="footnote" className="text-foreground-secondary">
+                {description}
+              </AppText>
+            ) : null}
+          </View>
+        </Pressable>
+        {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+      </View>
+    );
+  });
 }
 
 /** A reply that was still unsent when its question closed somewhere else. */
