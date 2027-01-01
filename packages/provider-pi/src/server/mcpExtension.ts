@@ -417,6 +417,15 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     },
   });
 
+  // fork: bots
+  let botInstructions = "";
+  pi.registerCommand(piMcpConfig.BOT_COMMAND, {
+    description: "Set what T3 Code tells the bot of this thread",
+    handler: async (args) => {
+      botInstructions = args.trim() === "" ? "" : String(JSON.parse(args));
+    },
+  });
+
   // Off until T3 asks, so the status exists only while background compaction is on.
   let reportsCompactionPoint = false;
   const reportCompactionPoint = (
@@ -867,7 +876,10 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       orchestration +
       "\n\n" +
       piMcpConfig.PULL_REQUEST_LINKING_INSTRUCTIONS +
-      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1" ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS : "");
+      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1"
+        ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS
+        : "") +
+      (botInstructions === "" ? "" : "\n\n" + botInstructions); // fork: bots
     const sections = event.systemPromptOptions?.sections;
     if (
       sections &&

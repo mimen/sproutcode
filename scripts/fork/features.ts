@@ -214,6 +214,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ThreadManagementService.test.ts`,
       "apps/server/stories/ForkInbox.story.ts",
       "apps/server/stories/ForkInboxTalk.story.ts",
+      "packages/provider-core/src/server/forkInboxInstructions.test.ts",
     ],
     also: [
       "packages/provider-pi/src/server/mcpExtensionSource.test.ts",
@@ -272,6 +273,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
+      "packages/provider-copilot/src/server/adapter.fork.test.ts",
+      "packages/provider-pi/src/server/mcpExtension.fork.test.ts",
     ],
     also: ["packages/provider-core/src/server/runtimeInstructions.test.ts"],
   },
