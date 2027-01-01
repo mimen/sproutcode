@@ -47,7 +47,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
           const open = unfolded.has(id);
           return (
             <View key={id}>
-              <View className="flex-row items-center">
+              <View className={cn("flex-row items-center", current === id && "bg-primary/10")}>
                 <PlaceRow place={id} label={labels[id]} today={today} current={current === id} />
                 <Pressable
                   accessibilityRole="button"
@@ -68,7 +68,13 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
               </View>
               {open
                 ? parts.map((part, index) => (
-                    <View key={part.id} className="flex-row items-center pr-14">
+                    <View
+                      key={part.id}
+                      className={cn(
+                        "flex-row items-center pr-14",
+                        current === part.id && "bg-primary/10",
+                      )}
+                    >
                       <PlaceRow
                         place={part.id}
                         label={labels[part.id]}
@@ -106,7 +112,6 @@ function PlaceRow(props: {
       className={cn(
         "min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-2 active:bg-subtle",
         branch ? "pl-14" : "pl-5",
-        props.current && "bg-primary/10",
       )}
       onPress={() => {
         inboxView.place(props.place);
