@@ -6,6 +6,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { forkInboxReturned } from "./forkInboxAtoms.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
@@ -108,6 +109,7 @@ it("keeps a refused reply when the app quits, and sends it again only when asked
   );
   await vi.advanceTimersByTimeAsync(0);
   expect(first.state().outgoing).toMatchObject([{ phase: "failed", text: "Shorter" }]);
+  expect(forkInboxReturned(first.state(), entry)).toBe("unsent");
   await first.quit();
 
   const second = await start();
@@ -115,6 +117,9 @@ it("keeps a refused reply when the app quits, and sends it again only when asked
   expect(sent).toHaveLength(1);
   const [back] = second.state().outgoing;
   expect(back).toMatchObject({ phase: "failed", text: "Shorter", editable: true });
+  // The list says so too, for whoever does not open it.
+  expect(forkInboxReturned(second.state(), entry)).toBe("unsent");
+  expect(forkInboxReturned(second.state(), { ...entry, key: "other" })).toBeNull();
   second.phone.session.retry(back!.id);
   await vi.advanceTimersByTimeAsync(0);
   expect(sent).toHaveLength(2);
