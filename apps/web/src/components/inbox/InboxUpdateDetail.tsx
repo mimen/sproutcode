@@ -215,7 +215,7 @@ export function InboxUpdateMedia(props: {
       <ul
         className={cn(
           "grid items-start gap-x-4 gap-y-6",
-          files.length > 1 && "@lg/media:grid-cols-2",
+          files.length > 1 && "@2xl/media:grid-cols-2",
         )}
       >
         {files.map((file) => (
