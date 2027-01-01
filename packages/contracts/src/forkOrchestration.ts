@@ -47,6 +47,7 @@ export { forkHerePrompt, isForkHereCommand } from "./forkBots.ts";
 /** What the fork adds to a thread, stored and in the shells clients read. */
 export const BotThreadFields = {
   botId: Schema.optional(Schema.NullOr(Schema.String)),
+  botDeprioritized: Schema.optional(Schema.Boolean),
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)),
   botReply: Schema.optional(Schema.NullOr(ForkBotReply)),
   botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)),
@@ -124,6 +125,12 @@ export const ClientCommands = [
     commandId: CommandId,
     threadId: ThreadId,
     botId: Schema.NullOr(ForkBotId),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.deprioritized.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    deprioritized: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.bot.report"),

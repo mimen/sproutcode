@@ -187,6 +187,14 @@ export function filterForkInbox<T extends ForkInboxView>(
     waiting: keep(inbox.waiting),
     updates: keep(inbox.updates),
     briefings: keep(inbox.briefings),
+    deprioritized: {
+      open: keep(inbox.deprioritized.open),
+      bots: keep(inbox.deprioritized.bots),
+      snoozed: keep(inbox.deprioritized.snoozed),
+      waiting: keep(inbox.deprioritized.waiting),
+      updates: keep(inbox.deprioritized.updates),
+      briefings: keep(inbox.deprioritized.briefings),
+    },
   };
 }
 

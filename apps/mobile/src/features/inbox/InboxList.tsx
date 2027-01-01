@@ -67,6 +67,7 @@ import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
 const FOOT_ICONS: Record<ForkInboxFoot, AppSymbolName> = {
   quiet: "newspaper",
   allQuiet: "ellipsis",
+  deprioritized: "arrow.down",
   agents: "clock",
   more: "ellipsis",
   reports: "doc.text",
@@ -149,6 +150,7 @@ export function InboxList(props: {
   const footLabels: Record<ForkInboxFoot, string> = {
     quiet: gt`Quiet updates`,
     allQuiet: gt`Show fewer`,
+    deprioritized: gt`Deprioritized`,
     agents: gt`Waiting on agents`,
     more: gt({ context: "the rest of the inbox" })`More`,
     reports: gt`Reports`,
@@ -334,7 +336,7 @@ export function InboxList(props: {
         colorClassName="accent-icon-muted"
         accessibilityLabel={gt`Loading inbox…`}
       />
-    ) : standing === "clear" ? (
+    ) : standing === "clear" && openFoot.size === 0 ? (
       <>
         <SymbolView
           name="checkmark"

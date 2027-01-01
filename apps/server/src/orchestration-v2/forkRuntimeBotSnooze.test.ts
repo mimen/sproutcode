@@ -167,6 +167,39 @@ it.layer(layerTest)("snoozing a bot's logged ask", (it) => {
       assert.deepEqual(yield* state, { asks: 0, wakes: [], queued: [] });
       yield* report("empty-again", []);
       assert.deepEqual(yield* state, { asks: 0, wakes: [], queued: [] });
+
+      // Deprioritized state persists through projection rebuild and clears on restore or bot detach.
+      yield* orchestrator.dispatch({
+        type: "thread.bot.deprioritized.set",
+        commandId: CommandId.make("bot-deprioritize-on"),
+        threadId,
+        deprioritized: true,
+      });
+      assert.equal((yield* orchestrator.getThreadShell(threadId))?.botDeprioritized, true);
+      assert.isTrue((yield* maintenance.rebuild).valid);
+      assert.equal((yield* orchestrator.getThreadShell(threadId))?.botDeprioritized, true);
+
+      yield* orchestrator.dispatch({
+        type: "thread.bot.deprioritized.set",
+        commandId: CommandId.make("bot-deprioritize-off"),
+        threadId,
+        deprioritized: false,
+      });
+      assert.equal((yield* orchestrator.getThreadShell(threadId))?.botDeprioritized, undefined);
+
+      yield* orchestrator.dispatch({
+        type: "thread.bot.deprioritized.set",
+        commandId: CommandId.make("bot-deprioritize-again"),
+        threadId,
+        deprioritized: true,
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.bot.set",
+        commandId: CommandId.make("bot-clear-detaches-deprioritized"),
+        threadId,
+        botId: null,
+      });
+      assert.equal((yield* orchestrator.getThreadShell(threadId))?.botDeprioritized, undefined);
     }),
   );
 });

@@ -339,6 +339,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     reorderPin: threadCommand("reorder-pin", reorderPinnedThread),
     setAutoSettle: threadCommand("set-auto-settle", setThreadAutoSettle),
     setBot: threadCommand("set-bot", Fork.setThreadBot), // fork: bots
+    setBotDeprioritized: threadCommand("set-bot-deprioritized", Fork.setThreadBotDeprioritized), // fork: bots
     editOwner: threadCommand("edit-owner", Fork.editThreadOwner), // fork: collab
     snoozeBotItem: threadCommand("snooze-bot-item", Fork.snoozeThreadBotItem), // fork: bots
     snoozeUserInput: threadCommand("snooze-user-input", Fork.snoozeThreadUserInput), // fork: inbox
@@ -551,15 +552,9 @@ export function createThreadEnvironmentAtoms<R, E>(
       "snooze",
     ),
     setAutoSettle: optimistic.wrap(commands.setAutoSettle, ThreadShellUpdates.setAutoSettle),
-    setBot: optimistic.wrap(commands.setBot, (input) => (thread) => ({
-      ...thread,
-      botId: input.botId,
-    })), // fork: bots
-    // fork: collab
-    editOwner: optimistic.wrap(commands.editOwner, (input) => (thread) => ({
-      ...thread,
-      ...Fork.editForkOwners(thread, input),
-    })),
+    setBot: optimistic.wrap(commands.setBot, Fork.optimisticSetBot), // fork: bots
+    setBotDeprioritized: optimistic.wrap(commands.setBotDeprioritized, Fork.optimisticBotPriority), // fork: bots
+    editOwner: optimistic.wrap(commands.editOwner, Fork.optimisticEditOwner), // fork: collab
     pin: optimistic.wrap(commands.pin, ThreadShellUpdates.pin),
     unpin: optimistic.wrap(commands.unpin, () => ThreadShellUpdates.unpin),
     reorderPin: optimistic.wrap(commands.reorderPin, ThreadShellUpdates.reorderPin),

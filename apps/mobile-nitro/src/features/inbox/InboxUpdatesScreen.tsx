@@ -45,7 +45,11 @@ export function InboxUpdatesScreen() {
   const errors = useAtomValue(inboxSession.stateAtom, (state) => state.errors);
   const { navigation } = useInboxNavigation();
   const [marked, setMarked] = useState<ForkInboxLess | null>(null);
-  const { unread, less, rows } = forkInboxUpdatesPage(inbox.updates, only ?? null, marked);
+  const { unread, less, rows } = forkInboxUpdatesPage(
+    only ? [...inbox.updates, ...inbox.deprioritized.updates] : inbox.updates,
+    only ?? null,
+    marked,
+  );
   /** Every way to clear updates but "less", which leaves its row here to say more. */
   const clear = (done: readonly ForkInboxUpdateEntry[], send: () => void) => {
     send();

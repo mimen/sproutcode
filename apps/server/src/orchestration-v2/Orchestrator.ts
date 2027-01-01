@@ -187,7 +187,6 @@ import * as Stream from "effect/Stream";
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import * as Fork from "./ForkOrchestrator.ts"; // fork: bots, inbox, collab
 import { checkedBotReport } from "./ForkTaskGate.ts"; // fork: inbox
-import { applyForkBotThreadCommand, isForkBotThreadCommand } from "./forkBotThreadCommands.ts"; // fork: bots
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { openQuestionsText, remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
@@ -5973,13 +5972,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.tag.set"
           | "thread.group.set"
           | "thread.tool-overrides.set"
-          | "thread.bot.set" // fork: bots
-          | "thread.bot.report" // fork: bots
-          | "thread.bot.item.snooze" // fork: bots
-          | "thread.bot.inbox" // fork: bots
-          | "thread.owner.set" // fork: bots
-          | "thread.owner.edit" // fork: collab
-          | "thread.bot.reply" // fork: bots
+          | Fork.ForkBotThreadCommandType // fork: bots, collab
           | "thread.active.reorder"
           | "thread.mark-unread"
           | "thread.metadata.update"
@@ -6758,9 +6751,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           )
         : undefined;
     const updatedThread: OrchestrationV2AppThread = (() => {
-      if (isForkBotThreadCommand(command)) {
+      if (Fork.isForkBotThreadCommand(command)) {
         // fork: bots
-        return applyForkBotThreadCommand(thread, command, report, now);
+        return Fork.applyForkBotThreadCommand(thread, command, report, now);
       }
       switch (command.type) {
         case "thread.archive":
@@ -7432,6 +7425,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )
       return;
     const eventType = (() => {
+      if (Fork.isForkBotThreadCommand(command)) return "thread.bot-set" as const; // fork: bots, collab
       switch (command.type) {
         case "thread.archive":
           return "thread.archived" as const;
@@ -7462,14 +7456,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.tags-updated" as const;
         case "thread.tool-overrides.set":
           return "thread.tool-overrides-updated" as const;
-        case "thread.bot.set": // fork: bots
-        case "thread.bot.report": // fork: bots
-        case "thread.bot.item.snooze": // fork: bots
-        case "thread.bot.inbox": // fork: bots
-        case "thread.owner.set": // fork: bots
-        case "thread.owner.edit": // fork: collab
-        case "thread.bot.reply": // fork: bots
-          return "thread.bot-set" as const;
         case "thread.mark-unread":
           return "thread.marked-unread" as const;
         case "thread.workspace.move":
@@ -20435,6 +20421,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       | undefined;
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
     const startsQueuedRun = yield* Ref.make(false);
+    // fork: bots, collab
+    if (Fork.isForkBotThreadCommand(command)) {
+      yield* dispatchThreadMutation(command, events, effects);
+      return { events: yield* Ref.get(events), effects: yield* Ref.get(effects) };
+    }
     switch (command.type) {
       case "thread.create": {
         yield* dispatchThreadCreate(command, events, launcher);
@@ -20696,13 +20687,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.tag.set":
       case "thread.group.set":
       case "thread.tool-overrides.set":
-      case "thread.bot.set": // fork: bots
-      case "thread.bot.report": // fork: bots
-      case "thread.bot.item.snooze": // fork: bots
-      case "thread.bot.inbox": // fork: bots
-      case "thread.owner.set": // fork: bots
-      case "thread.owner.edit": // fork: collab
-      case "thread.bot.reply": // fork: bots
       case "thread.mark-unread":
       case "thread.pull-request.merge-settlement":
       case "thread.pull-request.link":

@@ -13,6 +13,8 @@ export type ForkBotMenuId =
   | "bot:make"
   | "bot:here"
   | "bot:here-group"
+  | "bot:deprioritize"
+  | "bot:reprioritize"
   | `bot:set:${string}`
   | "bot-threads"
   | `bot-thread:${string}`
@@ -21,6 +23,7 @@ export type ForkBotMenuId =
 
 export interface ForkBotMenuState {
   readonly current: string | null;
+  readonly deprioritized?: boolean;
   readonly hereDisabled?: boolean;
   /** Null until the environment answers, or when it cannot list bots. */
   readonly list: ForkBotsListResult | null;
@@ -59,6 +62,17 @@ function forkBotMenuItems(
             id: "bot:here-group" as const,
             label: resolve(msg("Start /here with group…")),
             icon: "list-tree",
+          },
+        ]
+      : []),
+    ...(state.current
+      ? [
+          {
+            id: (state.deprioritized ? "bot:reprioritize" : "bot:deprioritize") as ForkBotMenuId,
+            label: state.deprioritized
+              ? resolve(msg("Restore bot priority"))
+              : resolve(msg("Deprioritize bot")),
+            icon: state.deprioritized ? "refresh-cw" : "archive",
           },
         ]
       : []),
@@ -167,6 +181,7 @@ export function withForkBotItems(
 
 export type ForkBotMenuAction =
   | { readonly kind: "set"; readonly botId: null }
+  | { readonly kind: "deprioritized"; readonly deprioritized: boolean }
   | { readonly kind: "make" }
   | { readonly kind: "here"; readonly group: boolean }
   /** Opens a thread this bot owns. */
@@ -181,6 +196,10 @@ export function forkBotMenuAction(
 ): ForkBotMenuAction | undefined {
   if (id === "bot:here" || id === "bot:here-group")
     return current ? { kind: "here", group: id === "bot:here-group" } : { kind: "ignore" };
+  if (id === "bot:deprioritize" || id === "bot:reprioritize")
+    return current
+      ? { kind: "deprioritized", deprioritized: id === "bot:deprioritize" }
+      : { kind: "ignore" };
   if (id === "bot:make") return { kind: "make" };
   if (id.startsWith("bot-thread:"))
     return { kind: "open", threadId: id.slice("bot-thread:".length) };

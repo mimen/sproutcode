@@ -164,6 +164,7 @@ export function useInboxEntryMenu(input: {
         thread: {
           loaded: thread !== null,
           isBotThread: thread?.botId != null,
+          isBotDeprioritized: thread?.botDeprioritized === true,
           isHandedOff: Boolean(target.startedThreadId),
           canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
           isPoppedOut: wasPoppedOut,
@@ -274,7 +275,9 @@ export function useInboxEntryMenu(input: {
         markThreadUnread(threadRef);
         return;
       case "bot:here":
-        await handleForkBotMenu(threadRef, thread, "bot:here");
+      case "bot:deprioritize":
+      case "bot:reprioritize":
+        await handleForkBotMenu(threadRef, thread, action);
         return;
       case "copy-thread":
         void copyThreadReference(

@@ -22,6 +22,7 @@ import {
 export type ForkInboxFoot =
   | "quiet"
   | "allQuiet"
+  | "deprioritized"
   | "agents"
   | "more"
   | "reports"
@@ -104,6 +105,15 @@ export function forkInboxPhoneRows(
     return [{ type: "foot", id, count, open, nested }, ...(open ? rows() : [])];
   };
   const quiet = placed.quiet.map(updateRow);
+  const deprioritizedEntries = [
+    ...inbox.deprioritized.open,
+    ...inbox.deprioritized.bots,
+    ...inbox.deprioritized.waiting,
+  ];
+  const deprioritizedCount =
+    deprioritizedEntries.length +
+    inbox.deprioritized.updates.length +
+    inbox.deprioritized.briefings.length;
   const end: readonly ForkInboxPhoneRow[] = searching
     ? [...quiet, ...reports.map(reportRow)]
     : [
@@ -114,6 +124,11 @@ export function forkInboxPhoneRows(
             ...foot("allQuiet", Math.max(0, rest), () => []),
           ];
         }),
+        ...foot("deprioritized", deprioritizedCount, () => [
+          ...deprioritizedEntries.map(entryRow),
+          ...inbox.deprioritized.updates.map(updateRow),
+          ...inbox.deprioritized.briefings.map(reportRow),
+        ]),
         ...foot("agents", placed.waiting.length + inbox.bots.length, () => [
           ...placed.waiting.map(updateRow),
           ...inbox.bots.map(entryRow),

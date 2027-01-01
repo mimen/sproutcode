@@ -20,6 +20,8 @@ export type InboxEntryMenuActionId =
   | "unsettle"
   | "mark-unread"
   | "bot:here"
+  | "bot:deprioritize"
+  | "bot:reprioritize"
   | "copy-thread"
   | "copy"
   | "copy-thread-id"
@@ -42,6 +44,7 @@ export interface InboxEntryMenuState {
   readonly thread: {
     readonly loaded: boolean;
     readonly isBotThread: boolean;
+    readonly isBotDeprioritized?: boolean;
     readonly isHandedOff: boolean;
     readonly canPopout: boolean;
     readonly isPoppedOut: boolean;
@@ -173,11 +176,20 @@ export function buildInboxEntryMenuItems(
     });
   }
   if (thread.loaded && thread.isBotThread && !thread.isHandedOff) {
-    threadActions.push({
-      id: "bot:here",
-      label: resolve(msg("Start /here")),
-      disabled: !canOperate,
-    });
+    threadActions.push(
+      {
+        id: "bot:here",
+        label: resolve(msg("Start /here")),
+        disabled: !canOperate,
+      },
+      {
+        id: thread.isBotDeprioritized ? "bot:reprioritize" : "bot:deprioritize",
+        label: thread.isBotDeprioritized
+          ? resolve(msg("Restore bot priority"))
+          : resolve(msg("Deprioritize bot")),
+        disabled: !canOperate,
+      },
+    );
   }
 
   const copyItems: ContextMenuItem<InboxEntryMenuActionId>[] = [];

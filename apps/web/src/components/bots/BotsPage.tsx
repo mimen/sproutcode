@@ -3,7 +3,9 @@ import {
   type BotInboxCount,
   botDirectory,
   botDirectoryRows,
+  countInboxByThread,
   forkBotSessionTargets,
+  splitDeprioritizedBots,
 } from "@t3tools/client-runtime/state/fork-bots-section";
 import {
   type RunningGroup,
@@ -11,11 +13,18 @@ import {
   runningStartedAt,
 } from "@t3tools/client-runtime/state/fork-running";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { ForkBot } from "@t3tools/contracts/forkBots";
+import { forkBotItemDueMs, type ForkBot } from "@t3tools/contracts/forkBots";
 import { textDirection } from "@t3tools/shared/textDirection";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
-import { BotIcon, EllipsisIcon, SearchIcon } from "lucide-react";
+import {
+  BellIcon,
+  BellOffIcon,
+  BotIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  SearchIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { isElectron } from "~/env";
@@ -26,8 +35,10 @@ import {
   confirmForkBotSessions,
   useForkBotNextRuns,
   useForkBotsLookup,
+  useSetForkBotDeprioritized,
   useStartForkBotSessions,
 } from "../../state/forkBots";
+import { useForkInbox } from "../../state/forkInbox";
 import { useBotThreads, useRunningGroups } from "../../state/forkRunning";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { ForkBotIcon } from "../ForkBotIcon";
@@ -249,38 +260,64 @@ function BotRow(props: {
   /** Agents running under it, itself aside. */
   readonly under: number;
   readonly inbox: BotInboxCount | undefined;
+  readonly onToggleDeprioritized: (thread: Thread) => void;
 }) {
   const gt = useGT();
   const { status, under } = props;
-  const awake = status !== null || under > 0;
+  const deprioritized = props.thread.botDeprioritized === true;
+  const awake = !deprioritized && (status !== null || under > 0);
   return (
-    <ThreadLink thread={props.thread} className="h-7.5 flex-1 gap-1.5 text-sm">
-      <ForkBotIcon bot={props.bot} className={cn(!awake && "opacity-55")} />
-      <span className={cn("min-w-0 truncate", !awake && "text-muted-foreground")}>
-        {props.name}
-      </span>
-      {status ? (
-        <span
-          role="img"
-          aria-label={status.label}
-          className={cn("inline-flex shrink-0", status.className)}
-        >
-          <TopStatusIcon icon={status.icon} />
+    <div className="group flex min-w-0 flex-1 items-center gap-0.5">
+      <ThreadLink thread={props.thread} className="h-7.5 flex-1 gap-1.5 text-sm">
+        <ForkBotIcon bot={props.bot} className={cn(!awake && "opacity-55")} />
+        <span className={cn("min-w-0 truncate", !awake && "text-muted-foreground")}>
+          {props.name}
         </span>
-      ) : null}
-      {under > 0 ? (
-        <span
-          role="img"
-          aria-label={gt`${{ count: under }} running under it`}
-          className="shrink-0 text-xs font-medium tabular-nums text-info-foreground"
-        >
-          {under}
+        {status ? (
+          <span
+            role="img"
+            aria-label={status.label}
+            className={cn("inline-flex shrink-0", status.className)}
+          >
+            <TopStatusIcon icon={status.icon} />
+          </span>
+        ) : null}
+        {under > 0 ? (
+          <span
+            role="img"
+            aria-label={gt`${{ count: under }} running under it`}
+            className="shrink-0 text-xs font-medium tabular-nums text-info-foreground"
+          >
+            {under}
+          </span>
+        ) : null}
+        <span className="ms-auto flex shrink-0">
+          {props.inbox ? <BotInboxBadge {...props.inbox} /> : null}
         </span>
-      ) : null}
-      <span className="ms-auto flex shrink-0">
-        {props.inbox ? <BotInboxBadge {...props.inbox} /> : null}
+      </ThreadLink>
+      <span
+        className={cn(
+          "shrink-0 transition-opacity",
+          deprioritized
+            ? "opacity-80 hover:opacity-100"
+            : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100",
+        )}
+      >
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={
+            deprioritized
+              ? gt`Restore priority for ${{ name: props.name }}`
+              : gt`Deprioritize ${{ name: props.name }}`
+          }
+          title={deprioritized ? gt`Restore bot priority` : gt`Deprioritize bot`}
+          onClick={() => props.onToggleDeprioritized(props.thread)}
+        >
+          {deprioritized ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+        </Button>
       </span>
-    </ThreadLink>
+    </div>
   );
 }
 
@@ -327,24 +364,47 @@ export function BotsPage() {
   const gt = useGT();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
+  const [deprioritizedOpen, setDeprioritizedOpen] = useState(false);
   const bots = forkBotSessionTargets(useBotThreads());
+  const { active: activeBots, deprioritized: deprioritizedBots } = splitDeprioritizedBots(bots);
   const lookup = useForkBotsLookup(bots);
   const inbox = useForkInboxCounts();
+  const fullInbox = useForkInbox();
+  const deprioritizedInbox = countInboxByThread(
+    fullInbox.deprioritized.open.map(({ environmentId, threadId, due }) => ({
+      environmentId,
+      threadId,
+      due: due ? forkBotItemDueMs(due) : null,
+    })),
+    fullInbox.nowMs,
+  );
+  const setDeprioritized = useSetForkBotDeprioritized();
   const statusOf = useBotStatus();
   const under = new Map(
     useRunningGroups().map((group) => [keyOf(group.root), group.agents.length]),
   );
   const nameOf = (thread: Thread) => lookup(thread)?.name ?? thread.title;
-  const departments = botDirectory(bots, lookup, query);
-  const first = query.trim() ? departments[0]?.members[0] : undefined;
-  const row = (thread: Thread) => (
+  const departments = botDirectory(activeBots, lookup, query);
+  const deprioritizedMatches = botDirectory(deprioritizedBots, lookup, query)
+    .flatMap(({ members }) => members)
+    .toSorted((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  const searching = query.trim() !== "";
+  const showDeprioritized = searching || deprioritizedOpen;
+  const first = searching ? (departments[0]?.members[0] ?? deprioritizedMatches[0]) : undefined;
+  const toggleDeprioritized = (thread: Thread) =>
+    void setDeprioritized(
+      scopeThreadRef(thread.environmentId, thread.id),
+      !thread.botDeprioritized,
+    );
+  const row = (thread: Thread, counts: ReadonlyMap<string, BotInboxCount> = inbox) => (
     <BotRow
       thread={thread}
       bot={lookup(thread)}
       name={nameOf(thread)}
       status={statusOf(thread)}
       under={under.get(keyOf(thread)) ?? 0}
-      inbox={inbox.get(keyOf(thread))}
+      inbox={counts.get(keyOf(thread))}
+      onToggleDeprioritized={toggleDeprioritized}
     />
   );
   return (
@@ -374,36 +434,72 @@ export function BotsPage() {
               }}
             />
           </span>
-          <OptionsMenu bots={bots} />
+          <OptionsMenu bots={activeBots} />
         </WorkspacePageHeader>
         <div className="flex min-h-0 flex-1 max-md:flex-col max-md:overflow-y-auto">
           <Activity bots={bots} nameOf={nameOf} statusOf={statusOf} lookup={lookup} />
           <div className="min-w-0 flex-1 overflow-y-auto px-4 py-3 max-md:overflow-visible">
-            {departments.length === 0 ? (
+            {departments.length === 0 && deprioritizedMatches.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 <T>No matching bots</T>
               </p>
             ) : (
-              <div className="columns-[12.5rem] gap-4">
-                {departments
-                  .toSorted((a, b) => b.members.length - a.members.length)
-                  .map(({ name, members }) => (
-                    <section key={name} className="mb-5 break-inside-avoid">
-                      <DepartmentHeading name={name} members={members} inbox={inbox} />
-                      {botDirectoryRows(members, lookup).map(({ thread, children }) => (
-                        <div key={keyOf(thread)}>
-                          <div className="flex">{row(thread)}</div>
-                          {children.map((child, index) => (
-                            <div key={keyOf(child)} className="relative flex ps-5">
-                              <Rail last={index === children.length - 1} />
-                              {row(child)}
+              <>
+                {departments.length > 0 ? (
+                  <div className="columns-[12.5rem] gap-4">
+                    {departments
+                      .toSorted((a, b) => b.members.length - a.members.length)
+                      .map(({ name, members }) => (
+                        <section key={name} className="mb-5 break-inside-avoid">
+                          <DepartmentHeading name={name} members={members} inbox={inbox} />
+                          {botDirectoryRows(members, lookup).map(({ thread, children }) => (
+                            <div key={keyOf(thread)}>
+                              <div className="flex">{row(thread)}</div>
+                              {children.map((child, index) => (
+                                <div key={keyOf(child)} className="relative flex ps-5">
+                                  <Rail last={index === children.length - 1} />
+                                  {row(child)}
+                                </div>
+                              ))}
                             </div>
                           ))}
-                        </div>
+                        </section>
                       ))}
-                    </section>
-                  ))}
-              </div>
+                  </div>
+                ) : null}
+                {deprioritizedMatches.length > 0 ? (
+                  <section
+                    data-testid="bots-deprioritized-section"
+                    className={cn(departments.length > 0 && "mt-4 border-t pt-3")}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={showDeprioritized}
+                      onClick={() => setDeprioritizedOpen((open) => !open)}
+                      className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    >
+                      <ChevronRightIcon
+                        aria-hidden
+                        className={cn("size-3.5 shrink-0", showDeprioritized && "rotate-90")}
+                      />
+                      <BellOffIcon aria-hidden className="size-3.5 shrink-0" />
+                      <span>{gt`Deprioritized`}</span>
+                      <span className="font-normal tabular-nums text-muted-foreground">
+                        {deprioritizedMatches.length}
+                      </span>
+                    </button>
+                    {showDeprioritized ? (
+                      <div className="mt-1 columns-[12.5rem] gap-4">
+                        {deprioritizedMatches.map((thread) => (
+                          <div key={keyOf(thread)} className="flex break-inside-avoid">
+                            {row(thread, deprioritizedInbox)}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </section>
+                ) : null}
+              </>
             )}
           </div>
         </div>

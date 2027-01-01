@@ -24,10 +24,13 @@ const keyOf = (thread: EnvironmentThreadShell) =>
 /** Messaging a bot lists it like any thread, until its chat is settled. The rest are on the Bots page. */
 const listed = (threads: Threads) =>
   threads.filter((thread) => !thread.botId || isForkBotChatting(thread));
-/** A bot stopped on the user shows in Needs you whether or not they ever messaged it. */
+/** A bot stopped on the user shows in Needs you whether or not they ever messaged it, unless deprioritized. */
 const listedOrWaiting = (threads: Threads, heldRow: HeldRow) => {
   const needsYou = listsInNeedsYou(heldRow);
-  return threads.filter((thread) => !thread.botId || isForkBotChatting(thread) || needsYou(thread));
+  return threads.filter(
+    (thread) =>
+      !thread.botId || isForkBotChatting(thread) || (!thread.botDeprioritized && needsYou(thread)),
+  );
 };
 
 /** Upstream has no Needs you, so it keeps a row renamed there among the open threads. */

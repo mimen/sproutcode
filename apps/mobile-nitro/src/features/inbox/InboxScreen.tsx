@@ -139,7 +139,7 @@ export function InboxScreen() {
   const nothing =
     standing === "loading" ? (
       <ActivityIndicator />
-    ) : standing === "clear" ? (
+    ) : standing === "clear" && openAsides.size === 0 ? (
       <>
         <Icon name="checkmark" size={26} color={theme.online} />
         <Text fontSize={20} fontWeight="medium" color={theme.foreground}>
@@ -362,7 +362,9 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
                 ? m(msg("Waiting on agents"))
                 : line.id === "snoozed"
                   ? m(msg({ context: "sidebar section" })`Snoozed`)
-                  : m(msg("Waiting on others"))
+                  : line.id === "deprioritized"
+                    ? m(msg("Deprioritized"))
+                    : m(msg("Waiting on others"))
             }
             count={line.count}
             icon={line.open ? "chevron.down" : "chevron.right"}
