@@ -50,6 +50,8 @@ export function InboxReplyBox(props: {
   readonly target?: ReactNode;
   /** The height of the box's own row, for what has to fit over it. */
   readonly rowHeight?: SharedValue<number | null>;
+  /** More is asked after this, so the arrow goes on, under this name, and the keyboard stays. */
+  readonly next?: string | undefined;
 }) {
   const gt = useGT();
   const { thread, draftKey } = props;
@@ -104,9 +106,10 @@ export function InboxReplyBox(props: {
         bar: props.target ?? null,
         send: async () => {
           // `Keyboard.dismiss` does not reach the native editor.
-          editor.current?.blur();
+          if (props.next === undefined) editor.current?.blur();
           props.onSend();
         },
+        next: props.next,
       }}
     />
   );

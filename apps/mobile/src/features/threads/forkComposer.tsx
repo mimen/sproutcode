@@ -13,6 +13,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
+import type { ComposerSendPresentation } from "./composerSendPresentation";
 
 export function ForkQuestionsButton(props: {
   /** The way to what the thread asks. It stays beside a draft, and one row has no room for more. */
@@ -108,6 +109,21 @@ export function ForkOneShotToggle(props: {
     </View>
   );
 }
+
+/** fork: inbox. The arrow points on while another question follows. */
+export const forkSendAs = (reply: { readonly next?: string | undefined } | undefined) =>
+  reply?.next === undefined
+    ? {}
+    : {
+        accessibilityLabel: reply.next,
+        presentation: {
+          label: reply.next,
+          icon: "arrow.right",
+          action: null,
+          alternate: null,
+          offersFollowUpChoice: false,
+        } satisfies ComposerSendPresentation,
+      };
 
 /** fork: inbox. Sends the composer's draft as the answer to the question it is attached to. */
 export async function sendForkReply(

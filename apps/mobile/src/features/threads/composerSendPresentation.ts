@@ -12,6 +12,7 @@ export interface ComposerSendPresentation {
   readonly label: string;
   readonly icon:
     | "arrow.up"
+    | "arrow.right" // fork: inbox
     | "tray.and.arrow.up"
     | "checkmark"
     | "list.number"

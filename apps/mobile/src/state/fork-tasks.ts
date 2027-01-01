@@ -16,6 +16,11 @@ import {
   type ForkTaskWords,
   readForkTaskDraft,
 } from "@t3tools/client-runtime/state/fork-task-answer";
+import {
+  forkGroupAfterWords,
+  type ForkGroupDraft,
+  forkGroupUndone,
+} from "@t3tools/client-runtime/state/fork-question-group";
 import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ForkTaskBlock, ForkTaskPlanError } from "@t3tools/contracts/forkTaskPlan";
@@ -119,6 +124,16 @@ export function forkTaskCard(task: ForkTaskEntry, m: M, bot = "") {
   };
 }
 
+/**
+ * Words from before the app last closed are only with the composer's drafts, which do not say what
+ * question they answered. Once the card holds anything, that is where its words are.
+ */
+export function adoptTaskWords(task: ForkTaskEntry, m: M) {
+  const { ref, asked, requestKey } = forkTaskCard(task, m);
+  if (!appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[requestKey])
+    adoptSavedReply(ref, asked.request);
+}
+
 /** As long as its bot is not told, which is how long an undo brings everything back. */
 const UNDO_MS = 10_000;
 const leaving = new Map<string, ReturnType<typeof setTimeout>>();
@@ -136,9 +151,8 @@ async function sendCard(
   m: M,
   toAction: typeof forkTaskAnswer | typeof forkTaskCardChecked,
 ): Promise<ForkTaskFailure | "nothing" | null> {
-  const { ref, asked, requestKey, draftKey } = forkTaskCard(task, m);
-  // Words from before the app last closed are only with the composer's drafts so far.
-  adoptSavedReply(ref, asked.request);
+  const { asked, requestKey, draftKey } = forkTaskCard(task, m);
+  adoptTaskWords(task, m);
   const stored = appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[requestKey] ?? {};
   const draft = readForkTaskDraft(asked, stored);
   const files = uploadedFiles(draftKey, task.environmentId);
@@ -147,13 +161,15 @@ async function sendCard(
   const sent = getComposerDraftSnapshot(draftKey).attachments.map(({ id }) => id);
   const failure = await endForkTask(task, action);
   if (failure) return failure;
-  const forget = () =>
-    appAtomRegistry.update(userInputDraftsByRequestKeyAtom, ({ [requestKey]: _, ...rest }) => rest);
+  const keep = (left: ForkGroupDraft) =>
+    appAtomRegistry.update(userInputDraftsByRequestKeyAtom, ({ [requestKey]: _, ...rest }) =>
+      Object.keys(left).length > 0 ? { ...rest, [requestKey]: left } : rest,
+    );
   const stays = action.type === "reply";
   // The task stays open, where the same words must not go out twice. Undo brings them back.
   if (stays) {
     setComposerDraftText(draftKey, "");
-    forget();
+    keep(forkGroupAfterWords(asked.group, stored));
   }
   clearTimeout(leaving.get(draftKey));
   leaving.set(
@@ -164,7 +180,7 @@ async function sendCard(
       // By then the user can be writing the next thing on a task that is still open.
       if (stays) return sent.forEach((id) => removeComposerDraftAttachment(draftKey, id));
       clearComposerDraft(draftKey);
-      forget();
+      keep({});
     }, UNDO_MS),
   );
   return null;
@@ -189,9 +205,11 @@ export async function undoForkTask(task: ForkTaskEntry) {
   if (action.type !== "undo") return;
   const m = await getMessages();
   const { requestKey } = forkTaskCard(task, m);
-  // Anything still on the card wins.
   appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (drafts) => ({
     ...drafts,
-    [requestKey]: drafts[requestKey] ?? forkTaskSentDraft(task, forkTaskWords(m, "").done),
+    [requestKey]: forkGroupUndone(
+      drafts[requestKey],
+      forkTaskSentDraft(task, forkTaskWords(m, "").done),
+    ),
   }));
 }

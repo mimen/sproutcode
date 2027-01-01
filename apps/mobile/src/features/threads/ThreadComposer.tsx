@@ -44,7 +44,7 @@ import {
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
-import { ForkQuestionsButton, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
+import { ForkQuestionsButton, forkSendAs, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -181,6 +181,8 @@ export interface ThreadComposerProps {
     readonly send: () => Promise<void>;
     /** Leaves the bot on the model it runs on. */
     readonly hidesModel?: boolean;
+    /** Goes on to another question instead of sending, under this name. */
+    readonly next?: string | undefined;
   };
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
@@ -1457,6 +1459,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
+                    {...forkSendAs(props.forkReply)} // fork: inbox
                     disabled={!canTapSend}
                     onSend={submitDraft}
                   />

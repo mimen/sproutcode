@@ -1,8 +1,7 @@
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskDayLabel } from "@t3tools/client-runtime/state/fork-task-text";
-import { forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
-import { useGT, useLocale } from "gt-react-native";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
@@ -12,6 +11,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { forkTaskCard } from "../../state/fork-tasks";
 import { useWorkspaceRoot } from "../inbox/useInboxQuestion";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
@@ -311,8 +311,10 @@ export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: strin
   const { task } = about;
   const gt = useGT();
   const { workspaceRoot } = useWorkspaceRoot(task);
-  // The likely outcome comes first, and what its bot wants to know with it.
-  const find = forkTaskOutcomes(task, "")[0]?.fields ?? [];
+  const { group } = forkTaskCard(task, useMessages()).asked;
+  // Needed while they talk, before there is an outcome to pick. The likely one comes first.
+  const likely = group.first.card.options[0]!.label;
+  const find = task.kind === "conversation" ? group.followsOf(likely) : [];
   return (
     <>
       <View className="gap-2 px-1 pb-4">
@@ -333,13 +335,13 @@ export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: strin
           <AppText accessibilityRole="header" textRole="footnote" className="font-t3-medium">
             {gt`Find out`}
           </AppText>
-          {find.map(({ id, label }) => (
-            <View key={id} className="flex-row gap-2.5">
+          {find.map(({ key, card }) => (
+            <View key={key} className="flex-row gap-2.5">
               <AppText textRole="body" className="text-foreground-muted">
                 •
               </AppText>
               <AppText selectable textRole="body" className="min-w-0 flex-1">
-                {label}
+                {card.question}
               </AppText>
             </View>
           ))}

@@ -296,6 +296,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.ts` | new-thread-notify: fork-owned. A new top-level thread with no bot queues `New thread: <id> · <title>` to the thread named by `forkNewThreadNotifyThreadId`, once per thread |
 | `apps/server/src/orchestration-v2/ForkNewThreadReactor.test.ts` | new-thread-notify: fork-owned. Which threads are announced, and that a replayed event log sends nothing more |
 | `apps/mobile/src/components/ComposerSurface.tsx` | inbox: the glass behind the composer starts anew when the phone turns dark or light. Taller glass, as under a reply's bar, otherwise keeps its old look. Drop it once expo-glass-effect redraws by itself |
+| `apps/mobile/src/features/threads/composerSendPresentation.ts` | inbox: the arrow can point on, while another question follows |
 | `apps/mobile/src/features/threads/ThreadComposer.tsx` | questions-button: shows question and squeeze shortcuts beside attach; inbox: `forkReply` makes the draft an answer to a question, and `forkAsks` is the open request over the editor and the way to all of them; settle-command: runs `/settle` |
 | `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx` | one-shot: draws `ForkOneShotToggle` and adds its record to the first message |
 | `apps/mobile/src/features/threads/ThreadInlineFilePreview.tsx` | audio-seek: the progress bar is `ForkAudioSeek`, draggable to seek |
