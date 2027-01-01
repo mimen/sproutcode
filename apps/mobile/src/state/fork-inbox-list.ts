@@ -96,6 +96,7 @@ const commands: Parameters<typeof createForkInboxPhone>[0]["commands"] = {
       for (const id of closes) clearComposerDraft(inboxMessageDraftKey(id));
   },
   creationSource: "mobile",
+  undoesReplies: true,
 };
 
 const phone = createForkInboxPhone({

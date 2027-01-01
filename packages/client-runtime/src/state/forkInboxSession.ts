@@ -94,6 +94,8 @@ export interface ForkInboxSubmission<Job> {
   readonly submitted?: ForkInboxSubmitted | undefined;
   /** It can no longer be undone, and is kept here from now on rather than where it was typed. */
   readonly onLeave?: (() => void) | undefined;
+  /** It was taken back before it left, so what it was typed in gets it back. */
+  readonly onUndo?: (() => void) | undefined;
   /** Resolves once the list was read again after the attempt. Past `sendBy`, it must not leave. */
   readonly dispatch: (sendBy?: number) => Promise<ForkInboxOutcome>;
   /**
@@ -459,6 +461,7 @@ export function createForkInboxSession<Job = never>(options: {
   const takeBack = (id: string, entry: Waiting<Job>) => {
     if (entry.timer !== null) clearTimeout(entry.timer);
     waiting.delete(id);
+    entry.submission.onUndo?.();
     publish();
     reopen(entry.submission.closes, null, entry.submission.undoTo);
   };
@@ -528,6 +531,7 @@ export function createForkInboxSession<Job = never>(options: {
       const entry = waiting.get(id);
       if (!entry?.submission.message || !isEditable(entry)) return null;
       waiting.delete(id);
+      entry.submission.onUndo?.();
       publish();
       return entry.submission.message.text;
     },

@@ -15,7 +15,7 @@ import { useProject, useThreadShell } from "../../state/entities";
 import { uploadedFiles } from "../../state/fork-answer-files";
 import { inboxActions } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
 import { useInboxExchange } from "./InboxTalk";
 import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 
@@ -99,9 +99,9 @@ export function useInboxQuestion(input: {
         gt`Wait for uploads to finish, or retry failed uploads.`,
       );
     const words = answer.draft?.customAnswer ?? "";
-    inboxActions.say(entry, item, words, { text: words, attachments });
-    // The bot has the words now, so the box is empty for the next ones.
-    clearComposerDraft(draftKey);
+    sendFromReplyBox(draftKey, (box) =>
+      inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+    );
     if (input.onSaid) input.onSaid();
     else onClosed();
   };

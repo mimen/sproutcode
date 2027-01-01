@@ -22,6 +22,7 @@ import {
   type ForkInboxNotice,
   type ForkInboxPreparedAnswer,
   type ForkInboxPreparedReply,
+  type ForkInboxReplyBox,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import {
@@ -54,6 +55,7 @@ import {
   type ForkInboxSessionState,
 } from "./forkInboxSession.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
@@ -209,7 +211,8 @@ export function createForkInboxPhone(input: {
       request: ThreadPendingUserInput,
       item: ForkInboxQuestionItem,
       prepared: ForkInboxPreparedReply,
-    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared),
+      box?: ForkInboxReplyBox,
+    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared, undefined, box),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */
@@ -292,7 +295,9 @@ export function createForkInboxPhone(input: {
       if (!session.undoLatest()) return null;
       const { returned } = registry.get(session.stateAtom);
       if (returned !== null && inThread.delete(returned)) return null;
-      const { entries, briefings } = registry.get(list.inboxAtom);
+      const { entries, updates, briefings } = registry.get(list.inboxAtom);
+      const update = updates.find((one) => forkInboxUpdateId(one) === returned);
+      if (update) return forkInboxUpdateTalkId(update);
       if (briefings.some((briefing) => forkInboxBriefingId(briefing) === returned)) return returned;
       const entry = forkInboxEntryOfVersion(entries, returned);
       return entry ? forkInboxEntryId(entry) : null;

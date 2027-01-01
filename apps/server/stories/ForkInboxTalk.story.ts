@@ -91,6 +91,7 @@ const types = (
     draftText?: string;
     draft?: ForkInboxShownDraft;
     undo?: true;
+    typedMsAgo?: number;
   } = {},
   queued = false,
 ): CommandBuilder => ({
@@ -216,6 +217,18 @@ it.effect("keeps an item open for typed words, and takes the rewrite back under 
       assert.equal(found.forkPriorQuestions?.[0]?.question, asked.question);
       assert.isUndefined(found.forkTalk?.awaiting);
     }),
+  ),
+);
+
+it.effect("dates words by when they were typed, and the wait by when they arrived", () =>
+  story(
+    ...opened,
+    Story.when(types("held", "send it", { typedMsAgo: 20 * 60_000 })),
+    Story.turnStarts(bot),
+    talk(({ messages, waitingSince }) =>
+      assert.equal(Date.parse(waitingSince!) - Date.parse(messages[0]!.at), 20 * 60_000),
+    ),
+    Story.emit(Provider.turnCompleted(bot)),
   ),
 );
 

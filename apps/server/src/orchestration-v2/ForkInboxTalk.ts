@@ -240,7 +240,8 @@ export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
         id: command.messageId,
         from: "user",
         text: send.text.trim(),
-        at,
+        // Typed, not arrived: how old a go-ahead is decides whether it may still send a draft.
+        at: DateTime.formatIso(DateTime.subtract(now, { milliseconds: send.typedMsAgo ?? 0 })),
         revision: Math.min(send.revision ?? revision, revision),
         ...(command.attachments.length ? { attachments: command.attachments } : {}),
         ...(shown ? { draft: shown } : {}),

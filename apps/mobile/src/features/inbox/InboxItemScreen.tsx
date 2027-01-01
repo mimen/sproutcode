@@ -62,7 +62,8 @@ import {
 import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
+import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { ForkAccessQuestion } from "../threads/ForkAccessQuestion";
@@ -385,8 +386,9 @@ function useTalk(
     /** The bot has the words now, so the box is empty for the next ones. */
     say: (key: string, words: string, attachments: ForkInboxPreparedReply["attachments"]) => {
       if (!item) return;
-      inboxActions.say(entry, item, words, { text: words, attachments });
-      clearComposerDraft(key);
+      sendFromReplyBox(key, (box) =>
+        inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+      );
     },
     block: showsInboxTalk(exchange) ? (
       <InboxTalk
