@@ -115,7 +115,7 @@ export function mergeForkTasks(
   };
 }
 
-const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["call", "computer", "errand", "hands"];
+const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["conversation", "computer", "errand", "hands"];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
 
@@ -178,12 +178,18 @@ const byEase = (a: ForkTaskEntry, b: ForkTaskEntry) =>
   a.createdAt.localeCompare(b.createdAt) ||
   a.id.localeCompare(b.id);
 
-/** The columns of the page. Every kind is there, also when it is empty. */
-export const arrangeForkTasks = (tasks: readonly ForkTaskEntry[]) =>
-  FORK_TASK_KINDS.map((kind) => ({
+/** The columns of the page: every kind, also when it is empty, then any this app does not know. */
+export function arrangeForkTasks(tasks: readonly ForkTaskEntry[]) {
+  const kinds = new Set<string>([...FORK_TASK_KINDS, ...tasks.map(({ kind }) => kind).sort()]);
+  return Array.from(kinds, (kind) => ({
     kind,
     tasks: tasks.filter((task) => task.kind === kind).sort(byEase),
   }));
+}
+
+/** What an app draws for a kind, or `other` for one it does not know. */
+export const ofForkTaskKind = <T>(known: Record<ForkTaskKind, T>, kind: string, other: T): T =>
+  Object.hasOwn(known, kind) ? known[kind as ForkTaskKind] : other;
 
 /** The task before and after this one, in the order the page lists them. */
 export function forkTaskNeighbors(tasks: readonly ForkTaskEntry[], key: string) {

@@ -21,7 +21,7 @@ import { InboxPill } from "../inbox/InboxRow";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
-  call: "phone",
+  conversation: "bubble.left.and.bubble.right",
   computer: "laptopcomputer",
   errand: "figure.walk",
   hands: "hammer",

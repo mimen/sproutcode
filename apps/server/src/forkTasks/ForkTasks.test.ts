@@ -22,7 +22,7 @@ import * as ForkTasks from "./ForkTasks.ts";
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
 const refund: ForkTaskContent = {
   title: "Get the double water charge refunded",
-  kind: "call",
+  kind: "conversation",
   part: "Call Dana and ask for one of the two charges back.",
   doneWhen: "You have a refund date.",
   minutes: 15,
@@ -84,12 +84,15 @@ it.effect("takes a task only from an allowed bot, with what the user needs, and 
     assert.include(yield* refusal({ ...giver, botId: null }, refund), "may not hand");
     assert.include(
       yield* refusal(giver, { ...refund, contact: { name: "Dana Whitlock" } }),
-      "contact.phone",
+      "how to reach them",
     );
     const { contact: _contact, ...errand } = refund;
     assert.include(yield* refusal(giver, { ...errand, kind: "errand" }), "place");
     assert.deepEqual(yield* list(tasks), { open: [], recent: [] });
 
+    // Talking in person needs a place, not a number.
+    const inPerson = { ...errand, title: "Talk to Dana", place: { name: "The water office" } };
+    yield* tasks.give(giver, { content: { ...inPerson, person: "Dana" }, ready: true });
     const { task } = yield* tasks.give(giver, { content: refund, ready: true });
     assert.include(yield* refusal(giver, refund), task.id);
     yield* tasks.act({ taskId: task.id, version: 1, action: { type: "drop" } });

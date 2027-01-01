@@ -2,6 +2,7 @@ import {
   forkTaskDone,
   type ForkTaskEntry,
   forkTaskKey,
+  ofForkTaskKind,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
@@ -19,11 +20,12 @@ import {
   HourglassIcon,
   LaptopIcon,
   MapPinIcon,
-  PhoneIcon,
+  MessagesSquareIcon,
+  SquareCheckIcon,
   UserIcon,
 } from "lucide-react";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -35,12 +37,17 @@ import { Spinner } from "../ui/spinner";
 export type Bots = ReturnType<typeof useInboxBots>;
 
 export const TASK_CARD = "overflow-hidden rounded-xl border bg-card shadow-xs";
-export const TASK_ICONS: Record<ForkTaskKind, typeof PhoneIcon> = {
-  call: PhoneIcon,
-  computer: LaptopIcon,
-  errand: CarFrontIcon,
-  hands: HammerIcon,
+const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
+  conversation: <MessagesSquareIcon />,
+  computer: <LaptopIcon />,
+  errand: <CarFrontIcon />,
+  hands: <HammerIcon />,
 };
+export const TaskKindIcon = ({ kind }: { kind: string }) => (
+  <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
+    {ofForkTaskKind(KIND_ICONS, kind, <SquareCheckIcon />)}
+  </span>
+);
 
 /** Whether the minute shown now is past a task's last day, and how that day reads. */
 export function useTaskDay() {
@@ -82,7 +89,8 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
         <span className="truncate">{gt`Still being prepared`}</span>
       </span>
     );
-  const [Icon, name] = where && task.kind !== "call" ? [MapPinIcon, where] : [UserIcon, who];
+  const [Icon, name] =
+    where && task.kind !== "conversation" ? [MapPinIcon, where] : [UserIcon, who];
   if (!name) return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5">

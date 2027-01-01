@@ -6,6 +6,7 @@ import {
   forkTaskKey,
   isForkTaskFiltered,
   NO_FORK_TASK_FILTERS,
+  ofForkTaskKind,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskKindLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import { useGT, useMessages } from "gt-react-native";
@@ -69,7 +70,7 @@ export function ForkTasksScreen() {
               <View key={kind} className="px-4 pb-3 pt-2">
                 <View className="min-h-9 flex-row items-center gap-2 px-1">
                   <SymbolView
-                    name={FORK_TASK_KIND_ICONS[kind]}
+                    name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")}
                     size={16}
                     tintColorClassName="accent-icon-muted"
                   />

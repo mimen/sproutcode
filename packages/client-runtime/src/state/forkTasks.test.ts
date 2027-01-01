@@ -17,7 +17,7 @@ import {
   mergeForkTasks,
   NO_FORK_TASK_FILTERS,
 } from "./forkTasks.ts";
-import { forkTaskDayLabel, isForkTaskDayOver } from "./forkTaskText.ts";
+import { forkTaskDayLabel, forkTaskKindLabel, isForkTaskDayOver } from "./forkTaskText.ts";
 
 const mini = EnvironmentId.make("mini");
 const laptop = EnvironmentId.make("laptop");
@@ -30,7 +30,7 @@ const task = (id: string, botId: string, more: Partial<ForkTask> = {}): ForkTask
   createdAt: "2027-01-10T10:00:00.000Z",
   updatedAt: "2027-01-10T10:00:00.000Z",
   title: id,
-  kind: "call",
+  kind: "conversation",
   part: "Call",
   doneWhen: "They answered",
   minutes: 15,
@@ -86,7 +86,7 @@ const ids = (tasks: readonly { readonly id: string }[]) => tasks.map(({ id }) =>
 
 it("lists every machine's tasks by kind, what can be done soonest first", () => {
   expect(arrangeForkTasks(list.open).map(({ kind, tasks }) => [kind, ids(tasks)])).toEqual([
-    ["call", ["insurance", "refund", "rent", "tax"]],
+    ["conversation", ["insurance", "refund", "rent", "tax"]],
     ["computer", []],
     ["errand", ["tiles"]],
     ["hands", ["wifi"]],
@@ -164,4 +164,10 @@ it("dials an extension apart from the number", () => {
   expect(forkPhoneHref("(415) 555-0132 ext. 12")).toBe("tel:4155550132,12");
   expect(forkPhoneNumber("+1 415 555 0132 x12")).toBe("(415) 555-0132 x12");
   expect(forkPhoneHref("+44 20 7946 0018")).toBe("tel:+442079460018");
+});
+
+it("still shows a task of a kind added after this app was built", () => {
+  const entry = { ...task("paint", "studio", { kind: "garden" }), environmentId: mini };
+  expect(arrangeForkTasks([entry]).at(-1)).toEqual({ kind: "garden", tasks: [entry] });
+  expect(forkTaskKindLabel("garden", mSource as never)).toBe("Garden");
 });
