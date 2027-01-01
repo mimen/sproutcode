@@ -122,6 +122,11 @@ it("offers the free time that is long enough and before the deadline", () => {
   const over = { ...choice, window: forkTaskTimeAt(choosing, "2027-01-13", 640, 20) };
   expect(forkTaskChoosing(ask, over, week, groups, NOW, () => "").over?.title).toBe("Market");
 
+  // A time that started cannot be confirmed, and the page can say why.
+  const gone = { ...choice, window: { start: "2027-01-12T00:00", end: "2027-01-12T01:15" } };
+  const past = forkTaskChoosing(ask, gone, week, groups, NOW, () => "");
+  expect([choosing.passed, past.passed, past.ready]).toEqual([false, true, false]);
+
   // More room keeps the start while it fits there, and is chosen again where it does not.
   const before = { ...choice, window: { start: "2027-01-14T10:30", end: "2027-01-14T11:45" } };
   expect(forkTaskResized(before, choosing.calendar, 90)?.end).toBe("2027-01-14T12:00");

@@ -29,6 +29,7 @@ import {
   forkTaskConfirmLabel,
   forkTaskGroupName,
   forkTaskGroupTitle,
+  forkTaskPlanErrorLabel,
   forkTaskTimeLabel,
 } from "@t3tools/client-runtime/state/fork-task-plan-text";
 import { forkTaskMinutesLabel } from "@t3tools/client-runtime/state/fork-task-text";
@@ -209,16 +210,18 @@ function Confirm(props: Parts & { busy: boolean; error: string | null; onConfirm
   const words = useCalendarWords();
   const { ask, choice, choosing, nowMs, onChange } = props;
   const { window } = choice;
-  const { calendar, minutes, need, suggested, over, late, early } = choosing;
+  const { calendar, minutes, need, suggested, over, late, early, passed } = choosing;
   const isSuggested =
     suggested !== null && window?.start === suggested.start && window.end === suggested.end;
-  const warning = late
-    ? gt`After the deadline for ${{ task: late.title }}`
-    : early
-      ? gt`Too early for ${{ task: early.title }}`
-      : over
-        ? gt`Over ${{ event: over.title }}`
-        : null;
+  const warning = passed
+    ? forkTaskPlanErrorLabel("passed", m)
+    : late
+      ? gt`After the deadline for ${{ task: late.title }}`
+      : early
+        ? gt`Too early for ${{ task: early.title }}`
+        : over
+          ? gt`Over ${{ event: over.title }}`
+          : null;
   const setLength = (next: number) =>
     onChange({
       length: next > need ? next : null,
