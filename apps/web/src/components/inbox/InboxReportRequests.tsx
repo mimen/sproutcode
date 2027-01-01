@@ -18,14 +18,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { useCalendarWords } from "./InboxCalendar";
-import {
-  Changed,
-  ClosedCard,
-  InboxItemFacts,
-  InboxProse,
-  ItemError,
-  ShowInChat,
-} from "./InboxItem";
+import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
 import { inboxSession } from "./inboxSession";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
@@ -181,7 +174,6 @@ function OpenCard(props: {
       title={entry.title}
       end={
         <>
-          <Changed before={question.before} />
           <InboxItemFacts due={single.forkReportDue} facts={question.facts} nowMs={props.nowMs} />
           {entry.snoozedUntil && (
             <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">

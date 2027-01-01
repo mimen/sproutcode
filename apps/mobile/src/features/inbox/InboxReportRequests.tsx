@@ -3,7 +3,7 @@ import type { ForkInboxBriefingRequest } from "@t3tools/client-runtime/state/for
 import { forkInboxClosing } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { Keyboard, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -26,7 +26,7 @@ import { InboxDue, InboxFactLine } from "./InboxFacts";
 import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
 import { InboxAnswerRow, InboxQuestionCard, useInboxPictures } from "./InboxQuestionCard";
 import { type InboxEditorRef, InboxReplyBox } from "./InboxReplyBox";
-import { InboxNews, InboxTalk, useInboxExchange } from "./InboxTalk";
+import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import { useInboxQuestion } from "./useInboxQuestion";
 import type { ReportPlaces } from "./useReportPlaces";
 
@@ -150,7 +150,6 @@ function OpenCard(props: {
       }
       facts={
         <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1">
-          {question.before ? <InboxNews news="changed" /> : null}
           <InboxFactLine dated due={due} facts={single.forkFacts} nowMs={nowMs} />
         </View>
       }
@@ -197,7 +196,8 @@ function OpenCard(props: {
           </InboxAnswerRow>
         </InboxQuestionCard>
       )}
-      <Exchange
+      <InboxTalk
+        inline
         entry={entry}
         item={item}
         exchange={question.exchange}
@@ -212,12 +212,6 @@ function OpenCard(props: {
       {images.viewer}
     </Titled>
   );
-}
-
-/** What was said about one question, under it. */
-function Exchange(props: Omit<Parameters<typeof InboxTalk>[0], "open" | "onOpen" | "inline">) {
-  const [open, setOpen] = useState(false);
-  return <InboxTalk {...props} inline open={open} onOpen={setOpen} />;
 }
 
 function Snoozed(props: { readonly until: string; readonly nowMs: number }) {
@@ -266,7 +260,8 @@ function ClosedCard(props: {
       }
     >
       <InboxClosedAnswer entry={entry} item={item} bot={bot} />
-      <Exchange
+      <InboxTalk
+        inline
         entry={entry}
         item={item}
         exchange={exchange}

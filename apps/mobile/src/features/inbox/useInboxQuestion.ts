@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -101,7 +100,6 @@ export function useInboxQuestion(input: {
     exchange,
     run,
     onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
-    before: forkInboxBefore(item),
     talks,
     submit,
     finish,

@@ -6,7 +6,6 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxBefore } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
@@ -223,7 +222,6 @@ export function useInboxQuestion(input: {
     box,
     run,
     onStop: run ? () => void actions.stop(entry, run) : undefined,
-    before: forkInboxBefore(item),
     talks,
     say,
     type,

@@ -4,6 +4,7 @@ import {
   forkInboxElapsed,
   type ForkInboxExchange,
   forkInboxExchange,
+  forkInboxLastExchange,
   forkInboxNewsLabel,
   forkInboxNoteLabel,
   type ForkInboxSaid,
@@ -261,7 +262,7 @@ function Working(props: {
 
 /**
  * What was said about the item, on the reply box. Closed it is the last word, or the message its
- * bot is at work on. Open it is everything, over the lower half of the page.
+ * bot is at work on. Open it is the whole last exchange, over the lower half of the page.
  */
 export function InboxTalk(props: {
   readonly entry: Entry;
@@ -270,14 +271,15 @@ export function InboxTalk(props: {
   readonly run: ForkInboxTalkRun | undefined;
   readonly bots: InboxBots;
   readonly nowMs: number;
-  readonly open: boolean;
-  readonly onOpen: (open: boolean) => void;
+  readonly open?: boolean;
+  readonly onOpen?: (open: boolean) => void;
   readonly onEdit: (text: string) => void;
   /** Runs on in the page, under the question it is about, rather than over the page. */
   readonly inline?: boolean;
 }) {
   const { entry, bots, exchange, open } = props;
-  const { earlier, latest, workingSince } = exchange;
+  const { workingSince } = exchange;
+  const latest = forkInboxLastExchange(props.item, exchange);
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
@@ -343,22 +345,7 @@ export function InboxTalk(props: {
   if (props.inline)
     return (
       <View className="gap-3.5 px-1 pt-3.5">
-        {earlier.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            hitSlop={12}
-            className="self-start active:opacity-60"
-            onPress={() => props.onOpen(!open)}
-          >
-            <AppText textRole="footnote" className="text-foreground-muted">
-              {earlier.length === 1
-                ? gt`1 earlier message`
-                : gt`${{ count: earlier.length }} earlier messages`}
-            </AppText>
-          </Pressable>
-        ) : null}
-        {[...(open ? earlier : []), ...latest].map((said) => word(said, false))}
+        {latest.map((said) => word(said, false))}
         {working}
         {images.viewer}
       </View>
@@ -370,7 +357,7 @@ export function InboxTalk(props: {
           accessibilityRole="button"
           accessibilityLabel={gt`Hide what was said`}
           className="h-7 items-center justify-center"
-          onPress={() => props.onOpen(false)}
+          onPress={() => props.onOpen?.(false)}
         >
           <View className="h-[5px] w-9 rounded-full bg-foreground/20" />
         </Pressable>
@@ -380,7 +367,7 @@ export function InboxTalk(props: {
           keyboardShouldPersistTaps="handled"
           contentOffset={{ x: 0, y: 100_000 }}
         >
-          {[...earlier, ...latest].map((said) => word(said, false))}
+          {latest.map((said) => word(said, false))}
           {working}
         </ScrollView>
         {images.viewer}
@@ -391,7 +378,7 @@ export function InboxTalk(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`Show what was said`}
       className="mx-3 mb-1 gap-3 rounded-3xl border border-border bg-card px-3.5 pb-3 pt-2.5 shadow-lg active:opacity-80"
-      onPress={() => props.onOpen(true)}
+      onPress={() => props.onOpen?.(true)}
     >
       {working || last.from === "user"
         ? latest
