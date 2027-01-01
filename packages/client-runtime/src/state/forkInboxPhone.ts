@@ -66,6 +66,21 @@ import { snoozeWakeLabel } from "./threadSettled.ts";
 
 /** Fork: what the Inbox of both phone apps does the same, whatever draws it. */
 
+/** How long a send waits for the reply box to be saved. It takes milliseconds. */
+const SAVE_DRAFTS_LIMIT_MS = 500;
+
+/** Resolves once `work` ended, well or not, or after `limitMs`. */
+const settledWithin = (work: Promise<unknown>, limitMs: number) =>
+  new Promise<void>((resolve) => {
+    // oxlint-disable-next-line effecttsgo/global-timers -- a limit on a device write, outside Effect
+    const timer = setTimeout(resolve, limitMs);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(done, done);
+  });
+
 /**
  * The Inbox of an app the system can close at any time. What the user answered is written to the
  * device first, so an answer outlives the app and a lost connection, and leaves once.
@@ -78,6 +93,8 @@ export function createForkInboxPhone(input: {
   readonly commands: Omit<ForkInboxClient, "refresh" | "readItem" | "notify" | "holds">;
   readonly read: () => Promise<string | null | undefined>;
   readonly write: (saved: string) => Promise<void>;
+  /** Writes what the reply boxes hold now, which an app otherwise does a moment after each change. */
+  readonly saveDrafts?: () => Promise<void>;
 }) {
   const { registry, list, machinesAtom } = input;
   /** The last thing the Inbox has to say that is not about an undo, until it was shown. */
@@ -98,7 +115,13 @@ export function createForkInboxPhone(input: {
     registry,
     holding: {
       keepsRefused: true,
-      save: (submissions) => input.write(JSON.stringify(submissions)),
+      save: async (submissions) => {
+        await input.write(JSON.stringify(submissions));
+        // Nothing is sent before this is done. An app closed right after sending would otherwise
+        // start with the sent words in the box again. Second, so no words are ever in neither file.
+        // Words still in the box are worth less than words that never go out.
+        if (input.saveDrafts) await settledWithin(input.saveDrafts(), SAVE_DRAFTS_LIMIT_MS);
+      },
       reachable: (job) => {
         const machines = registry.get(machinesAtom);
         return forkInboxJobMachines(job).every((id) =>

@@ -30,8 +30,12 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 /** One phone, whose app can be closed by the system and started again. */
-function device(entries: readonly object[] = []) {
+function device(entries: readonly object[] = [], saveDrafts?: () => Promise<void>) {
   let disk: string | null = null;
+  /** The reply box, as it is on screen and as it was last saved. */
+  const box = { text: "", saved: "" };
+  /** What an app closed right as the server got something would find in the box. */
+  const leftInBox: string[] = [];
   const sent: { readonly name: string; readonly input: unknown }[] = [];
   const refusals: string[] = [];
   const start = async (connected = true) => {
@@ -42,6 +46,7 @@ function device(entries: readonly object[] = []) {
     let isRunning = true;
     const command = (name: string) => async (value: { readonly input: unknown }) => {
       sent.push({ name, input: value.input });
+      leftInBox.push(box.saved);
       const refusal = refusals.shift();
       return refusal
         ? AsyncResult.failure(Cause.fail(new Error(refusal)))
@@ -70,6 +75,11 @@ function device(entries: readonly object[] = []) {
       write: async (saved) => {
         if (isRunning) disk = saved;
       },
+      saveDrafts:
+        saveDrafts ??
+        (async () => {
+          if (isRunning) box.saved = box.text;
+        }),
     });
     let onState = (_state: string) => {};
     const stop = phone.install((listener) => {
@@ -93,7 +103,7 @@ function device(entries: readonly object[] = []) {
       },
     };
   };
-  return { start, sent, refusals };
+  return { start, sent, refusals, box, leftInBox };
 }
 
 it("keeps a refused reply when the app quits, and sends it again only when asked", async () => {
@@ -225,4 +235,42 @@ it("goes back to a draft with the edit still in it when its send is undone", asy
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toEqual([]);
   expect(commaDraftFields(item, registry.get(edits)).text).toBe(text);
+});
+
+it("saves the emptied box before the words in it leave, so an app closed then starts without them", async () => {
+  const { start, sent, box, leftInBox } = device();
+  const { phone } = await start();
+  Object.assign(box, { text: "How heavy is it?", saved: "How heavy is it?" });
+  const entry = { ...ref, key: "draft", version: "1", title: "Thank Ana" };
+  const files = { text: box.text, attachments: [] };
+  phone.actions.say(
+    entry,
+    { type: "comma_draft", id: "draft", text: "Hi" } as never,
+    box.text,
+    files,
+  );
+  box.text = "";
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.map(({ name }) => name)).toEqual(["startTurn"]);
+  expect(leftInBox).toEqual([""]);
+});
+
+it.each([
+  ["fails", () => Promise.reject(new Error("The disk is full."))],
+  ["never ends", () => new Promise<void>(() => {})],
+])("sends words, and the next ones, when saving the box %s", async (_how, saveDrafts) => {
+  const { start, sent } = device([], saveDrafts);
+  const { phone } = await start();
+  const say = (text: string) =>
+    phone.actions.say(
+      { ...ref, key: "draft", version: "1", title: "Thank Ana" },
+      { type: "comma_draft", id: "draft", text: "Hi" } as never,
+      text,
+      { text, attachments: [] },
+    );
+  say("How heavy is it?");
+  await vi.advanceTimersByTimeAsync(2_000);
+  say("And how long?");
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(sent.map(({ name }) => name)).toEqual(["startTurn", "startTurn"]);
 });
