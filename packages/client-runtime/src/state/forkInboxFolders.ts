@@ -10,7 +10,7 @@ import { type ForkInboxEntry, forkInboxSection } from "./forkInboxList.ts";
  * belongs there, and every item belongs to one folder. Links name them by these ids.
  */
 export const FORK_INBOX_FOLDERS = [
-  { id: "inbox", parts: ["decisions", "money", "access", "updates"] },
+  { id: "inbox", parts: ["decisions", "money", "access", "scheduling", "updates"] },
   { id: "drafts", parts: ["imessage", "gmail", "slack", "instagram", "mass"] },
   { id: "reviews", parts: ["pull-requests", "content"] },
 ] as const;
@@ -30,7 +30,9 @@ export const forkInboxFolderOf = (place: ForkInboxPlace): ForkInboxFolderId =>
     ({ id, parts }) => id === place || (parts as readonly string[]).includes(place),
   )!.id;
 
-type Placed = Pick<ForkInboxEntry, "type" | "category" | "via" | "sendsBy">;
+/** What of an item tells where it is filed. Its category alone does for all but messages. */
+export type ForkInboxFiled = Pick<ForkInboxEntry, "category"> &
+  Partial<Pick<ForkInboxEntry, "type" | "via" | "sendsBy">>;
 
 const BY_KIND: Readonly<Record<string, ForkInboxPlace>> = {
   message: "drafts",
@@ -40,12 +42,13 @@ const BY_KIND: Readonly<Record<string, ForkInboxPlace>> = {
   security: "access",
   access: "access",
   command: "access",
+  date: "scheduling",
   // What closed lists finished reports beside the requests.
   report: "updates",
 };
 
 /** The one place an item is filed in. A message whose app is not known is in Drafts itself. */
-function filedIn(row: Placed): ForkInboxPlace {
+export function forkInboxFiledIn(row: ForkInboxFiled): ForkInboxPlace {
   // Also while its bot has to know something first.
   const kind = row.type === "draft" ? "drafts" : (BY_KIND[row.category] ?? "decisions");
   if (kind !== "drafts") return kind;
@@ -56,9 +59,9 @@ function filedIn(row: Placed): ForkInboxPlace {
 }
 
 /** Whether a place shows it. The Inbox shows everything, any other folder what its parts do. */
-export function isInForkInboxPlace(row: Placed, place: ForkInboxPlace): boolean {
+export function isInForkInboxPlace(row: ForkInboxFiled, place: ForkInboxPlace): boolean {
   if (place === "inbox") return true;
-  const filed = filedIn(row);
+  const filed = forkInboxFiledIn(row);
   return filed === place || forkInboxFolderOf(filed) === place;
 }
 
@@ -112,6 +115,7 @@ export function forkInboxPlaceLabels(m: M): Readonly<Record<ForkInboxPlace, stri
     decisions: m(msg("Decisions")),
     money: m(msg("Money")),
     access: m(msg("Access")),
+    scheduling: m(msg("Scheduling")),
     updates: m(msg("Updates")),
     drafts: m(msg("Drafts")),
     imessage: "iMessage",

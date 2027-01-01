@@ -4,10 +4,10 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Button } from "../ui/button";
 import {
   CheckIcon,
-  CircleHelpIcon,
   CopyIcon,
   EllipsisIcon,
   KeyRoundIcon,
+  SignpostIcon,
   SquareCheckIcon,
 } from "lucide-react";
 import { useGT, useMessages, msg } from "gt-react";
@@ -27,7 +27,7 @@ export function ForkRequestIcon({
   const question = useForkInputColor();
   if (kind === "auth") return <KeyRoundIcon aria-hidden className={style + " text-amber-500"} />;
   if (kind === "task") return <SquareCheckIcon aria-hidden className={style + " text-red-500"} />;
-  return <CircleHelpIcon aria-hidden className={`${style} ${question}`} />;
+  return <SignpostIcon aria-hidden className={`${style} ${question}`} />;
 }
 export function ForkRequestId({
   id,

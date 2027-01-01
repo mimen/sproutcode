@@ -358,7 +358,7 @@ function BriefLine({
         ) : focus ? (
           <FolderIcon aria-hidden className="size-4 text-muted-foreground" />
         ) : (
-          <InboxKindIcon category={first?.category ?? line.kind} via={first?.via} />
+          <InboxKindIcon of={first ?? { category: line.kind }} />
         )}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">

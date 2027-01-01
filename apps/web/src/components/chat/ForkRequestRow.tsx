@@ -200,7 +200,7 @@ function OpenCard({
           isActive ? tone : "text-foreground",
         )}
       >
-        <InboxKindIcon category={listed?.entry.category ?? "decision"} className="size-3.5" />
+        <InboxKindIcon of={listed?.entry ?? { category: "decision" }} className="size-3.5" />
         <span dir="auto" data-thread-find-text="true" className="min-w-0 wrap-anywhere">
           {listed?.entry.title ??
             question.forkFacts?.title ??

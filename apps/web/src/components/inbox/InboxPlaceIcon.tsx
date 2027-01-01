@@ -1,6 +1,7 @@
 import type { ForkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import {
   BanknoteIcon,
+  CalendarDaysIcon,
   EyeIcon,
   InboxIcon,
   InstagramIcon,
@@ -21,6 +22,7 @@ const ICONS: Record<ForkInboxPlace, ComponentType<{ className?: string }>> = {
   decisions: SignpostIcon,
   money: BanknoteIcon,
   access: KeyRoundIcon,
+  scheduling: CalendarDaysIcon,
   updates: NewspaperIcon,
   drafts: SendIcon,
   ...COMMA_DRAFT_ICON,

@@ -45,6 +45,7 @@ import { Spinner } from "../ui/spinner";
 import { inboxSession } from "./inboxSession";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { InboxLines } from "./InboxLines";
 import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
@@ -145,7 +146,7 @@ export function InboxEntryLine(props: {
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return (
     <InboxLine
-      icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+      icon={<InboxKindIcon of={entry} />}
       title={entry.title}
       source={
         props.aged ? (
@@ -184,7 +185,7 @@ export function InboxEntryLine(props: {
   );
 }
 
-/** An update: whose it is, what happened, and when. */
+/** An update: what happened, when, and whose it is, unless what stands over it says so. */
 export function InboxUpdateLine(props: {
   update: ForkInboxUpdateEntry;
   bots: Bots;
@@ -193,6 +194,8 @@ export function InboxUpdateLine(props: {
   closed?: boolean | undefined;
   /** Under the request it belongs to. */
   beside?: boolean | undefined;
+  /** Its heading names the source already. */
+  aged?: boolean;
   /** Its bot has it, or is about to. */
   working?: boolean;
   onSelect: (update: ForkInboxUpdateEntry) => void;
@@ -214,7 +217,7 @@ export function InboxUpdateLine(props: {
   const line = (
     <InboxLine
       quiet={!update.talk?.news}
-      icon={<InboxSourceIcon source={forkInboxBotKey(update)} bots={props.bots} />}
+      icon={<InboxPlaceIcon place="updates" className="size-4" />}
       title={update.text}
       selected={props.selected}
       closed={props.closed === true}
@@ -233,7 +236,12 @@ export function InboxUpdateLine(props: {
           </time>
         )
       }
-      source={update.talk?.news && !props.closed ? <InboxNews news={update.talk.news} /> : null}
+      source={
+        props.aged || props.beside ? null : (
+          <InboxSource source={forkInboxBotKey(update)} bots={props.bots} />
+        )
+      }
+      below={update.talk?.news && !props.closed ? <InboxNews news={update.talk.news} /> : null}
       onClick={() => props.onSelect(update)}
       onContextMenu={
         props.closed || !props.onContextMenu
@@ -413,7 +421,7 @@ export function InboxList(props: {
   };
   const groupIcon = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return null;
-    if (grouping === "kind") return <InboxKindIcon category={key} className="size-3.5" />;
+    if (grouping === "kind") return <InboxKindIcon of={{ category: key }} className="size-3.5" />;
     if (grouping === "bot") return <InboxSourceIcon source={key} bots={bots} />;
     const project = grouping === "project" ? places.project(key) : null;
     return project && <ProjectFavicon project={project} className="size-3.5" />;
@@ -466,6 +474,7 @@ export function InboxList(props: {
                 selected={line.id === props.selected}
                 closed={line.closed}
                 beside={line.beside}
+                aged={grouping === "bot"}
                 onSelect={props.onUpdate}
                 onContextMenu={props.onUpdateContextMenu}
               />

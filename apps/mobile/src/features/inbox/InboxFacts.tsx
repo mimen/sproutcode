@@ -1,3 +1,8 @@
+import {
+  type ForkInboxFiled,
+  forkInboxFiledIn,
+  type ForkInboxPlace,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
@@ -11,45 +16,42 @@ import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
-import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
-import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { CommaServiceIcon } from "../threads/CommaServiceIcon";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
-const KINDS: Record<string, AppSymbolName> = {
-  decision: "questionmark.circle",
-  message: "paperplane",
-  date: "calendar",
-  code: PullRequestGlyph.pullRequest,
-  command: "apple.terminal",
-  access: "key",
-  review: "eye",
-  task: "checkmark.square",
-  money: "banknote",
-  security: "shield",
+/** The colour a row had before its folder gave it the icon. What is not here has its category's. */
+const COLOR_OF: Partial<Record<ForkInboxPlace, string>> = {
+  drafts: "message",
+  mass: "message",
+  access: "access",
+  decisions: "decision",
 };
+const INSTAGRAM = ["#e60076", "#f6339a"] as const;
 
-/** What kind of request it is. A message shows the app it goes out through. */
-export function InboxKindIcon(props: {
-  readonly category: string;
-  readonly via?: string | undefined;
-  readonly size?: number;
-}) {
+/** What a request is, by the icon of the place it is filed in. A message shows its app. */
+export function InboxKindIcon(props: { readonly of: ForkInboxFiled; readonly size?: number }) {
   const { colorScheme } = useControlTheme();
+  const { category } = props.of;
   const size = props.size ?? 18;
-  if (props.via === "imessage" || props.via === "gmail" || props.via === "slack")
-    return <CommaServiceIcon platform={props.via} size={size} />;
-  const kind = KINDS[props.category] ? props.category : "decision";
-  return (
-    <SymbolView
-      name={KINDS[kind]!}
-      size={kind === "review" ? size + 2 : size}
-      weight="medium"
-      tintColor={FORK_INBOX_KIND_COLORS[kind]![colorScheme === "dark" ? 1 : 0]}
-    />
-  );
+  const shade = colorScheme === "dark" ? 1 : 0;
+  if (category === "task")
+    return (
+      <SymbolView
+        name="checkmark.square"
+        size={size}
+        weight="medium"
+        tintColor={FORK_INBOX_KIND_COLORS[category]![shade]}
+      />
+    );
+  const place = forkInboxFiledIn(props.of);
+  const colors =
+    place === "instagram"
+      ? INSTAGRAM
+      : (FORK_INBOX_KIND_COLORS[COLOR_OF[place] ?? category] ?? FORK_INBOX_KIND_COLORS.decision!);
+  return <InboxPlaceIcon place={place} size={size} color={colors[shade]} />;
 }
 
 export function InboxReportIcon() {

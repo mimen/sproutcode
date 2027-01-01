@@ -184,7 +184,7 @@ function InboxListAt(props: InboxListProps) {
 
   const groupIcon = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return null;
-    if (group === "kind") return <InboxKindIcon category={key} size={14} />;
+    if (group === "kind") return <InboxKindIcon of={{ category: key }} size={14} />;
     return group === "bot" || group === "project" ? (
       <InboxFilterIcon filter={{ level: group, key }} places={places} bots={bots} size={15} />
     ) : null;
@@ -275,6 +275,7 @@ function InboxListAt(props: InboxListProps) {
             bots={bots}
             when={moment(line.update.at)}
             beside={line.beside === true}
+            named={group === "bot"}
             working={placed.waiting.includes(line.update)}
             selected={line.id === selected}
             backgroundColor={colors["--color-screen"]}
