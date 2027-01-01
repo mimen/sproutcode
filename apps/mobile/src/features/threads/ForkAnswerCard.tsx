@@ -176,7 +176,7 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
             accessibilityLabel={gt`${{ index: at }} of ${{ total: items.length }}`}
             accessibilityHint={gt`Shows all requests`}
             className="h-[44px] min-w-7 items-center justify-center active:opacity-60"
-            onPress={() => questions.setListing(true)}
+            onPress={() => questions.list.show()}
           >
             <AppText textRole="footnote" className="font-t3-medium tabular-nums">
               {`${at}/${items.length}`}
@@ -511,7 +511,7 @@ export function ForkRequestsButton(props: {
   readonly size: number;
 }) {
   const gt = useGT();
-  const { items, snoozed, setListing } = props.questions;
+  const { items, snoozed, list } = props.questions;
   const count = items.length;
   const tint = count > 0 ? "accent-adaptive-indigo-600-300" : "accent-icon-muted";
   return (
@@ -520,7 +520,7 @@ export function ForkRequestsButton(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`Requests` + ", " + String(count || snoozed.length)}
       className="h-[44px] min-w-[44px] shrink-0 flex-row items-center justify-center gap-1 px-1.5 active:opacity-70"
-      onPress={() => setListing(true)}
+      onPress={list.show}
     >
       <SymbolView
         name={count > 0 ? "list.bullet" : "clock"}

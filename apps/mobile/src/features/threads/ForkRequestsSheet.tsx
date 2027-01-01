@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,14 +14,14 @@ import { Button } from "../../components/ui/Button";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { Sheet } from "../../components/ui/Sheet";
 import { inboxActions } from "../../state/fork-inbox-list";
-import type { ForkQuestions, ForkRequestItem } from "../../state/use-fork-questions";
+import type { ForkQuestions } from "../../state/use-fork-questions";
 import { InboxKindIcon, InboxQuick } from "../inbox/InboxFacts";
 import { InboxLine } from "../inbox/InboxRow";
 import { InboxNews } from "../inbox/InboxTalk";
 
 /** Everything the thread asks, in the order of the Inbox, and what of it is put off. */
 export function ForkRequestsSheet({ questions }: { readonly questions: ForkQuestions }) {
-  return questions.isListing ? <Requests questions={questions} /> : null;
+  return questions.list.isListing ? <Requests questions={questions} /> : null;
 }
 
 function Requests({ questions }: { readonly questions: ForkQuestions }) {
@@ -30,9 +30,7 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
   const locale = useLocale();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { items, snoozed, nowMs } = questions;
-  const [isOpen, setOpen] = useState(true);
-  const [picked, setPicked] = useState<ForkRequestItem | null>(null);
+  const { items, snoozed, nowMs, list } = questions;
   const line = (entry: ForkInboxEntry, topic: string, end: ReactNode) => (
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}
@@ -45,10 +43,10 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
   return (
     <Sheet
       title={gt`Requests`}
-      open={isOpen}
+      open={list.isOpen}
       // What was picked opens once the sheet is gone, and nothing opens over it.
       onClose={() => {
-        questions.setListing(false);
+        const picked = list.finish();
         if (!picked) return;
         if (picked.request || picked.itemId) questions.onOpen(picked);
         else navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(picked.entry) });
@@ -68,10 +66,7 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
               accessibilityLabel={[entry.title, item.topic].filter(Boolean).join(", ")}
               accessibilityState={{ selected: isCurrent }}
               className={isCurrent ? "bg-primary/10 active:bg-subtle" : "active:bg-subtle"}
-              onPress={() => {
-                setPicked(item);
-                setOpen(false);
-              }}
+              onPress={() => list.pick(item)}
             >
               {line(
                 entry,

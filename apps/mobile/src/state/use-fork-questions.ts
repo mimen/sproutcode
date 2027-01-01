@@ -55,11 +55,12 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import * as Dialog from "../components/ui/Dialog";
 import { endKeptJump } from "../features/threads/forkFeedJump";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
+import { useForkRequestsList } from "../features/threads/useForkRequestsList";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
@@ -356,7 +357,8 @@ export function useForkQuestions(
   };
 
   /** The requests sheet is up. */
-  const [isListing, setListing] = useState(false);
+  const list = useForkRequestsList<ForkRequestItem>(threadKey);
+  const { isListing } = list;
   /** A page or a notification leads to a request by its place in the chat, where an open one is not. */
   const jump = useSyncExternalStore(subscribeThreadMessageJump, () =>
     pendingThreadMessageJump(threadKey),
@@ -368,7 +370,7 @@ export function useForkQuestions(
   const openSought = useStableCallback(() => {
     endKeptJump(threadKey);
     if (sought) open(sought);
-    else setListing(true);
+    else list.show();
   });
   /** One put off is in the list, where it can be woken. */
   const isSoughtAsleep =
@@ -534,8 +536,7 @@ export function useForkQuestions(
           ]
         : [],
     ),
-    isListing,
-    setListing,
+    list,
     setComposer: useStableCallback((composer: typeof composerRef.current) => {
       composerRef.current = composer;
     }),

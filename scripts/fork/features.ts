@@ -189,6 +189,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
     also: [
       "apps/mobile/src/features/threads/forkAnswerCardLayout.test.ts",
+      "apps/mobile/src/features/threads/useForkRequestsList.test.ts",
       `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/forkInboxPhone.test.ts`,
       `${runtime}/state/forkInboxSwipe.test.ts`,
