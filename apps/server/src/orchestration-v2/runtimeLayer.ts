@@ -34,6 +34,7 @@ import * as EffectWorker from "./EffectWorker.ts";
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import * as CommaDrafts from "../forkCommaDrafts/CommaDrafts.ts"; // fork: comma-drafts
 import * as ForkDraftSender from "../mcp/forkDraftSender.ts"; // fork: comma-drafts
+import * as ForkTaskPlanner from "../forkTasks/ForkTaskPlanner.ts"; // fork: tasks
 import * as ForkTasks from "../forkTasks/ForkTasks.ts"; // fork: tasks
 import * as EventSink from "./EventSink.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -338,7 +339,10 @@ const layerCommaDraftsProvided = ForkDraftSender.layer.pipe(
   Layer.provide(layerThreadManagementProvided),
 );
 // fork: tasks. Given from /mcp and acted on over WebSocket.
-const layerForkTasksProvided = ForkTasks.layer.pipe(Layer.provide(layerThreadManagementProvided));
+const layerForkTasksProvided = ForkTaskPlanner.layer.pipe(
+  Layer.provideMerge(ForkTasks.layer),
+  Layer.provide(layerThreadManagementProvided),
+);
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(

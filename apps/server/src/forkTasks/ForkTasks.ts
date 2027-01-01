@@ -1,4 +1,4 @@
-import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
 import {
   FORK_TASK_LONG_MINUTES,
@@ -33,11 +33,12 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { tellForkTaskThread } from "./forkTaskTell.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
 /** Time to press Undo before the bot hears of it. */
-const TELL_AFTER = Duration.seconds(10);
-const TELL_AGAIN_AFTER = Duration.minutes(5);
+export const TELL_AFTER = Duration.seconds(10);
+export const TELL_AGAIN_AFTER = Duration.minutes(5);
 const RECENT_DAYS = 14;
 const RECENT_LIMIT = 30;
 
@@ -140,6 +141,10 @@ export class ForkTasks extends Context.Service<
     readonly act: (input: ForkTaskActInput) => Effect.Effect<ForkTask, ForkTaskError>;
     /** Every open task now, and again whenever one changes. */
     readonly snapshots: Stream.Stream<ForkTasksSnapshot, ForkTaskError>;
+    /** Says that some task changed, once at first. */
+    readonly changes: Stream.Stream<unknown>;
+    /** Every open task, whichever bot gave it. */
+    readonly open: Effect.Effect<readonly ForkTask[], ForkTaskError>;
     /** Tells threads what is due, and answers how long until more is. Null when nothing is left. */
     readonly tellDue: Effect.Effect<Duration.Duration | null>;
     /** Tells each thread in time what the user did, including what a restart left untold. */
@@ -389,35 +394,13 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  /** True once its thread has the message, or no thread is left to have it. */
-  const tell = Effect.fn("ForkTasks.tell")(function* (task: ForkTask) {
-    const thread = yield* threads.getThreadShell(task.threadId);
-    if (!thread || thread.deletedAt !== null) return true;
-    const messageId = `fork-task:${task.id}:${task.version}`;
-    const text = forkTaskMessage(task);
-    // An archived thread takes no turn, so it reads this when it is next opened.
-    if (thread.archivedAt !== null) {
-      yield* threads.dispatch({
-        type: "thread.bot.inbox",
-        commandId: CommandId.make(`server:${messageId}`),
-        threadId: task.threadId,
-        add: { messageId, text },
-      });
-      return true;
-    }
-    yield* threads.sendToThread({
-      projectId: thread.projectId,
-      commandId: CommandId.make(`server:${messageId}`),
-      threadId: task.threadId,
-      messageId: MessageId.make(messageId),
-      text,
-      attachments: [],
-      mode: "queue",
-      createdBy: "agent",
-      creationSource: "server",
-    });
-    return true;
-  });
+  const tell = (task: ForkTask) =>
+    tellForkTaskThread(
+      threads,
+      task.threadId,
+      `fork-task:${task.id}:${task.version}`,
+      forkTaskMessage(task),
+    );
   const tellDue = Effect.fn("ForkTasks.tellDue")(
     function* () {
       const now = yield* DateTime.now;
@@ -483,6 +466,11 @@ const make = Effect.gen(function* () {
     listFor,
     act,
     snapshots,
+    changes: SubscriptionRef.changes(changes),
+    open: sql<Row>`SELECT ${columns} FROM fork_tasks WHERE ${isOpen} ORDER BY created_at`.pipe(
+      Effect.map((rows) => rows.flatMap(read)),
+      Effect.mapError(() => failed),
+    ),
     tellDue: tellDue(),
     start,
   });

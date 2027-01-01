@@ -276,3 +276,22 @@ it("follows a draft its agent wrote anew, and shows that it was sent", async () 
   await expect.element(page.getByText(/^Sent/).first()).toBeVisible();
   expect(from()).toContain("fromBand travel");
 });
+
+it("puts away the requests of other threads together with the card", async () => {
+  const name = "shown-away";
+  {
+    await using _shown = await openShown(name, [HALL, INVOICE]);
+    await userEvent.click(page.getByRole("button", { name: "Back to the chat" }));
+  }
+  // Back in the thread, only what was not on the card comes up, though the others are before it.
+  const van = { topic: "Van", from: "Band travel", title: "Book the van" };
+  using _environment = shownScene(name, [HALL, INVOICE, van]).install();
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await expect.element(openRequest("Van"), { timeout: 5_000 }).toBeVisible();
+  await expect.element(page.getByText("3/3")).toBeVisible();
+  await settled();
+  // Put away is not closed.
+  await userEvent.click(page.getByRole("button", { name: "Previous request" }));
+  await expect.element(openRequest("Invoice")).toBeVisible();
+});

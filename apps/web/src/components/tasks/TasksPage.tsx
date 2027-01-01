@@ -2,6 +2,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   arrangeForkTasks,
   filterForkTasks,
+  type ForkTaskColumn,
   type ForkTaskEntry,
   forkTaskKey,
   forkTaskNeighbors,
@@ -26,6 +27,7 @@ import {
 import type { ReactNode } from "react";
 
 import { useInboxBots, useInboxPlaces } from "../../state/forkInbox";
+import { useForkTaskPlan, useForkTaskPlanned } from "../../state/forkTaskPlan";
 import {
   useForkTaskAct,
   useForkTaskEnded,
@@ -40,23 +42,35 @@ import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { TaskFilters } from "./TaskFilters";
 import { type Bots, TASK_CARD, TaskKindIcon, TaskRow } from "./TaskParts";
+import { JustPlanned, TaskGroupCard } from "./TaskTime";
 import { TaskView } from "./TaskView";
+import { TaskWhenPage } from "./TaskWhenPage";
 
-type Column = ReturnType<typeof arrangeForkTasks>[number];
-
-function TaskColumn(props: { column: Column; bots: Bots; selected?: string | undefined }) {
+function TaskColumn(props: {
+  column: ForkTaskColumn;
+  bots: Bots;
+  selected?: string | undefined;
+  matches: (task: ForkTaskEntry) => boolean;
+}) {
   const m = useMessages();
-  const { kind, tasks } = props.column;
+  const { kind, groups, tasks, count } = props.column;
   const label = forkTaskKindLabel(kind, m);
   return (
-    <section aria-label={label} className={tasks.length ? "min-w-0" : "min-w-0 max-sm:hidden"}>
+    <section aria-label={label} className={count ? "min-w-0" : "min-w-0 max-sm:hidden"}>
       <h2 className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium">
         <TaskKindIcon kind={kind} />
         <span className="flex-1">{label}</span>
-        <span className="text-xs font-normal text-muted-foreground tabular-nums">
-          {tasks.length}
-        </span>
+        <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
       </h2>
+      {groups.map((group) => (
+        <TaskGroupCard
+          key={group.key}
+          group={group}
+          bots={props.bots}
+          selected={props.selected}
+          matches={props.matches}
+        />
+      ))}
       {tasks.length > 0 && (
         <div className={`${TASK_CARD} divide-y divide-border/60`}>
           {tasks.map((task) => (
@@ -141,7 +155,13 @@ const Page = ({ children }: { children: ReactNode }) => (
 );
 
 /** fork: tasks. The part of the bots' work that only the user can do. */
-export function TasksPage({ task: selected }: { task?: string | undefined }) {
+export function TasksPage({
+  task: selected,
+  when,
+}: {
+  task?: string | undefined;
+  when?: string | undefined;
+}) {
   const gt = useGT();
   const navigate = useNavigate();
   const { open, recent, reach, loading, answered } = useForkTasks();
@@ -150,7 +170,11 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
   const [filters, setFilters] = useForkTaskFilters();
   const ended = useForkTaskEnded();
   const shown = filterForkTasks(open, places, filters);
-  const columns = arrangeForkTasks(shown);
+  const { groups } = useForkTaskPlan(open);
+  const planned = useForkTaskPlanned();
+  const columns = arrangeForkTasks(shown, groups);
+  const matching = new Set(shown.map(forkTaskKey));
+  const matches = (task: ForkTaskEntry) => matching.has(forkTaskKey(task));
   const toList = () => void navigate({ to: "/bots/tasks", search: {} });
   const unreached = reach.unreached.map(({ label }) => label).join(", ");
   const notice = unreached && (
@@ -160,9 +184,24 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
     </p>
   );
 
+  if (when !== undefined)
+    return (
+      <Page>
+        <TaskWhenPage
+          key={when}
+          at={when}
+          open={open}
+          groups={groups}
+          bots={bots}
+          loading={loading}
+        />
+        {notice}
+      </Page>
+    );
+
   if (selected !== undefined) {
     const task = open.find((entry) => forkTaskKey(entry) === selected);
-    const { previous, next } = forkTaskNeighbors(shown, selected);
+    const { previous, next } = forkTaskNeighbors(columns, selected);
     const step = (label: string, icon: ReactNode, to: ForkTaskEntry | null) => (
       <Button
         size="icon-sm"
@@ -177,7 +216,13 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
         {icon}
       </Button>
     );
-    const column = columns.find(({ kind }) => kind === task?.kind);
+    const column = columns.find(
+      ({ groups: grouped, tasks }) =>
+        task !== undefined &&
+        [...grouped.flatMap((group) => group.tasks), ...tasks].some(
+          (entry) => forkTaskKey(entry) === selected,
+        ),
+    );
     return (
       <Page>
         <WorkspacePageHeader className="border-b">
@@ -195,9 +240,9 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
           {step(gt`Next task`, <ChevronRightIcon className="rtl:rotate-180" />, next)}
         </WorkspacePageHeader>
         <div className="flex min-h-0 flex-1">
-          {column && column.tasks.length > 0 && (
+          {column && (
             <aside className="w-[19.5rem] shrink-0 overflow-y-auto border-e px-5 pb-8 max-lg:hidden">
-              <TaskColumn column={column} bots={bots} selected={selected} />
+              <TaskColumn column={column} bots={bots} selected={selected} matches={matches} />
             </aside>
           )}
           {task ? (
@@ -240,7 +285,11 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
           )}
         </span>
         <span className="flex min-w-0 flex-1 justify-end px-3">
-          {ended && <JustEnded key={forkTaskKey(ended)} task={ended} />}
+          {planned ? (
+            <JustPlanned key={`${planned.block.id}${planned.block.version}`} planned={planned} />
+          ) : (
+            ended && <JustEnded key={forkTaskKey(ended)} task={ended} />
+          )}
         </span>
         {filterable && <TaskFilters {...filterRow} className="max-sm:hidden" />}
       </WorkspacePageHeader>
@@ -254,7 +303,7 @@ export function TasksPage({ task: selected }: { task?: string | undefined }) {
         {shown.length > 0 ? (
           <div className="grid items-start gap-x-5 gap-y-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
             {columns.map((column) => (
-              <TaskColumn key={column.kind} column={column} bots={bots} />
+              <TaskColumn key={column.kind} column={column} bots={bots} matches={matches} />
             ))}
           </div>
         ) : loading ? (

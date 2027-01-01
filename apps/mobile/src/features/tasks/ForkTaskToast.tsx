@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { forkTaskPlanErrorLabel } from "@t3tools/client-runtime/state/fork-task-plan-text";
 import {
   forkTaskEndedLabel,
   forkTaskErrorLabel,
@@ -9,7 +10,9 @@ import { View } from "react-native";
 
 import { Toast } from "../../components/ui/Toast";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { undoForkTaskPlan } from "../../state/fork-task-plan";
 import { forkTaskNoticeAtom, undoForkTask } from "../../state/fork-tasks";
+import { useForkPlannedLabel } from "./ForkTaskTime";
 
 const NOTICE_MS = 8_000;
 const clear = () => appAtomRegistry.set(forkTaskNoticeAtom, null);
@@ -19,9 +22,11 @@ export function ForkTaskToast({ bottom }: { readonly bottom: number }) {
   const gt = useGT();
   const m = useMessages();
   const notice = useAtomValue(forkTaskNoticeAtom);
+  const plannedLabel = useForkPlannedLabel();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a notice leaves after a while on screen, not after a while of existing
   useEffect(() => {
-    if (!notice) return;
+    // A time keeps its own clock, as its Undo is refused after a while.
+    if (!notice || notice.type === "planned") return;
     const timer = setTimeout(clear, NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -41,9 +46,19 @@ export function ForkTaskToast({ bottom }: { readonly bottom: number }) {
             },
           }}
         />
+      ) : notice.type === "planned" ? (
+        <Toast
+          message={plannedLabel(notice.block)}
+          singleLine
+          action={{ label: gt`Undo`, onPress: () => void undoForkTaskPlan(notice) }}
+        />
       ) : (
         <Toast
-          message={forkTaskErrorLabel(notice.reason, m)}
+          message={
+            notice.type === "plan-failed"
+              ? forkTaskPlanErrorLabel(notice.reason, m)
+              : forkTaskErrorLabel(notice.reason, m)
+          }
           tone="danger"
           dismissMode="swipe"
           onDismiss={clear}

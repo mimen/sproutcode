@@ -241,6 +241,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
       `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${server}/mcp/forkOpenRequests.test.ts`,
       `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
@@ -411,12 +412,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "tasks",
     does: "Bots hand over the part only a person can do, and hear what came of it.",
     labels: ["tasks"],
-    jobs: ["ForkTasks"],
+    jobs: ["ForkTasks", "ForkTaskPlanner"],
     tests: [
       `${server}/provider/AgentContextBudget.test.ts`,
       realServer,
       `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/ForkTaskPlanner.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
+      `${runtime}/state/forkTaskPlan.test.ts`,
     ],
   },
   {

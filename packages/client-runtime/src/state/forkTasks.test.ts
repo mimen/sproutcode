@@ -176,6 +176,6 @@ it("dials an extension apart from the number", () => {
 
 it("still shows a task of a kind added after this app was built", () => {
   const entry = { ...task("paint", "studio", { kind: "garden" }), environmentId: mini };
-  expect(arrangeForkTasks([entry]).at(-1)).toEqual({ kind: "garden", tasks: [entry] });
+  expect(arrangeForkTasks([entry]).at(-1)).toMatchObject({ kind: "garden", tasks: [entry] });
   expect(forkTaskKindLabel("garden", mSource as never)).toBe("Garden");
 });

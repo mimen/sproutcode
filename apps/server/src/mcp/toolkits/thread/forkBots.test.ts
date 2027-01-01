@@ -333,6 +333,7 @@ it.effect("lists what other threads ask and shows it here, in order, without any
       row("fork:inbox:mine:0", threadId),
       row("fork:inbox:login:0", "Payouts", { category: "access" }),
     ] as never),
+    related: () => Effect.succeed([]),
   });
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

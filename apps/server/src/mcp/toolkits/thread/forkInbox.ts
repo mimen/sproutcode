@@ -35,7 +35,7 @@ import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { ForkDraftSender } from "../../forkDraftSender.ts";
-import { ForkOpenRequests } from "../../forkOpenRequests.ts";
+import { ForkOpenRequests, formatCrossThreadAdvisory } from "../../forkOpenRequests.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
@@ -380,13 +380,21 @@ export const inboxHandlers = {
     Effect.gen(function* () {
       if (input.questions.some(({ task, manualAuth }) => task && !manualAuth))
         yield* refuseInboxTask();
+      const { scope } = yield* readThread();
+      const requests = yield* ForkOpenRequests;
+      const related = scope.thread
+        ? yield* requests.related({
+            threadId: scope.thread.threadId,
+            questions: input.questions,
+          })
+        : [];
       const requestIds = yield* record(
         { type: "ask", questions: input.questions },
         input.clientRequestId,
       );
       return {
         requestIds,
-        note: "Posted. Answers arrive as messages. Continue independent work. Silence is not consent.",
+        note: `Posted. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
       };
     }),
   ),

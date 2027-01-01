@@ -245,6 +245,8 @@
     "./state/fork-today": "./src/state/forkToday.ts",
     "./state/fork-tasks": "./src/state/forkTasks.ts",
     "./state/fork-task-text": "./src/state/forkTaskText.ts",
+    "./state/fork-task-plan": "./src/state/forkTaskPlan.ts",
+    "./state/fork-task-plan-text": "./src/state/forkTaskPlanText.ts",
     "./state/fork-inbox-briefings": "./src/state/forkInboxBriefings.ts",
     "./state/fork-inbox-filter": "./src/state/forkInboxFilter.ts",
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",

@@ -39,6 +39,10 @@ const BOTS = [
     asks: 1,
   },
   { id: "invoice-sender", name: "Invoice Sender", title: "Invoices", group: "Finance", asks: 1 },
+  // Only for the job that plans the user's time, so the others keep the bots they count.
+  ...(process.env.PROOF_SCHEDULER
+    ? [{ id: "scheduler", name: "Scheduler", title: "Scheduler" }]
+    : []),
 ];
 for (const bot of BOTS)
   NodeFS.writeFileSync(

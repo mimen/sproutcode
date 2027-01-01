@@ -10,6 +10,7 @@ import {
   followAnswering,
   NOT_ANSWERING,
   openAnswering,
+  putAwayIds,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
 import {
@@ -353,10 +354,9 @@ export function useForkQuestions(
     set(closeAnswering(read()));
     return isOpen;
   };
-  /** The user put the open one away, so it does not open by itself again. */
+  /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
-    const { request } = read();
-    if (threadRef && request) closeQuestion(answeringId(threadRef, request));
+    if (threadRef) putAwayIds(threadRef, read().request, awake).forEach(closeQuestion);
   };
 
   /** Another page leads to a request by its place in the chat, where an open one is not. */

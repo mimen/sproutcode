@@ -46,7 +46,7 @@ const dayAfter = (day: string) =>
   DateTime.formatIsoDateUtc(DateTime.add(DateTime.makeUnsafe(day), { days: 1 }));
 
 /** The wall time in the calendar's zone. A time without an offset already is one. */
-function wallOf(value: string, timeZone: DateTime.TimeZone) {
+export function wallOf(value: string, timeZone: DateTime.TimeZone) {
   const offset = TIME.exec(value);
   if (!offset || !isDay(value.slice(0, 10)) || Number.isNaN(Date.parse(value))) return undefined;
   if (!offset[1]) return value.slice(0, 16);
@@ -64,12 +64,12 @@ function dayOf(value: string, timeZone: DateTime.TimeZone, ends = false) {
 }
 
 /** A window that runs to midnight ends at 24:00 of its own day. */
-const endOf = (start: string, end: string) =>
+export const endOf = (start: string, end: string) =>
   end.endsWith("T00:00") && forkWallDay(end) === dayAfter(forkWallDay(start))
     ? `${forkWallDay(start)}T24:00`
     : end;
 
-const instantOf = (wall: string, timeZone: DateTime.TimeZone) => {
+export const instantOf = (wall: string, timeZone: DateTime.TimeZone) => {
   const midnight = wall.endsWith("T24:00");
   const local = midnight ? `${dayAfter(forkWallDay(wall))}T00:00` : wall;
   return DateTime.makeZonedUnsafe(local, { timeZone, adjustForTimeZone: true });
@@ -95,9 +95,10 @@ export function offerLabel({ start, end }: ForkTimeWindow) {
   return `${day}, ${from.text}${from.half === to.half ? "" : ` ${from.half}`} to ${to.text} ${to.half}`;
 }
 
-const overlaps = (a: ForkTimeWindow, b: ForkTimeWindow) => a.start < b.end && b.start < a.end;
+export const overlaps = (a: ForkTimeWindow, b: ForkTimeWindow) =>
+  a.start < b.end && b.start < a.end;
 /** Events can run past midnight. Offers never do, so plain text order compares them. */
-const clashes = (window: ForkTimeWindow, events: readonly ForkCalendarEvent[]) =>
+export const clashes = (window: ForkTimeWindow, events: readonly ForkCalendarEvent[]) =>
   events.find((event) => blocksForkOffer(event) && overlaps(window, event));
 
 const isValidWallTime = (value: string, allowMidnight: boolean) => {
@@ -109,7 +110,7 @@ const isValidWallTime = (value: string, allowMidnight: boolean) => {
 };
 
 /** Why a window cannot be offered, or undefined. */
-function windowProblem(
+export function windowProblem(
   { start, end }: ForkTimeWindow,
   calendar: Pick<ForkCalendar, "from" | "to" | "minutes">,
 ) {
@@ -128,16 +129,20 @@ function windowProblem(
   return undefined;
 }
 
-export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
-  input: ForkCalendarInput,
-  nowMs: number,
+type DaysInput = Omit<ForkCalendarInput, "minutes" | "offers" | "events"> & {
+  readonly events: readonly (ForkCalendarInput["events"][number] & {
+    readonly id?: string | undefined;
+  })[];
+};
+/** The days a bot read, with every time on the calendar's own clock. */
+export const readCalendarDays = Effect.fn("ForkInboxCalendar.readDays")(function* (
+  input: DaysInput,
 ) {
   const timeZone = Option.getOrUndefined(DateTime.zoneMakeNamed(input.timeZone));
   if (!timeZone) return yield* Effect.fail("calendar.timeZone is not an IANA time zone.");
   const readMs = Date.parse(input.readAt);
   if (Number.isNaN(readMs) || !/(?:Z|[+-]\d{2}:?\d{2})$/.test(input.readAt))
     return yield* Effect.fail("calendar.readAt is the date-time you read it, with its offset.");
-  const { minutes } = input;
   const from = dayOf(input.from, timeZone);
   const to = dayOf(input.to, timeZone, true);
   if (!from || !to || to < from)
@@ -145,7 +150,7 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
   if ((Date.parse(to) - Date.parse(from)) / DAY_MS >= FORK_CALENDAR_DAYS)
     return yield* Effect.fail(`A calendar covers at most ${FORK_CALENDAR_DAYS} days.`);
 
-  const events: ForkCalendarEvent[] = [];
+  const events: (ForkCalendarEvent & { readonly id?: string })[] = [];
   for (const [index, event] of input.events.entries()) {
     const allDay = DAY.test(event.start);
     let start = allDay ? event.start : wallOf(event.start, timeZone);
@@ -175,7 +180,9 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
     const until = allDay && end === start ? dayAfter(start) : end;
     if (forkWallDay(start) > to || forkWallDay(until) < from || (allDay && until <= from)) continue;
     const color = event.color?.trim().toLowerCase();
+    const id = event.id?.trim();
     events.push({
+      ...(id ? { id } : {}),
       title: event.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX),
       start,
       end: until,
@@ -184,6 +191,25 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
       ...(event.busy === undefined ? {} : { busy: event.busy }),
     });
   }
+  if (sizeOf(events) > CALENDAR_BYTES)
+    return yield* Effect.fail("That is too much calendar. Cover fewer days.");
+  return {
+    timeZone: input.timeZone,
+    readAt: DateTime.formatIso(DateTime.makeUnsafe(readMs)),
+    from,
+    to,
+    events,
+  };
+});
+
+export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
+  input: ForkCalendarInput,
+  nowMs: number,
+) {
+  const days = yield* readCalendarDays(input);
+  const { from, to, events } = days;
+  const { minutes } = input;
+  const timeZone = DateTime.zoneMakeNamedUnsafe(input.timeZone);
 
   const offers: ForkCalendar["offers"][number][] = [];
   let best = false;
@@ -217,16 +243,10 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
   if (!offers.some(({ gone }) => !gone))
     return yield* Effect.fail("Suggest at least one time that still works.");
   const calendar: ForkCalendar = {
+    ...days,
     minutes,
-    timeZone: input.timeZone,
-    readAt: DateTime.formatIso(DateTime.makeUnsafe(readMs)),
-    from,
-    to,
-    events,
     offers: offers.toSorted((a, b) => a.start.localeCompare(b.start)),
   };
-  if (sizeOf(events) > CALENDAR_BYTES)
-    return yield* Effect.fail("That is too much calendar. Cover fewer days.");
   return calendar;
 });
 
@@ -239,7 +259,7 @@ export const calendarOptions = ({ offers }: ForkCalendar) =>
       description: offer.best ? "The best of these" : "Free on your calendar",
     }));
 
-const isoOf = (wall: string, timeZone: DateTime.TimeZone) =>
+export const isoOf = (wall: string, timeZone: DateTime.TimeZone) =>
   DateTime.formatIsoOffset(instantOf(wall, timeZone)).replace(/:00\.000/, "");
 
 function offeredLines({ windows, timeZone: name }: ForkOffered) {
@@ -311,9 +331,9 @@ export function withoutItemCalendar(item: OrchestrationV2TurnItem): Orchestratio
 }
 
 const HIDDEN = "[calendar left out]";
-const JSON_CALL = /^(?=[\s\S]*"calendar")(?=[\s\S]*"offers")/;
+const JSON_CALL = /^(?=[\s\S]*"calendar")(?=[\s\S]*"(?:offers|readAt)")/;
 const CODE_CALL =
-  /^(?=[\s\S]*t3_(?:ask_user|update_request))(?=[\s\S]*\bcalendar\b)(?=[\s\S]*\boffers\b)/;
+  /^(?=[\s\S]*t3_(?:ask_user|update_request|user_task_schedule))(?=[\s\S]*\bcalendar\b)(?=[\s\S]*\b(?:offers|readAt)\b)/;
 /**
  * A tool call or provider event without the calendar in it. Its events are the user's private
  * plans, and neither the thread's record of the call nor a log has any use for them.
@@ -331,7 +351,10 @@ export function withoutCalendarInput(value: unknown, depth = 0): unknown {
   let changed = false;
   const entries = Object.entries(value).map(([key, entry]) => {
     const next =
-      key === "calendar" && Predicate.isObject(entry) && "events" in entry && "offers" in entry
+      key === "calendar" &&
+      Predicate.isObject(entry) &&
+      "events" in entry &&
+      ("offers" in entry || "readAt" in entry)
         ? { ...entry, events: HIDDEN }
         : withoutCalendarInput(entry, depth + 1);
     changed ||= next !== entry;
