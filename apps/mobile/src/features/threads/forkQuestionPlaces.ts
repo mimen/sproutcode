@@ -140,13 +140,19 @@ export function useForkQuestionJump(
 /** One step up, for the answer the user came back to read. */
 export const LARGE_TEXT = 1.125;
 
+/** The text style at another size, as props for what draws it. None keeps the page's own. */
 export const forkTextAt = <T extends { readonly fontSize: number; readonly lineHeight: number }>(
   style: T,
-  scale: number,
-): T => ({
-  ...style,
-  fontSize: Math.round(style.fontSize * scale),
-  lineHeight: Math.round(style.lineHeight * scale),
-});
+  scale: number | undefined,
+) =>
+  scale === undefined
+    ? {}
+    : {
+        textStyle: {
+          ...style,
+          fontSize: Math.round(style.fontSize * scale),
+          lineHeight: Math.round(style.lineHeight * scale),
+        },
+      };
 
 export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";

@@ -6,9 +6,12 @@ import {
 import { use } from "react";
 import { ForkQuestionsContext } from "../../state/fork-questions-context";
 
-/** fork: inbox. The feed in the order things happened, with an answer at its press. */
-export function useForkFeedOrder(feed: ReadonlyArray<ThreadFeedEntry>) {
-  return placeForkFeed(feed, use(ForkQuestionsContext)?.pressed);
+/** fork: inbox. The list's props, with the feed in the order things happened. */
+export function useForkFeedOrder<Props extends { readonly feed: ReadonlyArray<ThreadFeedEntry> }>(
+  props: Props,
+): Props {
+  const feed = placeForkFeed(props.feed, use(ForkQuestionsContext)?.pressed);
+  return feed === props.feed ? props : { ...props, feed };
 }
 
 /** fork: inbox. The rows without what the composer shows whole. */

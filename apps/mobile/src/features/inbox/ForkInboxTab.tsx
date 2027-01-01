@@ -5,7 +5,6 @@ import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
-import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useContentTopInset } from "../../components/ui/useBarInset";
@@ -16,6 +15,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { InboxList } from "./InboxList";
+import { InboxListTools } from "./InboxListTools";
 import { useInboxNavigation } from "./useInboxNavigation";
 
 /** fork: inbox. The Inbox as a workspace tab, whose bar and search the workspace draws. */
@@ -43,19 +43,9 @@ export function ForkInboxTab() {
   );
 }
 
+/** What can be done to the list takes the place of its name, which the tab under it says. */
 export function ForkInboxTabTitle() {
-  const gt = useGT();
-  return (
-    <AppText
-      accessibilityRole="header"
-      textRole="title"
-      numberOfLines={1}
-      className="font-t3-medium text-foreground"
-      style={{ letterSpacing: -0.2 }}
-    >
-      {gt`Inbox`}
-    </AppText>
-  );
+  return <InboxListTools inBar />;
 }
 
 /** The day's briefing, beside the search of the Inbox. */
@@ -115,6 +105,7 @@ export function InboxRouteScreen({
       />
       <ScreenContent>
         <InboxList
+          tools
           search={search}
           topInset={0}
           bottomInset={insets.bottom + 16}

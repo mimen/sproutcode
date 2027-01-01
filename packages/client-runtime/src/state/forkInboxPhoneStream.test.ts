@@ -6,6 +6,7 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxUpdateEntry,
+  groupForkInbox,
 } from "./forkInboxList.ts";
 import {
   type ForkInboxFoot,
@@ -14,6 +15,12 @@ import {
   forkInboxPhoneRows,
 } from "./forkInboxPhoneStream.ts";
 import { forkInboxUpdateTalkId, placeForkInbox } from "./forkInboxUpdates.ts";
+
+const arranged = (view: ForkInboxView, by: "priority" | "bot" = "priority") => ({
+  groups: groupForkInbox(view.open, by, NOW),
+  byDue: by === "priority",
+  fold: false,
+});
 
 const NOW = Date.parse("2027-01-11T12:00:00.000Z");
 const scope = {
@@ -55,10 +62,9 @@ const inbox = (over: Partial<ForkInboxView> = {}): ForkInboxView => ({
 });
 const rows = (view: ForkInboxView, open: readonly ForkInboxFoot[] = [], searching = false) =>
   forkInboxPhoneRows(view, {
-    visible: view.open,
+    arranged: arranged(view),
     reports: view.briefings,
     placed: placeForkInbox(view, NOW),
-    grouping: "priority",
     searching,
     unfolded: new Set(),
     open: new Set(open),
@@ -92,11 +98,16 @@ it("ends with what can wait, folded away, and opens what a search finds", () => 
 });
 
 it("turns pages in the order the list reads, and keeps the quiet ones to themselves", () => {
-  const around = (id: string, view = inbox(), was?: Parameters<typeof forkInboxPagesAround>[4]) => {
+  const around = (
+    id: string,
+    view = inbox(),
+    was?: Parameters<typeof forkInboxPagesAround>[4],
+    by?: "bot",
+  ) => {
     const { previous, next, place } = forkInboxPagesAround(
       view,
       placeForkInbox(view, NOW),
-      "priority",
+      arranged(view, by),
       id,
       was,
     );
@@ -114,6 +125,11 @@ it("turns pages in the order the list reads, and keeps the quiet ones to themsel
   expect(around(ids("sold out"), without, soldOut.place).next).toBe(ids("rig"));
   expect(around(ids("fees"))).toMatchObject({ previous: undefined, next: ids("old") });
   expect(around(ids("old")).next).toBeUndefined();
+  // Under any other heading updates lead, and the pages follow.
+  expect(around(ids("rig"), inbox(), undefined, "bot")).toMatchObject({
+    previous: undefined,
+    next: deposit,
+  });
   const weekly = around(printer).next!;
   expect(around(weekly)).toMatchObject({ previous: printer, next: undefined });
 });

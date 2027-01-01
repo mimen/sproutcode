@@ -20,7 +20,7 @@ import { SheetScrollView } from "../../components/ui/SheetScrollView";
 import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { forkTaskFiltersAtom } from "../../state/fork-tasks";
-import { InboxFilterPill } from "../inbox/InboxListControls";
+import { InboxFilterPill } from "../inbox/InboxFilterPill";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 function Dropdown(props: {

@@ -5,6 +5,7 @@ import type { OrchestrationMessageContext } from "@t3tools/contracts/composerCon
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import { useGT } from "gt-react-native";
 import * as Atom from "effect/reactivity/Atom";
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
@@ -14,6 +15,9 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 
 export function ForkQuestionsButton(props: {
+  /** The way to what the thread asks. It stays beside a draft, and the shortcuts do not. */
+  readonly asks: ReactNode;
+  readonly isHidden: boolean;
   readonly showSqueeze: boolean;
   readonly botId: string | null | undefined;
   readonly draftKey: string;
@@ -54,8 +58,9 @@ export function ForkQuestionsButton(props: {
   );
   return (
     <>
-      {shortcut(forkQuestionsPrompt(props.botId), false)}
-      {props.showSqueeze ? shortcut(forkSqueezePrompt, true) : null}
+      {props.asks}
+      {props.isHidden ? null : shortcut(forkQuestionsPrompt(props.botId), false)}
+      {props.showSqueeze && !props.isHidden ? shortcut(forkSqueezePrompt, true) : null}
     </>
   );
 }

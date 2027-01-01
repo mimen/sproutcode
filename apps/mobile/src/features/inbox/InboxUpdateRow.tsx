@@ -198,7 +198,13 @@ export function InboxUpdateRow(props: {
               label={gt({ context: "lower the priority, on a small button" })`Lower`}
             />
           </Pressable>
-          <Menu actions={menu(rest)} onPressAction={({ nativeEvent }) => run(nativeEvent.event)}>
+          <Menu
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={more}
+            actions={menu(rest)}
+            onPressAction={({ nativeEvent }) => run(nativeEvent.event)}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={more}

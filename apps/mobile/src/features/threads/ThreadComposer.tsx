@@ -173,8 +173,6 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
-  /** fork: inbox. The request that is open, over the editor, and the way to all of them. */
-  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode };
   /** fork: inbox. The draft is an answer to a question instead of a message. */
   readonly forkReply?: {
     readonly settingsDraftKey: string | undefined;
@@ -196,6 +194,7 @@ export interface ThreadComposerProps {
   /** The editor row, and its height on the UI thread, which leads the row's layout while it animates. */
   readonly rowRef?: AnimatedRef<Animated.View>;
   readonly rowHeight?: SharedValue<number | null>;
+  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode }; // fork: inbox
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
@@ -1184,20 +1183,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                   : {})}
               />
-              {props.forkAsks?.button /* fork: inbox */}
               {/* fork: questions-button */}
-              {hasContent || queuedEdit !== null || props.forkReply ? null : (
-                <ForkQuestionsButton
-                  botId={props.selectedThread.botId}
-                  showSqueeze={
-                    !props.isDraft && pendingNativeImageCount === 0 && !voiceInput.sendPending
-                  }
-                  draftKey={composerDraftKey}
-                  size={usesLargeControls ? "large" : "regular"}
-                  disabled={isSubmissionLocked || !canSendAfterDictation}
-                  send={() => void handleSend()}
-                />
-              )}
+              <ForkQuestionsButton
+                asks={props.forkAsks?.button}
+                isHidden={hasContent || queuedEdit !== null || props.forkReply !== undefined}
+                botId={props.selectedThread.botId}
+                showSqueeze={!props.isDraft && !pendingNativeImageCount && !voiceInput.sendPending}
+                draftKey={composerDraftKey}
+                size={usesLargeControls ? "large" : "regular"}
+                disabled={isSubmissionLocked || !canSendAfterDictation}
+                send={() => void handleSend()}
+              />
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}

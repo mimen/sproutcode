@@ -129,9 +129,7 @@ export function QuestionText(props: {
       renderImage={images.renderImage} // fork: inbox
       markdown={markdown}
       textStyle={styles.nativeTextStyle}
-      {...(props.forkScale
-        ? { textStyle: forkTextAt(styles.nativeTextStyle, props.forkScale) }
-        : {})} // fork: inbox-updates
+      {...forkTextAt(styles.nativeTextStyle, props.forkScale)} // fork: inbox-updates
       writingDirection={markdownProseDirection(markdown)}
       // Android's renderer aligns relative to each paragraph's direction.
       textAlign={
