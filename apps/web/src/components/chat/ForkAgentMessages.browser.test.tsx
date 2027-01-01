@@ -3,7 +3,6 @@ import type { LegendListRef } from "@legendapp/list/react";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { type ComponentProps, createRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
@@ -179,9 +178,10 @@ it("stops after three pages by itself and leaves the rest to the user", async ()
   expect(loads).toEqual([8, 7, 6]);
 
   // Too little to scroll, so the list's own control has to be there.
-  const control = page.getByRole("button", { name: "Load earlier turns" });
-  expect(isInView(control.element() as HTMLElement)).toBe(true);
-  await control.click();
+  const control = document.querySelector<HTMLElement>('[aria-label="Load earlier turns"]')!;
+  expect(isInView(control)).toBe(true);
+  // Not Playwright's click, which waits for frames that the fake timers hold.
+  control.click();
   await stretchSays("5 messages");
   await runOutFill();
   expect(loads).toEqual([8, 7, 6, 5]);
