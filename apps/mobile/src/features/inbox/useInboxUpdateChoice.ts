@@ -1,15 +1,20 @@
 import type { ForkInboxUpdateEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  type ForkUpdateChoice,
+  forkUpdateChoices,
+} from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useGT } from "gt-react-native";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { inboxActions } from "../../state/fork-inbox-list";
 
-export type InboxUpdateChoice = "gotIt" | "lower" | "less" | "more";
+export type InboxUpdateChoice = ForkUpdateChoice;
 
-/** The four things to do with an update besides asking about it. None of them answers anything. */
-export function useInboxUpdateChoices() {
+/** What to do with an update besides asking about it. None of it answers anything. */
+export function useInboxUpdateChoices(update: ForkInboxUpdateEntry) {
   const gt = useGT();
-  return [
+  const offered = forkUpdateChoices(update);
+  const choices = [
     { id: "gotIt", icon: "checkmark", label: gt`Got it` },
     { id: "lower", icon: "arrow.down", label: gt`Lower priority` },
     { id: "less", icon: "hand.thumbsdown", label: gt`Less like this` },
@@ -19,6 +24,7 @@ export function useInboxUpdateChoices() {
     readonly icon: AppSymbolName;
     readonly label: string;
   }[];
+  return choices.filter(({ id }) => offered.includes(id));
 }
 
 export function chooseInboxUpdate(update: ForkInboxUpdateEntry, choice: InboxUpdateChoice) {

@@ -35,6 +35,14 @@ interface FileProps {
   readonly width: number;
 }
 
+const fileResource = ({ name, mimeType }: ForkUpdateDetail, attachmentId: string) => ({
+  _tag: "attachment" as const,
+  attachmentId,
+  ...(name ? { fileName: name } : {}),
+  ...(mimeType ? { mimeType } : {}),
+  disposition: "inline" as const,
+});
+
 /** Where the file is gone, its description still says what it was. */
 function Missing({ name }: { readonly name: string }) {
   const gt = useGT();
@@ -51,7 +59,9 @@ function Missing({ name }: { readonly name: string }) {
   );
 }
 
-function Picture({ environmentId, resource, name, width }: FileProps) {
+/** `gallery` is there when it is one of a set, to swipe through from any of them. */
+function Picture(props: FileProps & { readonly gallery?: readonly FilePreviewItem[] }) {
+  const { environmentId, resource, name, width, gallery } = props;
   const gt = useGT();
   const tallest = useWindowDimensions().height * 0.6;
   const asset = useImageAssetUrlState(environmentId, resource);
@@ -70,7 +80,7 @@ function Picture({ environmentId, resource, name, width }: FileProps) {
           accessibilityHint={gt`Opens the picture full screen`}
           className="self-start overflow-hidden rounded-2xl bg-subtle"
           style={{ width: Math.min(width, height * aspect), height }}
-          onPress={() => setOpened(item)}
+          onPress={() => setOpened(gallery ? { ...item, gallery } : item)}
         >
           {asset._tag === "Success" ? (
             <Image
@@ -229,6 +239,59 @@ function Payment({ detail }: { readonly detail: ForkUpdateDetail }) {
   );
 }
 
+/** From here two pictures beside each other are each as wide as a phone shows one. */
+const TWO_ACROSS = 640;
+const MEDIA_GAP = 16;
+
+/** Pictures and videos in the order they were sent. Its words tell one from the next. */
+export function InboxUpdateMedia(props: {
+  readonly media: readonly ForkUpdateDetail[];
+  readonly environmentId: EnvironmentId;
+  /** How wide the page is, without its sides. */
+  readonly width: number;
+}) {
+  const { environmentId, media } = props;
+  const width =
+    media.length > 1 && props.width >= TWO_ACROSS ? (props.width - MEDIA_GAP) / 2 : props.width;
+  const files = media.flatMap((detail) =>
+    detail.attachmentId
+      ? [
+          {
+            detail,
+            environmentId,
+            resource: fileResource(detail, detail.attachmentId),
+            name: detail.alt ?? detail.name ?? "",
+            width,
+          },
+        ]
+      : [],
+  );
+  const isVideo = ({ detail }: FileProps) => detail.mimeType?.startsWith("video/") === true;
+  const gallery = files
+    .filter((file) => !isVideo(file))
+    .map(({ name, resource }) => ({ kind: "image" as const, name, environmentId, resource }));
+  return (
+    <View className="flex-row flex-wrap" style={{ columnGap: MEDIA_GAP, rowGap: 20 }}>
+      {files.map((file) => (
+        <View key={file.resource.attachmentId} className="gap-2" style={{ width }}>
+          {isVideo(file) ? <Video {...file} /> : <Picture {...file} gallery={gallery} />}
+          {file.detail.alt ? (
+            <AppText
+              textRole="footnote"
+              className="text-foreground-muted"
+              // The picture is already called this.
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              {file.detail.alt}
+            </AppText>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** The thing an update is about. A kind this app does not know is left out. */
 export function InboxUpdateDetail(props: {
   readonly detail: ForkUpdateDetail;
@@ -263,13 +326,7 @@ export function InboxUpdateDetail(props: {
       </View>
     );
   if (detail.type !== "file") return null;
-  const resource = {
-    _tag: "attachment" as const,
-    attachmentId,
-    ...(detail.name ? { fileName: detail.name } : {}),
-    ...(mimeType ? { mimeType } : {}),
-    disposition: "inline" as const,
-  };
+  const resource = fileResource(detail, attachmentId);
   const name = detail.alt ?? detail.name ?? "";
   const file = { detail, environmentId, resource, name, width };
   if (mimeType.startsWith("image/")) return <Picture {...file} />;

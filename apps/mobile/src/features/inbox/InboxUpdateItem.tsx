@@ -47,7 +47,7 @@ import { InboxMessageReply } from "./InboxReplyBox";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTalk, showsInboxTalk } from "./InboxTalk";
 import { InboxToast } from "./InboxToast";
-import { InboxUpdateDetail } from "./InboxUpdateDetail";
+import { InboxUpdateDetail, InboxUpdateMedia } from "./InboxUpdateDetail";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useWorkspaceRoot } from "./useInboxQuestion";
 import { useInboxSteps, useInboxTurn } from "./useInboxStep";
@@ -172,7 +172,7 @@ function OpenUpdate(props: {
   const bots = useInboxBots();
   const { openThread } = useInboxNavigation();
   const steps = useInboxSteps(props.around);
-  const choices = useInboxUpdateChoices();
+  const choices = useInboxUpdateChoices(update);
   const { environmentId, threadId } = update;
   const threadRef = { environmentId, threadId };
   const { workspaceRoot } = useWorkspaceRoot(threadRef);
@@ -265,7 +265,11 @@ function OpenUpdate(props: {
         ) : undefined
       }
       // Its bot has it, so there is nothing to do with it but wait or add to the question.
-      tray={working ? undefined : <UpdateTray disabled={!canOperate} onChoose={choose} />}
+      tray={
+        working ? undefined : (
+          <UpdateTray choices={choices} disabled={!canOperate} onChoose={choose} />
+        )
+      }
       renderReply={(onHeight) => (
         <InboxMessageReply
           entry={item}
@@ -294,6 +298,14 @@ function OpenUpdate(props: {
             key={content.id}
             detail={content.detail}
             threadRef={threadRef}
+            width={width - 8}
+          />
+        ) : null}
+        {content?.media ? (
+          <InboxUpdateMedia
+            key={`${content.id}:media`}
+            media={content.media}
+            environmentId={environmentId}
             width={width - 8}
           />
         ) : null}
@@ -348,12 +360,13 @@ function UpdateLink({ url }: { readonly url: string }) {
   );
 }
 
-/** The four buttons, in a tray the reply box stands on. */
+/** The buttons, in a tray the reply box stands on. */
 function UpdateTray(props: {
+  readonly choices: ReturnType<typeof useInboxUpdateChoices>;
   readonly disabled: boolean;
   readonly onChoose: (choice: InboxUpdateChoice) => void;
 }) {
-  const choices = useInboxUpdateChoices();
+  const { choices } = props;
   // Names this large would cover a third of what they are about. The menu has them too.
   const large = useWindowDimensions().fontScale >= 1.5;
   return (
