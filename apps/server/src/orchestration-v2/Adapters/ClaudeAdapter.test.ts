@@ -919,6 +919,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       allowedTools: [
         ...ClaudeAdapter.CLAUDE_READ_ONLY_ALLOWED_TOOLS,
         ...ClaudeAdapter.CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS,
+        "mcp__t3-code__t3_show_request", // fork: inbox
         "mcp__t3-code__t3_ask_user",
         "mcp__t3-code__t3_update_request", // fork: inbox
       ],

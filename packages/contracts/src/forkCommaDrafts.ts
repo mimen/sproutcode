@@ -95,6 +95,8 @@ export const ForkCommaDraftFields = {
   /** Start or queue one run on the owning thread once this draft is confirmed sent. */
   wakeOnSend: Schema.optional(Schema.Boolean),
   goAhead: Schema.optional(ForkCommaDraftGoAhead),
+  /** As on any item the user can write about: the other thread they last dealt with it in. */
+  forkAnsweredIn: Schema.optional(ThreadId),
 } as const;
 
 export type ForkCommaDraftState =
@@ -187,6 +189,7 @@ export const ForkCommaDraftActInput = Schema.Struct({
   threadId: ThreadId,
   turnItemId: TurnItemId,
   action: ForkCommaDraftAction,
+  forkAnsweredIn: ForkCommaDraftFields.forkAnsweredIn,
 });
 export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 

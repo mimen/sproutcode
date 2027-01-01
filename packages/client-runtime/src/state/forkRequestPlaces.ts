@@ -22,7 +22,7 @@ export interface ForkChatRows<Row extends ChatRow> {
   readonly marker: (row: Row, createdAt: string) => Row;
 }
 
-/** A bot's reported item, which only this device draws until it is answered. */
+/** One that only this device draws: what a bot reported, or a request of another thread. */
 export interface ForkReportedRow<Row extends ChatRow> {
   readonly requestId: string;
   readonly row: Row;
@@ -134,7 +134,10 @@ export function createForkRequestPlaces<Row extends ChatRow>(rows: ForkChatRows<
     }
     for (const { requestId, row } of reported)
       if (!entries.some(({ id }) => id === row.id)) {
-        const at = pressedAt.get(requestId);
+        const item = rows.itemOf(row);
+        const pressedHere = pressedAt.get(requestId);
+        // Another thread's request is over when that thread has the answer.
+        const at = item?.type === "user_input_request" ? overAt(item, pressedHere) : pressedHere;
         if (at) over.push(movedOnce(row, at, null));
         else later.push(row);
       }

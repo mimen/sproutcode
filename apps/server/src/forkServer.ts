@@ -6,6 +6,7 @@ import type * as Scope from "effect/Scope";
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
 import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
+import * as ForkOpenRequests from "./mcp/forkOpenRequests.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
 import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
@@ -107,5 +108,6 @@ export const services = Layer.mergeAll(
   ForkBots.layer,
   ForkThreadOwners.layer,
   ForkUpdateRatings.layer,
+  ForkOpenRequests.layer,
   ForkUpdateContents.layer.pipe(Layer.provide(ForkBots.layer)),
 );

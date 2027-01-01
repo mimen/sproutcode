@@ -121,6 +121,7 @@ export type ForkInboxJob =
       readonly attachmentsByQuestionId?: UserInputAttachments | undefined;
       readonly modelSelection?: ModelSelection | undefined;
       readonly forkOffer?: ForkOfferTimes | undefined;
+      readonly forkAnsweredIn?: ThreadId | undefined;
       /** It turns the question down, so what was typed as an answer was not sent. */
       readonly dismisses?: true;
     })
@@ -433,7 +434,7 @@ export interface ForkInboxPreparedReply {
 /** What a message about an entry needs of it, open or closed. */
 export type ForkInboxSubject = Pick<
   ForkInboxEntry,
-  "environmentId" | "threadId" | "key" | "version" | "title"
+  "environmentId" | "threadId" | "key" | "version" | "title" | "answeredIn"
 >;
 
 /** What a read of the list has to say of it, a request or an update. */
@@ -612,12 +613,20 @@ export function createForkInboxActions(
   };
 
   const submitted = (
-    { environmentId, threadId, key, itemId, version, title }: ForkInboxEntry,
+    { environmentId, threadId, key, itemId, version, title, answeredIn }: ForkInboxEntry,
     kind: ForkInboxSubmitted["kind"],
     answers?: ProviderUserInputAnswers,
   ): ForkInboxSubmitted => ({
     kind,
-    about: withoutUndefined({ environmentId, threadId, key, itemId, version, title }),
+    about: withoutUndefined({
+      environmentId,
+      threadId,
+      key,
+      itemId,
+      version,
+      title,
+      answeredIn,
+    }),
     ...(answers ? { answers } : {}),
     // oxlint-disable-next-line effecttsgo/global-date -- when the user did it, outside Effect
     at: new Date().toISOString(),
@@ -811,6 +820,7 @@ export function createForkInboxActions(
       requestId: RuntimeRequestId.make(item.type === "comma_draft" ? item.id : entry.key),
       ...(revision ? { revision } : {}),
       ...(reported ? { itemId: reported } : {}),
+      ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
     };
   };
 
@@ -908,6 +918,37 @@ export function createForkInboxActions(
       void client.refresh(environmentId);
     },
 
+    /** Shows an entry in another thread as well, which leaves it where it is. */
+    async showIn(entry: ForkInboxSubject, thread: ScopedThreadRef) {
+      const { threadId } = entry;
+      const requests = [{ threadId, requestId: RuntimeRequestId.make(entry.key) }];
+      const error = failure(
+        await client.actOnInbox({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId, change: { type: "show", requests } },
+        }),
+      );
+      if (error !== null)
+        client.notify({
+          type: "error",
+          title: m(msg("Could not show it there")),
+          description: error,
+        });
+      return error === null;
+    },
+
+    /** Takes a request of another thread off the one that shows it. */
+    async hideFrom({ environmentId, threadId }: ScopedThreadRef, requestId: RuntimeRequestId) {
+      const error = failure(
+        await client.actOnInbox({
+          environmentId,
+          input: { threadId, change: { type: "unshow", requestId } },
+        }),
+      );
+      if (error !== null)
+        client.notify({ type: "error", title: m(msg("Could not remove it")), description: error });
+    },
+
     /** Opens an item again that its bot settled from what the user typed, and stops the bot. */
     async undoSettled(entry: ForkInboxSubject, item: ForkInboxTalkItem) {
       const job = message(entry, forkInboxReply(entry.title, TAKE_BACK));
@@ -945,6 +986,7 @@ export function createForkInboxActions(
           threadId: entry.threadId,
           commandId: commandId(),
           requestId,
+          ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           ...prepared,
         })),
         { submitted: submitted(entry, "answer", picked) },
@@ -973,6 +1015,7 @@ export function createForkInboxActions(
           threadId: entry.threadId,
           commandId: commandId(),
           requestId: item.requestId,
+          ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           answers: {},
           forkOffer: { revision: question.forkRevision, windows },
         },

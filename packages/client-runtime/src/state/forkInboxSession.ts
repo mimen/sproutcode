@@ -33,7 +33,7 @@ export interface ForkInboxSubmitted {
   readonly kind: "answer" | "dismiss";
   readonly about: Pick<
     ForkInboxEntry,
-    "environmentId" | "threadId" | "key" | "itemId" | "version" | "title"
+    "environmentId" | "threadId" | "key" | "itemId" | "version" | "title" | "answeredIn"
   >;
   readonly answers?: ProviderUserInputAnswers | undefined;
   readonly at: string;

@@ -24,6 +24,7 @@ import * as McpServer from "effect/ai/McpServer";
 
 import * as ForkBots from "../../../orchestration-v2/ForkBots.ts";
 import { ForkDraftSender } from "../../forkDraftSender.ts";
+import { ForkOpenRequests } from "../../forkOpenRequests.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
@@ -306,6 +307,67 @@ it.effect("posts independent decisions in the calling thread without requiring a
     expect(ids(yield* retry(["Cover", "Audio"]))).toEqual([original[1], original[0]]);
     expect(ids(yield* retry(["Cover"]))).toEqual([original[1]]);
   }).pipe(
+    Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provide(Layer.merge(bots(listing), withServer(dispatched))),
+  );
+});
+
+it.effect("lists what other threads ask and shows it here, in order, without any say in it", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const row = (key: string, owner: string, more: object = {}) =>
+    ({
+      key,
+      threadId: ThreadId.make(owner),
+      thread: owner,
+      type: "question",
+      title: key,
+      category: "decision",
+      createdAt: "1970-01-01T00:00:00Z",
+      ...more,
+    }) as const;
+  const open = ForkOpenRequests.of({
+    list: Effect.succeed([
+      row("fork:inbox:hold:0", "Spring show"),
+      row("comma-draft:one", "Bookings", { type: "draft", category: "review" }),
+      row("fork:inbox:mine:0", threadId),
+      row("fork:inbox:login:0", "Payouts", { category: "access" }),
+    ] as never),
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const call = (name: string, args: Record<string, unknown>) =>
+      server.callTool({ name, arguments: args });
+    const listed = yield* call("t3_list_requests", { elsewhere: true });
+    expect(listed.structuredContent).toMatchObject({
+      requests: [],
+      elsewhere: [
+        { requestId: "fork:inbox:hold:0", thread: "Spring show", kind: "decision" },
+        { requestId: "comma-draft:one", thread: "Bookings", kind: "draft" },
+      ],
+    });
+    const requestIds = ["comma-draft:one", "fork:inbox:hold:0"];
+    const shown = yield* call("t3_show_request", { requestIds });
+    expect(shown.structuredContent).toEqual({ shown: 2 });
+    const gone = yield* call("t3_show_request", { requestIds: [...requestIds, "gone"] });
+    expect(declaredFailure(gone)).toMatchObject({
+      message: "gone is not open in any thread on this machine. Nothing was shown.",
+    });
+    expect(dispatched).toMatchObject([
+      {
+        type: "fork.inbox.act",
+        threadId,
+        change: {
+          type: "show",
+          requests: [
+            { threadId: "Bookings", requestId: "comma-draft:one" },
+            { threadId: "Spring show", requestId: "fork:inbox:hold:0" },
+          ],
+        },
+      },
+    ]);
+  }).pipe(
+    Effect.provideService(ForkOpenRequests, open),
     Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
     Effect.provideService(McpSchema.McpServerClient, client),
     Effect.provide(Layer.merge(bots(listing), withServer(dispatched))),

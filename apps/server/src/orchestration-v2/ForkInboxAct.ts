@@ -37,6 +37,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { askAgain } from "./ForkInboxAgain.ts";
+import { showRequests, unshowRequest } from "./ForkInboxShown.ts";
 import { recordLanded } from "./ForkInboxLanding.ts";
 import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
 import { isForkUpdateKey, returnUpdateTalk, seenUpdateTalk } from "./ForkUpdateTalk.ts";
@@ -500,6 +501,21 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
         : yield* seenInboxTalk(threadId, change.requestId, store);
     case "landed":
       return yield* recordLanded(threadId, change, store, now);
+    case "show": {
+      const shown = yield* showRequests(
+        threadId,
+        change,
+        store,
+        (owner, requestId) =>
+          owner.botId ? reportItemRequest(owner, requestId)?.item.questions[0] : undefined,
+        now,
+      );
+      return [botSet(shown, now)];
+    }
+    case "unshow": {
+      const shown = unshowRequest(yield* store.getThread(threadId), change.requestId);
+      return shown ? [botSet(shown, now)] : [];
+    }
     case "return":
       return isForkUpdateKey(change.requestId)
         ? yield* returnUpdateTalk(threadId, change.requestId, store)

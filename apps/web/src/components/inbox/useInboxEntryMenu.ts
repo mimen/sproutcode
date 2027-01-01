@@ -7,6 +7,7 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import {
   type AtomCommandResult,
@@ -45,6 +46,7 @@ import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets, snoozeWakeLabel } from "../Sidebar.snooze";
 import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { pickForkShowingThread } from "./ForkShowInThread";
 import { buildInboxEntryMenuItems, type InboxEntryMenuActionId } from "./inboxEntryMenu";
 import type { InboxActions } from "./useInboxActions";
 
@@ -157,6 +159,7 @@ export function useInboxEntryMenu(input: {
                 snoozePresets,
                 canTakeBack: Boolean(entry.startedThreadId),
                 canStartThread: canStartForkInboxThread(entry) && botThread !== null,
+                canShowIn: canShowForkInboxEntry(entry),
                 canDismiss: canDismissForkInboxEntry(entry),
               },
             }
@@ -204,6 +207,10 @@ export function useInboxEntryMenu(input: {
       if (action === "start-thread") {
         const started = await actions.startThreadForEntry(entry, bots.name(forkInboxBotKey(entry)));
         if (started) onClosed(entry);
+        return;
+      }
+      if (action === "show-in") {
+        pickForkShowingThread(entry);
         return;
       }
       if (action === "dismiss") {

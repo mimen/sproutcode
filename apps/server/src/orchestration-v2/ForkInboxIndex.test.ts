@@ -459,3 +459,59 @@ it.effect(
       ]);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
+
+it.effect("opens the draft that took a replaced one's place, and no later one", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = ThreadId.make("travel");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (${threadId}, 'project-1', 'Band travel', 'codex', 'full-access', 'default', ${AT},
+        ${AT}, '{}')`;
+    const key = (ordinal: number) => `comma-draft:travel:${ordinal}`;
+    const draft = (ordinal: number, draftStatus: string, conversationId = "erin") =>
+      sql`INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+        ) VALUES (${key(ordinal)}, ${threadId}, 'node:draft', ${ordinal}, 'comma_draft',
+          'completed', ${AT}, ${JSON.stringify({
+            id: key(ordinal),
+            threadId,
+            runId: null,
+            nodeId: "node:draft",
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal,
+            status: "completed",
+            title: null,
+            startedAt: AT,
+            completedAt: AT,
+            updatedAt: AT,
+            type: "comma_draft",
+            conversationId,
+            draftId: String(ordinal),
+            draftUpdatedAt: 1,
+            platform: "gmail",
+            recipientName: "Erin",
+            recipientAddress: "erin@example.com",
+            text: "Hi",
+            attachments: [],
+            url: "https://comma.example/c",
+            draftStatus,
+          })})`;
+    yield* draft(1, "superseded");
+    yield* draft(2, "open", "someone-else");
+    yield* draft(3, "superseded");
+    yield* draft(4, "sent");
+    yield* draft(5, "open");
+    const index = yield* makeForkInboxIndex;
+    const opened = (ordinal: number) =>
+      Effect.map(index.item({ threadId, key: key(ordinal) }), ({ item: found }) => found?.id);
+    assert.equal(yield* opened(1), key(4));
+    assert.equal(yield* opened(4), key(4));
+    assert.equal(yield* opened(5), key(5));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);

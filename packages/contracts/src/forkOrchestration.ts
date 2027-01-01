@@ -32,6 +32,7 @@ import {
   ForkInboxSnooze,
   ForkInboxWork,
   ForkPreparedAction,
+  ForkShownRequest,
 } from "./forkInbox.ts";
 import { ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
@@ -58,6 +59,8 @@ export const BotThreadFields = {
   coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   /** Shells carry it only while the title it names is the current one and no longer fits. */
   titleCheck: Schema.optional(Schema.NullOr(ForkTitleCheck)),
+  /** Requests of other threads on this one's card. Shells leave it out. */
+  forkShown: Schema.optional(Schema.Array(ForkShownRequest)),
 };
 
 /** Messages waiting for the bot's next run. Clients never see them. */
@@ -77,6 +80,8 @@ export const MessageFields = {
 export const AnswerFields = {
   forkRevision: Schema.optional(PositiveInt),
   forkOffer: Schema.optional(ForkOfferTimes),
+  /** The thread the user answered it in, where that is not the one that asked. */
+  forkAnsweredIn: Schema.optional(ThreadId),
 };
 
 export const QuestionFields = {

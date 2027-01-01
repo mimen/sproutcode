@@ -86,7 +86,7 @@ export const forkPressedRequests = (
     .filter(({ about }) => {
       const request = open.find(({ requestId }) => requestId === about.key);
       return (
-        about.threadId === ref.threadId &&
+        (about.threadId === ref.threadId || about.answeredIn === ref.threadId) &&
         about.environmentId === ref.environmentId &&
         // One that is open again, or in another version, is not over.
         (!request || submitted.has(versionOf(request)))

@@ -35,6 +35,7 @@ import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { ForkDraftSender } from "../../forkDraftSender.ts";
+import { ForkOpenRequests } from "../../forkOpenRequests.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
@@ -90,10 +91,25 @@ export const inboxTools = [
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
   Tool.make("t3_list_requests", {
     ...common,
-    parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
+    parameters: Schema.Struct({
+      requestId: Schema.optional(RuntimeRequestId),
+      elsewhere: Schema.optional(Schema.Literal(true)),
+    }),
     description:
-      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
+      elsewhere: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            requestId: Schema.String,
+            title: Schema.String,
+            thread: Schema.String,
+            kind: Schema.String,
+            due: Schema.optional(Schema.String),
+            askedAt: Schema.String,
+          }),
+        ),
+      ),
       commitments: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -189,6 +205,22 @@ export const inboxTools = [
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false)
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
+  Tool.make("t3_show_request", {
+    ...common,
+    parameters: Schema.Struct({
+      requestIds: Schema.Array(RuntimeRequestId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(20),
+      ),
+    }),
+    description:
+      "When the user wants to go through what their other threads ask, put those requests on this thread's card, in order, instead of asking again. Get IDs from t3_list_requests elsewhere:true. Only the thread that asked gets the answer and acts on it.",
+    success: Schema.Struct({ shown: Schema.Number }),
+  })
+    .annotate(Tool.Destructive, false)
+    .annotate(Tool.OpenWorld, false)
+    .annotate(Tool.Idempotent, true)
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
   Tool.make("t3_update_request", {
     ...common,
     parameters: Update,
@@ -254,6 +286,64 @@ const refuseInboxTask = Effect.fn("ForkInboxTools.refuseTask")(function* () {
     });
 });
 
+const readOpenRequests = Effect.fn("ForkInboxTools.openRequests")(function* () {
+  const requests = yield* ForkOpenRequests;
+  return yield* requests.list.pipe(
+    Effect.mapError(
+      ({ message }) => new OrchestratorMcpFailure({ code: "orchestration_error", message }),
+    ),
+  );
+});
+
+const listElsewhere = Effect.fn("ForkInboxTools.listElsewhere")(function* () {
+  const { projection } = yield* readThread();
+  const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+  return (yield* readOpenRequests())
+    .filter(
+      (row) =>
+        row.threadId !== projection.thread.id &&
+        // A sign-in or a password stays in its own thread.
+        row.category !== "access" &&
+        !row.startedThreadId &&
+        !row.talk?.waitingSince &&
+        !(row.snoozedUntil && Date.parse(row.snoozedUntil) > nowMs),
+    )
+    .map((row) => ({
+      requestId: row.key,
+      title: row.title,
+      thread: row.thread,
+      kind: row.type === "draft" ? "draft" : row.category,
+      ...(row.due ? { due: row.due } : {}),
+      askedAt: row.createdAt,
+    }));
+});
+
+const showRequests = Effect.fn("ForkInboxTools.show")(function* (
+  requestIds: ReadonlyArray<RuntimeRequestId>,
+) {
+  const { threads, projection } = yield* readThread();
+  const owners = new Map((yield* readOpenRequests()).map(({ key, threadId }) => [key, threadId]));
+  const requests = [];
+  for (const requestId of new Set(requestIds)) {
+    const threadId = owners.get(requestId);
+    if (!threadId)
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `${requestId} is not open in any thread on this machine. Nothing was shown.`,
+      });
+    requests.push({ threadId, requestId });
+  }
+  yield* threads
+    .dispatch({
+      type: "fork.inbox.act",
+      threadId: projection.thread.id,
+      commandId: yield* newCommandId(),
+      change: { type: "show", requests },
+    })
+    .pipe(Effect.mapError(dispatchFailure));
+  return { shown: requests.length };
+});
+
 const sendDraft = Effect.fn("ForkInbox.sendDraft")(function* (
   { requestId, revision: _revision, sendDraft: _send, ...rest }: typeof Update.Type,
   runId: RunId | null,
@@ -301,8 +391,12 @@ export const inboxHandlers = {
     }),
   ),
   t3_list_requests: McpToolAccess.actsAsCaller(
-    (input: { readonly requestId?: RuntimeRequestId | undefined }) =>
+    (input: {
+      readonly requestId?: RuntimeRequestId | undefined;
+      readonly elsewhere?: true | undefined;
+    }) =>
       Effect.gen(function* () {
+        if (input.elsewhere) return { requests: [], elsewhere: yield* listElsewhere() };
         const { projection, threads } = yield* readThread(
           undefined,
           ["turnItems", "runtimeRequests"],
@@ -451,6 +545,10 @@ export const inboxHandlers = {
           }),
         };
       }),
+  ),
+  t3_show_request: McpToolAccess.actsAsCaller(
+    ({ requestIds }: { readonly requestIds: ReadonlyArray<RuntimeRequestId> }) =>
+      showRequests(requestIds),
   ),
   t3_update_request: McpToolAccess.actsAsCaller((input: typeof Update.Type, activeRunId) =>
     Effect.gen(function* () {

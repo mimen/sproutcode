@@ -3480,6 +3480,7 @@ export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
 // The name this adapter registers T3's MCP server under, and so the one Claude gives for it.
 const CLAUDE_T3_MCP_SERVER = "t3-code";
 const FORK_INBOX_TOOLS: readonly string[] = [
+  "mcp__t3-code__t3_show_request", // fork: inbox
   "mcp__t3-code__t3_ask_user",
   "mcp__t3-code__t3_update_request",
 ];

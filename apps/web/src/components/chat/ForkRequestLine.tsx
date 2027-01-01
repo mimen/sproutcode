@@ -1,9 +1,12 @@
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, use, useId } from "react";
 import { create } from "zustand";
 import { cn } from "../../lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
+import { useThreadCwd } from "../inbox/useThreadCwd";
+import { ForkShownFrom } from "./ForkShownFrom";
 import { findRevealRef } from "./markdownFindContext";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { ForkQuestionsContext } from "./useForkQuestions";
@@ -19,6 +22,7 @@ export function ForkRequestLine({
   status,
   outcome,
   question,
+  sentTo,
   whenOpen,
   children,
 }: {
@@ -29,6 +33,8 @@ export function ForkRequestLine({
   status: string;
   outcome: string;
   question: OrchestrationV2UserInputQuestion;
+  /** The other thread that asked, which has the answer. */
+  sentTo?: ScopedThreadRef | undefined;
   /** What costs a request to draw, so a closed line leaves it out. */
   whenOpen?: ReactNode;
   children?: ReactNode;
@@ -38,33 +44,36 @@ export function ForkRequestLine({
   const isOpen = useOpenLines((all) => all[id] === true);
   return (
     <>
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={bodyId}
-        aria-label={[status, title, outcome === status ? "" : outcome].filter(Boolean).join(". ")}
-        onClick={() => {
-          onToggleWorkEntry(id);
-          useOpenLines.setState({ [id]: !isOpen });
-        }}
-        className="-mx-1.5 flex w-fit max-w-[calc(100%+--spacing(3))] items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-sm text-muted-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <span className="shrink-0 [&>svg]:size-4">{icon}</span>
-        <span
-          dir="auto"
-          data-thread-find-text="true"
-          className="min-w-0 truncate font-medium text-foreground"
+      <div className="flex min-w-0 items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={bodyId}
+          aria-label={[status, title, outcome === status ? "" : outcome].filter(Boolean).join(". ")}
+          onClick={() => {
+            onToggleWorkEntry(id);
+            useOpenLines.setState({ [id]: !isOpen });
+          }}
+          className="-mx-1.5 flex w-fit max-w-[calc(100%+--spacing(3))] items-center gap-2 rounded-lg px-1.5 py-1.5 text-start text-sm text-muted-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          {title}
-        </span>
-        <span dir="auto" className="min-w-0 shrink-4 truncate">
-          {outcome}
-        </span>
-        <ChevronRightIcon
-          aria-hidden
-          className={cn("size-3.5 shrink-0", isOpen ? "rotate-90" : "rtl:rotate-180")}
-        />
-      </button>
+          <span className="shrink-0 [&>svg]:size-4">{icon}</span>
+          <span
+            dir="auto"
+            data-thread-find-text="true"
+            className="min-w-0 truncate font-medium text-foreground"
+          >
+            {title}
+          </span>
+          <span dir="auto" className="min-w-0 shrink-4 truncate">
+            {outcome}
+          </span>
+          <ChevronRightIcon
+            aria-hidden
+            className={cn("size-3.5 shrink-0", isOpen ? "rotate-90" : "rtl:rotate-180")}
+          />
+        </button>
+        {sentTo && <ForkShownFrom sent threadRef={sentTo} />}
+      </div>
       <div
         id={bodyId}
         ref={findRevealRef(() => useOpenLines.setState({ [id]: true }))}
@@ -76,7 +85,7 @@ export function ForkRequestLine({
             {question.question}
           </p>
         )}
-        <ForkRequestProse text={question.forkContext} />
+        <ForkRequestProse text={question.forkContext} from={sentTo} />
         {isOpen && whenOpen}
         {children}
       </div>
@@ -85,16 +94,24 @@ export function ForkRequestLine({
 }
 
 /** What a request in the chat is about. */
-export function ForkRequestProse({ text }: { text: string | undefined }) {
-  const cwd = use(ForkQuestionsContext)?.cwd;
+export function ForkRequestProse({
+  text,
+  from,
+}: {
+  text: string | undefined;
+  /** The other thread that wrote it, whose files it names. */
+  from?: ScopedThreadRef | undefined;
+}) {
+  const hereCwd = use(ForkQuestionsContext)?.cwd;
+  const fromCwd = useThreadCwd(from ?? null);
   const { threadRef, workspaceRoot } = use(TimelineRowCtx);
   if (!text) return null;
   return (
     <div data-thread-find-text="true" className="wrap-anywhere">
       <ChatMarkdown
         text={text}
-        cwd={cwd ?? workspaceRoot}
-        threadRef={threadRef ?? undefined}
+        cwd={from ? fromCwd : (hereCwd ?? workspaceRoot)}
+        threadRef={from ?? threadRef ?? undefined}
         lineBreaks
         className="tabular-nums"
       />

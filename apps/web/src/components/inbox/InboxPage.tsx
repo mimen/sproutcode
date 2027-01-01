@@ -85,6 +85,7 @@ import { UndoStatus } from "./InboxUndo";
 import { InboxUpdate } from "./InboxUpdate";
 import { setInboxUpdateDone, undoInbox } from "./inboxUpdateDone";
 import { useInboxActions } from "./useInboxActions";
+import { ForkShowInThread } from "./ForkShowInThread";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 const groupingSchema = Schema.Literals(["priority", "kind", "bot", "project", "none"]);
@@ -714,6 +715,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         )}
       </div>
       {panelThread && <InboxFilePane thread={panelThread} />}
+      <ForkShowInThread />
     </SidebarInset>
   );
 }

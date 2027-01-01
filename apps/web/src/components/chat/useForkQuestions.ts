@@ -16,12 +16,17 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  isForkAnsweredHere,
+  isForkShownOpen,
+} from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   forkInboxLabel,
   splitQuestions,
   takesReply,
+  userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -41,7 +46,8 @@ import { isEditableFocused } from "../../lib/editableFocus";
 import { placeForkRequests } from "../../forkRequestEntries";
 import type { PendingUserInput, TimelineEntry } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
-import { readForkInboxRow, refreshForkInbox } from "../../state/forkInbox";
+import { usePendingUserInputAnswers } from "../../questionAttachments";
+import { readForkInboxRow, refreshForkInbox, useForkShown } from "../../state/forkInbox";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { inboxSession } from "../inbox/inboxSession";
@@ -54,6 +60,7 @@ import { selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
   drawReportedItem,
+  type ForkReadItem,
   isReportedQuestion,
   NO_READ_ITEMS,
   readReportedItem,
@@ -87,6 +94,7 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
 }
 
 const NO_INPUTS: PendingUserInput[] = [];
+const NOTHING_SHOWN: NonNullable<ThreadStructure["thread"]["forkShown"]> = [];
 
 /** A key that puts something in a field, unlike Escape, an arrow or a shortcut. */
 const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
@@ -121,29 +129,45 @@ export function useForkQuestions(
   const now = useNowMinute() + "Z";
   const nowMs = Date.parse(now);
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
+  const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
+  const shown = useForkShown(
+    loaded ? threadRef : null,
+    (loaded && projection.thread.forkShown) || NOTHING_SHOWN,
+  );
   const { inline: asked, forms } = splitQuestions(requests);
   const { returned, closed } = useAtomValue(inboxSession.stateAtom);
+  const isClosedHere = (owner: ScopedThreadRef, key: string) =>
+    [...closed].some((one) => one.startsWith(`${forkInboxEntryId({ ...owner, key })}\n`));
   const reported = useForkReadItems((all) =>
     threadKey === null ? NO_READ_ITEMS : (all[threadKey] ?? NO_READ_ITEMS),
   ).filter(
-    ({ item }) =>
+    ({ request: { requestId } }) =>
       threadRef !== null &&
-      !projection?.runtimeRequests.some(({ id }) => id === item.requestId) &&
+      !projection?.runtimeRequests.some(({ id }) => id === requestId) &&
       // Gone from the list once its bot drops it, and a moment before the thread has its answer.
-      (readForkInboxRow({ ...threadRef, key: item.requestId }) !== null ||
-        [...closed].some((one) =>
-          one.startsWith(`${forkInboxEntryId({ ...threadRef, key: item.requestId })}\n`),
-        )),
+      (readForkInboxRow({ ...threadRef, key: requestId }) !== null ||
+        isClosedHere(threadRef, requestId)),
   );
-  const inline = [...asked, ...reported.map(({ request }) => request)];
+  const openShown = shown.filter(
+    (one) =>
+      isForkShownOpen(one) &&
+      (one.entry !== null ||
+        (one.request !== null &&
+          isClosedHere({ environmentId, threadId: one.ref.threadId }, one.request.requestId))),
+  );
+  const inline = [
+    ...asked,
+    ...reported.map(({ request }) => request),
+    ...openShown.flatMap(({ request }) => request ?? []),
+  ];
   const state = useAnswering((all): Answering<PendingUserInput> =>
     threadKey === null ? NOT_ANSWERING : (all[threadKey] ?? NOT_ANSWERING),
   );
-  const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
   const answers = useForkThreadAnswers({
     threadRef,
     loaded,
     inline,
+    shown,
     attached: state.isShelved ? null : state.request,
     savedModel: projection?.thread.modelSelection,
   });
@@ -163,13 +187,20 @@ export function useForkQuestions(
     (card) => card.type !== "comma_draft" || !snoozedDraftUntil(card, nowMs),
   );
 
-  const inbox = useForkThreadInbox({ threadRef, isOver });
+  const inbox = useForkThreadInbox({
+    threadRef,
+    shown: shown.map(({ entry }) => entry),
+    isOver,
+  });
   const listed = new Set(inbox.open.map(({ key }) => key));
   const items = [
     ...inbox.open,
     // Asked since the list was read.
     ...awake.flatMap((request) => {
-      const entry = listed.has(request.requestId) ? null : answers.entryOf(request);
+      const entry =
+        listed.has(request.requestId) || answers.isShown(request.requestId)
+          ? null
+          : answers.entryOf(request);
       return entry ? [entry] : [];
     }),
   ].map((entry): ForkRequestItem => {
@@ -182,13 +213,16 @@ export function useForkQuestions(
       request,
       onComposer: question
         ? !isAnsweredOnCard(question)
-        : isReportedQuestion(entry) && !CARD_KINDS.has(entry.category),
+        : (isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
+          !CARD_KINDS.has(entry.category),
       topic: (request && forkInboxLabel(request)) ?? "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
       itemId: question
         ? isAnsweredOnCard(question)
           ? `item:${entry.key}`
-          : null
+          : entry.answeredIn && entry.type === "draft"
+            ? entry.key
+            : null
         : (card?.id ?? null),
     };
   });
@@ -271,11 +305,41 @@ export function useForkQuestions(
       ? state.request
       : null;
   const live = state.request && inline.find(({ requestId }) => requestId === state.key);
+  const over = shown.find(({ request }) => request?.requestId === state.key)?.item;
   const status = projection?.runtimeRequests.find(({ id }) => id === state.key)?.status;
   const conflict = answeringConflict(state.request, {
     live,
     isDone: state.request !== null && isDone(state.request.requestId),
-    isResolved: status === "resolved",
+    isResolved: over ? over.status === "completed" : status === "resolved",
+  });
+
+  /** Requests of other threads that are over and still hold words typed here. */
+  const unsent = usePendingUserInputAnswers((all) =>
+    threadRef
+      ? shown
+          .flatMap(({ request, ref }) =>
+            request &&
+            !inline.includes(request) &&
+            (requestHoldsText(threadRef, request) ||
+              [request.requestId, ref.requestId].some((id) =>
+                Object.values(
+                  all[userInputDraftKey(environmentId, threadRef.threadId, id)] ?? {},
+                ).some((draft) => draft.customAnswer?.trim()),
+              ))
+              ? [request.requestId]
+              : [],
+          )
+          .join("\n")
+      : "",
+  ).split("\n");
+  /** Those the chat draws: open, answered here, or with words that did not go out. */
+  const drawn = shown.flatMap((one): ForkReadItem[] => {
+    const { item, request, ref } = one;
+    if (!threadRef || !item || !request) return [];
+    const isDrawn = openShown.includes(one)
+      ? answers.doneAs(request) !== "dismiss"
+      : isForkAnsweredHere(one, threadRef) || unsent.includes(request.requestId);
+    return isDrawn ? [readOf(item, request, ref.at)] : [];
   });
 
   const focus = () => input.composerRef.current?.focusAtEnd();
@@ -340,7 +404,7 @@ export function useForkQuestions(
     if (!why) return [];
     return [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, said?.id].join() }];
   });
-  /** The thread's own open questions. What a bot only reported waits until the user goes to it. */
+  /** What the thread asks or shows. What a bot only reported waits until the user goes to it. */
   const asks = items.flatMap((item) =>
     threadRef && item.request && item.onComposer && !isReportedQuestion(item.entry)
       ? [{ item, id: answeringId(threadRef, item.request) }]
@@ -446,8 +510,8 @@ export function useForkQuestions(
       )
       .map(({ requestId }) => requestId)
       .join("\n"),
-    /** A bot's items that only this device draws in the chat. */
-    reported,
+    /** What only this device draws in the chat: a bot's items, and requests of other threads. */
+    reported: [...reported, ...drawn],
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: inbox.snoozed,
@@ -562,6 +626,16 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 };
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
+
+const readByItem = new WeakMap<ForkReadItem["item"], ForkReadItem>();
+/** The same object for the same read, or the chat would be placed anew each time. */
+function readOf(item: ForkReadItem["item"], request: PendingUserInput, openedAt: string) {
+  const known = readByItem.get(item);
+  if (known?.openedAt === openedAt) return known;
+  const read: ForkReadItem = { item, request, openedAt };
+  readByItem.set(item, read);
+  return read;
+}
 
 /** The chat in the order things happened, with what only this device draws in it. */
 export const useForkRequestEntries = (entries: readonly TimelineEntry[]) => {

@@ -1465,6 +1465,25 @@ it.effect("typed words send the draft as it was on screen, once", () => {
   });
 });
 
+it.effect("a thread that shows another one's draft can never send it", () => {
+  const { comma, dispatched, run } = typedScene();
+  const elsewhere = ThreadId.make("thread:shows-it");
+  return Effect.gen(function* () {
+    const refused = run(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.sendOnGoAhead({ threadId: elsewhere, runId: typedRun, requestId: card.id }),
+      ),
+    );
+    expect((yield* Effect.flip(refused)).detail).toBe(GO_AHEAD_REFUSALS.closed);
+    expect(comma.calls).toEqual([]);
+    expect(dispatched).toEqual([]);
+    // Its own thread still can, once.
+    expect((yield* run(sendIt())).outcome).toBe("sent");
+    expect((yield* Effect.flip(refused)).detail).toBe(GO_AHEAD_REFUSALS.closed);
+    expect(comma.queued).toHaveLength(1);
+  });
+});
+
 it.effect("words are spent before Comma hears of the send, so a crash never sends twice", () => {
   const { comma, last, run } = typedScene();
   return Effect.gen(function* () {

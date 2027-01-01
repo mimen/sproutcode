@@ -40,6 +40,7 @@ import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2RunJson,
+  type OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
@@ -550,6 +551,20 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     } satisfies ForkOpenedUpdate;
   });
 
+  /** A draft that was replaced reads as the one that took its place, so whoever shows it follows it. */
+  const newestDraft = Effect.fn("ForkInboxIndex.newestDraft")(function* (
+    found: OrchestrationV2TurnItem,
+  ) {
+    if (found.type !== "comma_draft" || found.draftStatus !== "superseded") return found;
+    const [next] = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM orchestration_v2_projection_turn_items
+      WHERE thread_id = ${found.threadId} AND type = 'comma_draft' AND ordinal > ${found.ordinal}
+        AND json_extract(payload_json, '$.conversationId') = ${found.conversationId}
+        AND json_extract(payload_json, '$.draftStatus') <> 'superseded'
+      ORDER BY ordinal LIMIT 1`;
+    return next ? yield* decodeItem(next.payload) : found;
+  });
+
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
     const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
@@ -601,7 +616,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         AND (i.turn_item_id = ${key} OR r.runtime_request_id = ${key})
       LIMIT 1`;
     if (row) {
-      const found = yield* decodeItem(row.payload);
+      const found = yield* decodeItem(row.payload).pipe(Effect.flatMap(newestDraft));
       const responseCapability =
         row.capability === "live" || row.capability === "message"
           ? row.capability

@@ -94,6 +94,7 @@ function makeContextMenuHandler(
         snoozePresets: PRESETS,
         canTakeBack: Boolean(entry.startedThreadId),
         canStartThread: !entry.startedThreadId,
+        canShowIn: false,
         canDismiss: true,
       },
       thread: {
