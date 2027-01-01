@@ -1,6 +1,8 @@
 // fork: agent-messages. What agents send each other in a thread, and which rows each filter keeps.
 import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as DateTime from "effect/DateTime";
 
@@ -28,6 +30,8 @@ export interface ForkAgentMessage {
   readonly at: string;
   readonly runId: RunId | null;
   readonly failed: boolean;
+  /** Files that came with it. */
+  readonly attachments?: ReadonlyArray<ChatAttachment>;
 }
 
 export type ForkAgentFilter =
@@ -71,8 +75,10 @@ function readAgentMessage(
     title,
   });
   if (item.type === "user_message") {
-    // A provider's own notices are written as an agent too, but nobody sent them.
+    // A provider's own notices are written as an agent too, but nobody sent them. Nor did anyone
+    // send the message a thread starts with after a move, which clients draw as a divider.
     if (
+      isThreadMoveMessage({ id: item.messageId, linkedSender: item.linkedSender }) ||
       item.creationSource !== "mcp" ||
       resolveUserMessagePresentation({ ...item, role: "user" }).attribution !== "agent"
     )
@@ -91,6 +97,7 @@ function readAgentMessage(
       ),
       text: item.text,
       failed: false,
+      ...(item.attachments.length > 0 ? { attachments: item.attachments } : {}),
     };
   }
   if (!isSend(item) || item.type !== "dynamic_tool") return null;
@@ -160,6 +167,8 @@ export interface ForkRowFacts {
   /** Null keeps the row in every filter, as for "Working" and worktree setup. */
   readonly runId: RunId | null;
   readonly isFold: boolean;
+  /** When it happened, as an ISO string. Left out, it is read from the first item. */
+  readonly at?: string;
 }
 
 export type ForkArrangedRow<Row> =
@@ -211,7 +220,8 @@ function withAgentMessages<Row>(
   for (const row of rows) {
     const read = facts(row);
     const first = read.items[0];
-    if (first?.startedAt) sendBefore(DateTime.formatIso(first.startedAt));
+    const at = read.at ?? (first?.startedAt ? DateTime.formatIso(first.startedAt) : undefined);
+    if (at !== undefined) sendBefore(at);
     const received = first && byItem.get(first.id);
     if (received?.direction === "in") {
       out.push({ message: received, runId: received.runId });
@@ -320,8 +330,10 @@ export function forkArrangeRows<Row>(input: {
     const messages = hidden.flatMap((entry) => ("message" in entry ? [entry.message] : []));
     // T3 Code's own notices are nobody talking, so a stretch of only those leaves no line.
     if (messages.length > 0) {
-      const id = String(messages[0]!.itemId);
-      const open = input.openStretches.has(id);
+      // An earlier page can put messages in front, so an opened one answers to any of its own.
+      const opened = messages.find((message) => input.openStretches.has(String(message.itemId)));
+      const open = opened !== undefined;
+      const id = String((opened ?? messages[0]!).itemId);
       const line = {
         type: "stretch" as const,
         id,

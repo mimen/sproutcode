@@ -154,6 +154,22 @@ describe("messages between agents", () => {
     ]);
   });
 
+  it("keeps a stretch open when an earlier page puts messages in front of it", () => {
+    const newer = [prompt("ping", "run-2", "infra"), prompt("ask", "run-3", "user")];
+    const withOlder = [prompt("older", "run-1", "infra"), ...newer];
+    expect(arrange(newer, { show: "me" }, ["ping"])).toEqual(["open 1", "in:ping", "end 1", "ask"]);
+    expect(arrange(withOlder, { show: "me" }, ["ping"])[0]).toBe("open 2");
+  });
+
+  it("leaves the divider of a moved thread to the client", () => {
+    const moved = {
+      ...prompt("moved", "run-1", "infra"),
+      messageId: MessageId.make("thread:import:0a1b:continue"),
+      linkedSender: { threadId: ThreadId.make("before-the-move"), title: "Before the move" },
+    } as OrchestrationV2TurnItem;
+    expect(forkAgentMessagesIn([moved], here)).toEqual([]);
+  });
+
   it("shows only the exchange in Agents, and one agent of it", () => {
     expect(arrange(thread(), { show: "agents", only: null })).toEqual([
       "in:ping",
