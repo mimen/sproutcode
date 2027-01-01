@@ -3,6 +3,7 @@ export const FORK_SHELL_WIRE_POLICY = {
   latestRunAgentSent: "keep",
   inboxStamp: "keep",
   botId: "keep",
+  botDeprioritized: "keep",
   botReport: "keep",
   botReply: "keep",
   botChatAt: "keep",
@@ -10,4 +11,5 @@ export const FORK_SHELL_WIRE_POLICY = {
   ownerBotThreadId: "keep",
   coOwnerBotThreadIds: "keep",
   titleCheck: "keep",
+  forkShown: "keep",
 } as const;

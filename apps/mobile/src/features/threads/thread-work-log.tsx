@@ -1,6 +1,6 @@
-import { ForkDecisionBody, ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionBody } from "./ForkDecisionLink"; // fork: inbox
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
-import { forkInboxDetail } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
+import { forkInboxHistory } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1406,7 +1406,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     call && shownItem.type === "command_execution" && shownItem.exitCode
       ? shownItem.exitCode
       : null;
-  const decision = expanded ? forkInboxDetail(shownItem, messages) : undefined; // fork: inbox
+  const decision = expanded ? forkInboxHistory(shownItem) : undefined; // fork: inbox
   const fullDetail =
     expanded &&
     !decision &&
@@ -1468,8 +1468,6 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     row.projectedItem.item.type === "error" &&
     row.projectedItem.item.failure.class === "usage_limit" &&
     row.projectedItem.item.status !== "completed";
-  if (row.forkLink?.delivery)
-    return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
   // fork: inbox. A question row says its question, then its answer or how it closed.
   const lead = forkQuestionLead(shownItem, answerPreview, history !== null);
   const iconIsDestructive =
@@ -1642,7 +1640,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             ) : (
               <WorkLogLabel
                 tone={isUsageLimit ? "warning" : iconIsDestructive ? "danger" : "default"}
-                wrap={expandedRetry}
+                wrap={expandedRetry || notifiedSubagentThreadId !== undefined}
               >
                 {displayText}
               </WorkLogLabel>
@@ -1722,14 +1720,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         >
           {/* fork: inbox */}
           {decision ? (
-            <ForkDecisionBody
-              key={row.id}
-              row={row}
-              environmentId={props.environmentId}
-              entries={history?.entries ?? []}
-            >
-              {props.renderReasoning(decision)}
-            </ForkDecisionBody>
+            <ForkDecisionBody row={row} entries={history?.entries} log={props} />
           ) : history ? (
             <QuestionAnswerHistory environmentId={props.environmentId} entries={history.entries} />
           ) : null}

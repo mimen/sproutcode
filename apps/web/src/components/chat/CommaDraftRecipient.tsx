@@ -1,10 +1,11 @@
 // fork: comma-drafts. Who a draft goes to and through which app, drawn here for every state of the card.
+import { isPerson } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
-import { Face, isPerson } from "./ForkDraftConversation";
+import { Face } from "./ForkDraftConversation";
 import type { CommaDraftItem } from "./useCommaDraft";
 
 export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {

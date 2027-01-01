@@ -9,9 +9,9 @@ import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import * as Schema from "effect/Schema";
-import { writeFileAtomically } from "../lib/atomic-file";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
+import { readAttached } from "./fork-answering-state";
 import { hasComposerDraftOperations } from "./composerDraftOperations";
 import { resolveQuestionImagePreparations } from "./question-attachment-preparation";
 import {
@@ -26,7 +26,6 @@ import {
   composerDraftsAtom,
   getComposerDraftSnapshot,
   setComposerDraftText,
-  waitForComposerDraftsLoaded,
 } from "./use-composer-drafts";
 import {
   setUserInputDraftCustomAnswer,
@@ -39,12 +38,6 @@ const decodeQuestionKey = Schema.decodeUnknownOption(
 const decodeAnswerKey = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Tuple([Schema.String, Schema.String, Schema.String])),
 );
-
-async function passedFile() {
-  const { File, Paths } = await import("expo-file-system");
-  return new File(Paths.document, "fork-question-replies.json");
-}
-let writes: Promise<void> = Promise.resolve();
 
 /** The composer draft a reply to this exact version of the question is typed in. */
 export const replyDraftKey = (ref: ScopedThreadRef, reply: HeldReply) =>
@@ -127,26 +120,22 @@ function discard(ref: ScopedThreadRef, requestId: RuntimeRequestId) {
   );
 }
 
+/** Whether the thread's own message holds text, files or dictation. */
+export function holdsMessage(ref: ScopedThreadRef) {
+  const key = scopedThreadKey(ref.environmentId, ref.threadId);
+  return getComposerDraftSnapshot(key).text.trim().length > 0 || draftHoldsMore(key);
+}
+
+/** Keeps what was typed for a question that closed. Which one is open is `fork-answering-state`. */
 export const questionReplies = createForkQuestionReplies(appAtomRegistry, {
   holdsReply,
-  holdsMessage: (ref) => {
-    const key = scopedThreadKey(ref.environmentId, ref.threadId);
-    return getComposerDraftSnapshot(key).text.trim().length > 0 || draftHoldsMore(key);
-  },
+  holdsMessage,
   heldReplies,
   discard,
+  attached: readAttached,
   nowMs: () => Date.now(),
-  load: async () => {
-    // What is typed decides whether a question may take the composer, so read that first.
-    await waitForComposerDraftsLoaded().catch(() => undefined);
-    const file = await passedFile();
-    return file.exists ? file.text() : null;
-  },
-  save: (passed) => {
-    writes = writes
-      .then(async () => writeFileAtomically(await passedFile(), passed))
-      .catch(() => undefined);
-  },
+  load: () => Promise.resolve(null),
+  save: () => undefined,
 });
 
 let mirroring = true;

@@ -1,17 +1,22 @@
-import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
 import {
   type Answering,
+  answeringConflict,
+  answeringId,
+  dueToOpen,
   choiceWithWords,
   followAnswering,
-  isShortContext,
   NOT_ANSWERING,
   openAnswering,
+  putAwayIds,
+  letGoOfChoice,
   pickChoice,
   splitChoice,
   stepAnswering,
   typeWords,
+  withClosedAnswering,
 } from "./forkAnswering.ts";
 
 const request = (key: string, version = 1) => ({
@@ -54,18 +59,6 @@ it("opens nothing by itself, moves on from what was dealt with, and never drops 
   expect(stepAnswering(chat, all, 1)?.key).toBe("a");
 });
 
-it.each([
-  ["", true],
-  ["The venue holds 700.", true],
-  ["x".repeat(161), false],
-  ["One.\n\nTwo.", false],
-  ["- a list", false],
-  ["See [the plan](plan.pdf)", false],
-  ["See https://example.com", false],
-])("%s is short: %s", (text, short) => {
-  expect(isShortContext(text)).toBe(short);
-});
-
 it("reads a choice and the words sent with it apart again, and leaves typed words whole", () => {
   const options = [{ label: "Email" }, { label: "Stories" }, { label: "Grid, twice" }];
   const both = choiceWithWords(["Email"], "From noon.\n\nNot before.");
@@ -92,7 +85,79 @@ it("a pick can be taken back, and the first typed words take its place unless it
   expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
   expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
 
+  // The phones ask first, since a new pick there also moves the words out of the way.
+  expect(letGoOfChoice(one, email, "Email")).toEqual({});
+  expect(letGoOfChoice(one, email, "Stories")).toBeNull();
+  expect(letGoOfChoice(one, undefined, "Email")).toBeNull();
+
   const several = { ...one, multiSelect: true };
   const checked = pickChoice(several, pickChoice(several, {}, "Email"), "Stories");
   expect(typeWords(several, checked, "Now")).toEqual({ ...checked, customAnswer: "Now" });
+});
+
+it("opens what came back, then a question once its agent is done, and nothing the user closed", () => {
+  const ask = (id: string) => ({ item: id, id });
+  const weighed = new Set<string>();
+  const due = (input: Partial<Parameters<typeof dueToOpen<string>>[0]>) => {
+    const found = dueToOpen({
+      news: [],
+      asks: [ask("a"), ask("closed"), ask("b")],
+      endedTurn: null,
+      isReturn: false,
+      isClosed: (id) => id === "closed",
+      isWeighed: (id) => weighed.has(id),
+      ...input,
+    });
+    for (const { id } of found) weighed.add(id);
+    return found.map(({ item }) => item);
+  };
+  // In the middle of a turn only an agent's answer is worth the interruption.
+  expect(due({})).toEqual([]);
+  expect(due({ news: [ask("said")] })).toEqual(["said"]);
+  expect(due({ endedTurn: "one", news: [ask("said")] })).toEqual(["a", "b"]);
+  // Passed over while the user was busy, until the next turn ends.
+  expect(due({ endedTurn: "one" })).toEqual([]);
+  expect(due({ endedTurn: "two" })).toEqual(["a", "b"]);
+  expect(due({ isReturn: true })).toEqual(["a", "b"]);
+});
+
+it("keeps a question closed until it asks something else", () => {
+  const thread = { environmentId: EnvironmentId.make("home"), threadId: ThreadId.make("t") };
+  const asks = (question: string, label: string, id = "1") =>
+    answeringId(thread, {
+      requestId: RuntimeRequestId.make("a"),
+      questions: [{ id, question, options: [{ label }] }] as never,
+    });
+  const closed = withClosedAnswering([], asks("Which hall?", "Harbour"));
+  expect(closed).toContain(asks("Which hall?", "Harbour", "2"));
+  expect(closed).not.toContain(asks("Which hall?", "Mill"));
+  expect(closed).not.toContain(asks("Which day?", "Harbour"));
+  expect(withClosedAnswering(closed, closed[0]!)).toBe(closed);
+  const many = Array.from({ length: 300 }, (_, at) => String(at));
+  expect(withClosedAnswering(many, "new")).toEqual([...many.slice(1), "new"]);
+});
+
+it("puts away the open question and all the card steps to, but none with a card of its own", () => {
+  const thread = { environmentId: EnvironmentId.make("home"), threadId: ThreadId.make("t") };
+  const asks = (key: string, more: object = {}) => ({
+    requestId: RuntimeRequestId.make(key),
+    questions: [{ id: key, question: `${key}?`, options: [], ...more }] as never,
+  });
+  const [a, b, task] = [asks("a"), asks("b"), asks("task", { forkTask: true })];
+  const ids = [answeringId(thread, a!), answeringId(thread, b!)];
+  expect(putAwayIds(thread, a!, [a!, task!, b!])).toEqual(ids);
+  // Nothing open, or one that closed while it held words.
+  expect(putAwayIds(thread, null, [a!, b!])).toEqual(ids);
+  expect(putAwayIds(thread, a!, [b!])).toEqual(ids);
+});
+
+it("says why typed words can no longer be sent", () => {
+  const open = { live: request("a"), isDone: false, isResolved: false };
+  expect(answeringConflict(request("a"), open)).toBeNull();
+  expect(answeringConflict(request("a"), { ...open, live: request("a", 2) })).toBe("revised");
+  expect(answeringConflict(request("a"), { ...open, live: null })).toBe("closed");
+  expect(answeringConflict(request("a"), { ...open, live: null, isResolved: true })).toBe(
+    "answered",
+  );
+  expect(answeringConflict(request("a"), { ...open, live: null, isDone: true })).toBeNull();
 });

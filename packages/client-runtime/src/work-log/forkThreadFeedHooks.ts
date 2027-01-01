@@ -5,14 +5,14 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { M } from "gt-i18n";
 
-import { forkInboxDetail, forkInboxLink, forkInboxWorkDetail } from "./forkInboxLinks.ts";
+import { forkInboxDetail, forkInboxWorkDetail } from "./forkInboxLinks.ts";
 import { isForkQuestionItem } from "./forkQuestionPassages.ts";
 import type { ThreadFeedActivity } from "./threadFeed.ts";
 import { getQuestionAnswerHistory } from "./userInput.ts";
 
 export { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox";
 export { forkSecretAnswerIn } from "@t3tools/contracts/forkSecretCards";
-export { forkInboxLink, forkInboxPeers } from "./forkInboxLinks.ts";
+export { forkInboxWork } from "./forkInboxLinks.ts";
 export { threadFeedActivityId } from "./forkThreadFeed.ts";
 
 /** Cards that stay in view while the work around them folds. */
@@ -35,28 +35,19 @@ export const copiedDecision = (item: OrchestrationV2TurnItem, resolve: M) => {
 export const matchesSource = (activity: ThreadFeedActivity | undefined, sourceId: string) => {
   const item = activity?.projectedItem.item;
   if (activity?.forkWorkSourceId === sourceId) return true;
-  if (activity?.forkLink?.delivery) return item?.id === sourceId;
+  // The place where it was asked is drawn as nothing. Its line is further down.
+  if (activity?.forkAsked) return false;
   return item &&
     (isForkQuestionItem(item) || item.type === "comma_draft" || item.type === "secret_request")
     ? item.id === sourceId
     : undefined;
 };
 
-/** A row and its Inbox peer link to each other, so neither folds away. */
-export const peerEntry = (
-  activity: ThreadFeedActivity,
-  row: OrchestrationV2ProjectedTurnItem,
-  peer: OrchestrationV2ProjectedTurnItem,
-) => ({
+/** Work that a question led to, which does not fold away. */
+export const workEntry = (activity: ThreadFeedActivity, row: OrchestrationV2ProjectedTurnItem) => ({
   type: "activity" as const,
   id: activity.id,
   createdAt: activity.createdAt,
   runId: row.item.runId,
-  activity: {
-    ...activity,
-    prominent: true,
-    ...(row.item.type === "user_input_request" || row.item.type === "user_message"
-      ? { forkLink: forkInboxLink(row, peer) }
-      : { forkWorkSourceId: row.item.id }),
-  },
+  activity: { ...activity, prominent: true, forkWorkSourceId: row.item.id },
 });

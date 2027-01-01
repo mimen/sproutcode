@@ -35,6 +35,12 @@ const realServer = "scripts/fork/server.test.ts";
 
 export const FEATURES: ReadonlyArray<Feature> = [
   {
+    id: "environment-mirror",
+    does: "The phone follows Mini and can finish known pairings through M5.",
+    labels: ["environment-mirror"],
+    tests: [`${runtime}/forkEnvironmentMirror.test.ts`],
+  },
+  {
     id: "collab",
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],
@@ -107,6 +113,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-shown",
+    does: "A thread can show another thread's open requests on its card, and the answer goes to the thread that asked.",
+    labels: ["inbox"],
+    paths: /ThreadLinkPicker/,
+    tests: [
+      "apps/server/stories/ForkInboxShown.story.ts",
+      `${web}/ChatView.forkShown.browser.test.tsx`,
+      `${runtime}/state/forkShownRequests.test.ts`,
+    ],
+  },
+  {
     id: "inbox-search",
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],
@@ -123,6 +140,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,
       `${runtime}/state/forkInboxStream.test.ts`,
+      `${runtime}/state/forkInboxPhoneStream.test.ts`,
       "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
       "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
       "apps/server/stories/ForkInboxTalk.story.ts",
@@ -138,7 +156,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-conversation",
-    does: "A question stays in the conversation where it was asked, and never folds away.",
+    does: "An answered question is a line in the conversation where it was answered, and never folds away.",
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
@@ -151,7 +169,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-web",
-    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
+    does: "A question is read and answered on a card above the composer, which opens by itself, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
@@ -182,11 +200,15 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-phone",
-    does: "Questions are cards on the iPhone, answered in place or from the composer.",
+    does: "A question is read and answered on a card on the iPhone's composer, which opens by itself.",
     labels: ["inbox"],
     paths: /^apps\/mobile\//,
     tests: ["apps/mobile/src/state/thread-task-permissions.test.ts"],
     also: [
+      "apps/mobile/src/features/threads/forkAnswerCardLayout.test.ts",
+      "apps/mobile/src/features/threads/useForkRequestsList.test.ts",
+      `${runtime}/state/forkAnswering.test.ts`,
+      `${runtime}/state/forkInboxPhone.test.ts`,
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",
     ],
@@ -212,6 +234,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ThreadManagementService.test.ts`,
       "apps/server/stories/ForkInbox.story.ts",
       "apps/server/stories/ForkInboxTalk.story.ts",
+      "packages/provider-core/src/server/forkInboxInstructions.test.ts",
     ],
     also: [
       "packages/provider-pi/src/server/mcpExtensionSource.test.ts",
@@ -224,6 +247,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
       `${v2}/Adapters/CodexAdapter.test.ts`,
+      `${server}/mcp/forkOpenRequests.test.ts`,
       `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
@@ -259,7 +283,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/usage/forkUsageLimitSources.test.ts`,
       "apps/server/stories/ForkBotLimits.story.ts",
     ],
-    also: [`${v2}/ForkBotRetryReactor.test.ts`],
+    also: [`${v2}/ForkBotRetryReactor.test.ts`, `${v2}/forkLimitRecovery.test.ts`],
   },
   {
     id: "bots-memory",
@@ -270,6 +294,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "packages/provider-core/src/server/runtimeInstructions.fork.test.ts",
       `${v2}/Adapters/ClaudeAdapter.test.ts`,
       "packages/provider-core/src/server/subagentProjection.forkBots.test.ts",
+      "packages/provider-copilot/src/server/adapter.fork.test.ts",
+      "packages/provider-pi/src/server/mcpExtension.fork.test.ts",
     ],
     also: ["packages/provider-core/src/server/runtimeInstructions.test.ts"],
   },
@@ -384,8 +410,36 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
       `${server}/forkCommaDrafts/commaCredential.test.ts`,
       `${runtime}/work-log/forkCommaDraftRow.test.ts`,
+      "apps/mobile/src/features/threads/useCommaConversation.test.ts",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+  },
+  {
+    id: "tasks",
+    does: "Bots hand over the part only a person can do, and hear what came of it.",
+    labels: ["tasks"],
+    jobs: ["ForkTasks", "ForkTaskPlanner"],
+    tests: [
+      `${server}/provider/AgentContextBudget.test.ts`,
+      realServer,
+      `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/ForkTaskPlanner.test.ts`,
+      `${runtime}/state/forkTasks.test.ts`,
+      `${runtime}/state/forkTaskPlan.test.ts`,
+    ],
+  },
+  {
+    id: "agent-messages",
+    does: "Messages between agents look different from your own, and a thread can show only one or the other.",
+    labels: ["agent-messages"],
+    tests: [
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/ForkAgentMessages.browser.test.tsx`,
+      `${v2}/forkAgentSends.test.ts`,
+      `${runtime}/work-log/forkAgentMessages.test.ts`,
+      "apps/mobile/src/lib/filePreview.test.ts",
+    ],
+    also: ["apps/mobile/src/features/threads/forkAgentFeedRows.test.ts"],
   },
   {
     id: "pr-repository",
@@ -448,7 +502,6 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/forkClaudeBackgroundPolicy.test.ts`,
       `${v2}/ProviderSessionManager.test.ts`,
       `${v2}/forkDelegateQuotaRevalidate.test.ts`,
-      `${v2}/forkLimitRecoveryParentGuard.test.ts`,
       `${v2}/forkRuntimeRunRecovery.test.ts`,
       "apps/server/stories/ForkDelegatedTasks.story.ts",
       "apps/server/stories/ForkQueueAndHolds.story.ts",
@@ -544,8 +597,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   {
     id: "providers-refresh",
     does: "The provider list still refreshes after a refresh was cut off.",
-    labels: ["live-turn-guard"],
-    paths: /provider\/ProviderRegistry/,
+    labels: [],
     tests: [`${server}/provider/forkProviderRegistryRefresh.test.ts`],
   },
   {

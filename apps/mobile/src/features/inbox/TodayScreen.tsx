@@ -32,7 +32,7 @@ import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { useCalendarWords } from "./InboxCalendar";
 import { InboxKindIcon } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
-import { InboxFilterPill } from "./InboxListControls";
+import { InboxFilterPill } from "./InboxFilterPill";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxMessageReply } from "./InboxReplyBox";
 import { InboxLine, InboxPill } from "./InboxRow";

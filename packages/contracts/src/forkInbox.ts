@@ -12,7 +12,6 @@ import {
 import { ForkCalendarField, ForkCalendarInput } from "./forkCalendar.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import {
-  ForkInboxConfirmField,
   ForkInboxLanding,
   ForkInboxPullRequestField,
   ForkInboxRequestFactFields,
@@ -42,6 +41,21 @@ export const ForkInboxSnooze = Schema.Struct({
   snoozedUntil: Schema.NullOr(IsoDateTime),
 });
 export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
+
+/** A request of another thread: its request, or the turn item of its draft. */
+const ForkShownRef = Schema.Struct({ threadId: ThreadId, requestId: RuntimeRequestId });
+
+/**
+ * A request another thread asked that this one shows as well. Only where to find it: what it says is
+ * always read from its owner, and what is done to it goes there.
+ */
+export const ForkShownRequest = Schema.Struct({
+  ...ForkShownRef.fields,
+  /** Finds a bot's item after its wording changed. */
+  itemId: Schema.optional(ForkBotItemId),
+  at: IsoDateTime,
+});
+export type ForkShownRequest = typeof ForkShownRequest.Type;
 
 /** What else happens to an Inbox entry besides an answer. The server checks each against its state. */
 export const ForkInboxAct = Schema.Struct({
@@ -109,6 +123,12 @@ export const ForkInboxAct = Schema.Struct({
       landedSha: ForkInboxLanding.fields.landedSha,
       changedFiles: ForkInboxLanding.fields.changedFiles,
     }),
+    /** Shows requests of other threads here as well, in this order. This thread may not act on them. */
+    Schema.Struct({
+      type: Schema.Literal("show"),
+      requests: Schema.Array(ForkShownRef).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+    }),
+    Schema.Struct({ type: Schema.Literal("unshow"), requestId: RuntimeRequestId }),
     /** Brings an item back from its bot once the run that had it is over. */
     Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),
   ]),
@@ -136,7 +156,6 @@ export const ForkInboxQuestion = Schema.Struct({
   multiSelect: Schema.optional(Schema.Boolean),
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
-  ...ForkInboxConfirmField,
   ...ForkInboxTaskFactFields,
   ...ForkInboxPullRequestField,
   calendar: ForkCalendarField,
@@ -167,7 +186,6 @@ export const ForkInboxUpdate = Schema.Struct({
   replacement: Schema.optional(ForkInboxReplacement),
   withdrawReason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
   settledAs: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
-  reply: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
 });
 
 export const ForkInboxCommand = Schema.Struct({
@@ -221,6 +239,14 @@ export const isForkInboxAnswer = (message: { readonly id: string }) =>
 
 type Asked = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["questions"][number];
 
+/** Its content and its buttons are on a card in the chat. Any other question is on the composer. */
+export const isAnsweredOnCard = (
+  question: Pick<Asked, "forkTask" | "forkSignInInstanceId" | "forkCalendar">,
+) =>
+  question.forkTask === true ||
+  question.forkSignInInstanceId !== undefined ||
+  question.forkCalendar !== undefined;
+
 /**
  * What a request asked over time, oldest first. Other words in the question or on its options make
  * another decision. Any other change belongs to the one it was made to.
@@ -249,10 +275,6 @@ const isSameDecision = (a: Asked, b: Asked) =>
   a.question === b.question &&
   a.options.length === b.options.length &&
   a.options.every(({ label }, at) => label === b.options[at]!.label);
-
-/** The row of a version that another decision replaced. The current one keeps the request's own. */
-export const forkReplacedId = (itemId: string, question: Pick<Asked, "forkRevision">) =>
-  `${itemId}:v${question.forkRevision}`;
 
 export function forkInboxHistory(item: OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;

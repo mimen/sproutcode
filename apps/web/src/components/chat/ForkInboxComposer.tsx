@@ -281,6 +281,8 @@ function AnswerEditor({
 
   const { addComposerAttachments, removeComposerImage, foldPastedText } =
     useComposerAttachmentIntake({
+      // This composer reads the paste-as-text keys itself, so no other shortcut can take them.
+      isPasteAsTextShortcutTaken: () => false,
       activeThreadId: threadId,
       activePendingProgress: null,
       activePendingIsResponding: disabled,
@@ -372,8 +374,8 @@ function AnswerEditor({
           isLoading={menu.isMenuLoading}
           triggerKind={menu.triggerKind}
           emptyStateText={menu.menuEmptyState}
-          activeItemId={menu.activeMenuItemId}
-          onHighlightedItemChange={menu.onHighlightedItemChange}
+          highlight={menu.highlight}
+          searchKey={menu.menuSearchKey}
           onSelect={menu.onSelect}
           onDismiss={menu.onDismiss}
         />

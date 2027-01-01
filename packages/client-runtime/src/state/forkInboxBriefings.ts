@@ -4,13 +4,7 @@ import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 
 import type { ForkInboxSubject } from "./forkInboxActions.ts";
-import {
-  type ForkInboxEntry,
-  forkInboxEntryId,
-  type ForkInboxHistoryEntry,
-  forkInboxNeighbors,
-  forkInboxVersionId,
-} from "./forkInboxList.ts";
+import { type ForkInboxHistoryEntry, forkInboxVersionId } from "./forkInboxList.ts";
 
 /** Fork: the pages bots write for the user, which the app calls Reports, the same on every client. */
 
@@ -59,37 +53,6 @@ export function matchesForkInboxBriefing(
     .toLowerCase()
     .split(/\s+/)
     .every((word) => text.includes(word));
-}
-
-/** Anything with a page of its own in the list. */
-export type ForkInboxStop = ForkInboxEntry | ForkInboxBriefingEntry;
-
-export const isForkInboxBriefing = (stop: ForkInboxStop): stop is ForkInboxBriefingEntry =>
-  "takeaway" in stop;
-
-export const forkInboxStopId = (stop: ForkInboxStop) =>
-  isForkInboxBriefing(stop) ? forkInboxBriefingId(stop) : forkInboxEntryId(stop);
-
-/**
- * What is above and below a request or a report, in the one order arrows, swipes and closing follow:
- * the requests as the list shows them, and then the unread reports.
- */
-export function forkInboxStopsAround(
-  requests: readonly ForkInboxEntry[],
-  briefings: readonly ForkInboxBriefingEntry[],
-  current: ForkInboxStop,
-  /** Where a request last was. */
-  was?: number,
-): { readonly previous: ForkInboxStop | undefined; readonly next: ForkInboxStop | undefined } {
-  if (!isForkInboxBriefing(current)) {
-    const { previous, next } = forkInboxNeighbors(requests, current, was);
-    return { previous, next: next ?? briefings[0] };
-  }
-  const id = forkInboxBriefingId(current);
-  const at = briefings.findIndex((briefing) => forkInboxBriefingId(briefing) === id);
-  // One finished elsewhere has no place any more, and leads back to the unread ones.
-  if (at < 0) return { previous: undefined, next: briefings[0] };
-  return { previous: briefings[at - 1] ?? requests.at(-1), next: briefings[at + 1] };
 }
 
 /** The page, for the frame each client renders `html_render` pages in. */

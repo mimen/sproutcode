@@ -1,3 +1,4 @@
+import { forkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -216,7 +217,7 @@ it.effect("rewrites the times on what the user typed, starting from what they ch
     }),
     Story.turnStarts(
       bot,
-      `[Inbox reply · Offer Ada times to talk · v1 · ${key} · still open]\nnot before noon\n\n[T3 Code: the user changed the times on the calendar. Start from these:]\nTue, Jan 3, 2 to 4 PM`,
+      `[Inbox reply · Offer Ada times to talk · v1 · ${key} · still open]\nnot before noon\n\n[T3 Code: the user changed the times on the calendar. Start from these:]\nTue, Jan 3, 2 to 4 PM\n\n[T3 Code: how to handle this]\n${forkTypedReplyRules}`,
     ),
     // The dentist moved into the first offer, so it is crossed out and another one suggested.
     Story.when(

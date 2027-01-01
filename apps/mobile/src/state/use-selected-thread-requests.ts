@@ -3,7 +3,7 @@ import { useMessages, msg } from "gt-react-native";
 import { type ForkRequestSource, useForkQuestionSelection } from "./use-fork-question-selection"; // fork: inbox
 import { forkRequestFields } from "./use-fork-question-selection"; // fork: inbox
 import { questionReplies } from "./fork-question-replies"; // fork: inbox
-import { answersFor, type ForkDrafts, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
+import { type ForkDrafts, useRequestDrafts } from "./fork-answer-drafts"; // fork: inbox
 import { userInputDraftsByRequestKeyAtom as forkDraftsAtom } from "./fork-answer-drafts"; // fork: inbox
 
 import { useEnvironmentServerConfig } from "./entities";
@@ -420,15 +420,13 @@ export function useThreadRequestsForInbox(...source: ForkRequestSource) {
     return result;
   };
 
-  const onSubmitUserInput = async (taskDone?: boolean) => {
-    // fork: inbox
-    const drafts = activePendingUserInputDrafts;
-    const activePendingUserInputAnswers = answersFor(selection, drafts, taskDone);
+  const onSubmitUserInput = async () => {
     if (
       !selectedThreadShell ||
       !activePendingUserInput ||
       activePendingUserInput.responseCapability === "not_resumable" ||
       !activePendingUserInputAnswers ||
+      !selection.canSubmit() || // fork: inbox
       !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
     ) {
       return;

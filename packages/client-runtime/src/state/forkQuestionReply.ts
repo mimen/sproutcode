@@ -24,6 +24,8 @@ export type QuestionReplyEvent =
       readonly holds: ComposerHolds;
       readonly composerTaken: boolean;
       readonly sending: ReadonlySet<RuntimeRequestId>;
+      /** Those the user is done with, so the composer goes on to the next. */
+      readonly done: ReadonlySet<RuntimeRequestId>;
     })
   | {
       readonly type: "attach";
@@ -85,7 +87,7 @@ function reconcile(
 ): QuestionReply {
   const { pending, holds } = event;
   const pendingIds = new Set(pending.map((request) => request.requestId));
-  let attached = state.attached;
+  let attached = state.attached && event.done.has(state.attached.requestId) ? null : state.attached;
   if (attached) {
     const { requestId } = attached;
     const live = pending.find((request) => request.requestId === requestId);
@@ -183,6 +185,10 @@ export function snoozedQuestionUntil(
   return question?.forkRevision && until && Date.parse(until) > nowMs ? until : null;
 }
 
+/** Requests whose words outlive them here, among them a draft another thread is shown. */
+const isForkTalkKey = (requestId: string) =>
+  requestId.startsWith("fork:inbox:") || requestId.startsWith("comma-draft:");
+
 /** One question version this client holds an answer or files for. */
 export interface HeldReply {
   readonly requestId: RuntimeRequestId;
@@ -212,7 +218,7 @@ export function keepHeldReplies(
   ]) {
     const { requestId } = reply;
     if (pending.has(requestId) || kept.has(requestId)) continue;
-    if (attached?.requestId !== requestId && !requestId.startsWith("fork:inbox:")) continue;
+    if (attached?.requestId !== requestId && !isForkTalkKey(requestId)) continue;
     if (!input.sent(requestId) && input.holds(reply)) kept.add(requestId);
   }
   return {

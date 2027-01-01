@@ -5,21 +5,43 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useForkInboxCount } from "../../state/fork-inbox-list";
+import { useForkTaskCount } from "../../state/fork-tasks";
 import { FORK_TABS_ELSEWHERE } from "../layout/workspace/forkInboxTabPlatform";
+import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 
-/** fork: inbox. The way in from Chats where the Inbox has no tab, as bots are found there too. */
+/**
+ * fork: inbox. The ways in from Chats. Tasks has no tab anywhere, so its row is always there. The
+ * others are where the Inbox has no tab, as bots are found there too.
+ */
 export function ForkInboxLink() {
-  return FORK_TABS_ELSEWHERE.includes("inbox") ? (
+  const elsewhere = FORK_TABS_ELSEWHERE.includes("inbox");
+  // The Bots tab draws the same list.
+  const botsTab = useWorkspaceTabsSelector((state) => state.selectedTab === "bots") === true;
+  return (
     <>
-      <TodayLink />
-      <InboxLink />
+      {elsewhere ? <TodayLink /> : null}
+      {botsTab ? null : <TasksLink />}
+      {elsewhere ? <InboxLink /> : null}
     </>
-  ) : null;
+  );
 }
 
-export function TodayLink() {
+function TodayLink() {
   const gt = useGT();
   return <PageLink route="ForkInboxToday" label={gt`Today`} icon="sun.max" />;
+}
+
+function TasksLink() {
+  const gt = useGT();
+  return (
+    <PageLink
+      route="ForkTasks"
+      label={gt`Tasks`}
+      icon="checkmark.square"
+      count={useForkTaskCount()}
+      quiet
+    />
+  );
 }
 
 function InboxLink() {
@@ -32,11 +54,14 @@ function PageLink({
   route,
   icon,
   count = 0,
+  quiet = false,
 }: {
   readonly label: string;
-  readonly route: "ForkInbox" | "ForkInboxToday";
-  readonly icon: "sun.max" | "tray";
+  readonly route: "ForkInbox" | "ForkInboxToday" | "ForkTasks";
+  readonly icon: "sun.max" | "tray" | "checkmark.square";
   readonly count?: number;
+  /** A plain number, for what does not hold anyone up. */
+  readonly quiet?: boolean;
 }) {
   const navigation = useNavigation();
   return (
@@ -50,7 +75,11 @@ function PageLink({
       <AppText textRole="body" className="flex-1 font-t3-medium">
         {label}
       </AppText>
-      {count > 0 ? (
+      {count > 0 && quiet ? (
+        <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+          {String(count)}
+        </AppText>
+      ) : count > 0 ? (
         <View
           className="h-5 min-w-5 items-center justify-center rounded-full px-1.5"
           style={{ backgroundColor: "#4f39f6" }}

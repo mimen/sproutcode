@@ -2,9 +2,19 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import { BanIcon } from "lucide-react";
-import { type ComponentProps, type ComponentType, createContext, use } from "react";
+import {
+  type ComponentProps,
+  type ComponentType,
+  createContext,
+  type CSSProperties,
+  type ReactNode,
+  use,
+  useLayoutEffect,
+  useState,
+} from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { markdownFieldsDirection, markdownProseDirection } from "~/textDirection";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -13,7 +23,6 @@ import ChatMarkdown from "../ChatMarkdown";
 import { CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
-import { skipsChat } from "./forkRequestPlace";
 import { ForkDecisionOption, ForkRequestContext, ForkRequestHeader } from "./ForkDecisionPrompt";
 
 // Upstream's question panel draws these pieces under its own names. Each one looks here for the
@@ -31,6 +40,11 @@ interface ForkQuestion {
   readonly readingContext: boolean;
   /** On the composer, under a heading of its own. */
   readonly bare: boolean;
+  /** What the composer shows under the question itself. The Inbox page has it around the card. */
+  readonly about: ReactNode;
+  /** All that scrolls of a bare card, once it is there. */
+  readonly scrolled: HTMLDivElement | null;
+  readonly setScrolled: (element: HTMLDivElement | null) => void;
   readonly phone: boolean;
 }
 
@@ -51,6 +65,7 @@ export interface ForkQuestionPlace {
   readonly forkInline?: boolean | undefined;
   readonly forkReadingContext?: boolean | undefined;
   readonly forkBare?: boolean | undefined;
+  readonly forkAbout?: ReactNode;
 }
 
 /** Upstream's panel, told which question it shows and where. */
@@ -63,6 +78,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
 }) {
   const { forkInline = false, forkReadingContext = false, forkBare = false } = props;
   const phone = useMediaQuery("(max-width: 767px)");
+  const [scrolled, setScrolled] = useState<HTMLDivElement | null>(null);
   const prompt = props.pendingUserInputs[0];
   const question =
     prompt &&
@@ -70,10 +86,22 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
       .activeQuestion;
   if (!prompt || !question) return <Panel {...props} />;
   const { onToggleOption } = props;
-  // Selecting and submitting are separate actions. The panel moves on only after a true.
+  // Selecting and submitting are separate actions. The panel moves on only after a true, and after
+  // the last question that would send the answers.
+  const isLast = props.questionIndex >= prompt.questions.length - 1;
   const selectOnly = (questionId: string, optionValue: string) => {
     onToggleOption(questionId, optionValue);
     return false;
+  };
+  /** A number key picks one that is out of view as well, which then has to be seen. */
+  const selectAndShow = (questionId: string, optionValue: string) => {
+    const moves = onToggleOption(questionId, optionValue);
+    const at = question.options.findIndex(({ label, value }) => (value ?? label) === optionValue);
+    const option = scrolled?.querySelectorAll("[role=group] > div")[at];
+    option?.scrollIntoView({ block: "nearest" });
+    // Its words, where its picture is taller than the card.
+    option?.querySelector("button")?.scrollIntoView({ block: "nearest" });
+    return moves;
   };
   return (
     <ForkQuestionContext
@@ -89,13 +117,16 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         inline: forkInline,
         readingContext: forkReadingContext,
         bare: forkBare,
+        about: props.forkAbout,
+        scrolled,
+        setScrolled,
         phone,
       }}
     >
       <Panel
         {...props}
         onToggleOption={
-          forkInline || (question.forkRevision && !forkBare) ? selectOnly : onToggleOption
+          forkBare ? selectAndShow : forkInline || isLast ? selectOnly : onToggleOption
         }
       />
     </ForkQuestionContext>
@@ -176,10 +207,82 @@ function ForkQuestionDismiss(props: ComponentProps<typeof ComposerBanner.Dismiss
   );
 }
 
-/** A card in the conversation shows all its options at once. */
+/**
+ * A card in the conversation shows all its options at once. On the composer and in the Inbox the
+ * group around them scrolls, with everything in it.
+ */
 function ForkQuestionScroll(props: ComponentProps<typeof ComposerBanner.Scroll>) {
-  const inline = use(ForkQuestionContext)?.inline === true;
-  return <ComposerBanner.Scroll {...props} {...(inline ? { className: "max-h-none" } : {})} />;
+  const fork = use(ForkQuestionContext);
+  if (fork?.bare) return <div>{props.children}</div>;
+  return (
+    <ComposerBanner.Scroll
+      {...props}
+      className={cn(props.className, fork?.inline && "max-h-none")}
+    />
+  );
+}
+
+function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
+  const fork = use(ForkQuestionContext);
+  if (fork?.bare) return <BareScroll {...fork}>{props.children}</BareScroll>;
+  return (
+    <ComposerBanner.ScrollGroup
+      {...props}
+      className={cn(props.className, fork?.inline && "max-h-none")}
+    />
+  );
+}
+
+/** What stays free above the card, so that its header is never cut off. */
+const GAP_ABOVE = 24;
+
+/**
+ * The question, what it is about and its options in one scroll, between a header and a reply box that
+ * stay. On the composer it is as tall as the chat leaves it: a long reply, a terminal or a low window
+ * all take from it.
+ */
+function BareScroll({
+  about,
+  scrolled,
+  setScrolled,
+  children,
+}: Pick<ForkQuestion, "about" | "scrolled" | "setScrolled"> & { readonly children: ReactNode }) {
+  const [room, setRoom] = useState<number | null>(null);
+  const isOnComposer = Boolean(about);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the room above the composer is known only to the laid-out DOM
+  useLayoutEffect(() => {
+    const area = scrolled?.closest<HTMLElement>("[data-fork-card-scroll]");
+    const overlay = area?.closest<HTMLElement>("[data-chat-composer-overlay]");
+    const chat = overlay?.parentElement;
+    if (!isOnComposer || !area || !overlay || !chat) return;
+    const measure = () =>
+      setRoom(chat.clientHeight - (overlay.offsetHeight - area.offsetHeight) - GAP_ABOVE);
+    measure();
+    return observeResize([chat, overlay], measure);
+  }, [scrolled, isOnComposer]);
+  return (
+    <ComposerBanner.Scroll
+      data-fork-card-scroll
+      className={cn(
+        "flex flex-col",
+        isOnComposer && "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]",
+      )}
+      style={
+        room === null
+          ? undefined
+          : ({ "--fork-card-room": `${Math.max(room, 0)}px` } as CSSProperties)
+      }
+    >
+      {/* Upstream holds the question to a height of its own, which nothing here needs. What is brought
+          into view stays clear of the faded edges. */}
+      <div
+        ref={setScrolled}
+        className="*:first:h-auto [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
+      >
+        {children}
+      </div>
+    </ComposerBanner.Scroll>
+  );
 }
 
 const ForkQuestionBanner = {
@@ -187,6 +290,7 @@ const ForkQuestionBanner = {
   Content: ForkQuestionTitle,
   Dismiss: ForkQuestionDismiss,
   Scroll: ForkQuestionScroll,
+  ScrollGroup: ForkQuestionScrollGroup,
 };
 
 /** The question's text, or the longer context an agent gave with it. */
@@ -214,14 +318,7 @@ function ForkQuestionMarkdown({
           cwd={cwd}
           threadRef={threadRef}
         />
-        {fork.question.forkContext && !fork.readingContext && skipsChat(fork.question) && (
-          <ChatMarkdown
-            text={fork.question.forkContext}
-            cwd={cwd}
-            threadRef={threadRef}
-            className="text-xs text-muted-foreground"
-          />
-        )}
+        {fork.about}
       </>
     );
   if (fork.readingContext) return null;

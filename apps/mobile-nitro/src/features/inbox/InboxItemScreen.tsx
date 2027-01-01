@@ -4,6 +4,7 @@ import {
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkInboxAllEntries } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -85,7 +86,7 @@ import {
 } from "./InboxPage.tsx";
 import { InboxReplyBox } from "./InboxReplyBox.tsx";
 import { inboxGroupingAtom } from "./InboxScreen.tsx";
-import { InboxNews, talkAbout, useInboxTalk } from "./InboxTalk.tsx";
+import { talkAbout, useInboxTalk } from "./InboxTalk.tsx";
 import { InboxSwipe } from "./InboxSwipe.tsx";
 import { InboxTaskCard } from "./InboxTaskCard.tsx";
 import { offerPictureChoice } from "./pictureChoice.ts";
@@ -122,7 +123,7 @@ function QueueItem({ id, fromToday }: { readonly id: string; readonly fromToday:
     readonly entry: ForkInboxEntry;
   } | null>(null);
   const [place, setPlace] = useState(0);
-  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
+  const all = forkInboxAllEntries(inbox);
   const known = seen?.id === id ? seen.entry : null;
   const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
   if (remember && remember !== known) setSeen({ id, entry: remember });
@@ -316,15 +317,6 @@ const messageDraftKey = (
   about: ForkInboxTalkItem | null,
 ) => inboxMessageDraftKey(about ? talkAbout(entry, about) : forkInboxVersionId(entry));
 
-function TalkFacts(props: { readonly changed: boolean; readonly children: ReactNode }) {
-  return (
-    <View layout={{ gap: 4 }}>
-      {props.changed ? <InboxNews news="changed" /> : null}
-      {props.children}
-    </View>
-  );
-}
-
 /** A decision, a task or a sign-in: everything answered on a request. */
 function QuestionItem(
   props: OpenPage &
@@ -446,7 +438,7 @@ function QuestionItem(
       options={options}
       talk={talk.block}
       facts={
-        <TalkFacts changed={talk.before !== null}>
+        <View layout={{ gap: 4 }}>
           {calendar ? (
             <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Icon name="clock" size={13} color={theme.muted} />
@@ -460,7 +452,7 @@ function QuestionItem(
             facts={single ? facts : undefined}
             nowMs={nowMs}
           />
-        </TalkFacts>
+        </View>
       }
       pinned={
         pictures.size > 0 ? (
@@ -672,9 +664,9 @@ function OtherItem(
       {...props}
       talk={talk.block}
       facts={
-        <TalkFacts changed={talk.before !== null}>
+        <View layout={{ gap: 4 }}>
           <InboxFactLine due={entry.due} facts={entry} nowMs={nowMs} />
-        </TalkFacts>
+        </View>
       }
       reply={
         <InboxMessageReply

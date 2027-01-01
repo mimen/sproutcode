@@ -1,7 +1,6 @@
 // fork: live-turn-guard
 import { assert, describe, it } from "@effect/vitest";
 import { RunAttemptId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageLimits,
@@ -21,14 +20,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
-
-const modelUsage: NonNullable<OrchestrationV2ProviderTurn["turnTokenUsage"]> = {
-  usageStatus: "complete",
-  usageScope: "main_agent",
-  hasSubagents: false,
-  inputTokens: 10,
-  outputTokens: 5,
-};
 
 const usageWindow = (id: "session" | "weekly", usedPercent: number, resetsAt: DateTime.Utc) =>
   ({ id, kind: id, label: id, usedPercent, resetsAt: DateTime.formatIso(resetsAt) }) as const;
@@ -136,60 +127,76 @@ const usageLimitHarness = Effect.fn(function* (
           Effect.scoped,
           Effect.forkScoped,
         ),
-    foreground: (model: string, startedAt: DateTime.Utc, turnTokenUsage = modelUsage) =>
+    foreground: (
+      model: string,
+      startedAt: DateTime.Utc,
+      isUsageLoginCurrent: () => boolean = () => true,
+    ) =>
       launches
         .finish(RunAttemptId.make("foreground"), true, {
           instanceId,
           model,
-          turn: { startedAt, turnTokenUsage },
+          startedAt,
+          isUsageLoginCurrent,
         })
         .pipe(Effect.andThen(settle)),
   };
 });
 
-describe("DelegateLaunches quota hold revalidation (#59725 / live M5 repro)", () => {
-  it.effect(
-    "releases a pooled custom-endpoint quota hold once a later foreground turn succeeds",
-    () =>
-      Effect.gen(function* () {
-        const claude = yield* usageLimitHarness(
-          {
-            status: "authenticated",
-            type: "customEndpoint",
-            endpoint: "http://127.0.0.1:8317",
-          },
-          "claudeAgent",
-          {
-            checkedAt: "2026-12-24T17:30:00.000Z",
-            unavailable: { reason: "unsupported" },
-            windows: [],
-          },
-        );
-        const failedAt = yield* claude.limitHit(
-          "claude-opus-5-6",
-          DateTime.add(yield* DateTime.now, { hours: 4 }),
-        );
-        const opusDelegate = yield* claude.delegate("claude-opus-5-6");
-        const sonnetDelegate = yield* claude.delegate("claude-sonnet-5-6");
+describe("DelegateLaunches quota hold revalidation (live M5 repro)", () => {
+  it.effect("holds only the refused model behind a pooled custom endpoint", () =>
+    Effect.gen(function* () {
+      const claude = yield* usageLimitHarness({
+        status: "authenticated",
+        type: "customEndpoint",
+        endpoint: "http://127.0.0.1:8317",
+      });
+      const failedAt = yield* claude.limitHit(
+        "claude-opus-5-6",
+        DateTime.add(yield* DateTime.now, { minutes: 4 }),
+      );
+      const opusDelegate = yield* claude.delegate("claude-opus-5-6");
+      assert.isTrue(yield* Fiber.join(yield* claude.delegate("claude-sonnet-5-6")));
 
-        // A turn that started at/before the failure or a local command must not lift the hold.
-        yield* claude.foreground("claude-sonnet-5-6", failedAt);
-        yield* claude.foreground("claude-sonnet-5-6", yield* DateTime.now, {
-          ...modelUsage,
-          outputTokens: 0,
-          localCommand: true,
-        });
-        assert.isUndefined(sonnetDelegate.pollUnsafe());
+      // Only a turn on the refused model that started after the refusal lifts it.
+      yield* claude.foreground("claude-opus-5-6", failedAt);
+      yield* claude.foreground("claude-sonnet-5-6", yield* DateTime.now);
+      assert.isUndefined(opusDelegate.pollUnsafe());
+      yield* claude.foreground("claude-opus-5-6", yield* DateTime.now);
+      assert.isTrue(yield* Fiber.join(opusDelegate));
+    }),
+  );
 
-        // A later foreground turn on another model narrows the hold to claude-opus-5-6.
-        yield* claude.foreground("claude-sonnet-5-6", yield* DateTime.now);
-        assert.isTrue(yield* Fiber.join(sonnetDelegate));
-        assert.isUndefined(opusDelegate.pollUnsafe());
+  it.effect("narrows an API key's hold to the refused model once another model answers", () =>
+    Effect.gen(function* () {
+      const claude = yield* usageLimitHarness(
+        { status: "authenticated", type: "apiKey" },
+        "claudeAgent",
+        {
+          checkedAt: "2026-12-24T17:30:00.000Z",
+          unavailable: { reason: "unsupported" },
+          windows: [],
+        },
+      );
+      const failedAt = yield* claude.limitHit(
+        "claude-opus-5-6",
+        DateTime.add(yield* DateTime.now, { minutes: 4 }),
+      );
+      const opusDelegate = yield* claude.delegate("claude-opus-5-6");
+      const sonnetDelegate = yield* claude.delegate("claude-sonnet-5-6");
 
-        // A later foreground turn on claude-opus-5-6 releases the remaining model hold.
-        yield* claude.foreground("claude-opus-5-6", yield* DateTime.now);
-        assert.isTrue(yield* Fiber.join(opusDelegate));
-      }),
+      // A turn from before the refusal, or on another login, proves nothing.
+      yield* claude.foreground("claude-sonnet-5-6", failedAt);
+      yield* claude.foreground("claude-sonnet-5-6", yield* DateTime.now, () => false);
+      assert.isUndefined(sonnetDelegate.pollUnsafe());
+
+      yield* claude.foreground("claude-sonnet-5-6", yield* DateTime.now);
+      assert.isTrue(yield* Fiber.join(sonnetDelegate));
+      assert.isUndefined(opusDelegate.pollUnsafe());
+
+      yield* claude.foreground("claude-opus-5-6", yield* DateTime.now);
+      assert.isTrue(yield* Fiber.join(opusDelegate));
+    }),
   );
 
   it.effect(
@@ -197,8 +204,9 @@ describe("DelegateLaunches quota hold revalidation (#59725 / live M5 repro)", ()
     () =>
       Effect.gen(function* () {
         const codex = yield* usageLimitHarness({ status: "authenticated" }, "codex");
-        const session = DateTime.add(yield* DateTime.now, { hours: 2 });
-        const weekly = DateTime.add(yield* DateTime.now, { days: 3 });
+        // A longer wait would end the delegate instead of parking it.
+        const session = DateTime.add(yield* DateTime.now, { minutes: 3 });
+        const weekly = DateTime.add(yield* DateTime.now, { minutes: 4 });
         yield* codex.report(usageWindow("session", 20, session), usageWindow("weekly", 80, weekly));
         yield* codex.limitHit("gpt-main", weekly);
         yield* codex.update(usageWindow("weekly", 100, weekly));

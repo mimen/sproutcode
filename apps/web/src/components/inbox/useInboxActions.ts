@@ -24,7 +24,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { commaDraftEdit, useCommaDraftEdits } from "../chat/commaDraftEdits";
-import { settleSentAnswer } from "../chat/forkQuestionDrafts";
+import { discardReply, settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { inboxSession } from "./inboxSession";
 
@@ -46,7 +46,7 @@ export function useInboxActions(): InboxActions {
   const navigate = useNavigate();
   const openRef = (ref: ReturnType<typeof inboxThreadRef>) =>
     void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
-  const notify = ({ thread, ...notice }: ForkInboxNotice) =>
+  const notify = ({ thread, about: _about, ...notice }: ForkInboxNotice) =>
     toastManager.add({
       ...notice,
       ...(thread
@@ -111,8 +111,11 @@ export function useInboxActions(): InboxActions {
       messages,
       notify,
       onSent: (job) => {
-        if (job.type === "answer" && !job.dismisses)
-          settleSentAnswer(inboxThreadRef(job), job.requestId);
+        if (job.type !== "answer" || job.dismisses) return;
+        // Typed in another thread, where nothing else says that it arrived.
+        if (job.forkAnsweredIn)
+          discardReply(inboxThreadRef({ ...job, threadId: job.forkAnsweredIn }), job.requestId);
+        else settleSentAnswer(inboxThreadRef(job), job.requestId);
       },
     },
     inboxSession,

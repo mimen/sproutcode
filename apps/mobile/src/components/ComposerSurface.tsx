@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdaptiveWorkspaceLayout } from "../features/layout/AdaptiveWorkspaceLayout";
 import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemWorkspaceTabBar";
 import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
+import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider"; // fork: inbox
 import { compactEditorInsets } from "../features/threads/compactEditorInsets";
 import {
   useDeviceType,
@@ -50,10 +51,11 @@ export function useCompactComposerEditor(
   text: ScaledTextRole,
   hasContent: boolean,
   animate: boolean,
+  expandedSuggestionHeight = 0,
 ) {
   const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
   const [compactWidth, setCompactWidth] = useState(0);
-  const contentHeight = contentSize.height;
+  const contentHeight = Math.max(contentSize.height, expandedSuggestionHeight);
   const rowWidth = useSharedValue(0);
   const editorX = useSharedValue(0);
   const editorWidth = useSharedValue(0);
@@ -68,7 +70,8 @@ export function useCompactComposerEditor(
   // Compare its measured width too so widening cannot trigger a collapse loop.
   const isExpanded =
     hasContent &&
-    (contentHeight > text.lineHeight * 1.5 ||
+    (expandedSuggestionHeight > 0 ||
+      contentHeight > text.lineHeight * 1.5 ||
       (compactWidth > 0 && contentSize.width > compactWidth));
   const compactRowHeight = Math.max(44, minimum);
   const compactBottom = (compactRowHeight - minimum) / 2;
@@ -124,6 +127,7 @@ export function useCompactComposerEditor(
   const containerStyle = useAnimatedStyle(() => ({ height: rowHeight.value }));
   return {
     isExpanded,
+    contentHeight,
     rowHeight,
     containerStyle,
     // The expanded toolbar takes the row the text is leaving; reveal it once the text has lifted.
@@ -196,6 +200,8 @@ export function ComposerSurface(props: {
   readonly tone?: "warning";
 }) {
   const colors = useUniwindTheme();
+  // fork: inbox. Glass this tall keeps its light look when the phone turns dark, so it starts anew.
+  const { themeAppearance } = useAppearancePreferences();
   const targetBorderRadius =
     typeof props.style.borderRadius === "number" ? props.style.borderRadius : 0;
   const shouldAnimate = props.animateLayout !== false && Platform.OS !== "android";
@@ -229,6 +235,7 @@ export function ComposerSurface(props: {
       ]}
     >
       <AnimatedGlassSurface
+        key={themeAppearance} // fork: inbox
         chrome="none"
         fallbackColor={colors["--color-composer-surface"]}
         fallbackClassName="border border-composer-border"

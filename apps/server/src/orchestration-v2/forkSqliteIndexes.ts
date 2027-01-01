@@ -1,16 +1,18 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+import { ensureForkTasks } from "../forkTasks/forkTasksTable.ts";
 import { ensureForkUpdateContents } from "./forkUpdateContentsTable.ts";
 
 /**
- * Fork: idempotent indexes, and the one fork-owned table, created at SQLite startup (never as numbered upstream migrations)
+ * Fork: idempotent indexes, and the fork-owned tables, created at SQLite startup (never as numbered upstream migrations)
  * so fork-owned queries avoid full-table scans without colliding with upstream migration IDs.
  */
 export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")(function* (
   sql: SqlClient.SqlClient,
 ) {
   yield* ensureForkUpdateContents(sql);
+  yield* ensureForkTasks(sql);
   // Unfiltered, this index made the planner scan every run when upstream reads one long thread.
   yield* sql`DROP INDEX IF EXISTS fork_runs_provider_instance_status_completed_idx`;
   yield* sql`

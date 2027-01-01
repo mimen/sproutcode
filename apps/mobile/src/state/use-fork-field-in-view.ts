@@ -1,24 +1,10 @@
 // fork: access-card
-import {
-  type ComponentRef,
-  createContext,
-  type RefObject,
-  use,
-  useEffect,
-  useEffectEvent,
-  useRef,
-} from "react";
+import { type ComponentRef, type RefObject, use, useEffect, useEffectEvent, useRef } from "react";
 import { Keyboard, type View } from "react-native";
 
 import { appAtomRegistry } from "./atom-registry";
-import { feedScrollers, typingCardAtom } from "./fork-card-typing";
+import { feedScrollers, PageScroller, typingCardAtom } from "./fork-card-typing";
 import { settleField } from "./forkFieldInView";
-
-/** How a page around a card scrolls, and how much of its lower edge a bar on the keyboard covers. */
-export const PageScroller = createContext<{
-  readonly scroll: (by: number) => void;
-  readonly covered: number;
-} | null>(null);
 
 /**
  * Keeps a card's field in view while someone types in it. In a thread the composer makes room, as
@@ -66,5 +52,9 @@ export function useForkFieldInView(
     stops.current = [() => shown.remove(), () => settling?.()];
     if (Keyboard.isVisible()) settle();
   };
-  return { start, stop };
+  /** For a field that gets taller while someone types in it. */
+  const grew = () => {
+    if (stops.current.length > 0) start();
+  };
+  return { start, stop, grew };
 }

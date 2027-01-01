@@ -14,12 +14,14 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import { type createForkInboxAtoms, forkBackgroundActions } from "./forkBots.ts";
+import { deprioritizedThreadKeys } from "./forkBotsSection.ts";
 import {
   type ForkInboxEntry,
   type ForkInboxHeld,
   type ForkInboxHistoryEntry,
   forkInboxReach,
   type ForkInboxUpdateEntry,
+  forkInboxTalkId,
   forkInboxVersionId,
   splitForkInbox,
 } from "./forkInboxList.ts";
@@ -42,6 +44,11 @@ type Queries = Pick<
   ReturnType<typeof createForkInboxAtoms>,
   "inboxList" | "inboxItem" | "inboxHistory" | "inboxBriefings"
 >;
+
+/** Items by their thread and their id. */
+type Named = readonly (readonly [ThreadId, string])[];
+const namedIn = ({ threadId, requests }: ForkInboxBriefingEntry): Named =>
+  (requests ?? []).map((id) => [threadId, id]);
 
 const WORK_POLL_MS = 4_000;
 /** As long as a page takes to turn, and then some. */
@@ -104,8 +111,10 @@ export function createForkInboxListAtoms(input: {
       ];
     });
     const putOff: EnvironmentThreadShell[] = [];
+    const shells = get(input.shellsAtom);
+    const deprioritized = deprioritizedThreadKeys(shells);
     // Work a bot's provider can only finish with the user lives in the thread, not in the index.
-    for (const thread of get(input.shellsAtom)) {
+    for (const thread of shells) {
       if (!thread.botId) {
         if (thread.snoozedUntil != null) putOff.push(thread);
         continue;
@@ -126,6 +135,8 @@ export function createForkInboxListAtoms(input: {
       entries,
       /** Ordinary threads with a snooze. Whether it still holds is a question of the time. */
       ...(putOff.length ? { putOff } : {}),
+      /** Thread keys (`environmentId\nthreadId`) hidden from the default Inbox view. */
+      ...(deprioritized.size ? { deprioritized } : {}),
       ...(issues.length ? { issues: issues.sort(byNewest) } : {}),
       updates: updates.sort(newestUpdateFirst),
       ...(verdicts.length ? { verdicts } : {}),
@@ -169,17 +180,36 @@ export function createForkInboxListAtoms(input: {
     });
   });
 
-  /** The reads of a report's questions, by the ids it names them with. */
-  const briefingItemsAtom = Atom.family((key: string) => {
-    const [environmentId, threadId, ids] = JSON.parse(key) as [
-      EnvironmentId,
-      ThreadId,
-      readonly string[],
-    ];
+  /** The reads of several items at once, each by its thread and its id. */
+  const itemsAtom = Atom.family((named: string) => {
+    const [environmentId, items] = JSON.parse(named) as [EnvironmentId, Named];
     return Atom.make((get) =>
-      ids.map((id) => get(queries.inboxItem({ environmentId, input: { threadId, key: id } }))),
+      items.map(([threadId, key]) =>
+        get(queries.inboxItem({ environmentId, input: { threadId, key } })),
+      ),
     );
   });
+  const namedItemsAtom = (environmentId: EnvironmentId | null, items: Named) =>
+    itemsAtom(JSON.stringify([environmentId, items]));
+  /** Reads them now, every few seconds while an agent `has` one, and once more when that is over. */
+  const watchItems = (
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+    items: Named,
+    has: boolean,
+  ): (() => void) => {
+    const read = () => {
+      for (const [threadId, key] of items)
+        registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key } }));
+    };
+    read();
+    if (!has) return () => undefined;
+    const timer = setInterval(read, WORK_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      read();
+    };
+  };
 
   const settled = <A, E>(
     registry: AtomRegistry.AtomRegistry,
@@ -201,9 +231,9 @@ export function createForkInboxListAtoms(input: {
       readonly threadId: ThreadId;
     }) => pastBriefingsAtom(JSON.stringify([bot.environmentId, bot.threadId])),
     briefingItemsAtom: (briefing: ForkInboxBriefingEntry) =>
-      briefingItemsAtom(
-        JSON.stringify([briefing.environmentId, briefing.threadId, briefing.requests ?? []]),
-      ),
+      namedItemsAtom(briefing.environmentId, namedIn(briefing)),
+    itemsAtom: namedItemsAtom,
+    watchItems,
     /** Reads the list again. Resolves false when it could not be read. */
     async refresh(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
       const list = listAtom(environmentId);
@@ -227,20 +257,10 @@ export function createForkInboxListAtoms(input: {
      */
     watchBriefing(
       registry: AtomRegistry.AtomRegistry,
-      { environmentId, threadId, requests }: ForkInboxBriefingEntry,
+      briefing: ForkInboxBriefingEntry,
       has: boolean,
     ): () => void {
-      const read = () => {
-        for (const id of requests ?? [])
-          registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key: id } }));
-      };
-      read();
-      if (!has) return () => undefined;
-      const timer = setInterval(read, WORK_POLL_MS);
-      return () => {
-        clearInterval(timer);
-        read();
-      };
+      return watchItems(registry, briefing.environmentId, namedIn(briefing), has);
     },
     /** Reads an entry a finger is moving towards, so it is there when the page arrives. */
     warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxReadable): void {
@@ -273,13 +293,16 @@ export const forkInboxUnsent = ({
 }: Pick<ForkInboxSessionState, "outgoing">): ReadonlySet<string> =>
   new Set(outgoing.flatMap(({ about, phase }) => (phase === "failed" ? [about] : [])));
 
-/** What to say on the row of an entry that came back, or null for one that did not. */
+/** What to say on the row of an entry that came back, or whose last words did, or null. */
 export const forkInboxReturned = (
-  state: Pick<ForkInboxSessionState, "errors" | "unconfirmed">,
-  entry: Parameters<typeof forkInboxVersionId>[0],
+  state: Pick<ForkInboxSessionState, "errors" | "unconfirmed" | "outgoing">,
+  entry: Parameters<typeof forkInboxVersionId>[0] & Parameters<typeof forkInboxTalkId>[0],
 ): "unsent" | "unconfirmed" | null => {
   const id = forkInboxVersionId(entry);
-  return state.unconfirmed.has(id) ? "unconfirmed" : state.errors.has(id) ? "unsent" : null;
+  if (state.unconfirmed.has(id)) return "unconfirmed";
+  return state.errors.has(id) || forkInboxUnsent(state).has(forkInboxTalkId(entry))
+    ? "unsent"
+    : null;
 };
 
 /** What this client's own unsent words say about where items belong. */
@@ -323,7 +346,17 @@ export function forkInboxUpdatesPage(
 
 /** The Inbox as this client shows it: without what it has already closed. */
 export function viewForkInbox(
-  { entries, putOff, updates, verdicts, briefings, more, reach, issues }: ForkInboxData,
+  {
+    entries,
+    putOff,
+    deprioritized,
+    updates,
+    verdicts,
+    briefings,
+    more,
+    reach,
+    issues,
+  }: ForkInboxData,
   closed: ReadonlySet<string>,
   nowMs: number,
   held?: ForkInboxHeld,
@@ -348,25 +381,61 @@ export function viewForkInbox(
   const leaving = closed.size
     ? entries.filter((entry) => closed.has(forkInboxVersionId(entry)))
     : [];
+  const openUpdates = closed.size
+    ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
+    : updates;
+  const openBriefings = closed.size
+    ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))
+    : briefings;
+  const isDeprioritized = (row: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  }) => deprioritized !== undefined && deprioritized.has(`${row.environmentId}\n${row.threadId}`);
+  const activeEntries = deprioritized?.size
+    ? kept.filter((entry) => !isDeprioritized(entry))
+    : kept;
+  const deprioritizedEntries = deprioritized?.size ? kept.filter(isDeprioritized) : [];
+  const activeUpdates = deprioritized?.size
+    ? openUpdates.filter((update) => !isDeprioritized(update))
+    : openUpdates;
+  const deprioritizedUpdates = deprioritized?.size ? openUpdates.filter(isDeprioritized) : [];
+  const activeBriefings = deprioritized?.size
+    ? openBriefings.filter((briefing) => !isDeprioritized(briefing))
+    : openBriefings;
+  const deprioritizedBriefings = deprioritized?.size ? openBriefings.filter(isDeprioritized) : [];
   return {
-    ...splitForkInbox(kept, nowMs, held),
+    ...splitForkInbox(activeEntries, nowMs, held),
     /** Closed here, and still open on its machine until that is confirmed. */
     ...(leaving.length ? { leaving } : {}),
     ...(issues ? { issues } : {}),
-    updates: closed.size
-      ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
-      : updates,
+    updates: activeUpdates,
     ...(verdicts ? { verdicts } : {}),
     /** Unread reports. They ask nothing, so no count of what is open includes them. */
-    briefings: closed.size
-      ? briefings.filter((briefing) => !closed.has(forkInboxBriefingId(briefing)))
-      : briefings,
+    briefings: activeBriefings,
+    /** Pending items from deprioritized bots and their owned child threads, hidden by default. */
+    deprioritized: {
+      ...splitForkInbox(deprioritizedEntries, nowMs, held),
+      updates: deprioritizedUpdates,
+      briefings: deprioritizedBriefings,
+    },
     more,
     reach,
     nowMs,
   };
 }
 export type ForkInboxView = ReturnType<typeof viewForkInbox>;
+
+/** Every open/held/snoozed/waiting entry across both active and deprioritized views. */
+export const forkInboxAllEntries = (inbox: ForkInboxView): readonly ForkInboxEntry[] => [
+  ...inbox.open,
+  ...inbox.bots,
+  ...inbox.snoozed,
+  ...inbox.waiting,
+  ...inbox.deprioritized.open,
+  ...inbox.deprioritized.bots,
+  ...inbox.deprioritized.snoozed,
+  ...inbox.deprioritized.waiting,
+];
 
 /** The open entry a version id names, such as the one an undo brought back. */
 export const forkInboxEntryOfVersion = (

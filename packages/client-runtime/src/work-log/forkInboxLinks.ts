@@ -1,5 +1,5 @@
 import { msg, mSource, type M } from "gt-i18n";
-import { forkInboxHistory, forkInboxTopic } from "@t3tools/contracts/forkInbox";
+import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type {
   OrchestrationV2TurnItem,
   OrchestrationV2Actor,
@@ -7,68 +7,37 @@ import type {
   OrchestrationV2ProjectedTurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import { turnItemIsWithdrawnReply } from "../state/turnItemPresentation.ts";
 
 type Row = OrchestrationV2ProjectedTurnItem;
 
-export function forkInboxPeers(rows: readonly Row[]) {
-  const peers = new Map<Row, Row>();
+/** The work each answered question led to, with its question, so that it stays out of the folds. */
+export function forkInboxWork(rows: readonly Row[]) {
+  const asked = new Map<Row, Row>();
   const origins = new Map<string, Row>();
-  const workOrigins = new Map<string, Row>();
-  let last: Row | undefined;
   for (const row of rows) {
     const { item } = row;
-    if (item.type === "checkpoint" || item.type === "todo_list" || turnItemIsWithdrawnReply(item))
-      continue;
+    if (row.visibility !== "local" || item.threadId !== row.sourceThreadId) continue;
     if (
-      item.type === "user_message" &&
-      item.inputIntent === "queued_turn" &&
-      item.status === "pending"
-    )
-      continue;
-    if (row.visibility === "local" && item.threadId === row.sourceThreadId) {
+      item.type === "user_input_request" &&
+      item.questions[0]?.forkRevision &&
+      item.questionAnswer?.requestId === item.requestId &&
+      item.requestId.startsWith("fork:inbox:")
+    ) {
+      if (item.forkWork) origins.set(item.forkWork.itemId, row);
+    } else if (item.type === "command_execution" || item.type === "file_change") {
+      const ask = origins.get(item.id);
       if (
-        item.type === "user_input_request" &&
-        item.questions[0]?.forkRevision &&
-        item.questionAnswer?.requestId === item.requestId &&
-        item.requestId.startsWith("fork:inbox:")
-      ) {
-        origins.set(`async-answer:${item.requestId}`, row);
-        if (item.forkWork) workOrigins.set(item.forkWork.itemId, row);
-      } else if (item.type === "command_execution" || item.type === "file_change") {
-        const ask = workOrigins.get(item.id);
-        if (
-          ask?.sourceThreadId === row.sourceThreadId &&
-          ask.item.type === "user_input_request" &&
-          ask.item.forkWork?.kind === item.type
-        )
-          peers.set(row, ask);
-      } else if (item.type === "user_message" && item.creationSource === "server") {
-        const ask = origins.get(item.messageId);
-        if (ask && ask !== last && ask.sourceThreadId === row.sourceThreadId) {
-          peers.set(ask, row);
-          peers.set(row, ask);
-        }
-      }
+        ask?.sourceThreadId === row.sourceThreadId &&
+        ask.item.type === "user_input_request" &&
+        ask.item.forkWork?.kind === item.type
+      )
+        asked.set(row, ask);
     }
-    last = row;
   }
-  return peers;
+  return asked;
 }
 
-export function forkInboxLink(row: Row, peer: Row) {
-  const delivery = row.item.type === "user_message";
-  const ask = delivery ? peer.item : row.item;
-  const answer = delivery ? row.item : peer.item;
-  return {
-    delivery,
-    target: peer.item.id,
-    topic: forkInboxTopic(ask) ?? "",
-    answeredAt: DateTime.formatIso(answer.startedAt ?? answer.updatedAt),
-  };
-}
-
-export function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAuthor"]) {
+function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAuthor"]) {
   if (!source) return undefined;
   const driver = source.driver;
   switch (String(driver)) {

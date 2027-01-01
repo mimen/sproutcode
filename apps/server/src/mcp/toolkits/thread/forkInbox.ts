@@ -1,4 +1,9 @@
-import { CommandId, TurnItemId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import {
+  CommandId,
+  type RunId,
+  TurnItemId,
+  RuntimeRequestId,
+} from "@t3tools/contracts/baseSchemas";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
@@ -13,6 +18,7 @@ import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -25,9 +31,16 @@ import {
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
-import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
+import {
+  currentDraft,
+  talkRevision,
+  unansweredWords,
+} from "../../../orchestration-v2/ForkInboxTalk.ts";
 import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
+import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import { ForkDraftSender } from "../../forkDraftSender.ts";
+import { ForkOpenRequests, formatCrossThreadAdvisory } from "../../forkOpenRequests.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
@@ -45,6 +58,51 @@ export const refuseInboxAnswer = (
       })
     : Effect.succeed({});
 
+/**
+ * Open message drafts with something for the agent to do. One the user wrote about, or that is asked
+ * for, comes as it reads now with their own edits, since it is rewritten as a whole. The id of a
+ * draft that was replaced since stands for the one in its place.
+ */
+export const draftsToHandle = (
+  items: ReadonlyArray<OrchestrationV2TurnItem>,
+  requestId: string | undefined,
+  nowMs: number,
+) => {
+  const named = items.find(({ id }) => id === requestId);
+  const asked = named?.type === "comma_draft" ? currentDraft(items, named).id : requestId;
+  return items.flatMap((item) => {
+    if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs) return [];
+    if (asked && item.id !== asked) return [];
+    const replyConversationId =
+      item.forkThreadId || (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
+        ? undefined
+        : item.forkQuestion?.forkFacts?.replyConversationId;
+    const shown = requestId !== undefined || item.forkTalk?.awaiting !== undefined;
+    if (!shown && !replyConversationId) return [];
+    return [
+      {
+        requestId: item.id,
+        to: item.recipientName,
+        revision: talkRevision(item),
+        ...(shown
+          ? {
+              conversationId: item.conversationId,
+              ...(item.subject ? { subject: item.subject } : {}),
+              text: item.text,
+              ...(item.forkContext ? { context: item.forkContext } : {}),
+            }
+          : {}),
+        ...(item.forkQuestion && (shown || replyConversationId)
+          ? { question: item.forkQuestion.question }
+          : {}),
+        ...(replyConversationId
+          ? { replyConversationId, replySince: item.forkQuestion?.forkFacts?.replySince }
+          : {}),
+      },
+    ];
+  });
+};
+
 const common = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -60,6 +118,12 @@ const ask = Schema.Struct({
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
+const Update = Schema.Struct({
+  ...ForkInboxUpdate.fields,
+  sendDraft: Schema.optional(Schema.Literal(true)).annotate({
+    description: "Sends that comma-draft now. Goes alone with requestId and revision.",
+  }),
+});
 const { quiet: _quiet, since: _since, ...reportedFields } = ForkBotItem.fields;
 const ReportedItem = Schema.Struct(reportedFields);
 export const inboxTools = [
@@ -67,7 +131,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context and recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. Set confirm on every question. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
+      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context, 60 words at most, with a recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -77,10 +141,25 @@ export const inboxTools = [
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
   Tool.make("t3_list_requests", {
     ...common,
-    parameters: Schema.Struct({ requestId: Schema.optional(RuntimeRequestId) }),
+    parameters: Schema.Struct({
+      requestId: Schema.optional(RuntimeRequestId),
+      elsewhere: Schema.optional(Schema.Literal(true)),
+    }),
     description:
-      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work.",
+      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
+      elsewhere: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            requestId: Schema.String,
+            title: Schema.String,
+            thread: Schema.String,
+            kind: Schema.String,
+            due: Schema.optional(Schema.String),
+            askedAt: Schema.String,
+          }),
+        ),
+      ),
       commitments: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -162,11 +241,14 @@ export const inboxTools = [
           Schema.Struct({
             requestId: Schema.String,
             to: Schema.String,
-            unanswered: Schema.optional(Schema.String),
+            revision: Schema.Number,
+            conversationId: Schema.optional(Schema.String),
+            subject: Schema.optional(Schema.String),
+            text: Schema.optional(Schema.String),
+            context: Schema.optional(Schema.String),
             question: Schema.optional(Schema.String),
             replyConversationId: Schema.optional(Schema.String),
             replySince: Schema.optional(Schema.Number),
-            revision: Schema.optional(Schema.Number),
           }),
         ),
       ),
@@ -176,12 +258,32 @@ export const inboxTools = [
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false)
     .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
+  Tool.make("t3_show_request", {
+    ...common,
+    parameters: Schema.Struct({
+      requestIds: Schema.Array(RuntimeRequestId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(20),
+      ),
+    }),
+    description:
+      "When the user wants to go through what their other threads ask, put those requests on this thread's card, in order, instead of asking again. Get IDs from t3_list_requests elsewhere:true. Only the thread that asked gets the answer and acts on it.",
+    success: Schema.Struct({ shown: Schema.Number }),
+  })
+    .annotate(Tool.Destructive, false)
+    .annotate(Tool.OpenWorld, false)
+    .annotate(Tool.Idempotent, true)
+    .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
   Tool.make("t3_update_request", {
     ...common,
-    parameters: ForkInboxUpdate,
+    parameters: Update,
     description:
-      "Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft or update: id, or a request_secret card's: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets.",
-    success: Schema.Struct({ requestId: RuntimeRequestId, open: Schema.Boolean }),
+      'Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, its context opening with the answer to anything they asked, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them. requestId may be a comma-draft or update: id, or a request_secret card\'s: settledAs once it worked, else withdrawReason. A draft changes via t3_comma_draft, an update via t3_bot_status. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets. sendDraft:true sends an open comma-draft, the one case where typed words replace its Send button: only when the [Inbox reply] on that very draft plainly says to send it now ("yes, send it", "looks good"), as it is or with a change it names. Make just that change first via t3_comma_draft, then sendDraft in the same turn. It closes the card, so no settledAs. Never send on a question, criticism, a later time, a wish to see it first, or words about something else. Never send a contract, terms, a legal letter, a negotiation, or a letter about money or to an investor, whatever they typed: reply that its Send button is ready. An everyday message that mentions a price is fine. In doubt, do not send. If refused, never send it another way.',
+    success: Schema.Struct({
+      requestId: RuntimeRequestId,
+      open: Schema.Boolean,
+      note: Schema.optional(Schema.String),
+    }),
   })
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false)
@@ -225,22 +327,137 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
   return change.type === "ask" ? inboxRequestIds(threadId, commandId, change) : [];
 });
 
+/** A bot that hands over tasks has one place for them. */
+const refuseInboxTask = Effect.fn("ForkInboxTools.refuseTask")(function* () {
+  const tasks = yield* Effect.serviceOption(ForkTasks.ForkTasks);
+  if (tasks._tag === "None") return;
+  const { projection } = yield* readThread();
+  if (yield* tasks.value.allows(projection.thread.botId))
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Your tasks for the user go on their Tasks page. Use t3_user_task_give.",
+    });
+});
+
+const readOpenRequests = Effect.fn("ForkInboxTools.openRequests")(function* () {
+  const requests = yield* ForkOpenRequests;
+  return yield* requests.list.pipe(
+    Effect.mapError(
+      ({ message }) => new OrchestratorMcpFailure({ code: "orchestration_error", message }),
+    ),
+  );
+});
+
+const listElsewhere = Effect.fn("ForkInboxTools.listElsewhere")(function* () {
+  const { projection } = yield* readThread();
+  const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+  return (yield* readOpenRequests())
+    .filter(
+      (row) =>
+        row.threadId !== projection.thread.id &&
+        // A sign-in or a password stays in its own thread.
+        row.category !== "access" &&
+        !row.startedThreadId &&
+        !row.talk?.waitingSince &&
+        !(row.snoozedUntil && Date.parse(row.snoozedUntil) > nowMs),
+    )
+    .map((row) => ({
+      requestId: row.key,
+      title: row.title,
+      thread: row.thread,
+      kind: row.type === "draft" ? "draft" : row.category,
+      ...(row.due ? { due: row.due } : {}),
+      askedAt: row.createdAt,
+    }));
+});
+
+const showRequests = Effect.fn("ForkInboxTools.show")(function* (
+  requestIds: ReadonlyArray<RuntimeRequestId>,
+) {
+  const { threads, projection } = yield* readThread();
+  const owners = new Map((yield* readOpenRequests()).map(({ key, threadId }) => [key, threadId]));
+  const requests = [];
+  for (const requestId of new Set(requestIds)) {
+    const threadId = owners.get(requestId);
+    if (!threadId)
+      return yield* new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message: `${requestId} is not open in any thread on this machine. Nothing was shown.`,
+      });
+    requests.push({ threadId, requestId });
+  }
+  yield* threads
+    .dispatch({
+      type: "fork.inbox.act",
+      threadId: projection.thread.id,
+      commandId: yield* newCommandId(),
+      change: { type: "show", requests },
+    })
+    .pipe(Effect.mapError(dispatchFailure));
+  return { shown: requests.length };
+});
+
+const sendDraft = Effect.fn("ForkInbox.sendDraft")(function* (
+  { requestId, revision: _revision, sendDraft: _send, ...rest }: typeof Update.Type,
+  runId: RunId | null,
+) {
+  const refuse = (message: string) =>
+    new OrchestratorMcpFailure({ code: "invalid_request", message });
+  const { thread } = yield* McpInvocationContext.McpInvocationContext;
+  if (!thread || thread.subagent || runId === null)
+    return yield* refuse("Send a draft from its owning thread's active run.");
+  if (Object.values(rest).some((value) => value !== undefined))
+    return yield* refuse("Pass sendDraft on its own. Nothing was sent.");
+  const drafts = yield* ForkDraftSender;
+  const stop = "Do not send it another way. Tell the user its card is there for them to check.";
+  const sent = yield* drafts
+    .sendOnGoAhead({ threadId: thread.threadId, runId, requestId })
+    .pipe(Effect.mapError((error) => refuse(`${error.message} ${stop}`)));
+  if (sent.outcome !== "sent")
+    return yield* refuse(
+      `Nothing was sent. ${
+        sent.moved
+          ? "Someone wrote in the conversation after the draft was written."
+          : "The draft was changed or removed in Comma."
+      } ${stop}`,
+    );
+  return {
+    requestId: RuntimeRequestId.make(sent.requestId),
+    open: false,
+    note: `On its way to ${sent.recipient}. T3 tells you if it fails, so never send it again. Quote what went out:\n\n${sent.text}`,
+  };
+});
+
 export const inboxHandlers = {
   t3_ask_user: McpToolAccess.actsAsCaller((input: typeof ask.Type) =>
     Effect.gen(function* () {
+      if (input.questions.some(({ task, manualAuth }) => task && !manualAuth))
+        yield* refuseInboxTask();
+      const { scope } = yield* readThread();
+      const requests = yield* ForkOpenRequests;
+      const related = scope.thread
+        ? yield* requests.related({
+            threadId: scope.thread.threadId,
+            questions: input.questions,
+          })
+        : [];
       const requestIds = yield* record(
         { type: "ask", questions: input.questions },
         input.clientRequestId,
       );
       return {
         requestIds,
-        note: "Posted. Answers arrive as messages. Continue independent work. Silence is not consent.",
+        note: `Posted. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
       };
     }),
   ),
   t3_list_requests: McpToolAccess.actsAsCaller(
-    (input: { readonly requestId?: RuntimeRequestId | undefined }) =>
+    (input: {
+      readonly requestId?: RuntimeRequestId | undefined;
+      readonly elsewhere?: true | undefined;
+    }) =>
       Effect.gen(function* () {
+        if (input.elsewhere) return { requests: [], elsewhere: yield* listElsewhere() };
         const { projection, threads } = yield* readThread(
           undefined,
           ["turnItems", "runtimeRequests"],
@@ -311,32 +528,7 @@ export const inboxHandlers = {
         const recentMessages = input.requestId
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
-        const drafts = projection.turnItems.flatMap((item) => {
-          if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs)
-            return [];
-          const unanswered = unansweredWords(item);
-          const replyConversationId =
-            item.forkThreadId ||
-            (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
-              ? undefined
-              : item.forkQuestion?.forkFacts?.replyConversationId;
-          if (!unanswered && !replyConversationId) return [];
-          return [
-            {
-              requestId: item.id,
-              to: item.recipientName,
-              ...(unanswered ? { unanswered } : {}),
-              ...(replyConversationId && item.forkQuestion
-                ? {
-                    replyConversationId,
-                    question: item.forkQuestion.question,
-                    revision: talkRevision(item),
-                    replySince: item.forkQuestion.forkFacts?.replySince,
-                  }
-                : {}),
-            },
-          ];
-        });
+        const drafts = draftsToHandle(projection.turnItems, input.requestId, nowMs);
         const secrets = openSecretCards(projection.turnItems, nowMs).filter(
           (card) => !input.requestId || card.requestId === input.requestId,
         );
@@ -390,10 +582,16 @@ export const inboxHandlers = {
         };
       }),
   ),
-  t3_update_request: McpToolAccess.actsAsCaller((input: typeof ForkInboxUpdate.Type) =>
+  t3_show_request: McpToolAccess.actsAsCaller(
+    ({ requestIds }: { readonly requestIds: ReadonlyArray<RuntimeRequestId> }) =>
+      showRequests(requestIds),
+  ),
+  t3_update_request: McpToolAccess.actsAsCaller((input: typeof Update.Type, activeRunId) =>
     Effect.gen(function* () {
+      if (input.sendDraft) return yield* sendDraft(input, activeRunId);
       if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
-      yield* record({ ...input, type: "update" });
+      const { sendDraft: _send, ...change } = input;
+      yield* record({ ...change, type: "update" });
       return {
         requestId: input.requestId,
         open: input.withdrawReason === undefined && input.settledAs === undefined && !input.work,

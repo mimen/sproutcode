@@ -14,6 +14,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/index.ts";
+import { forkThreadOwnerIds } from "../forkOwnerItem.ts";
 export { forkBotSymbol } from "./forkBotSymbol.ts";
 export { forkBotTeam } from "./forkBotTree.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
@@ -35,6 +36,7 @@ export type BotThread = Parameters<typeof hasUnseenCompletion>[0] &
     | "id"
     | "title"
     | "botId"
+    | "botDeprioritized"
     | "settledOverride"
     | "botReport"
     | "botReply"
@@ -155,6 +157,54 @@ export function splitBotThreads<
   return { bots, others };
 }
 
+/** Splits bot threads into active and deprioritized lists, preserving input order. */
+export function splitDeprioritizedBots<T extends Pick<EnvironmentThreadShell, "botDeprioritized">>(
+  bots: readonly T[],
+): { readonly active: T[]; readonly deprioritized: T[] } {
+  const active: T[] = [];
+  const deprioritized: T[] = [];
+  for (const bot of bots) {
+    (bot.botDeprioritized ? deprioritized : active).push(bot);
+  }
+  return { active, deprioritized };
+}
+
+/**
+ * Thread keys (`${environmentId}\n${threadId}`) hidden from the default Inbox view:
+ * deprioritized bot threads, and child threads whose owning bot(s) are all deprioritized.
+ */
+export function deprioritizedThreadKeys(
+  shells: readonly Pick<
+    EnvironmentThreadShell,
+    | "environmentId"
+    | "id"
+    | "botId"
+    | "botDeprioritized"
+    | "ownerBotThreadId"
+    | "coOwnerBotThreadIds"
+  >[],
+): ReadonlySet<string> {
+  const deprioritizedBots = new Set<string>();
+  for (const thread of shells) {
+    if (thread.botId && thread.botDeprioritized) {
+      deprioritizedBots.add(`${thread.environmentId}\n${thread.id}`);
+    }
+  }
+  if (deprioritizedBots.size === 0) return deprioritizedBots;
+  const hidden = new Set<string>(deprioritizedBots);
+  for (const thread of shells) {
+    if (thread.botId) continue;
+    const owners = forkThreadOwnerIds(thread);
+    if (
+      owners.length > 0 &&
+      owners.every((ownerId) => deprioritizedBots.has(`${thread.environmentId}\n${ownerId}`))
+    ) {
+      hidden.add(`${thread.environmentId}\n${thread.id}`);
+    }
+  }
+  return hidden;
+}
+
 /** Whether a thread stands in "Needs you": its row already says it waits on the user. */
 export const isWaitingOnUser = (thread: ThreadListStatusInput) =>
   resolveThreadRequest(thread) !== null;
@@ -273,6 +323,7 @@ export function botSuggestions<T extends BotThread & { readonly snoozedUntil?: s
   const keyOf = (t: T) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
   const candidates = forkBotSessionTargets(bots).filter(
     (t) =>
+      !t.botDeprioritized &&
       t.settledOverride !== "settled" &&
       !isForkBotChatting(t) &&
       !input.dismissed?.includes(keyOf(t)) &&

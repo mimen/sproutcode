@@ -6,6 +6,7 @@ import {
 import { forkInboxUpdateTalkId } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useGT } from "gt-react";
 import {
+  BellOffIcon,
   CheckIcon,
   ChevronRightIcon,
   ClockIcon,
@@ -53,7 +54,15 @@ function FootRow(props: {
 /** Bots can send more than anyone scrolls through at once. */
 const QUIET_SHOWN = 40;
 
-type Opens = "quiet" | "allQuiet" | "agents" | "more" | "reports" | "snoozed" | "others";
+type Opens =
+  | "quiet"
+  | "allQuiet"
+  | "deprioritized"
+  | "agents"
+  | "more"
+  | "reports"
+  | "snoozed"
+  | "others";
 
 /** What is not in the list now: with an agent, put off, to read, or over. */
 export function InboxFoot(props: {
@@ -77,6 +86,8 @@ export function InboxFoot(props: {
     | undefined;
   /** The unread reports, one line each. */
   reports?: ReactNode;
+  /** Unread reports from deprioritized bots, one line each. */
+  deprioritizedReports?: ReactNode;
   history: boolean;
   onHistory: () => void;
 }) {
@@ -91,6 +102,7 @@ export function InboxFoot(props: {
   const lines = (
     entries: readonly ForkInboxEntry[],
     action?: { readonly label: string; readonly run: (entry: ForkInboxEntry) => void },
+    options?: { readonly working?: boolean },
   ) =>
     entries.map((entry) => (
       <div key={forkInboxEntryId(entry)} className="flex items-center gap-1">
@@ -99,7 +111,7 @@ export function InboxFoot(props: {
             entry={entry}
             bots={props.bots}
             nowMs={inbox.nowMs}
-            working={!action}
+            working={options?.working ?? !action}
             selected={forkInboxEntryId(entry) === props.selected}
             onSelect={props.onSelect}
             onContextMenu={props.onEntryContextMenu}
@@ -126,12 +138,39 @@ export function InboxFoot(props: {
       />
     ));
   const { quiet, asked } = props;
+  const { deprioritized } = inbox;
+  const deprioritizedCount =
+    deprioritized.open.length +
+    deprioritized.bots.length +
+    deprioritized.waiting.length +
+    deprioritized.updates.length +
+    deprioritized.briefings.length;
   return (
     <div
       data-testid="inbox-foot"
       className="max-h-3/5 shrink-0 overflow-y-auto border-t px-2 py-1.5"
       onKeyDown={walkInboxLines}
     >
+      {deprioritizedCount > 0 && (
+        <div data-testid="inbox-deprioritized-section">
+          <FootRow
+            icon={<BellOffIcon className="size-4" />}
+            label={gt`Deprioritized`}
+            count={deprioritizedCount}
+            expanded={open.has("deprioritized")}
+            onClick={() => toggle("deprioritized")}
+          />
+          {open.has("deprioritized") && (
+            <>
+              {lines(deprioritized.open, undefined, { working: false })}
+              {lines(deprioritized.bots, undefined, { working: true })}
+              {lines(deprioritized.waiting, { label: gt`Take back`, run: props.onTakeBack })}
+              {updateLines(deprioritized.updates)}
+              {deprioritized.briefings.length > 0 && props.deprioritizedReports}
+            </>
+          )}
+        </div>
+      )}
       {quiet.length > 0 && (
         <div className="flex items-center gap-1">
           <FootRow

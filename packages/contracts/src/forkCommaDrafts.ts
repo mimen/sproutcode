@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import {
   CommandId,
   IsoDateTime,
+  MessageId,
   NodeId,
   RunId,
   RuntimeRequestId,
@@ -44,6 +45,14 @@ export const ForkCommaDraftMoved = Schema.Struct({
   senderName: Schema.optional(Schema.String),
 });
 export type ForkCommaDraftMoved = typeof ForkCommaDraftMoved.Type;
+
+/** The typed message an agent sent the draft on. Written before the send, so it never counts twice. */
+export const ForkCommaDraftGoAhead = Schema.Struct({
+  messageId: MessageId,
+  /** The words sent nothing in the end, and the user pressed Send. */
+  pressed: Schema.optional(Schema.Literal(true)),
+});
+export type ForkCommaDraftGoAhead = typeof ForkCommaDraftGoAhead.Type;
 
 export const ForkCommaDraftFields = {
   type: Schema.Literal("comma_draft"),
@@ -85,6 +94,9 @@ export const ForkCommaDraftFields = {
   refusedAt: Schema.optional(Schema.Number),
   /** Start or queue one run on the owning thread once this draft is confirmed sent. */
   wakeOnSend: Schema.optional(Schema.Boolean),
+  goAhead: Schema.optional(ForkCommaDraftGoAhead),
+  /** As on any item the user can write about: the other thread they last dealt with it in. */
+  forkAnsweredIn: Schema.optional(ThreadId),
 } as const;
 
 export type ForkCommaDraftState =
@@ -177,6 +189,7 @@ export const ForkCommaDraftActInput = Schema.Struct({
   threadId: ThreadId,
   turnItemId: TurnItemId,
   action: ForkCommaDraftAction,
+  forkAnsweredIn: ForkCommaDraftFields.forkAnsweredIn,
 });
 export type ForkCommaDraftActInput = typeof ForkCommaDraftActInput.Type;
 
@@ -206,6 +219,7 @@ const FORK_COMMA_DRAFT_FAILURE_MESSAGES = {
   user_draft: "This conversation has a draft you wrote in Comma.",
   agent_draft: "Another bot already has a pending draft on this conversation in Comma.",
   comma_failed: "Comma did not accept the change.",
+  not_told: "Nothing was sent.",
 } as const;
 
 export class ForkCommaDraftError extends Schema.TaggedError<ForkCommaDraftError>()(

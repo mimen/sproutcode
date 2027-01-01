@@ -7,6 +7,8 @@ import {
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import { forkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions";
+import type { ForkInboxShownDraft } from "@t3tools/contracts/forkInboxTalk";
 import {
   type ForkInboxCommand,
   forkInboxItemRequestId,
@@ -87,6 +89,7 @@ const types = (
     requestId?: RuntimeRequestId;
     itemId?: string;
     draftText?: string;
+    draft?: ForkInboxShownDraft;
     undo?: true;
   } = {},
   queued = false,
@@ -115,6 +118,8 @@ const types = (
     };
   }),
 });
+/** What the agent reads: the words as stored, and after them the rules the user never sees. */
+const told = (words: string) => `${words}\n\n[T3 Code: how to handle this]\n${forkTypedReplyRules}`;
 const act = (label: string, type: "seen" | "return") =>
   does(label, (threadId, commandId) => ({
     type: "fork.inbox.act",
@@ -140,11 +145,12 @@ const talk = (check: (talk: NonNullable<Question["forkTalk"]>) => void) =>
     assert.ok(found.forkTalk);
     check(found.forkTalk);
   });
-const said = (...words: ReadonlyArray<string>) =>
+/** The user's last words are all an item keeps of what was said. */
+const said = (words: string) =>
   talk(({ messages }) =>
     assert.deepEqual(
-      messages.map((m) => `${m.from}: ${m.note ?? m.text}`),
-      words,
+      messages.map(({ from, text }) => `${from}: ${text}`),
+      [`user: ${words}`],
     ),
   );
 const back = (news: string | undefined) =>
@@ -185,12 +191,14 @@ it.effect("keeps an item open for typed words, and takes the rewrite back under 
     Story.when(types("offer", "offer him another show")),
     Story.turnStarts(
       bot,
-      `[Inbox reply · Reply to Baptiste · v1 · ${key} · still open]\noffer him another show`,
+      told(`[Inbox reply · Reply to Baptiste · v1 · ${key} · still open]\noffer him another show`),
     ),
+    // Only the provider's copy has the rules, in every place a user or a check could read.
+    Story.projection(bot, (p) => assert.notInclude(JSON.stringify(p), "how to handle this")),
     withBot,
     // The same command again, as a phone does that lost the answer to it.
     Story.when(types("offer", "offer him another show")),
-    said("user: offer him another show"),
+    said("offer him another show"),
     Story.when(record("beside", { type: "ask", questions: [{ ...asked, question: "And now?" }] })),
     Story.rejected("OrchestratorDispatchError", /Revise that request/),
     Story.when(update("rewrite", { revision: 1, replacement: revised })),
@@ -201,7 +209,7 @@ it.effect("keeps an item open for typed words, and takes the rewrite back under 
     Story.emit(Provider.turnCompleted(bot)),
     // What it said came after the change was read, so it is not news a second time.
     back(undefined),
-    said("user: offer him another show", "bot: The email now names October 30."),
+    said("offer him another show"),
     item((found) => {
       assert.equal(found.questions[0]?.forkRevision, 2);
       assert.equal(found.questions[0]?.question, revised.question);
@@ -222,9 +230,10 @@ it.effect("settles on the bot's reading, and Undo puts the item back as it was",
       update("settle", {
         revision: 1,
         settledAs: "You'll call Baptiste yourself",
-        reply: "I'll leave the draft.",
       }),
     ),
+    Story.when(update("settle again", { revision: 1, settledAs: "You said yes" })),
+    Story.rejected("OrchestratorDispatchError", /already closed, so nothing was changed/),
     item((found, status) => {
       assert.equal(status, "resolved");
       assert.equal(found.status, "completed");
@@ -238,7 +247,7 @@ it.effect("settles on the bot's reading, and Undo puts the item back as it was",
       ),
     ),
     Story.emit(Provider.turnCompleted(bot)),
-    said("user: hold off, I'll call him", "bot: I'll leave the draft."),
+    said("hold off, I'll call him"),
     Story.when(types("undo", "", { undo: true })),
     Story.turnStarts(bot, /still open\]\nI didn't mean that as settling it\. Stop acting on it/),
     back(undefined),
@@ -277,7 +286,7 @@ it.effect(
         updates: [{ text, story: "payout" }],
       }));
     const payout = (
-      words: readonly string[],
+      words: string,
       stands: { readonly waits?: true; readonly news?: string },
       text = "December's money arrived",
     ) =>
@@ -287,29 +296,29 @@ it.effect(
         assert.equal(found?.talk?.waitingSince !== undefined, stands.waits ?? false);
         assert.equal(found?.talk?.news, stands.news);
         assert.deepEqual(
-          found?.talk?.messages.map((m) => `${m.from}: ${m.note ?? m.text}`),
-          words,
+          found?.talk?.messages.map(({ text: last }) => last),
+          [words],
         );
       });
     const isRead = Story.projection(bot, ({ thread: { botReport } }) => {
       assert.isUndefined(botReport?.updates);
-      assert.equal(botReport?.pastUpdates?.at(-1)?.text, "It is in the account");
+      assert.equal(botReport?.pastUpdates?.at(-1)?.text, "All of it is paid");
     });
-    const asks = "user: do we owe any of it?";
+    const asks = "do we owe any of it?";
     return story(
       ...opened,
       Story.when(report("payout", "December's money arrived")),
       Story.when(types("owe", "do we owe any of it?", { requestId: news })),
       Story.turnStarts(
         bot,
-        `[Inbox reply · December's money arrived · v1 · ${news} · update]\ndo we owe any of it?`,
+        told(
+          `[Inbox reply · December's money arrived · v1 · ${news} · update]\ndo we owe any of it?`,
+        ),
       ),
-      payout([asks], { waits: true }),
-      // Its story moves on while the bot is still reading.
-      Story.when(report("more", "It is in the account")),
-      payout([asks], { waits: true }, "It is in the account"),
-      Story.when(update("answer", { revision: 1, reply: "No, all paid." }, news)),
-      payout([asks, "bot: No, all paid."], { news: "replied" }, "It is in the account"),
+      payout(asks, { waits: true }),
+      // Its answer is news in the same story.
+      Story.when(report("answer", "All of it is paid")),
+      payout(asks, { news: "changed" }, "All of it is paid"),
       Story.emit(Provider.turnCompleted(bot)),
       // A run that dies brings it back too, and says so.
       Story.when(types("sure", "sure?", { requestId: news })),
@@ -318,11 +327,7 @@ it.effect(
       Story.call(Provider.interruptTurn, { threadId: bot }),
       Story.succeed(Provider.interruptTurn),
       Story.emit(Provider.turnInterrupted(bot)),
-      payout(
-        [asks, "bot: No, all paid.", "user: sure?", "t3: stopped"],
-        { news: "unfinished" },
-        "It is in the account",
-      ),
+      payout("sure?", { news: "unfinished" }, "All of it is paid"),
       item((found) => assert.isUndefined(found.forkTalk)),
       // Thanked, its bot clears it without a word. The end of that run does not bring it back.
       Story.when(types("thanks", "thanks!", { requestId: news })),
@@ -358,16 +363,18 @@ it.effect("lets one of two devices win, and tells the bot which version words we
     ...opened,
     Story.when(types("mac", "shorter please")),
     Story.turnStarts(bot),
-    Story.when(update("rewrite", { revision: 1, replacement: revised, reply: "Shorter now." })),
+    Story.when(update("rewrite", { revision: 1, replacement: revised })),
     // The phone still showed the first version, both for words and for its button.
     Story.when(types("phone", "and warmer")),
     Story.call(Provider.steerTurn, {
       threadId: bot,
-      text: `[Inbox reply · Offer Vitess October 30 · v2 · ${key} · written about v1 · still open]\nand warmer`,
+      text: told(
+        `[Inbox reply · Offer Vitess October 30 · v2 · ${key} · written about v1 · still open]\nand warmer`,
+      ),
     }),
     Story.succeed(Provider.steerTurn),
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
-    said("user: shorter please", "bot: Shorter now.", "user: and warmer"),
+    said("and warmer"),
     withBot,
     Story.when(Thread.respond(bot, key, { answers: { "decision-1": "Yes" } })),
     Story.rejected("OrchestratorDispatchError", /answer/i),
@@ -391,7 +398,7 @@ it.effect("lets one of two devices win, and tells the bot which version words we
     item((found, status) => {
       assert.equal(status, "resolved");
       assert.equal(found.questions[0]?.forkRevision, 2);
-      assert.equal(found.forkTalk?.messages.at(-1)?.text, "Sent it.");
+      assert.equal(found.forkTalk?.messages.at(-1)?.text, "thanks");
       assert.isUndefined(found.forkTalk?.waitingSince);
     }),
   ),
@@ -400,7 +407,7 @@ it.effect("lets one of two devices win, and tells the bot which version words we
 it.effect.each([
   { who: "a bot", steps: opened },
   { who: "an ordinary thread", steps: openedInThread },
-])("brings the item back with the words of $who when it did none of the three", ({ steps }) =>
+])("brings the item back as it was when $who did nothing with it", ({ steps }) =>
   story(
     ...steps,
     Story.when(types("why", "why March?")),
@@ -410,8 +417,8 @@ it.effect.each([
     Story.when(act("too early", "return")),
     withBot,
     Story.emit(Provider.turnCompleted(bot)),
-    back("replied"),
-    said("user: why March?", "bot: He is in New York on the 19th."),
+    back("unfinished"),
+    said("why March?"),
     item((found) => assert.equal(found.questions[0]?.forkRevision, 1)),
   ),
 );
@@ -424,7 +431,7 @@ it.effect("brings the item back and says so when the user stops the bot", () =>
     Story.when(Thread.interrupt(bot)),
     ...Story.turnInterrupts(bot),
     back("unfinished"),
-    said("user: why March?", "t3: stopped"),
+    said("why March?"),
   ),
 );
 
@@ -438,27 +445,24 @@ it.effect("brings back words that wait in a queue the user stopped, and answers 
     Story.when(Thread.stop(bot)),
     ...Story.turnInterrupts(bot),
     back("unfinished"),
-    said("user: why March?", "t3: stopped"),
+    said("why March?"),
     Story.when(Thread.resumeQueue(bot)),
-    Story.turnStarts(bot, /why March\?$/),
+    Story.turnStarts(bot, /why March\?\n\n\[T3 Code: how to handle this\]/),
     Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
     Story.emit(Provider.turnCompleted(bot)),
-    back("replied"),
-    talk(({ messages }) => assert.equal(messages.at(-1)?.text, "He is in New York on the 19th.")),
+    back("unfinished"),
+    talk((rest) => assert.doesNotHaveAnyKeys(rest, ["awaiting", "unfinished"])),
   ),
 );
 
-it.effect.each([
-  ["provider_error", "failed"],
-  ["usage_limit", "limited"],
-] as const)("brings the item back and says so when the run fails (%s)", ([failure, note]) =>
+it.effect("brings the item back and says so when the run fails", () =>
   story(
     ...opened,
     Story.when(types("why", "why March?")),
     Story.turnStarts(bot),
-    Story.emit(Provider.turnFailed(bot, { message: "No", class: failure })),
+    Story.emit(Provider.turnFailed(bot, { message: "No" })),
     back("unfinished"),
-    said("user: why March?", `t3: ${note}`),
+    said("why March?"),
   ),
 );
 
@@ -491,11 +495,11 @@ it.effect("gives the item back to a bot whose failed run is tried again", () => 
     Story.when(retry),
     Story.turnStarts(bot),
     withBot,
-    said("user: why March?"),
+    said("why March?"),
     Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
     Story.emit(Provider.turnCompleted(bot)),
-    back("replied"),
-    said("user: why March?", "bot: He is in New York on the 19th."),
+    back("unfinished"),
+    said("why March?"),
   );
 });
 
@@ -508,7 +512,7 @@ it.effect("does not leave an item with a bot that a restart cut off", () =>
     Story.reconcile("shutdown"),
     Story.reconcile("startup"),
     back("unfinished"),
-    said("user: why March?", "t3: stopped"),
+    said("why March?"),
   ),
 );
 
@@ -520,11 +524,11 @@ it.effect("follows the work a restart picks up again, to the bot's answer", () =
     Story.reconcile("startup"),
     Story.turnStarts(bot),
     withBot,
-    said("user: why March?"),
+    said("why March?"),
     Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
     Story.emit(Provider.turnCompleted(bot)),
-    back("replied"),
-    said("user: why March?", "bot: He is in New York on the 19th."),
+    back("unfinished"),
+    said("why March?"),
   ),
 );
 
@@ -558,7 +562,7 @@ it.effect("asks a reported item for the words typed on it, also after its wordin
         itemId: "mix",
       }),
     ),
-    Story.turnStarts(bot, /still open\]\nis there a third\?$/),
+    Story.turnStarts(bot, /still open\]\nis there a third\?\n\n\[T3 Code: how to handle this\]/),
     Story.projection(bot, (p) => {
       assert.deepEqual(p.thread.botReport?.items, []);
       const open = p.turnItems.filter((i) => i.type === "user_input_request");
@@ -571,8 +575,9 @@ it.effect("asks a reported item for the words typed on it, also after its wordin
   );
 });
 
-it.effect("carries the exchange from a draft to the one that replaces it", () => {
+it.effect("carries where a draft stands to the one that replaces it", () => {
   const draftKey = (name: string) => RuntimeRequestId.make(`comma-draft:${name}`);
+  const saw = { draftId: "one", draftUpdatedAt: 1, text: "Hi" };
   const draft = (
     name: string,
     draftStatus: "open" | "superseded",
@@ -622,20 +627,18 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     Story.when(becomesBot),
     Story.when(draft("one", "open", "Hi")),
     Story.emit(Provider.turnCompleted(bot)),
-    Story.when(types("offer", "offer another show", { requestId: draftKey("one") })),
+    Story.when(types("offer", "offer another show", { requestId: draftKey("one"), draft: saw })),
     Story.turnStarts(
       bot,
-      `[Inbox reply · Email Baptiste · v1 · comma-draft:one · still open]\noffer another show`,
-    ),
-    // It has to know which show first, so the draft is a question until that is answered.
-    Story.when(
-      update(
-        "which",
-        { revision: 1, replacement: asked, reply: "Two are announced." },
-        draftKey("one"),
+      told(
+        `[Inbox reply · Email Baptiste · v1 · comma-draft:one · still open]\noffer another show`,
       ),
     ),
+    // It has to know which show first, so the draft is a question until that is answered.
+    Story.when(update("which", { revision: 1, replacement: asked }, draftKey("one"))),
     card("one", (found) => {
+      // What was on screen stays with the words, since a go-ahead is about that text only.
+      assert.deepEqual(found.forkTalk?.messages[0]?.draft, saw);
       assert.equal(found.forkQuestion?.question, asked.question);
       assert.equal(found.forkTalk?.news, "changed");
     }),
@@ -659,19 +662,24 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     card("two", (found) =>
       assert.deepEqual(
         found.forkTalk?.messages.map(({ text }) => text),
-        ["offer another show", "Two are announced.", "Yes", "It names October 30."],
+        ["Yes"],
       ),
     ),
     // A phone that still shows the first card reaches the second, with an edit it had not saved.
     Story.when(
-      types("call", "hold off, I'll call", { requestId: draftKey("one"), draftText: "Hey B" }),
+      types("call", "hold off, I'll call", {
+        requestId: draftKey("one"),
+        draftText: "Hey B",
+        draft: { ...saw, text: "Hey B" },
+      }),
     ),
     Story.turnStarts(
       bot,
-      /v2 · comma-draft:two · written about v1 · still open\]\nhold off, I'll call\n\n\[T3 Code: the user edited the draft\..+\]\nHey B$/,
+      /v2 · comma-draft:two · written about v1 · still open\]\nhold off, I'll call\n\n\[T3 Code: the user edited the draft\..+\]\nHey B\n\n\[T3 Code: how to handle this\]/,
     ),
     Story.when(update("settle", { revision: 2, settledAs: "You'll call him" }, draftKey("two"))),
     card("two", (found) => {
+      assert.isUndefined(found.forkTalk?.messages.at(-1)?.draft);
       assert.equal(found.forkSettledAs, "You'll call him");
       // Settled is not discarded. The draft stays in Comma, unsent.
       assert.equal(found.draftStatus, "open");
@@ -767,7 +775,7 @@ it.effect("ships one version, once, and hands the landing to its agent", () =>
     Story.when(answers("phone", "Ship it")),
     Story.rejected("OrchestratorDispatchError", /is resolved/),
     // The bot's answer to the typed words comes too late to open it again.
-    Story.when(update("late rewrite", { revision: 1, replacement: review, reply: "No." })),
+    Story.when(update("late rewrite", { revision: 1, replacement: review })),
     Story.rejected("OrchestratorDispatchError", /say in since what changed/),
     Story.emit(Provider.assistantMessage(bot, "Landing it now.")),
     Story.emit(Provider.turnCompleted(bot)),
@@ -875,7 +883,6 @@ it.effect("keeps the review through a rewrite, and settles once when the merge c
           context: "Approvers get it once a day.",
           pullRequest: undefined,
         },
-        reply: "It says so now.",
       }),
     ),
     item((found) =>

@@ -33,6 +33,9 @@ import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as ForkBotLimits from "./ForkBotLimits.ts"; // fork: bots
 import * as CommaDrafts from "../forkCommaDrafts/CommaDrafts.ts"; // fork: comma-drafts
+import * as ForkDraftSender from "../mcp/forkDraftSender.ts"; // fork: comma-drafts
+import * as ForkTaskPlanner from "../forkTasks/ForkTaskPlanner.ts"; // fork: tasks
+import * as ForkTasks from "../forkTasks/ForkTasks.ts"; // fork: tasks
 import * as EventSink from "./EventSink.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as EventStore from "./EventStore.ts";
@@ -331,7 +334,13 @@ const layerFeedbackStoreProvided = FeedbackStore.layer.pipe(
   Layer.provide(layerThreadManagementProvided),
 );
 // fork: comma-drafts. Drafts are placed from /mcp and acted on over WebSocket.
-const layerCommaDraftsProvided = CommaDrafts.layer.pipe(
+const layerCommaDraftsProvided = ForkDraftSender.layer.pipe(
+  Layer.provideMerge(CommaDrafts.layer),
+  Layer.provide(layerThreadManagementProvided),
+);
+// fork: tasks. Given from /mcp and acted on over WebSocket.
+const layerForkTasksProvided = ForkTaskPlanner.layer.pipe(
+  Layer.provideMerge(ForkTasks.layer),
   Layer.provide(layerThreadManagementProvided),
 );
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
@@ -459,6 +468,7 @@ export const layerProduction = Layer.mergeAll(
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,
   layerCommaDraftsProvided, // fork: comma-drafts
+  layerForkTasksProvided, // fork: tasks
   layerThreadImportProvided,
   layerScheduledTaskProvided,
   layerWorkflowsProvided,

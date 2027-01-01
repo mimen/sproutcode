@@ -6,7 +6,7 @@ export interface FieldPlace {
 }
 
 /** What the header covers, with the status bar. */
-const HEADER = 120;
+export const HEADER = 120;
 const GAP = 16;
 const PAUSE_MS = 250;
 

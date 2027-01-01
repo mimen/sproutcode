@@ -1714,7 +1714,6 @@ function ThreadRouteContent(
         feedbackSubmissions={composer.feedbackSubmissions}
         onDismissFeedback={composer.dismissFeedback}
         pendingCreationMessage={selectedThreadCreation?.message ?? null}
-        pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
         activeWorkStartedAt={
           creationState?.kind === "preparing" ||
@@ -1744,6 +1743,7 @@ function ThreadRouteContent(
         respondingApprovalId={requests.respondingApprovalId}
         forkQuestions={forkQuestions} // fork: inbox
         activePendingUserInput={requests.activePendingUserInput}
+        {...(forkQuestions.typing ? { activePendingUserInput: null } : {})} // fork: inbox
         activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
         activePendingUserInputAnswers={requests.activePendingUserInputAnswers}
         respondingUserInputId={requests.respondingUserInputId}

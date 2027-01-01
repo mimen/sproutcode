@@ -25,6 +25,14 @@ import {
   ForkInboxListResult,
   ForkInboxReadError,
 } from "./forkInboxList.ts";
+import {
+  ForkTaskPlan,
+  ForkTaskPlanError,
+  ForkTaskPlanInput,
+  ForkTaskPlanResult,
+  ForkTaskWeek,
+} from "./forkTaskPlan.ts";
+import { ForkTask, ForkTaskActInput, ForkTaskError, ForkTasksSnapshot } from "./forkTasks.ts";
 
 export const METHODS = {
   // Bot files, and the queue of what bots wait on the user for.
@@ -37,6 +45,11 @@ export const METHODS = {
   forkInboxBriefings: "fork.inbox.briefings",
   forkCommaDraftHistory: "fork.commaDrafts.history",
   forkCommaDraftAct: "fork.commaDrafts.act",
+  subscribeForkTasks: "fork.tasks.subscribe",
+  forkTaskAct: "fork.tasks.act",
+  subscribeForkTaskPlan: "fork.tasks.plan.subscribe",
+  subscribeForkTaskWeek: "fork.tasks.week.subscribe",
+  forkTaskPlan: "fork.tasks.plan",
 } as const;
 
 const WsForkBotsListRpc = Rpc.make(METHODS.forkBotsList, {
@@ -90,6 +103,41 @@ const WsForkCommaDraftActRpc = Rpc.make(METHODS.forkCommaDraftAct, {
   error: Schema.Union([ForkCommaDraftError, EnvironmentAuthorizationError]),
 });
 
+const WsSubscribeForkTasksRpc = Rpc.make(METHODS.subscribeForkTasks, {
+  payload: Schema.Struct({}),
+  success: ForkTasksSnapshot,
+  error: Schema.Union([ForkTaskError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsForkTaskActRpc = Rpc.make(METHODS.forkTaskAct, {
+  payload: ForkTaskActInput,
+  success: ForkTask,
+  error: Schema.Union([ForkTaskError, EnvironmentAuthorizationError]),
+});
+
+const planError = Schema.Union([ForkTaskPlanError, EnvironmentAuthorizationError]);
+const WsSubscribeForkTaskPlanRpc = Rpc.make(METHODS.subscribeForkTaskPlan, {
+  payload: Schema.Struct({}),
+  /** Null while no bot plans the user's time here. */
+  success: Schema.NullOr(ForkTaskPlan),
+  error: planError,
+  stream: true,
+});
+
+const WsSubscribeForkTaskWeekRpc = Rpc.make(METHODS.subscribeForkTaskWeek, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(ForkTaskWeek),
+  error: planError,
+  stream: true,
+});
+
+const WsForkTaskPlanRpc = Rpc.make(METHODS.forkTaskPlan, {
+  payload: ForkTaskPlanInput,
+  success: ForkTaskPlanResult,
+  error: planError,
+});
+
 export const RPCS = [
   WsForkBotsListRpc,
   WsForkBotQueueRpc,
@@ -100,4 +148,9 @@ export const RPCS = [
   WsForkInboxBriefingsRpc,
   WsForkCommaDraftHistoryRpc,
   WsForkCommaDraftActRpc,
+  WsSubscribeForkTasksRpc,
+  WsForkTaskActRpc,
+  WsSubscribeForkTaskPlanRpc,
+  WsSubscribeForkTaskWeekRpc,
+  WsForkTaskPlanRpc,
 ] as const;

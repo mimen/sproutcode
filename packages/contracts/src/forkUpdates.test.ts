@@ -11,7 +11,6 @@ import {
 import { ForkInboxListResult } from "./forkInboxList.ts";
 import {
   FORK_UPDATE_BYTES,
-  FORK_UPDATE_TALK_BYTES,
   type ForkBotUpdateSent,
   forkUpdateBody,
   forkUpdateKey,
@@ -135,6 +134,48 @@ it("keeps a story as one update, and never clears news the user has not seen", (
   expect(third).not.toHaveProperty("pastUpdates");
 });
 
+it("says so when a story returns to an earlier headline, and stays quiet for a repeat", () => {
+  const down = { text: "The Mini is down", story: "mini" };
+  const back = { text: "The Mini is back", story: "mini" };
+  const read = (report: ForkBotReport) => acknowledgeForkBotUpdates(report, ids(report), at(9));
+  const recovered = sends(2, [back], sends(1, [down]));
+  const again = sends(3, [down], recovered);
+  expect(texts(again)).toEqual(["The Mini is down"]);
+  // Clients key what a story said before by id, and the newest entry has this one.
+  expect(again.updates?.[0]?.earlier?.map(({ text }) => text)).toEqual(["The Mini is back"]);
+  expect(read(again).updates).toBeUndefined();
+
+  // The whole report sent again ends where the story stands, read or not.
+  expect(sends(4, [down, back], recovered).updates).toEqual(recovered.updates);
+  const known = read(recovered);
+  expect(sends(4, [down, back], known)).not.toHaveProperty("updates");
+  expect(texts(sends(4, [down], known))).toEqual(["The Mini is down"]);
+
+  // A headline the user never had still arrives, under the one that ends the report.
+  const slow = sends(4, [{ text: "The Mini is slow", story: "mini" }, back], known);
+  expect(texts(slow)).toEqual(["The Mini is back"]);
+  expect(slow.updates?.[0]?.earlier?.map(({ text }) => text)).toEqual([
+    "The Mini is slow",
+    "The Mini is down",
+  ]);
+
+  // Long after, when the bot no longer remembers the story whole.
+  let later = known;
+  for (let n = 0; n < 12; n++) later = read(sends(5, [{ text: `News ${n}` }], later));
+  expect(later.pastUpdates?.some(({ story }) => story === "mini")).toBe(false);
+  expect(sends(6, [back], later)).not.toHaveProperty("updates");
+  expect(texts(sends(6, [down], later))).toEqual(["The Mini is down"]);
+
+  // Taking back a rating of the first time leaves the news of the second as it is.
+  const first = sends(1, [down]);
+  const change = { botId: "ops", updateId: ids(first)[0]! };
+  const rated = rateForkUpdate(first, { ...change, rating: "less" }, at(2));
+  const returned = sends(4, [down], sends(3, [back], rated));
+  const unrated = rateForkUpdate(returned, { ...change, rating: null }, at(5));
+  expect(unrated.updates).toEqual(returned.updates);
+  expect(unrated).not.toHaveProperty("ratedUpdates");
+});
+
 it("takes every choice back", () => {
   let many = sends(0, []);
   for (let n = 0; n < 7; n++)
@@ -163,39 +204,12 @@ it("takes every choice back", () => {
   expect(unrated).not.toHaveProperty("ratedUpdates");
 });
 
-it("keeps questions and answers within their limit by dropping the oldest", () => {
-  let report = sends(1, [
-    { text: "One", story: "one" },
-    { text: "Two", story: "two" },
-  ]);
-  const said = (id: string, minute: number) => ({
-    id,
-    from: "user",
-    text: "é".repeat(3_900),
-    at: DateTime.formatIso(at(minute)),
-    revision: 1,
-  });
-  const [one, two] = report.updates!.map(forkUpdateKey) as [string, string];
-  report = talkedForkUpdate(report, one, {
-    id: one,
-    messages: [2, 3, 4].map((minute) => said(`one-${minute}`, minute)),
-  });
-  report = talkedForkUpdate(report, two, {
-    id: two,
-    messages: [5, 6, 7].map((minute) => said(`two-${minute}`, minute)),
-  });
-  const kept = report.updates!.flatMap(({ talk }) => talk!.messages);
-  const bytes = new TextEncoder().encode(kept.map(({ text }) => text).join("")).length;
-  expect(bytes).toBeLessThanOrEqual(FORK_UPDATE_TALK_BYTES);
-  expect(kept.map(({ id }) => id)).toEqual(["one-4", "two-5", "two-6", "two-7"]);
-});
-
 it("brings a read update back for its bot's answer, and not for opening it", () => {
   const sent = sends(1, [{ text: "Half are gone", story: "rooftop" }]);
   const key = forkUpdateKey(sent.updates![0]!);
   const read = acknowledgeForkBotUpdates(sent, ids(sent), at(2));
   const talk = { id: key, messages: [] };
-  const answered = talkedForkUpdate(read, key, { ...talk, news: "replied" });
+  const answered = talkedForkUpdate(read, key, { ...talk, news: "changed" });
   expect(texts(answered)).toEqual(["Half are gone"]);
   // Got it on one device, then the answer opened on another.
   const cleared = acknowledgeForkBotUpdates(answered, ids(answered), at(3));

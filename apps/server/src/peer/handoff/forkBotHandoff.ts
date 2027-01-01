@@ -183,6 +183,7 @@ export const forkBotHandoffServices = Effect.gen(function* () {
       : [];
     const packed: ForkBotHandoff = {
       botId,
+      ...(thread.botDeprioritized === true ? { botDeprioritized: true } : {}),
       ...(thread.botReport === undefined ? {} : { botReport: thread.botReport }),
       ...(thread.botChatAt === undefined ? {} : { botChatAt: thread.botChatAt }),
       ...(thread.botInbox !== undefined && thread.botInbox.length > 0

@@ -1,3 +1,4 @@
+import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
   forkInboxBotKey,
@@ -16,7 +17,6 @@ import {
   type ForkInboxQuestionItem,
   type ForkInboxSecretItem,
   forkInboxThreadBrief,
-  forkInboxVersions,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
@@ -30,10 +30,7 @@ import {
   seedUserInputDraftAnswers,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  forkInboxBefore,
-  type ForkInboxTalkItem,
-} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { type ForkInboxFacts, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import {
@@ -51,13 +48,13 @@ import {
   AlarmClockOffIcon,
   ArrowUpRightIcon,
   CheckIcon,
-  ChevronRightIcon,
   CircleCheckIcon,
   CircleMinusIcon,
   ClockIcon,
   EllipsisIcon,
   FileTextIcon,
   MessageSquarePlusIcon,
+  MessageSquareShareIcon,
   Undo2Icon,
   XIcon,
 } from "lucide-react";
@@ -87,8 +84,8 @@ import { discardReply, useSentAnswers } from "../chat/forkQuestionDrafts";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { WorkspaceBreadcrumbItem, WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { pickForkShowingThread } from "./ForkShowInThread";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
@@ -104,8 +101,7 @@ import {
   InboxSourceCrumbs,
   useTitleScrolledAway,
 } from "./InboxReader";
-import { InboxNews, InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
-import { InboxTint } from "./InboxTint";
+import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
@@ -276,11 +272,6 @@ export function InboxItemFacts(props: {
   );
 }
 
-/** The item changed since the user last wrote about it, until they act on it or write again. */
-export function Changed({ before }: { before: ReturnType<typeof forkInboxBefore> }) {
-  return before && <InboxNews news="changed" />;
-}
-
 export function InboxProse(props: { text: string; threadRef: ScopedThreadRef }) {
   const cwd = useThreadCwd(props.threadRef);
   return (
@@ -324,26 +315,6 @@ export function ShowInChat(props: {
       {props.children ?? gt`Show in chat`}
       {props.children ? <ArrowUpRightIcon /> : null}
     </Button>
-  );
-}
-
-/** Each wording a request went through, oldest first. */
-function Versions(props: { item: ForkInboxQuestionItem; bot: string; children?: ReactNode }) {
-  const m = useMessages();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  return (
-    <ol className="flex flex-col gap-1.5 text-sm">
-      {forkInboxVersions(props.item, m).map(({ id, at, text }) => (
-        <HistoryLine
-          key={id}
-          at={at ? formatDayAwareTimestamp(at, timestampFormat) : ""}
-          by={props.bot}
-        >
-          {text}
-        </HistoryLine>
-      ))}
-      {props.children}
-    </ol>
   );
 }
 
@@ -503,6 +474,15 @@ function ItemActions(props: {
                 {gt`Start thread`}
               </MenuItem>
             )}
+            {canShowForkInboxEntry(props.entry) && (
+              <MenuItem
+                disabled={props.disabled}
+                onClick={() => pickForkShowingThread(props.entry)}
+              >
+                <MessageSquareShareIcon />
+                {gt`Bring into a thread…`}
+              </MenuItem>
+            )}
             {onDismiss && (
               <MenuItem disabled={props.disabled} onClick={onDismiss}>
                 <XIcon />
@@ -546,7 +526,7 @@ function QuestionItem(
   });
   const { single, facts, request, cwd, files, outcome, onReplyBox } = question;
   const { answerable, type, finish, draftKey } = question;
-  const { exchange, before, talks, canOperate } = question;
+  const { exchange, talks, canOperate } = question;
   const task = single?.forkTask === true && !single.forkSignInInstanceId;
   const ownThread = isForkInboxThreadSource(entry.botId);
   const context = single?.forkContext
@@ -564,11 +544,6 @@ function QuestionItem(
     talks ||
     (request.responseCapability !== "not_resumable" && (onReplyBox || takesReply(request)));
   const chat = <ShowInChat entry={entry} itemId={item.id} />;
-  const versions = item.forkPriorQuestions && item.forkPriorQuestions.length > 0 && (
-    <Fold label={gt`Earlier versions`}>
-      <Versions item={item} bot={bot} />
-    </Fold>
-  );
   const stopped = request.responseCapability === "not_resumable" && (
     <p className="text-sm text-muted-foreground">
       {gt`This question can no longer be answered here. Open the thread.`}
@@ -583,7 +558,6 @@ function QuestionItem(
       report={props.report}
       facts={
         <>
-          <Changed before={before} />
           {calendar && (
             <span className="inline-flex items-center gap-1.5">
               <ClockIcon aria-hidden className="size-3.5" />
@@ -613,7 +587,6 @@ function QuestionItem(
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={detail.talkRun}
           bots={bots}
@@ -670,11 +643,7 @@ function QuestionItem(
       }
     >
       {props.notice}
-      {text && (
-        <InboxTint before={before?.context ?? null}>
-          <InboxProse text={text} threadRef={threadRef} />
-        </InboxTint>
-      )}
+      {text && <InboxProse text={text} threadRef={threadRef} />}
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
@@ -750,7 +719,6 @@ function QuestionItem(
           </ForkCardChromeContext>
         </div>
       )}
-      {versions}
       {stopped}
     </InboxFrame>
   );
@@ -771,19 +739,6 @@ export const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkIte
   }`;
 export const editInboxMessage = (key: string, customAnswer: string) =>
   usePendingUserInputAnswers.setState({ [key]: { [key]: { customAnswer } } });
-function Fold(props: { label: string; children: ReactNode }) {
-  return (
-    <Collapsible>
-      <CollapsibleTrigger className="group flex items-center gap-1 rounded text-xs text-muted-foreground hover:text-foreground">
-        <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" />
-        {props.label}
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <div className="pt-2">{props.children}</div>
-      </CollapsiblePanel>
-    </Collapsible>
-  );
-}
 
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
 export function MessageReply(props: {
@@ -886,25 +841,18 @@ function OtherItem(
   const about = detail?.talks === true ? draft : null;
   const exchange = useInboxExchange(entry, draft);
   const working = exchange.workingSince !== null;
-  const before = draft && forkInboxBefore(draft);
   const asks = open && !working ? draft?.forkQuestion : undefined;
   return (
     <InboxFrame
       entry={entry}
       bots={bots}
       onBack={props.onBack}
-      facts={
-        <>
-          <Changed before={before} />
-          <InboxItemFacts facts={entry} nowMs={props.nowMs} />
-        </>
-      }
+      facts={<InboxItemFacts facts={entry} nowMs={props.nowMs} />}
       due={entry.due && <InboxDue full due={entry.due} nowMs={props.nowMs} />}
       talk={
         draft && (
           <InboxTalk
             entry={entry}
-            item={draft}
             exchange={exchange}
             run={detail?.talkRun}
             bots={bots}
@@ -966,11 +914,7 @@ function OtherItem(
       {asks?.forkContext ? (
         <InboxProse text={asks.forkContext} threadRef={threadRef} />
       ) : (
-        draft?.forkContext && (
-          <InboxTint before={before?.context ?? null}>
-            <InboxProse text={draft.forkContext} threadRef={threadRef} />
-          </InboxTint>
-        )
+        draft?.forkContext && <InboxProse text={draft.forkContext} threadRef={threadRef} />
       )}
       <ItemError entry={entry} />
       {draft && asks ? (
@@ -1009,7 +953,6 @@ function OtherItem(
           </Button>
         </div>
       )}
-      {draft && <DraftVersions draft={draft} bot={bot} />}
     </InboxFrame>
   );
 }
@@ -1073,28 +1016,6 @@ function DraftQuestion(props: {
   );
 }
 
-function DraftVersions({ draft, bot }: { draft: ForkInboxDraftItem; bot: string }) {
-  const gt = useGT();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const drafts = draft.forkTalk?.drafts ?? [];
-  if (drafts.length === 0) return null;
-  return (
-    <Fold label={gt`Earlier versions`}>
-      <ol className="flex flex-col gap-1.5 text-sm">
-        {drafts.map((version) => (
-          <HistoryLine
-            key={version.draftId}
-            at={formatDayAwareTimestamp(version.at, timestampFormat)}
-            by={bot}
-          >
-            <span className="whitespace-pre-wrap">{version.text}</span>
-          </HistoryLine>
-        ))}
-      </ol>
-    </Fold>
-  );
-}
-
 /** How its bot read the words that closed an item, and the way back. */
 function SettledAs(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -1152,7 +1073,6 @@ export function SettledDraft(props: {
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={undefined}
           bots={bots}
@@ -1281,7 +1201,7 @@ function UnsentWords(props: {
   );
 }
 
-/** A request that is over: how it ended, what was chosen, and every version it went through. */
+/** A request that is over: how it ended, and what was chosen. */
 export function ClosedItem(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
   item: ForkInboxQuestionItem;
@@ -1335,7 +1255,6 @@ export function ClosedItem(props: {
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={undefined}
           bots={bots}
@@ -1362,8 +1281,7 @@ export function ClosedItem(props: {
       <ForkPullRequestCard threadRef={threadRef} item={item} />
       <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} actions={props.actions}>
         <div className="mt-2 border-t pt-2.5">
-          <h4 className="pb-1 text-xs font-medium text-muted-foreground">{gt`History`}</h4>
-          <Versions item={item} bot={bot}>
+          <ol className="flex flex-col gap-1.5 text-sm">
             {ending && (
               <HistoryLine at={stamp(ending.at)} by={ending.by}>
                 {ending.text}
@@ -1392,7 +1310,7 @@ export function ClosedItem(props: {
                   : gt`Took it back. It was asked again.`}
               </HistoryLine>
             )}
-          </Versions>
+          </ol>
         </div>
       </ClosedCard>
     </InboxFrame>

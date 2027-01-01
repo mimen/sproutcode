@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { useChatCanvas } from "./ChatCanvasContext";
 import { isReportedQuestion } from "./forkOpenedItems";
+import { ForkThreadName } from "./ForkShownFrom";
 import { forkRequestsRoom, setForkRequestsBoxShown } from "./forkThreadInbox";
 import type { ForkRequestItem, useForkQuestions } from "./useForkQuestions";
 
@@ -62,9 +63,10 @@ function RequestsBox({
   }, [shown, environmentId, threadId]);
 
   const go = (item: ForkRequestItem) => {
-    if (item.itemId || item.request || isReportedQuestion(item.entry))
+    const { entry } = item;
+    if (item.itemId || item.request || entry.answeredIn || isReportedQuestion(entry))
       return questions.onOpen(item);
-    void navigate({ to: "/bots/questions", search: { item: forkInboxEntryId(item.entry) } });
+    void navigate({ to: "/bots/questions", search: { item: forkInboxEntryId(entry) } });
   };
 
   return (
@@ -93,7 +95,16 @@ function RequestsBox({
                     title={entry.title}
                     source={
                       <span dir="auto" className="block truncate">
-                        {topic ?? kinds(entry.category).one}
+                        {entry.answeredIn ? (
+                          <ForkThreadName
+                            threadRef={{
+                              environmentId: entry.environmentId,
+                              threadId: entry.threadId,
+                            }}
+                          />
+                        ) : (
+                          (topic ?? kinds(entry.category).one)
+                        )}
                       </span>
                     }
                     selected={questions.current?.key === item.key}

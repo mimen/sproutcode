@@ -1,3 +1,4 @@
+import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { Link } from "@tanstack/react-router";
@@ -6,6 +7,9 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } fro
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
+import ChatMarkdown from "../ChatMarkdown";
+import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { InboxNews } from "../inbox/InboxTalk";
 import { Button } from "../ui/button";
@@ -13,18 +17,23 @@ import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
 import { useForkInputColor } from "./forkInputColor";
-import { skipsChat } from "./forkRequestPlace";
 import { ForkPriorDrafts } from "./ForkPriorDrafts";
+import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestActions } from "./ForkRequestRow";
+import { ForkShownFrom } from "./ForkShownFrom";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
-import { sendsChoice } from "./useForkThreadAnswers";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
 
-/** The request the composer has open, on top of it: its question, its options and the way around. */
-export function ForkAnswerPanel({ questions }: { questions: Questions }) {
-  const { current, request, isBlocked } = questions;
+/** The request the composer has open, on top of it: all there is to it, and the way around. */
+export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
+  const { current, request, isBlocked } = here;
+  const { ownerOf, isShown, itemOf } = here.answers;
+  // What another thread wrote names files of its own checkout.
+  const other = request && isShown(request.requestId) ? ownerOf(request.requestId) : null;
+  const cwd = useThreadCwd(other);
+  const questions = other ? { ...here, cwd } : here;
   const undo = <ForkAnswerUndo />;
   // One that closed elsewhere stays while the composer holds words for it.
   if (isBlocked || (!current && !request)) return <Bar>{undo}</Bar>;
@@ -34,11 +43,14 @@ export function ForkAnswerPanel({ questions }: { questions: Questions }) {
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer ? (
+          {request && current?.onComposer && itemOf(request).type === "comma_draft" ? (
+            <ForkDraftReply questions={questions} request={request} />
+          ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
               questions={questions}
               request={request}
+              about={<About questions={questions} request={request} />}
             />
           ) : (
             current && <Elsewhere item={current} />
@@ -66,23 +78,37 @@ function Header({ questions }: { questions: Questions }) {
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
   const topic = current?.topic || question?.header || kinds(category).one;
+  const owner = current?.entry.answeredIn
+    ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
+    : request && questions.answers.isShown(request.requestId)
+      ? questions.answers.ownerOf(request.requestId)
+      : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
+  const heading = (
+    <>
+      <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
+      <span dir="auto" className="truncate">
+        {topic}
+      </span>
+    </>
+  );
   return (
     <div data-fork-answer-line className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
-      <button
-        type="button"
-        aria-label={gt`Show ${{ topic }} in the chat`}
-        onClick={() => current && questions.onOpen(current)}
-        className={cn(
-          "flex min-w-0 shrink items-center gap-1.5 rounded font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          color,
+      <h3 className={cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color)}>
+        {current?.itemId ? (
+          <button
+            type="button"
+            aria-label={gt`Show ${{ topic }} in the chat`}
+            onClick={() => questions.onOpen(current)}
+            className="flex min-w-0 items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {heading}
+          </button>
+        ) : (
+          heading
         )}
-      >
-        <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
-        <span dir="auto" className="truncate">
-          {topic}
-        </span>
-      </button>
+      </h3>
+      {owner && <ForkShownFrom threadRef={owner} />}
       {isShelved && (
         <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
           {question?.question ?? current?.entry.title}
@@ -100,7 +126,7 @@ function Header({ questions }: { questions: Questions }) {
             <InboxNews news={answered.news} />
           </Button>
         )}
-        {request && question && !isShelved && questions.canOperate && skipsChat(question) && (
+        {request && current?.onComposer && !isShelved && questions.canOperate && (
           <ForkRequestActions questions={questions} request={request} />
         )}
         {items.length > 1 && (
@@ -157,7 +183,7 @@ function Notice({ questions }: { questions: Questions }) {
   const gt = useGT();
   const { conflict, request } = questions;
   if (!conflict || !request) return null;
-  const isRevised = conflict.kind === "revised";
+  const isRevised = conflict === "revised";
   return (
     <div
       role="status"
@@ -166,7 +192,7 @@ function Notice({ questions }: { questions: Questions }) {
       <span className="min-w-0">
         {isRevised
           ? gt`This question changed while you were writing`
-          : conflict.kind === "answered"
+          : conflict === "answered"
             ? gt`Already answered somewhere else. Your reply was not sent`
             : gt`This question was closed. Your reply was not sent`}
       </span>
@@ -184,26 +210,61 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
+/** A draft of another thread. Its card with the buttons is in the chat, and words go to its agent. */
+function ForkDraftReply(props: { questions: Questions; request: PendingUserInput }) {
+  const gt = useGT();
+  return (
+    <div className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-4 pb-2 text-sm">
+      <ForkRequestExchange {...props} />
+      <p className="text-xs text-muted-foreground">
+        {gt`Send it from its card in the chat, or say here what to change.`}
+      </p>
+    </div>
+  );
+}
+
+/** Where the question stands, what it is about, and the pull request it would ship. */
+function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
+  const item = questions.answers.itemOf(request);
+  const context = request.questions[0]!.forkContext;
+  return (
+    <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
+      <ForkRequestExchange questions={questions} request={request} />
+      {context && (
+        <ChatMarkdown
+          text={context}
+          cwd={questions.cwd}
+          threadRef={threadRef}
+          lineBreaks
+          className="text-sm text-foreground/85 tabular-nums"
+        />
+      )}
+      {item.type === "user_input_request" && (
+        <ForkPullRequestCard threadRef={threadRef} item={item} />
+      )}
+    </div>
+  );
+}
+
 /** The question, its options and what of it goes out. The Inbox page draws the same one. */
 export function ForkAnswerQuestion({
   questions,
   request,
-  readingContext = false,
+  about,
   ...props
 }: {
   questions: Pick<
     Questions,
-    | "threadRef"
-    | "cwd"
-    | "canOperate"
-    | "conflict"
-    | "supportsAttachments"
-    | "onPick"
-    | "onSendPicked"
-  >;
+    "threadRef" | "cwd" | "canOperate" | "conflict" | "supportsAttachments"
+  > & {
+    /** True when the pick moves on to the form's next question. */
+    readonly onPick: (request: PendingUserInput, id: string, value: string) => boolean | void;
+    readonly onNext?: () => void;
+  };
   request: PendingUserInput;
-  /** The page around it shows the context, however short. */
-  readingContext?: boolean;
+  /** What goes under the question. The Inbox page has it around the box. */
+  about?: ReactNode;
   /** Whether the box shows words that would go out, where that is not all the draft holds. */
   hasWords?: boolean;
 }) {
@@ -228,7 +289,7 @@ export function ForkAnswerQuestion({
     >
       <ComposerPendingUserInputPanel
         forkBare
-        forkReadingContext={readingContext}
+        forkAbout={about}
         pendingUserInputs={[{ ...request, dismissible: false }]}
         cwd={questions.cwd}
         threadRef={threadRef}
@@ -237,8 +298,10 @@ export function ForkAnswerQuestion({
         // The words beside a choice do not take its place, as they do in a provider's form.
         answers={{ [question.id]: { selectedOptionValues: picked } }}
         questionIndex={0}
-        onToggleOption={(questionId, value) => questions.onPick(request, questionId, value)}
-        onAdvance={() => questions.onSendPicked(request)}
+        onToggleOption={(questionId, value) =>
+          questions.onPick(request, questionId, value) === true
+        }
+        onAdvance={() => questions.onNext?.()}
         onDismiss={() => {}}
       />
       <div className="px-5.5 empty:hidden">

@@ -7,7 +7,13 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkBot, ForkBotsListResult } from "@t3tools/contracts/forkBots";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
-import { botDirectory, botRowState, botSuggestions, openBotChats } from "./forkBotsSection.ts";
+import {
+  botDirectory,
+  botRowState,
+  botSuggestions,
+  openBotChats,
+  splitDeprioritizedBots,
+} from "./forkBotsSection.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import type { EnvironmentThreadShell } from "./shell.ts";
 
@@ -168,14 +174,16 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
       subtitle,
       source,
     });
+  const { active: activeBots, deprioritized: deprioritizedBots } = splitDeprioritizedBots(bots);
   if (input.directory) {
-    const groups = botDirectory(
-      bots,
-      (thread) => files.get(`${thread.environmentId}\n${thread.botId}`) ?? null,
-      query,
-    );
-    if (!groups.length) heading("empty", resolve(msg("No matching bots")));
-    else if (!query.trim()) heading("teams", resolve(msg("Teams")));
+    const lookup = (thread: T) => files.get(`${thread.environmentId}\n${thread.botId}`) ?? null;
+    const groups = botDirectory(activeBots, lookup, query);
+    const deprioritizedMatches = botDirectory(deprioritizedBots, lookup, query)
+      .flatMap(({ members }) => members)
+      .sort((a, b) => a.title.localeCompare(b.title));
+    if (!groups.length && !deprioritizedMatches.length)
+      heading("empty", resolve(msg("No matching bots")));
+    else if (!query.trim() && groups.length) heading("teams", resolve(msg("Teams")));
     for (const { name, members } of groups) {
       const expanded = !!query.trim() || input.teams.has("team:" + name);
       const label = name || resolve(msg("Other bots"));
@@ -190,11 +198,29 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
         });
       if (expanded) for (const bot of members) add(bot);
     }
+    if (deprioritizedMatches.length) {
+      const label = resolve(msg("Deprioritized"));
+      if (query.trim()) {
+        heading("deprioritized", label);
+        for (const bot of deprioritizedMatches) add(bot);
+      } else {
+        const key = "team:__deprioritized__";
+        const expanded = input.teams.has(key);
+        entries.push({
+          kind: "team",
+          key,
+          name: label,
+          count: deprioritizedMatches.length,
+          expanded,
+        });
+        if (expanded) for (const bot of deprioritizedMatches) add(bot);
+      }
+    }
     return entries;
   }
   const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
   const elsewhere = new Set(input.waitingElsewhere);
-  const live = bots.filter(
+  const live = activeBots.filter(
     (thread) => !elsewhere.has(thread) && !effectiveSnoozed(thread, { now }),
   );
   const open = new Set(openBotChats(live));
@@ -216,7 +242,7 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
     heading("open", resolve(msg("Open chats")), { count: open.size, expanded });
     if (expanded) for (const thread of open) add(thread, thread.botReport?.status);
   }
-  const suggestions = botSuggestions(bots, input.lists, {
+  const suggestions = botSuggestions(activeBots, input.lists, {
     nowMs,
     routeThreadKey: input.routeThreadKey,
     kept,
@@ -237,6 +263,13 @@ export function phoneBotEntries<T extends EnvironmentThreadShell>(
         );
       }
     }
+  }
+  if (deprioritizedBots.length) {
+    const sorted = [...deprioritizedBots].sort((a, b) => a.title.localeCompare(b.title));
+    // Starts collapsed by default (toggling adds "deprioritized" to the toggled set).
+    const expanded = Boolean(input.collapsed?.has("deprioritized"));
+    heading("deprioritized", resolve(msg("Deprioritized")), { count: sorted.length, expanded });
+    if (expanded) for (const thread of sorted) add(thread, thread.botReport?.status);
   }
   if (!entries.length && bots.length) {
     heading("empty", resolve(msg("Choose a bot from All bots to start a chat.")));

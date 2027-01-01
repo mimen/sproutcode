@@ -6,7 +6,6 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import {
   forkInboxFacts,
-  keptConfirm,
   forkReplyLink,
   ForkReplyConversationId,
   withForkFacts,
@@ -41,10 +40,10 @@ import {
   findTalkItem,
   isDraftKey,
   settlingWords,
-  withBotWord,
+  withHandledTalk,
 } from "./ForkInboxTalk.ts";
 import { taskGate } from "./ForkTaskGate.ts";
-import { answerUpdateTalk, isForkUpdateKey } from "./ForkUpdateTalk.ts";
+import { settleUpdateTalk, isForkUpdateKey } from "./ForkUpdateTalk.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 
@@ -133,7 +132,6 @@ const question = Effect.fn("ForkInbox.question")(function* (
     replySince: _since,
     replyConversationId: _id,
     pullRequest: before,
-    confirm,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -156,10 +154,6 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
-    ...keptConfirm(previous && { confirm, question: previous.title, options: previous.options }, {
-      question: text,
-      options,
-    }),
     ...forkInboxFacts({ ...facts, pullRequest }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
@@ -347,17 +341,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     );
   }
   if (change.type === "update" && isForkUpdateKey(change.requestId))
-    return yield* answerUpdateTalk(yield* store.getThread(threadId), change);
+    return yield* settleUpdateTalk(yield* store.getThread(threadId), change);
   if (change.type === "update" && isDraftKey(change.requestId)) {
-    const { replacement, settledAs, reply, withdrawReason, work } = change;
-    if (
-      withdrawReason ||
-      work ||
-      (replacement && settledAs) ||
-      !(replacement || settledAs || reply)
-    )
+    const { replacement, settledAs, withdrawReason, work } = change;
+    if (withdrawReason || work || (replacement && settledAs) || !(replacement || settledAs))
       return yield* Effect.fail(
-        "On a draft, pass reply, settledAs, or replacement to ask about it. Change its text with t3_comma_draft.",
+        "On a draft, pass settledAs, or replacement to ask about it. Change its text with t3_comma_draft.",
       );
     if (replacement?.calendar)
       return yield* Effect.fail("A draft shows no calendar. Ask with t3_ask_user instead.");
@@ -373,7 +362,6 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     if (replacement?.replyConversationId && replacement.replyConversationId !== conversationId)
       return yield* Effect.fail("A draft's question follows its own Comma conversation.");
     return yield* answerDraftTalk(draft?.type === "comma_draft" ? draft : undefined, {
-      reply,
       settledAs,
       ...(replacement
         ? {
@@ -405,7 +393,6 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         change.replacement ||
         change.withdrawReason ||
         change.settledAs ||
-        change.reply ||
         item?.type !== "user_input_request" ||
         item.threadId !== threadId ||
         item.requestId !== change.requestId ||
@@ -477,6 +464,15 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
       );
     }
     if (
+      (change.settledAs || change.withdrawReason) &&
+      node?.threadId === threadId &&
+      request &&
+      request.status !== "pending"
+    )
+      return yield* Effect.fail(
+        "This request is already closed, so nothing was changed. You have nothing left to close.",
+      );
+    if (
       !node ||
       node.threadId !== threadId ||
       request?.status !== "pending" ||
@@ -488,36 +484,23 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     ) {
       return yield* Effect.fail("Question changed or closed. List open requests before updating.");
     }
-    const { settledAs, reply, withdrawReason, replacement } = change;
+    const { settledAs, withdrawReason, replacement } = change;
     const kinds = [settledAs, withdrawReason, replacement].filter(Boolean).length;
-    if (kinds > 1 || (kinds === 0 && !reply))
-      return yield* Effect.fail(
-        "Pass one of replacement, settledAs or withdrawReason, or a reply.",
-      );
-    if (settledAs || kinds === 0) {
+    if (kinds !== 1)
+      return yield* Effect.fail("Pass one of replacement, settledAs or withdrawReason.");
+    if (settledAs) {
       const words = settlingWords(item);
       if (!words)
         return yield* Effect.fail(
           "The user has not written about this request. Use replacement or withdrawReason.",
         );
-      if (!settledAs) {
-        events.push({
-          type: "turn-item.updated",
-          threadId,
-          nodeId: node.id,
-          ...(node.runId ? { runId: node.runId } : {}),
-          occurredAt: now,
-          payload: { ...withBotWord(item, { reply, news: "replied" }, now), updatedAt: now },
-        });
-        return events;
-      }
       const { id } = item.questions[0];
       record(
         { ...node, status: "completed", completedAt: now },
         // The reading is the bot's. What the user typed never counts as a pressed answer.
         { ...request, status: "resolved", resolvedAt: now },
         {
-          ...withBotWord(item, { reply, news: null }, now),
+          ...withHandledTalk(item, null),
           forkSettledAs: settledAs,
           questionAnswer: {
             requestId: item.requestId,
@@ -586,7 +569,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         nodeId: node.id,
         ...(node.runId ? { runId: node.runId } : {}),
         occurredAt: now,
-        payload: withBotWord(
+        payload: withHandledTalk(
           {
             ...item,
             forkPriorQuestions: [
@@ -622,8 +605,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
             ],
             updatedAt: now,
           },
-          { reply, news: "changed" },
-          now,
+          "changed",
         ),
       });
     } else if (change.withdrawReason && !change.replacement) {
@@ -631,7 +613,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
         { ...node, status: "cancelled", completedAt: now },
         { ...request, status: "cancelled", resolvedAt: now },
         {
-          ...withBotWord(item, { reply, news: null }, now),
+          ...withHandledTalk(item, null),
           status: "cancelled",
           title: change.withdrawReason,
           forkResolvedBy: "agent",

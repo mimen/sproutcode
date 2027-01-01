@@ -5,6 +5,7 @@ import type { OrchestrationMessageContext } from "@t3tools/contracts/composerCon
 import { withOneShotContext } from "@t3tools/shared/forkOneShot";
 import { useGT } from "gt-react-native";
 import * as Atom from "effect/reactivity/Atom";
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
@@ -14,6 +15,9 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 
 export function ForkQuestionsButton(props: {
+  /** The way to what the thread asks. It stays beside a draft, and one row has no room for more. */
+  readonly asks: ReactNode;
+  readonly isHidden: boolean;
   readonly showSqueeze: boolean;
   readonly botId: string | null | undefined;
   readonly draftKey: string;
@@ -22,6 +26,7 @@ export function ForkQuestionsButton(props: {
   readonly send: () => void;
 }) {
   const gt = useGT();
+  const isHidden = props.isHidden || props.asks != null;
   const { scale } = useAndroidControlSizing();
   const shortcut = (command: string, squeeze: boolean) => (
     <Pressable
@@ -54,8 +59,9 @@ export function ForkQuestionsButton(props: {
   );
   return (
     <>
-      {shortcut(forkQuestionsPrompt(props.botId), false)}
-      {props.showSqueeze ? shortcut(forkSqueezePrompt, true) : null}
+      {props.asks}
+      {isHidden ? null : shortcut(forkQuestionsPrompt(props.botId), false)}
+      {props.showSqueeze && !isHidden ? shortcut(forkSqueezePrompt, true) : null}
     </>
   );
 }

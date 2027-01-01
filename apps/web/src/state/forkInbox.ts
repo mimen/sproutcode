@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   createForkInboxListAtoms,
+  forkInboxAllEntries,
   forkInboxBotNames,
   forkInboxHeld,
   viewForkInbox,
@@ -14,6 +15,11 @@ import {
   forkInboxKeyThread,
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkShown,
+  forkShownEntries,
+  forkShownStage,
+} from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxBriefingRequests,
@@ -26,6 +32,9 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { forkInboxUpdateItem } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ForkShownRequest } from "@t3tools/contracts/forkInbox";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
 import { useEffect } from "react";
@@ -110,10 +119,10 @@ export function useForkInboxUpdate(
 
 /** A report's questions as they stand, read while the report is on screen. */
 export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
-  const { open, bots, snoozed, waiting } = useForkInbox();
+  const inbox = useForkInbox();
   const requests = forkInboxBriefingRequests(
     briefing,
-    [...open, ...bots, ...snoozed, ...waiting],
+    forkInboxAllEntries(inbox),
     useAtomValue(atoms.briefingItemsAtom(briefing)),
     useAtomValue(inboxSession.stateAtom),
   );
@@ -126,6 +135,41 @@ export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
   }, [stage, waits, briefing.id]);
   return requests;
 }
+
+/** What a thread shows of others, as it is now. A thread that shows nothing reads nothing. */
+export function useForkShown(here: ScopedThreadRef | null, refs: readonly ForkShownRequest[]) {
+  const { entries: listed } = useAtomValue(atoms.inboxAtom);
+  const entries = here && refs.length > 0 ? forkShownEntries(here, refs, listed) : [];
+  // One that is over is read by the id it was shown with.
+  const named = entries.map(
+    (entry, index) => [refs[index]!.threadId, entry?.key ?? refs[index]!.requestId] as const,
+  );
+  // Without a thread there is nothing named, and so nothing to read from any machine.
+  const reads = useAtomValue(atoms.itemsAtom(here?.environmentId ?? null, here ? named : []));
+  const items = reads.map((read) => AsyncResult.getOrElse(read, () => null)?.item ?? null);
+  const shown = here
+    ? forkShown(
+        refs,
+        entries,
+        items,
+        ({ threadId }, key) =>
+          forkShownEntries(here, [{ threadId, requestId: key as never, at: "" }], listed)[0]!,
+      )
+    : [];
+  const { key, waits } = forkShownStage(shown);
+  const environmentId = here?.environmentId;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the requests of other threads again when their line in the Inbox moved, and polls while an agent has one
+  useEffect(() => {
+    if (environmentId && named.length > 0)
+      // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is everything that says what was read may be old
+      return atoms.watchItems(appAtomRegistry, environmentId, named, waits);
+  }, [environmentId, key, waits]);
+  return shown;
+}
+
+/** Reads one again after something was done to it here. */
+export const rereadForkInboxItem = (entry: Parameters<typeof atoms.itemAtom>[0]) =>
+  appAtomRegistry.refresh(atoms.itemAtom(entry));
 
 /** One bot's past reports, read while they are on screen. */
 export const useForkPastReports = (

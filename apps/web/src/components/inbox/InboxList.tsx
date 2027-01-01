@@ -17,7 +17,6 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   forkInboxLines,
-  forkInboxTalkId,
   type ForkInboxUpdateEntry,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
@@ -143,12 +142,7 @@ export function InboxEntryLine(props: {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const returned = useAtomValue(
-    inboxSession.stateAtom,
-    (state) =>
-      forkInboxReturned(state, entry) ??
-      (forkInboxUnsent(state).has(forkInboxTalkId(entry)) ? "unsent" : null),
-  );
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return (
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}
@@ -388,7 +382,7 @@ export function InboxList(props: {
     },
   );
   const { placed } = props;
-  const fresh = forkInboxStream(requests, placed, { byDue: grouping === "priority" });
+  const fresh = forkInboxStream(requests, placed, { group: grouping });
   // A view the user just changed is drawn at once; anything else waits for the pointer to leave.
   const view = JSON.stringify([grouping, sort, props.filters, search, [...unfolded]]);
   const holds = resting && held.view === view;

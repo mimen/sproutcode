@@ -153,6 +153,34 @@ describe("forkBotMenuAction", () => {
     expect(forkBotMenuAction("bot:set:scheduler", "ops-watch")).toEqual({ kind: "ignore" });
     expect(forkBotMenuAction("bot:set:ops-watch", "ops-watch")).toEqual({ kind: "ignore" });
   });
+
+  it("offers deprioritize and restore actions only on bot threads", () => {
+    expect(
+      menuItems({ ...state, forkBots: { current: null, list } }).some(
+        (item) => item.id === "bot:deprioritize" || item.id === "bot:reprioritize",
+      ),
+    ).toBe(false);
+    expect(
+      menuItems({ ...state, forkBots: { current: "needs-you", list } }).find(
+        (item) => item.id === "bot:deprioritize",
+      )?.label,
+    ).toBe("Deprioritize bot");
+    expect(
+      menuItems({
+        ...state,
+        forkBots: { current: "needs-you", deprioritized: true, list },
+      }).find((item) => item.id === "bot:reprioritize")?.label,
+    ).toBe("Restore bot priority");
+    expect(forkBotMenuAction("bot:deprioritize", "needs-you")).toEqual({
+      kind: "deprioritized",
+      deprioritized: true,
+    });
+    expect(forkBotMenuAction("bot:reprioritize", "needs-you")).toEqual({
+      kind: "deprioritized",
+      deprioritized: false,
+    });
+    expect(forkBotMenuAction("bot:deprioritize", null)).toEqual({ kind: "ignore" });
+  });
 });
 
 describe("Threads submenu", () => {

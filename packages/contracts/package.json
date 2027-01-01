@@ -37,6 +37,8 @@
     "./forkBotHandoff": "./src/forkBotHandoff.ts",
     "./forkBotQuestions": "./src/forkBotQuestions.ts",
     "./forkBots": "./src/forkBots.ts",
+    "./forkTasks": "./src/forkTasks.ts",
+    "./forkTaskPlan": "./src/forkTaskPlan.ts",
     "./forkTitleDrift": "./src/forkTitleDrift.ts",
     "./forkToday": "./src/forkToday.ts",
     "./forkBriefings": "./src/forkBriefings.ts",

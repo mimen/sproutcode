@@ -32,14 +32,17 @@ const forkThreadMenuItems = (
 export function useForkHeaderMenu() {
   const resolve = useMessages();
   const handle = useForkBotMenuHandler();
-  return (
-    menu: {
+  return <
+    Menu extends {
       readonly items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>;
       readonly run: (action: ThreadActionMenuId) => Promise<void>;
     },
+  >(
+    menu: Menu,
     target: ScopedThreadRef,
     thread: Pick<EnvironmentThreadShell, "botId" | "runtimeMode" | "interactionMode">,
   ) => ({
+    ...menu,
     items: forkThreadMenuItems(menu.items, target, thread, resolve, "header"),
     run: async (action: ThreadActionMenuId) => {
       // Without permission the pick goes on to upstream's menu, which says so.

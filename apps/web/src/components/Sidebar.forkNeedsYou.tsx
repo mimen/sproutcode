@@ -1,18 +1,16 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { isWaitingOnUser } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { type HeldRow, listsInNeedsYou } from "./Sidebar.forkNeedsYou.logic";
 import { SortableSidebarMarker } from "./sidebar/SidebarListMarkers";
 import { CollapsibleSectionHeader } from "./ui/collapsible-section-header";
 
 const NEEDS_YOU_EXPANDED_KEY = "t3code:sidebar:needs-you-expanded";
 
 type Threads = readonly EnvironmentThreadShell[];
-
-const notWaiting = (threads: Threads) => threads.filter((thread) => !isWaitingOnUser(thread));
 
 /** Lifts the open threads that wait on the user out of the lists they would otherwise sit in. */
 export function useNeedsYou(
@@ -22,13 +20,16 @@ export function useNeedsYou(
     readonly workingThreads: Threads;
   },
   routeThreadKey: string | null,
+  heldRow: HeldRow,
 ) {
+  const needsYou = listsInNeedsYou(heldRow);
+  const notWaiting = (threads: Threads) => threads.filter((thread) => !needsYou(thread));
   const [expanded, setExpanded] = useLocalStorage(NEEDS_YOU_EXPANDED_KEY, true, Schema.Boolean);
   const pinnedThreads = notWaiting(lists.pinnedThreads);
   const activeThreads = notWaiting(lists.activeThreads);
   const workingThreads = notWaiting(lists.workingThreads);
   const threads = [...lists.pinnedThreads, ...lists.activeThreads, ...lists.workingThreads].filter(
-    isWaitingOnUser,
+    needsYou,
   );
   return {
     threads,

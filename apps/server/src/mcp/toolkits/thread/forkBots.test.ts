@@ -7,6 +7,7 @@ import {
   ProviderTurnId,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ForkBotsListResult, forkBotReport } from "@t3tools/contracts/forkBots";
@@ -22,15 +23,19 @@ import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
 
 import * as ForkBots from "../../../orchestration-v2/ForkBots.ts";
+import { ForkDraftSender } from "../../forkDraftSender.ts";
+import { ForkOpenRequests } from "../../forkOpenRequests.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { draftsToHandle } from "./forkInbox.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 
 const threadId = ThreadId.make("fork-bots-thread");
@@ -105,6 +110,7 @@ const withServer = (
     Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
     Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
     Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+    Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
     Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(NodeCrypto.layer),
@@ -179,6 +185,32 @@ it.effect("set_bot and clear_bot dispatch thread.bot.set on the calling thread",
       { type: "thread.bot.set", threadId, botId: "needs-you" },
       { type: "thread.bot.set", threadId, botId: null },
     ]);
+  }).pipe(Effect.provide(withServer(dispatched)));
+});
+
+it.effect("deprioritize and reprioritize toggle bot priority and reject non-bot threads", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  return Effect.gen(function* () {
+    const off = yield* organize({ action: "deprioritize" }, listing);
+    expect(off.isError).toBe(false);
+    const on = yield* organize({ action: "reprioritize" }, listing);
+    expect(on.isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      { type: "thread.bot.deprioritized.set", threadId, deprioritized: true },
+      { type: "thread.bot.deprioritized.set", threadId, deprioritized: false },
+    ]);
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
+
+it.effect("deprioritize rejects a thread that is not a bot", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  return Effect.gen(function* () {
+    const refused = yield* organize({ action: "deprioritize" }, listing);
+    expect(declaredFailure(refused)).toMatchObject({
+      code: "invalid_request",
+      message: "Only a bot thread can be deprioritized.",
+    });
+    expect(dispatched).toEqual([]);
   }).pipe(Effect.provide(withServer(dispatched)));
 });
 
@@ -282,6 +314,68 @@ it.effect("posts independent decisions in the calling thread without requiring a
   );
 });
 
+it.effect("lists what other threads ask and shows it here, in order, without any say in it", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const row = (key: string, owner: string, more: object = {}) =>
+    ({
+      key,
+      threadId: ThreadId.make(owner),
+      thread: owner,
+      type: "question",
+      title: key,
+      category: "decision",
+      createdAt: "1970-01-01T00:00:00Z",
+      ...more,
+    }) as const;
+  const open = ForkOpenRequests.of({
+    list: Effect.succeed([
+      row("fork:inbox:hold:0", "Spring show"),
+      row("comma-draft:one", "Bookings", { type: "draft", category: "review" }),
+      row("fork:inbox:mine:0", threadId),
+      row("fork:inbox:login:0", "Payouts", { category: "access" }),
+    ] as never),
+    related: () => Effect.succeed([]),
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const call = (name: string, args: Record<string, unknown>) =>
+      server.callTool({ name, arguments: args });
+    const listed = yield* call("t3_list_requests", { elsewhere: true });
+    expect(listed.structuredContent).toMatchObject({
+      requests: [],
+      elsewhere: [
+        { requestId: "fork:inbox:hold:0", thread: "Spring show", kind: "decision" },
+        { requestId: "comma-draft:one", thread: "Bookings", kind: "draft" },
+      ],
+    });
+    const requestIds = ["comma-draft:one", "fork:inbox:hold:0"];
+    const shown = yield* call("t3_show_request", { requestIds });
+    expect(shown.structuredContent).toEqual({ shown: 2 });
+    const gone = yield* call("t3_show_request", { requestIds: [...requestIds, "gone"] });
+    expect(declaredFailure(gone)).toMatchObject({
+      message: "gone is not open in any thread on this machine. Nothing was shown.",
+    });
+    expect(dispatched).toMatchObject([
+      {
+        type: "fork.inbox.act",
+        threadId,
+        change: {
+          type: "show",
+          requests: [
+            { threadId: "Bookings", requestId: "comma-draft:one" },
+            { threadId: "Spring show", requestId: "fork:inbox:hold:0" },
+          ],
+        },
+      },
+    ]);
+  }).pipe(
+    Effect.provideService(ForkOpenRequests, open),
+    Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provide(Layer.merge(bots(listing), withServer(dispatched))),
+  );
+});
+
 const reportStatus = (args: Record<string, unknown>) =>
   Effect.flatMap(McpServer.McpServer, (server) =>
     server.callTool({ name: "t3_bot_status", arguments: args }),
@@ -291,54 +385,33 @@ const reportStatus = (args: Record<string, unknown>) =>
     Effect.provide(bots(listing)),
   );
 
-it.effect(
-  "t3_bot_status records only what the bot said of the mark, and keeps it when unsaid",
-  () => {
-    const decide = (id: string, more: object = {}) => ({
-      id,
-      kind: "decide" as const,
-      summary: `Decide ${id}`,
-      question: `What about ${id}?`,
-      context: "Both fit.",
-      options: [
-        { label: "One", description: "The first." },
-        { label: "Two", description: "The second." },
-      ],
-      ...more,
-    });
-    const dispatched: Array<OrchestrationV2ServerCommand> = [];
-    const marks = () => {
-      const report = dispatched.at(-1);
-      return report?.type === "thread.bot.report"
-        ? report.items?.map(({ confirm }) => confirm)
-        : [];
-    };
-    return Effect.gen(function* () {
-      const status = "Three for you";
-      const items = [
-        decide("unsaid"),
-        decide("plain", { confirm: false }),
-        decide("pays", { confirm: true }),
-      ];
-      expect((yield* reportStatus({ items, status })).isError).toBe(false);
-      expect(marks()).toEqual([undefined, false, true]);
-      yield* reportStatus({ items: ["unsaid", "plain", "pays"].map((id) => decide(id)), status });
-      expect(marks()).toEqual([undefined, false, true]);
-      // Asked something else under the same ids, only a yes stays.
-      const paid = [
-        { label: "One", description: "I pay $300 for it." },
-        { label: "Two", description: "The second." },
-      ];
-      yield* reportStatus({
-        items: [decide("plain", { options: paid }), decide("pays", { options: paid })],
-        status,
-      });
-      expect(marks()).toEqual([undefined, true]);
-      yield* reportStatus({ items: [decide("plain", { confirm: true })], status });
-      expect(marks()).toEqual([true]);
-    }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
-  },
-);
+it.effect("takes a question and an item that still carry the retired confirm mark", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const asked = {
+    question: "Which mix?",
+    context: "Both fit.",
+    options: [
+      { label: "One", description: "The first." },
+      { label: "Two", description: "The second." },
+    ],
+    confirm: true,
+  };
+  return Effect.gen(function* () {
+    const items = [{ id: "mix", kind: "decide", summary: "Decide the mix", ...asked }];
+    expect((yield* reportStatus({ items, status: "One for you" })).isError).toBe(false);
+    const ask = yield* McpServer.McpServer.use((server) =>
+      server.callTool({
+        name: "t3_ask_user",
+        arguments: { questions: [{ header: "Mix", ...asked }] },
+      }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provideService(McpSchema.McpServerClient, client),
+    );
+    expect(ask.isError).toBe(false);
+    expect(JSON.stringify(dispatched)).not.toContain('"confirm"');
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
 
 it.effect("t3_bot_status reports the queue as items, with [] when nothing is open", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
@@ -683,4 +756,90 @@ it.effect("t3_pending_request list excludes non-blocking message-mode Inbox requ
     Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
     Effect.provide(withServer([], "infra", requests)),
   );
+});
+
+it.effect("sendDraft sends for the calling thread alone, and never beside another change", () => {
+  const asked: unknown[] = [];
+  const dispatched: OrchestrationV2ServerCommand[] = [];
+  const call = (more: object, caller = scope) =>
+    McpServer.McpServer.use((server) =>
+      server.callTool({
+        name: "t3_update_request",
+        arguments: { requestId: "comma-draft:1", revision: 1, sendDraft: true, ...more },
+      }),
+    ).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, caller),
+      Effect.provideService(McpSchema.McpServerClient, client),
+    );
+  return Effect.gen(function* () {
+    expect((yield* call({ settledAs: "Sent" })).isError).toBe(true);
+    expect(asked).toEqual([]);
+    const sent = yield* call({});
+    expect(sent.structuredContent).toMatchObject({ requestId: "comma-draft:2", open: false });
+    expect(asked).toEqual([{ threadId, runId: expect.any(String), requestId: "comma-draft:1" }]);
+    expect(dispatched).toEqual([]);
+  }).pipe(
+    // Given to the server when it is built, as the running app does.
+    Effect.provide(
+      withServer(dispatched).pipe(
+        Layer.provide(
+          Layer.succeed(ForkDraftSender, {
+            sendOnGoAhead: (input) =>
+              Effect.sync(() => {
+                asked.push(input);
+                return {
+                  outcome: "sent" as const,
+                  requestId: TurnItemId.make("comma-draft:2"),
+                  recipient: "Jordan",
+                  text: "Running late",
+                };
+              }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
+it("shows an agent the draft the user wrote about, as it reads now", () => {
+  const draft = (id: string, more: object) =>
+    ({
+      id: `comma-draft:${id}`,
+      type: "comma_draft",
+      draftStatus: "open",
+      recipientName: "Baptiste",
+      conversationId: `conversation-${id}`,
+      text: "Hi, as the user edited it",
+      kept: "edited",
+      ...more,
+    }) as never as OrchestrationV2TurnItem;
+  // No word of the exchange is needed for it, only that it waits for the agent.
+  const waiting = draft("one", { forkContext: "Why", forkTalk: { id: "t", awaiting: "m" } });
+  const quiet = draft("two", {});
+  const closed = draft("three", { forkTalk: { id: "t", awaiting: "m" }, draftStatus: "sent" });
+  const items = [waiting, quiet, closed];
+  const seen = {
+    requestId: "comma-draft:one",
+    to: "Baptiste",
+    revision: 1,
+    conversationId: "conversation-one",
+    text: "Hi, as the user edited it",
+    context: "Why",
+  };
+  expect(draftsToHandle(items, undefined, 0)).toEqual([seen]);
+  expect(draftsToHandle(items, "comma-draft:two", 0)).toMatchObject([
+    { requestId: "comma-draft:two", text: seen.text },
+  ]);
+  expect(draftsToHandle(items, "fork:inbox:hold:0", 0)).toEqual([]);
+
+  // Rewriting it makes another card. The agent still holds the id of the first.
+  const replaced = draft("one", { forkTalk: { id: "t" }, draftStatus: "superseded" });
+  const rewritten = draft("four", {
+    conversationId: "conversation-one",
+    text: "Hi, rewritten",
+    forkTalk: { id: "t", awaiting: "m", drafts: [{}] },
+  });
+  const now = [{ requestId: "comma-draft:four", revision: 2, text: "Hi, rewritten" }];
+  expect(draftsToHandle([replaced, rewritten], undefined, 0)).toMatchObject(now);
+  expect(draftsToHandle([replaced, rewritten], "comma-draft:one", 0)).toMatchObject(now);
 });

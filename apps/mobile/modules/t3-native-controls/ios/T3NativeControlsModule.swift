@@ -17,6 +17,8 @@ public final class T3NativeControlsModule: Module {
   private var finishedFilePreview: String?
   // fork: inbox. The Choose button a preview was offered, by preview.
   private var fileChoices: [String: (title: String, color: UIColor, textColor: UIColor)] = [:]
+  /// Static because React Native hands every reloaded JS instance the original launch options.
+  @MainActor private static var consumedLaunchURL: String?
 
   public func definition() -> ModuleDefinition {
     Events("videoPlaybackChange", "filePreviewChoose") // fork: inbox
@@ -69,6 +71,10 @@ public final class T3NativeControlsModule: Module {
     // fork: inbox
     View(T3ContentBackSwipeOffView.self) {
       ViewName("ContentBackSwipeOff")
+    }
+
+    View(T3TitleMenuTapAreaInstaller.self) {
+      ViewName("TitleMenuTapArea")
     }
 
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
@@ -263,6 +269,15 @@ public final class T3NativeControlsModule: Module {
     }
     let bounds = windowScene.screen.coordinateSpace.bounds
     return bounds.width > bounds.height ? "landscape" : "portrait"
+  }
+
+  // Compares URLs because the dev launcher can load the app again with a new link.
+  @JS
+  @MainActor
+  func consumeLaunchURL(url: String) async -> Bool {
+    guard Self.consumedLaunchURL != url else { return false }
+    Self.consumedLaunchURL = url
+    return true
   }
 
   @JS

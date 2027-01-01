@@ -1,5 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- Snooze times and counts follow the device's own clock.
 
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -18,6 +20,8 @@ import {
   forkInboxJobMachines,
   forkInboxSends,
   type ForkInboxNotice,
+  type ForkInboxPreparedAnswer,
+  type ForkInboxPreparedReply,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import {
@@ -44,13 +48,20 @@ import {
   forkInboxVersionId,
   groupForkInbox,
 } from "./forkInboxList.ts";
-import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
+import {
+  createForkInboxSession,
+  type ForkInboxSavedSubmission,
+  type ForkInboxSessionState,
+} from "./forkInboxSession.ts";
+import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 import {
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
 } from "./threadList.ts";
+import type { ThreadPendingUserInput } from "./threadRequests.ts";
 import { snoozeWakeLabel } from "./threadSettled.ts";
 
 /** Fork: what the Inbox of both phone apps does the same, whatever draws it. */
@@ -86,6 +97,7 @@ export function createForkInboxPhone(input: {
   const session = createForkInboxSession<ForkInboxJob>({
     registry,
     holding: {
+      keepsRefused: true,
       save: (submissions) => input.write(JSON.stringify(submissions)),
       reachable: (job) => {
         const machines = registry.get(machinesAtom);
@@ -115,6 +127,7 @@ export function createForkInboxPhone(input: {
           text: action.text,
           subject: action.subject ?? written.subject ?? "",
           originalSubject: written.subject,
+          originalText: written.text,
         });
       }),
       stillOpen: (closes) => {
@@ -141,9 +154,39 @@ export function createForkInboxPhone(input: {
       )
       .join(),
   );
+  const actions = createForkInboxActions(client, session);
+  /** Versions answered in their thread, where an undo brings them back in place. */
+  const inThread = new Set<string>();
+  const listedInThread = (ref: ScopedThreadRef, requestId: RuntimeRequestId) => {
+    const id = forkInboxEntryId({ ...ref, key: requestId });
+    return registry.get(list.inboxAtom).entries.find((entry) => forkInboxEntryId(entry) === id);
+  };
+  const entryInThread = (ref: ScopedThreadRef, request: ThreadPendingUserInput) => {
+    const entry = forkThreadEntry(ref, request, listedInThread(ref, request.requestId));
+    inThread.add(forkInboxVersionId(entry));
+    return entry;
+  };
   return {
     session,
-    actions: createForkInboxActions(client, session),
+    actions,
+    /** What was done here with a thread's questions, for the state its screen drew. */
+    answersInThread: (state: ForkInboxSessionState, ref: ScopedThreadRef) =>
+      forkThreadAnswers(state, ref, (requestId) => listedInThread(ref, requestId)),
+    /** Answers a question where it was asked. It leaves as an answer on its Inbox page does. */
+    answerInThread: (
+      ref: ScopedThreadRef,
+      request: ThreadPendingUserInput,
+      prepared: ForkInboxPreparedAnswer,
+    ) => actions.answer(entryInThread(ref, request), request.requestId, prepared),
+    dismissInThread: (ref: ScopedThreadRef, request: ThreadPendingUserInput) =>
+      actions.dismiss(entryInThread(ref, request), forkThreadQuestionItem(ref, request)),
+    /** Sends the user's words about it to its agent, which leaves it open. */
+    sayInThread: (
+      ref: ScopedThreadRef,
+      request: ThreadPendingUserInput,
+      item: ForkInboxQuestionItem,
+      prepared: ForkInboxPreparedReply,
+    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */
@@ -218,10 +261,14 @@ export function createForkInboxPhone(input: {
         for (const stop of stops) stop();
       };
     },
-    /** Takes back the last answer. Resolves what it brings back, for its page to open again. */
+    /**
+     * Takes back the last answer. Returns what it brings back, for its page to open again, or null
+     * for a question answered in its thread.
+     */
     undo(): string | null {
       if (!session.undoLatest()) return null;
       const { returned } = registry.get(session.stateAtom);
+      if (returned !== null && inThread.delete(returned)) return null;
       const { entries, briefings } = registry.get(list.inboxAtom);
       if (briefings.some((briefing) => forkInboxBriefingId(briefing) === returned)) return returned;
       const entry = forkInboxEntryOfVersion(entries, returned);
@@ -256,13 +303,15 @@ export type ForkInboxPhoneLine =
   | { readonly type: "more"; readonly id: string; readonly count: number }
   | {
       readonly type: "aside";
-      readonly id: "bots" | "snoozed" | "waiting";
+      readonly id: "bots" | "snoozed" | "waiting" | "deprioritized";
       readonly count: number;
       readonly open: boolean;
       readonly first: boolean;
     };
 
-function unreachedLine(machines: readonly Machine[]): readonly ForkInboxPhoneLine[] {
+export function forkInboxUnreachedLine(
+  machines: readonly Machine[],
+): readonly Extract<ForkInboxPhoneLine, { readonly type: "machine" }>[] {
   const [only] = machines;
   if (!only) return [];
   return [
@@ -295,11 +344,17 @@ export function forkInboxPhoneLines(
   const plain = !options.searching && !options.quickOnly;
   const less = forkInboxStandingLess(inbox.updates, options.less);
   const [first, ...rest] = plain ? [...(less ? [less.update] : []), ...inbox.updates] : [];
-  const asides = (["bots", "snoozed", "waiting"] as const).filter(
-    (id) => plain && inbox[id].length > 0,
+  const deprioritizedEntries = [
+    ...inbox.deprioritized.open,
+    ...inbox.deprioritized.bots,
+    ...inbox.deprioritized.waiting,
+  ];
+  const deprioritizedCount = deprioritizedEntries.length + inbox.deprioritized.updates.length;
+  const asides = (["bots", "snoozed", "waiting", "deprioritized"] as const).filter(
+    (id) => plain && (id === "deprioritized" ? deprioritizedCount > 0 : inbox[id].length > 0),
   );
   return [
-    ...unreachedLine(inbox.reach.unreached),
+    ...forkInboxUnreachedLine(inbox.reach.unreached),
     ...(first
       ? [
           {
@@ -320,6 +375,26 @@ export function forkInboxPhoneLines(
     ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
     ...asides.flatMap((id, index): ForkInboxPhoneLine[] => {
       const open = options.openAsides.has(id);
+      if (id === "deprioritized") {
+        return [
+          { type: "aside", id, count: deprioritizedCount, open, first: index === 0 },
+          ...(open
+            ? [
+                ...deprioritizedEntries.map((entry) => ({
+                  type: "entry" as const,
+                  id: forkInboxEntryId(entry),
+                  entry,
+                })),
+                ...inbox.deprioritized.updates.map((update, updateIndex, list) => ({
+                  type: "update" as const,
+                  id: forkInboxUpdateId(update),
+                  update,
+                  last: updateIndex === list.length - 1,
+                })),
+              ]
+            : []),
+        ];
+      }
       return [
         { type: "aside", id, count: inbox[id].length, open, first: index === 0 },
         ...(open

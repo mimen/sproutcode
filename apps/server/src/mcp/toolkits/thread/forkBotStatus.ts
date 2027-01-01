@@ -1,5 +1,5 @@
-import { ForkBotReportedItems } from "@t3tools/contracts/forkBots";
-import { keptConfirm, withForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { type ForkBotItem, ForkBotReportedItems } from "@t3tools/contracts/forkBots";
+import { withForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { ForkBotUpdateInputs } from "@t3tools/contracts/forkUpdates";
 import { ForkTodayInput } from "@t3tools/contracts/forkToday";
 import { checkedToday } from "./forkToday.ts";
@@ -17,14 +17,33 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
+import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import { checkedForkBriefings } from "./forkBriefings.ts";
+
+/** What only the user can do has one place, their Tasks page. One reported before that stays. */
+const refuseNewDo = Effect.fn("ForkBotStatus.refuseNewDo")(function* (
+  botId: string,
+  items: ReadonlyArray<Pick<ForkBotItem, "id" | "kind" | "manualAuth">>,
+  before: ReadonlyArray<Pick<ForkBotItem, "id" | "kind">>,
+) {
+  const open = new Set(before.flatMap(({ id, kind }) => (kind === "do" ? [id] : [])));
+  const added = items.filter(
+    ({ id, kind, manualAuth }) => kind === "do" && !manualAuth && !open.has(id),
+  );
+  const tasks = yield* Effect.serviceOption(ForkTasks.ForkTasks);
+  if (added.length === 0 || tasks._tag === "None" || !(yield* tasks.value.allows(botId))) return;
+  return yield* new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message: `${added.map(({ id }) => id).join(", ")}: this goes on the user's Tasks page. Give it with t3_user_task_give, then report the rest without it.`,
+  });
+});
 
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
-    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap. Set `confirm` on every `decide`.",
+    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap.",
     "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
-    "Use `do` only for personal commitments: pass commitment {itemId,quote} from t3_list_requests and copy its title word for word as summary (first 120 characters). Give context with steps and what counts as done, `facts` (phone, address, hours) and the `outcome` to ask for. Omit credentials and private links. Any reply closes it and hands work back. Check what the user actually did or authorized and handle the rest within your permissions.",
+    "Work only the user can do is never a new item here. Hand it over with t3_user_task_give. A `do` already open stays until you gave it there. Omit credentials and private links.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, or request_secret for any other sign-in or secret.",
     "`updates`: one line of news the user does not already expect, without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something from outside they were waiting on happened, their calendar or money changed in a way they did not set up, or approved work failed or came out different. Never approved work that went as planned, upkeep, progress, anything pending, or anything they must act on: that is a request.",
     "First read `updateRatings` from t3_list_requests. Never send a kind the user rated `less`, whichever bot sent it. Ratings never permit an action.",
@@ -95,6 +114,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
         });
       }
       const { botReport } = projection.thread;
+      yield* refuseNewDo(botId, input.items ?? [], botReport?.items ?? []);
       const today = yield* checkedToday(botId, input.today);
       const briefings = yield* checkedForkBriefings({ id, botId }, input.reports ?? [], {
         items: input.items ?? botReport?.items ?? [],
@@ -129,8 +149,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
                 items: input.items.map((item) => {
                   if (item.kind === "do")
                     return { ...item, context: withForkFacts(item.context, item.facts, 2_000) };
-                  const before = botReport?.items?.find(({ id }) => id === item.id);
-                  return { ...keptConfirm(before, item), ...item, quiet: true as const };
+                  return { ...item, quiet: true as const };
                 }),
                 ...(input.clearItems ? { clearItems: true } : {}),
               }),

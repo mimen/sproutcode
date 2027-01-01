@@ -1,22 +1,17 @@
 import "./forkSidebarRows.testkit";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
-import type { ClientSettings } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/components/ChatView";
+import { showInChat } from "~/components/chat/forkChatPlace";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import type { createAppleSpeechVoiceInputPlatform } from "~/speech/browserVoiceInput";
 import { chooseAudioDestination } from "~/speech/voiceConsent";
 import { isInboxSettling } from "~/components/inbox/inboxClicks";
-import {
-  __setClientSettingsForTests,
-  getClientSettings,
-  updateClientSettings,
-} from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   ENVIRONMENT_ID,
@@ -135,7 +130,6 @@ function asking(
           options: [{ label: `${topic} yes`, description: "Go" }],
           forkRevision: 1,
           forkContext: `${topic}.\n\nMore about it.`,
-          forkFacts: { confirm: false },
           ...more[topic],
         };
         const isOpen = open.includes(topic);
@@ -176,24 +170,27 @@ function asking(
 }
 
 const editor = page.getByTestId("composer-editor");
-const requestOpen = (topic: string) =>
-  page.getByRole("button", { name: `Show ${topic} in the chat`, exact: true });
+const requestOpen = (topic: string) => page.getByRole("heading", { name: topic, exact: true });
 const row = (topic: string) =>
   page.getByRole("region", { name: "Requests" }).getByRole("button", { name: new RegExp(topic) });
+const backToChat = page.getByRole("button", { name: "Back to the chat" });
 const form = () => document.querySelector<HTMLElement>("[data-chat-composer-form]")!;
 const showsFile = (name: string) => form().innerHTML.includes(name);
 const openByKey = () => userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
 const sendIt = () => userEvent.click(page.getByRole("button", { name: "Submit message" }));
 
-async function openThread(
-  thread: ReturnType<typeof asking>,
-  settings: Partial<ClientSettings> = { forkSendOnPick: false },
-) {
+/** Opens the thread, and closes the question that opens by itself unless it is `asIs`. */
+async function openThread(thread: ReturnType<typeof asking>, asIs = false) {
   await page.viewport(1440, 900);
   const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
-  __setClientSettingsForTests({ ...getClientSettings(), ...settings });
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Requests" })).toBeVisible();
+  if (!asIs) {
+    await expect.element(backToChat).toBeVisible();
+    await settled();
+    await userEvent.click(backToChat);
+    await expect.element(backToChat).not.toBeInTheDocument();
+  }
   return {
     ...app,
     [Symbol.asyncDispose]: async () => {
@@ -470,34 +467,9 @@ it("words dictated for a request that closes elsewhere are still there to use", 
 
 const option = (topic: string) => page.getByRole("button", { name: new RegExp(`${topic} yes`) });
 
-it("picking the answer sends it and opens the next, and Undo brings it back", async () => {
-  const thread = asking("pick-sends", ["Fee", "Venue"]);
-  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
-  await using _app = await openThread(thread, {});
-  await userEvent.click(row("Fee"));
-  await userEvent.click(option("Fee"));
-  await expect.element(requestOpen("Venue")).toBeVisible();
-  expect(pending()).toEqual(["answer Fee"]);
-  await settled();
-  await userEvent.click(page.getByRole("button", { name: "Undo" }));
-  await expect.element(requestOpen("Fee")).toBeVisible();
-  await expect.element(option("Fee")).toHaveAttribute("aria-pressed", "true");
-  expect(pending()).toEqual([]);
-
-  // Turned off, a pick waits for Send.
-  updateClientSettings({ forkSendOnPick: false });
-  await userEvent.click(option("Fee"));
-  await expect.element(option("Fee")).toHaveAttribute("aria-pressed", "false");
-  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
-  await sendIt();
-  expect(pending()).toEqual(["answer Fee"]);
-});
-
-/** How long the panel waits before it sends a pick. */
-const PICK_DELAY_MS = 200;
 /** Picks an option, and tells which timers that started, so that no clock says nothing was sent. */
-async function pickedDelays(topic: string) {
-  const button = option(topic).element() as HTMLElement;
+async function pickedDelays(button: ReturnType<typeof option>) {
+  const element = button.element() as HTMLElement;
   const schedule = window.setTimeout;
   const delays: (number | undefined)[] = [];
   using _timers = stubGlobal(
@@ -507,61 +479,59 @@ async function pickedDelays(topic: string) {
       return schedule(run, delay, ...rest);
     },
   );
-  button.click();
-  await expect.element(option(topic)).toHaveAttribute("aria-pressed", "true");
+  element.click();
+  await expect.element(button).toHaveAttribute("aria-pressed", "true");
   return delays;
 }
-
-it.each([
-  [
-    "a pull request",
-    {
-      forkFacts: {
-        confirm: false,
-        pullRequest: { repository: "mimen/tickets", number: 12, ships: ["Fee yes"] },
-      },
-    },
-  ],
-  ["a choice its agent marked", { forkFacts: { confirm: true } }],
-  ["a choice its agent said nothing about", { forkFacts: {} }],
-  ["several answers", { multiSelect: true }],
-  ["typed words", {}],
-  ["a file", {}],
-  ["a card in the chat", { forkTask: true }],
-] as const)("picking only selects with %s", async (kind, more) => {
-  using _uploads = acceptUploads();
-  const name = `pick-selects-${kind.replaceAll(" ", "-")}`;
-  const thread = asking(name, ["Fee", "Venue"], [], { Fee: more });
+it("typing in the middle of a reply stays there", async () => {
+  const thread = asking("caret-stays", ["Fee"]);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
-  await using _app = await openThread(thread, {});
+  await using _app = await openThread(thread);
   await userEvent.click(row("Fee"));
   await expect.element(requestOpen("Fee")).toBeVisible();
-  if (kind === "typed words") await userEvent.keyboard("From May");
-  if (kind === "a file") {
-    await userEvent.click(editor);
-    await paste("fee.png");
-    await vi.waitFor(() => expect(showsFile("fee.png")).toBe(true));
-  }
-  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
+  await userEvent.click(editor);
+  await userEvent.keyboard("From on");
+  await userEvent.keyboard("{ArrowLeft>3/}");
+  await userEvent.keyboard(" May");
+  await expect.element(editor).toHaveTextContent("From May on");
+});
+
+/** How long upstream's panel waits before a pick moves on, which sends the last question. */
+const MOVE_ON_MS = 200;
+
+it("an answer can change until Send is pressed, and Undo brings it back", async () => {
+  const options = ["Fee yes", "Fee no"].map((label) => ({ label, description: "Go" }));
+  const thread = asking("pick-waits", ["Fee", "Venue"], [], { Fee: { options } });
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread);
+  const no = page.getByRole("button", { name: /^Fee no/ });
+  await userEvent.click(row("Fee"));
   await expect.element(requestOpen("Fee")).toBeVisible();
+  expect(await pickedDelays(option("Fee"))).not.toContain(MOVE_ON_MS);
+  await userEvent.click(option("Fee"));
+  await expect.element(option("Fee")).toHaveAttribute("aria-pressed", "false");
+  expect(await pickedDelays(no)).not.toContain(MOVE_ON_MS);
+  expect(pending()).toEqual([]);
+  await sendIt();
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  expect(pending()).toEqual(["answer Fee"]);
+  await settled();
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  await expect.element(no).toHaveAttribute("aria-pressed", "true");
   expect(pending()).toEqual([]);
 });
 
-it("a question rewritten while it is open waits for Send once its record is gone", async () => {
-  using _environment = installFakeEnvironment([asking("pick-rewritten", ["Fee", "Venue"])], {
-    acceptCommands: true,
-  });
-  await using _app = await openThread(asking("pick-rewritten", ["Fee", "Venue"]), {});
-  await userEvent.click(row("Fee"));
-  await expect.element(requestOpen("Fee")).toBeVisible();
-  updateFakeThread(
-    asking("pick-rewritten", ["Fee", "Venue"], [], {
-      Fee: { id: "Fee-2", forkRevision: 2, question: "Pay the Fee?", forkFacts: undefined },
-    }),
-  );
-  await expect.element(page.getByText("Pay the Fee?").first()).toBeVisible();
-  expect(await pickedDelays("Fee")).not.toContain(PICK_DELAY_MS);
-  expect(pending()).toEqual([]);
+it("a provider's own question waits for Send too", async () => {
+  const thread = withBlocking(asking("form-waits", ["Fee"]), "question");
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread, true);
+  const main = page.getByRole("button", { name: /^Now/ });
+  await expect.element(main).toBeVisible();
+  expect(await pickedDelays(main)).not.toContain(MOVE_ON_MS);
+  expect(sent()).toEqual([]);
+  await userEvent.click(page.getByRole("button", { name: /^Submit( answer)?$/ }));
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
 });
 
 it("a second press after an answer sends neither the next request's stored choice nor the message", async () => {
@@ -604,62 +574,6 @@ it("a second press after an answer sends neither the next request's stored choic
   expect(sent().filter(({ text }) => text?.includes("Not finished"))).toEqual([]);
 });
 
-/** The options of a request in the chat, which the composer does not have open. */
-const inChat = (topic: string) =>
-  page.getByRole("group", { name: `${topic}?` }).getByRole("button", { name: `${topic} yes` });
-const isOnComposer = (topic: string) =>
-  document
-    .querySelector("[data-fork-answer-panel]")
-    ?.querySelector('[aria-pressed="true"]')
-    ?.textContent?.startsWith(`${topic} yes`) === true;
-
-it("an option pressed in the chat is picked on the composer, and goes out only where that would", async () => {
-  const marked = { forkFacts: { confirm: true } };
-  const thread = asking("pick-in-chat", ["Fee", "Venue", "Crew", "Short"], [], {
-    Venue: marked,
-    Crew: { multiSelect: true },
-    Short: { ...marked, forkContext: "One line." },
-  });
-  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
-  await using _app = await openThread(thread, {});
-  // Nothing has to be opened first, however short a request is.
-  for (const topic of ["Fee", "Venue", "Crew", "Short"])
-    await expect.element(inChat(topic)).toBeInTheDocument();
-  await expect.element(page.getByText("One line.")).toBeInTheDocument();
-
-  for (const topic of ["Venue", "Crew", "Short"]) {
-    // Pressed again it is still picked, since nothing in the chat says that it was.
-    for (const _press of [1, 2]) {
-      await userEvent.click(inChat(topic));
-      await expect.element(requestOpen(topic)).toBeVisible();
-      await vi.waitFor(() => expect(isOnComposer(topic)).toBe(true));
-      await expect.element(inChat(topic)).not.toBeInTheDocument();
-      await userEvent.keyboard("{Escape}");
-      await expect.element(inChat(topic)).toBeVisible();
-    }
-  }
-
-  // Words typed for it stay, and hold it back.
-  await userEvent.click(row("Fee"));
-  await userEvent.keyboard("From May");
-  await userEvent.keyboard("{Escape}");
-  await userEvent.click(inChat("Fee"));
-  await vi.waitFor(() => expect(isOnComposer("Fee")).toBe(true));
-  await expect.element(editor).toHaveTextContent("From May");
-  await expect.element(page.getByText("Your words go out with Fee yes")).toBeVisible();
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}{Escape}");
-  expect(pending()).toEqual([]);
-
-  // The agent said that a pick is enough, and Undo brings it back like any other.
-  await userEvent.click(inChat("Fee"));
-  await vi.waitFor(() => expect(pending()).toEqual(["answer Fee"]));
-  await expect.element(inChat("Fee")).not.toBeInTheDocument();
-  await settled();
-  await userEvent.click(page.getByRole("button", { name: "Undo" }));
-  await expect.element(requestOpen("Fee")).toBeVisible();
-  expect(pending()).toEqual([]);
-});
-
 /** The thread once the agent did something with what the user wrote about the topic. */
 const answeredBack = (thread: ReturnType<typeof asking>, topic: string, words: string) =>
   ({
@@ -670,15 +584,18 @@ const answeredBack = (thread: ReturnType<typeof asking>, topic: string, words: s
             ...item,
             forkTalk: {
               id: item.requestId,
-              news: "replied",
-              messages: ["user", "bot"].map((from) => ({
-                id: `${from}-${words}`,
-                from,
-                text: from === "bot" ? words : "Send it from the other account",
-                at: "2026-01-01T00:00:00.000Z",
-                revision: 1,
-              })),
+              news: "changed",
+              messages: [
+                {
+                  id: `user-${words}`,
+                  from: "user",
+                  text: "Send it from the other account",
+                  at: "2026-01-01T00:00:00.000Z",
+                  revision: 1,
+                },
+              ],
             },
+            questions: [{ ...item.questions[0]!, id: `decision-${words}`, forkContext: words }],
           }
         : item,
     ),
@@ -714,7 +631,7 @@ it("a request opens when its agent answers, once for each answer, and takes no f
   using _later = installFakeEnvironment([answeredBack(later, "Venue", "Done.")], {
     acceptCommands: true,
   });
-  await using _app = await openThread(later);
+  await using _app = await openThread(later, true);
   await expect.element(requestOpen("Venue")).toBeVisible();
   await settled();
 });
@@ -742,7 +659,7 @@ it.each(["typed words", "a file", "another request", "a blocked run", "typing el
     if (busy === "a blocked run") {
       now = withBlocking(thread, "approval");
       updateFakeThread(now);
-      await expect.element(inChat("Venue")).toBeDisabled();
+      await expect.element(page.getByText("Deploy now?").first()).toBeVisible();
     }
     if (busy === "typing elsewhere") {
       document.body.append(field);
@@ -750,9 +667,150 @@ it.each(["typed words", "a file", "another request", "a blocked run", "typing el
       await userEvent.keyboard("a");
     }
     updateFakeThread(answeredBack(now, "Venue", "It is changed."));
-    await expect.element(page.getByText("It is changed.")).toBeInTheDocument();
     await expect.element(row("Venue").getByText("Replied")).toBeVisible();
     await expect.element(requestOpen("Venue")).not.toBeInTheDocument();
     if (busy === "typed words") await expect.element(editor).toHaveTextContent("Not finished");
+  },
+);
+
+/** The thread with its agent at work, or done with a turn of its own. */
+const withTurn = (
+  thread: ReturnType<typeof asking>,
+  status: "running" | "completed",
+  id = "next",
+) =>
+  ({
+    ...thread,
+    runs: [
+      ...thread.runs,
+      { ...thread.runs[0]!, id: `run-${id}`, ordinal: thread.runs[0]!.ordinal + 1, status },
+    ],
+  }) as unknown as typeof thread;
+
+it("a question opens when its agent is done, takes no focus or key, and stays closed once closed", async () => {
+  const name = "opens-itself";
+  const quiet = asking(name, ["Fee"], ["Fee"]);
+  using _environment = installFakeEnvironment([quiet], { acceptCommands: true });
+  await page.viewport(1440, 900);
+  const elsewhere = document.createElement("button");
+  let presses = 0;
+  elsewhere.addEventListener("click", () => (presses += 1));
+  document.body.append(elsewhere);
+  using _elsewhere = { [Symbol.dispose]: () => elsewhere.remove() };
+  const open = () => openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const asked = asking(name, ["Fee", "Venue"], ["Fee"]);
+  {
+    await using _app = await open();
+    await expect.element(page.getByText(`Answer 0 for ${name}.`)).toBeVisible();
+    elsewhere.focus();
+    updateFakeThread(withTurn(asked, "running"));
+    await expect.element(row("Venue")).toBeVisible();
+    await expect.element(requestOpen("Venue")).not.toBeInTheDocument();
+
+    updateFakeThread(withTurn(asked, "completed"));
+    await expect.element(requestOpen("Venue")).toBeVisible();
+    expect(document.activeElement).toBe(elsewhere);
+    // No click counts yet, on the card or anywhere else. A key still does what it does.
+    expect(isInboxSettling(window)).toBe(true);
+    (option("Venue").element() as HTMLElement).click();
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    elsewhere.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    await settled();
+    expect(presses).toBe(0);
+    await expect.element(option("Venue")).toHaveAttribute("aria-pressed", "false");
+  }
+  {
+    // Nobody closed it, so it is there again.
+    await using _app = await open();
+    await expect.element(requestOpen("Venue")).toBeVisible();
+    await settled();
+    await userEvent.click(page.getByRole("button", { name: "Fold request" }));
+    await expect.element(option("Venue")).not.toBeInTheDocument();
+    await userEvent.click(backToChat);
+  }
+  await using _app = await open();
+  await expect.element(row("Venue")).toBeVisible();
+  updateFakeThread(withTurn(asked, "running", "later"));
+  updateFakeThread(withTurn(asked, "completed", "later"));
+  await expect.element(requestOpen("Venue")).not.toBeInTheDocument();
+  // A link to it from another page is the user opening it.
+  const { id: requestId } = asked.runtimeRequests[1]!;
+  showInChat({ environmentId: ENVIRONMENT_ID, threadId: asked.id }, `item:${requestId}`);
+  await expect.element(requestOpen("Venue")).toBeVisible();
+  await userEvent.click(backToChat);
+  // Another question is not the one that was closed.
+  updateFakeThread(withTurn(asking(name, ["Fee", "Venue", "Crew"], ["Fee"]), "completed", "later"));
+  await expect.element(requestOpen("Crew")).toBeVisible();
+  await settled();
+});
+
+it.each(["Fold request", "Back to the chat"])(
+  "%s puts away every question the card could step to, and a new one still opens",
+  async (press) => {
+    const name = `away-${press.startsWith("Fold") ? "folded" : "closed"}`;
+    using _environment = installFakeEnvironment([asking(name, ["Fee", "Venue", "Crew"])], {
+      acceptCommands: true,
+    });
+    const open = () => openApp(`/${ENVIRONMENT_ID}/${name}`);
+    {
+      await using _app = await open();
+      await expect.element(requestOpen("Fee")).toBeVisible();
+      await settled();
+      await userEvent.click(page.getByRole("button", { name: press }));
+    }
+    await using _app = await open();
+    await expect.element(row("Crew")).toBeVisible();
+    const grown = asking(name, ["Fee", "Venue", "Crew", "Van"]);
+    updateFakeThread(withTurn(asking(name, ["Fee", "Venue", "Crew"]), "completed", "later"));
+    // The turn that ended would have opened one that is still waiting.
+    for (const topic of ["Fee", "Venue", "Crew"])
+      await expect.element(requestOpen(topic)).not.toBeInTheDocument();
+    updateFakeThread(withTurn(grown, "completed", "later"));
+    await expect.element(requestOpen("Van")).toBeVisible();
+    await settled();
+  },
+);
+
+it.each(["typed words", "a file", "another request", "a blocked run", "typing elsewhere"] as const)(
+  "a question does not open by itself with %s",
+  async (busy) => {
+    using _uploads = acceptUploads();
+    const name = `waits-${busy.replaceAll(" ", "-")}`;
+    const thread = asking(name, ["Fee"]);
+    using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+    await using _app = await openThread(thread);
+    let now = asking(name, ["Fee", "Venue"]);
+    const field = document.createElement("input");
+    using _field = { [Symbol.dispose]: () => field.remove() };
+    updateFakeThread(withTurn(now, "running"));
+    await expect.element(row("Venue")).toBeVisible();
+    if (busy === "typed words" || busy === "a file") await userEvent.click(editor);
+    if (busy === "typed words") await userEvent.keyboard("Not finished");
+    if (busy === "a file") {
+      await paste("plan.png");
+      await vi.waitFor(() => expect(showsFile("plan.png")).toBe(true));
+    }
+    if (busy === "another request") await userEvent.click(row("Fee"));
+    if (busy === "a blocked run") now = withBlocking(now, "approval");
+    if (busy === "typing elsewhere") {
+      document.body.append(field);
+      field.focus();
+      await userEvent.keyboard("a");
+    }
+    // What shows that the turn is over is in the same update.
+    const done = {
+      ...now.items[1]!,
+      id: "done",
+      messageId: "done",
+      text: "All done.",
+      ordinal: 20,
+    };
+    const over = { ...now, items: [...now.items, done] } as unknown as typeof now;
+    updateFakeThread(withTurn(over, "completed"));
+    await expect.element(page.getByText("All done.")).toBeInTheDocument();
+    await expect.element(requestOpen("Venue")).not.toBeInTheDocument();
+    if (busy === "typed words") await expect.element(editor).toHaveTextContent("Not finished");
+    if (busy === "another request") await expect.element(requestOpen("Fee")).toBeVisible();
   },
 );

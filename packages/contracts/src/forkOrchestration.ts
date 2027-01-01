@@ -32,6 +32,7 @@ import {
   ForkInboxSnooze,
   ForkInboxWork,
   ForkPreparedAction,
+  ForkShownRequest,
 } from "./forkInbox.ts";
 import { ForkInboxFacts, ForkInboxLanding } from "./forkInboxFacts.ts";
 import { ForkInboxTalkFields, ForkInboxTalkSend } from "./forkInboxTalk.ts";
@@ -47,6 +48,7 @@ export { forkHerePrompt, isForkHereCommand } from "./forkBots.ts";
 /** What the fork adds to a thread, stored and in the shells clients read. */
 export const BotThreadFields = {
   botId: Schema.optional(Schema.NullOr(Schema.String)),
+  botDeprioritized: Schema.optional(Schema.Boolean),
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)),
   botReply: Schema.optional(Schema.NullOr(ForkBotReply)),
   botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)),
@@ -57,6 +59,8 @@ export const BotThreadFields = {
   coOwnerBotThreadIds: Schema.optional(Schema.Array(ThreadId)),
   /** Shells carry it only while the title it names is the current one and no longer fits. */
   titleCheck: Schema.optional(Schema.NullOr(ForkTitleCheck)),
+  /** Requests of other threads on this one's card. Shells leave it out. */
+  forkShown: Schema.optional(Schema.Array(ForkShownRequest)),
 };
 
 /** Messages waiting for the bot's next run. Clients never see them. */
@@ -76,6 +80,8 @@ export const MessageFields = {
 export const AnswerFields = {
   forkRevision: Schema.optional(PositiveInt),
   forkOffer: Schema.optional(ForkOfferTimes),
+  /** The thread the user answered it in, where that is not the one that asked. */
+  forkAnsweredIn: Schema.optional(ThreadId),
 };
 
 export const QuestionFields = {
@@ -124,6 +130,12 @@ export const ClientCommands = [
     commandId: CommandId,
     threadId: ThreadId,
     botId: Schema.NullOr(ForkBotId),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.bot.deprioritized.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    deprioritized: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.bot.report"),

@@ -21,7 +21,7 @@ interface QuestionActions {
   readonly supportsAttachments: boolean;
   readonly sending?: ReadonlySet<string>;
   readonly conflict: unknown;
-  readonly onSelect: (request: PendingUserInput, questionId: string, value: string) => boolean;
+  readonly onSelect: (request: PendingUserInput, questionId: string, value: string) => void;
   readonly onDismiss: (requestId: RuntimeRequestId) => unknown;
   readonly onReply: (request: PendingUserInput) => void;
   readonly onAnswer: (request: PendingUserInput, task?: ForkTaskClick) => void;
@@ -77,7 +77,10 @@ export function QuestionBody({
         respondingRequestIds={[]}
         answers={activePendingDraftAnswers}
         questionIndex={activePendingProgress?.questionIndex ?? 0}
-        onToggleOption={(questionId, value) => questions.onSelect(request, questionId, value)}
+        onToggleOption={(questionId, value) => {
+          questions.onSelect(request, questionId, value);
+          return false;
+        }}
         onAdvance={() => {}}
         onDismiss={questions.onDismiss}
       />

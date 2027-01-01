@@ -36,6 +36,7 @@ describe("buildInboxEntryMenuItems", () => {
         snoozePresets: PRESETS,
         canTakeBack: false,
         canStartThread: true,
+        canShowIn: true,
         canDismiss: true,
       },
       thread: baseThread,
@@ -44,12 +45,14 @@ describe("buildInboxEntryMenuItems", () => {
     expect(items.map((item) => item.id)).toEqual([
       "snooze",
       "start-thread",
+      "show-in",
       "dismiss",
       "open-thread",
       "pin",
       "settle",
       "mark-unread",
       "bot:here",
+      "bot:deprioritize",
       "copy-thread",
       "copy",
     ]);
@@ -74,6 +77,7 @@ describe("buildInboxEntryMenuItems", () => {
         snoozePresets: PRESETS,
         canTakeBack: true,
         canStartThread: false,
+        canShowIn: false,
         canDismiss: true,
       },
       thread: {
@@ -118,6 +122,7 @@ describe("buildInboxEntryMenuItems", () => {
         snoozePresets: PRESETS,
         canTakeBack: false,
         canStartThread: true,
+        canShowIn: true,
         canDismiss: true,
       },
       thread: baseThread,
@@ -130,12 +135,14 @@ describe("buildInboxEntryMenuItems", () => {
       wake: true,
       snooze: true,
       "start-thread": true,
+      "show-in": true,
       dismiss: true,
       "open-thread": false,
       pin: true,
       settle: true,
       "mark-unread": false,
       "bot:here": true,
+      "bot:deprioritize": true,
       "copy-thread": false,
       copy: false,
     });
@@ -154,9 +161,22 @@ describe("buildInboxEntryMenuItems", () => {
       "settle",
       "mark-unread",
       "bot:here",
+      "bot:deprioritize",
       "copy-thread",
       "copy",
     ]);
     expect(items[0]?.separatorBefore).toBeUndefined();
+  });
+
+  it("offers Restore bot priority on a deprioritized bot thread", () => {
+    const items = buildInboxEntryMenuItems({
+      canOperate: true,
+      canTriage: true,
+      thread: { ...baseThread, isBotDeprioritized: true },
+    });
+
+    expect(items.find((item) => item.id === "bot:reprioritize")?.label).toBe(
+      "Restore bot priority",
+    );
   });
 });

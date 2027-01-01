@@ -1,4 +1,6 @@
+import type { ForkInboxGroupBy } from "./forkInboxFilter.ts";
 import {
+  forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
   type ForkInboxLine,
@@ -34,14 +36,60 @@ const updateLine = (update: ForkInboxUpdateEntry, beside?: true): ForkInboxStrea
   ...(beside ? { beside } : {}),
 });
 
+const groupLine = (key: string, count: number): ForkInboxStreamLine<never> => ({
+  type: "group",
+  id: `group:${key}`,
+  key,
+  count,
+});
+
+/**
+ * Each bot's updates under its own heading, after what it asks and before the threads it owns. Bots
+ * that only tell something follow those that wait for an answer. A heading counts its updates like
+ * its requests, so one with nothing but news never says 0.
+ */
+function streamByBot<T extends ForkInboxEntry>(
+  lines: readonly ForkInboxStreamLine<T>[],
+  updates: readonly ForkInboxUpdateEntry[],
+): readonly ForkInboxStreamLine<T>[] {
+  const news = new Map<string, ForkInboxUpdateEntry[]>();
+  for (const update of updates) {
+    const key = forkInboxBotKey(update);
+    news.set(key, [...(news.get(key) ?? []), update]);
+  }
+  const stream: ForkInboxStreamLine<T>[] = [];
+  let own: readonly ForkInboxUpdateEntry[] = [];
+  const end = () => {
+    stream.push(...own.map((update) => updateLine(update)));
+    own = [];
+  };
+  for (const line of lines) {
+    if (line.type !== "group") {
+      stream.push(line);
+      continue;
+    }
+    end();
+    if (!line.depth) {
+      own = news.get(line.key) ?? [];
+      news.delete(line.key);
+    }
+    stream.push(own.length ? { ...line, count: line.count + own.length } : line);
+  }
+  end();
+  for (const [key, rest] of news)
+    stream.push(groupLine(key, rest.length), ...rest.map((update) => updateLine(update)));
+  return stream;
+}
+
 /**
  * Puts updates between the lines of the requests: each one beside its request, and what is good to
- * know after what is due today. In any other arrangement nothing is due first, so it leads.
+ * know after what is due today. Grouped by bot it sits under its bot. In any other arrangement
+ * nothing is due first, so it leads, and without groups it has no heading either.
  */
 export function forkInboxStream<T extends ForkInboxEntry>(
   requests: readonly ForkInboxLine<T>[],
   placed: Pick<ForkInboxPlaced<T>, "today" | "goodToKnow" | "later">,
-  options: { readonly byDue: boolean },
+  options: { readonly group: ForkInboxGroupBy },
 ): readonly ForkInboxStreamLine<T>[] {
   const beside = new Map(
     [...placed.today, ...placed.later].map(({ entry, updates }: ForkInboxRequestLine<T>) => [
@@ -49,27 +97,26 @@ export function forkInboxStream<T extends ForkInboxEntry>(
       updates,
     ]),
   );
-  const good: readonly ForkInboxStreamLine<T>[] = placed.goodToKnow.length
-    ? [
-        {
-          type: "group",
-          id: `group:${FORK_GOOD_TO_KNOW}`,
-          key: FORK_GOOD_TO_KNOW,
-          count: placed.goodToKnow.length,
-        },
-        ...placed.goodToKnow.map((update) => updateLine(update)),
-      ]
-    : [];
-  const after = options.byDue
-    ? requests.findIndex((line) => line.type === "group" && line.key !== "today")
-    : 0;
-  const at = after < 0 ? requests.length : after;
   const withUpdates = (lines: readonly ForkInboxLine<T>[]) =>
     lines.flatMap((line): readonly ForkInboxStreamLine<T>[] =>
       line.type === "entry"
         ? [line, ...(beside.get(line.id) ?? []).map((update) => updateLine(update, true))]
         : [line],
     );
+  if (options.group === "bot") return streamByBot(withUpdates(requests), placed.goodToKnow);
+  const good: readonly ForkInboxStreamLine<T>[] = placed.goodToKnow.length
+    ? [
+        ...(options.group === "none"
+          ? []
+          : [groupLine(FORK_GOOD_TO_KNOW, placed.goodToKnow.length)]),
+        ...placed.goodToKnow.map((update) => updateLine(update)),
+      ]
+    : [];
+  const after =
+    options.group === "priority"
+      ? requests.findIndex((line) => line.type === "group" && line.key !== "today")
+      : 0;
+  const at = after < 0 ? requests.length : after;
   return [...withUpdates(requests.slice(0, at)), ...good, ...withUpdates(requests.slice(at))];
 }
 

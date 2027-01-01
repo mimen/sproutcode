@@ -123,7 +123,7 @@ export const ForkInboxItemResult = Schema.Struct({
   context: Schema.optional(Schema.Array(Schema.String)),
   /** The run a waiting item is with. */
   talkRun: Schema.optional(ForkInboxTalkRun),
-  /** This server keeps the exchange. Without it, typing answers the question, as it always did. */
+  /** Typing goes to the bot and leaves it open. Without this, typing answers the question, as it always did. */
   talks: Schema.optional(Schema.Literal(true)),
   /** A question's title as the list words it, for one that is no longer in the list. */
   title: Schema.optional(TrimmedNonEmptyString),

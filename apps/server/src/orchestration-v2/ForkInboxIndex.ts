@@ -40,6 +40,7 @@ import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
 import { MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   OrchestrationV2RunJson,
+  type OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
@@ -59,7 +60,7 @@ import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
-import { talkRunOf } from "./ForkInboxTalk.ts";
+import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
@@ -536,9 +537,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       Effect.tapError((cause) => Effect.logWarning("inbox: update content unread", { cause })),
       Effect.orElseSucceed(() => new Map<string, ForkUpdateContent>()),
     );
+    const answered = withSavedAnswer(update.talk, contents.get(update.id)?.body);
     return {
       ...row,
       ...contents.get(update.id),
+      ...(answered ? { body: answered } : {}),
       ...(earlier.length
         ? {
             earlier: earlier.map((entry) => {
@@ -548,6 +551,20 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           }
         : {}),
     } satisfies ForkOpenedUpdate;
+  });
+
+  /** A draft that was replaced reads as the one that took its place, so whoever shows it follows it. */
+  const newestDraft = Effect.fn("ForkInboxIndex.newestDraft")(function* (
+    found: OrchestrationV2TurnItem,
+  ) {
+    if (found.type !== "comma_draft" || found.draftStatus !== "superseded") return found;
+    const [next] = yield* sql<{ readonly payload: string }>`
+      SELECT payload_json AS payload FROM orchestration_v2_projection_turn_items
+      WHERE thread_id = ${found.threadId} AND type = 'comma_draft' AND ordinal > ${found.ordinal}
+        AND json_extract(payload_json, '$.conversationId') = ${found.conversationId}
+        AND json_extract(payload_json, '$.draftStatus') <> 'superseded'
+      ORDER BY ordinal LIMIT 1`;
+    return next ? yield* decodeItem(next.payload) : found;
   });
 
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
@@ -601,7 +618,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         AND (i.turn_item_id = ${key} OR r.runtime_request_id = ${key})
       LIMIT 1`;
     if (row) {
-      const found = yield* decodeItem(row.payload);
+      const found = yield* decodeItem(row.payload).pipe(Effect.flatMap(newestDraft));
       const responseCapability =
         row.capability === "live" || row.capability === "message"
           ? row.capability
@@ -667,7 +684,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
         JOIN orchestration_v2_projection_turn_items i
-          ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
+          -- The plus leaves the index on threads alone, so SQLite finds the item by its node. By thread
+          -- it read the JSON of every question in the thread, for each closed request.
+          ON +i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
         WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${keptThread}
           AND json_extract(i.payload_json, '$.completedAt') IS NOT NULL
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,

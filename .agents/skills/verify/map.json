@@ -35,6 +35,22 @@
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+5"]
     },
+    "tasks": {
+      "what": "A bot hands the user a task, the user finishes it, and the bot hears of it",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/tasks.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+15"]
+    },
+    "task-times": {
+      "what": "The scheduler suggests times for tasks, the user picks one on their week, and the scheduler is asked to book it",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/task-times.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+17"]
+    },
     "secure-cards": {
       "what": "A secure card outlives its turn, a message and a restart, and its answer wakes the agent",
       "cmd": [
@@ -66,6 +82,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+7"]
+    },
+    "inbox-shown": {
+      "what": "A thread shows another thread's request, and the answer goes to the thread that asked",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/inbox-shown.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+6"]
     }
   }
 }

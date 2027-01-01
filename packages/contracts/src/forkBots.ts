@@ -16,7 +16,6 @@ import {
   ForkBotItemDue,
   ForkBotItemId,
   ForkBotReportedDue,
-  ForkInboxConfirmField,
   ForkInboxFactFields,
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
@@ -295,12 +294,10 @@ const DUE_SOON_MS = 48 * 60 * 60 * 1_000;
 export function forkBotItemDueMs(due: string): number {
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
   if (!dateOnly) return Date.parse(due);
-  return DateTime.toEpochMillis(
-    DateTime.makeZonedUnsafe(`${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}T23:59:59.999`, {
-      timeZone: DateTime.zoneMakeLocal(),
-      adjustForTimeZone: true,
-    }),
-  );
+  const [, year, month, day] = dateOnly.map(Number);
+  // The iPhone's JavaScript engine gives Effect's named zones the wrong offset. Its dates are right.
+  // oxlint-disable-next-line effecttsgo/global-date -- the device's own calendar day
+  return new Date(year!, month! - 1, day, 23, 59, 59, 999).getTime();
 }
 
 export const ForkTaskCommitment = Schema.Struct({
@@ -355,7 +352,6 @@ const ForkBotDecideItem = Schema.Struct({
   summary: ForkBotItemSummary,
   due: Schema.optional(ForkBotReportedDue),
   ...ForkInboxRequestFactFields,
-  ...ForkInboxConfirmField,
   ...ForkBotDecideFields,
   question: ForkBotDecideFields.question.annotateKey({
     messageMissingKey: "A `decide` needs `question`: the full question the user answers.",

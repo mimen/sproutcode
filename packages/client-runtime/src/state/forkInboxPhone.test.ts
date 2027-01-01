@@ -1,0 +1,228 @@
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { mSource } from "gt-i18n";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+
+import { forkInboxReturned } from "./forkInboxAtoms.ts";
+import { commaDraftEdit, commaDraftEdits, commaDraftFields } from "./forkBots.ts";
+import { createForkInboxPhone } from "./forkInboxPhone.ts";
+import { forkInboxEntryId } from "./forkInboxList.ts";
+import type { ThreadPendingUserInput } from "./threadRequests.ts";
+
+const environmentId = EnvironmentId.make("environment-a");
+const ref = { environmentId, threadId: ThreadId.make("thread-a") };
+const request: ThreadPendingUserInput = {
+  requestId: RuntimeRequestId.make("q"),
+  createdAt: "2027-01-01T12:00:00.000Z",
+  questions: [
+    { id: "q-1", header: "Date", question: "Which date?", options: [], multiSelect: false },
+  ],
+  responseMode: "message",
+  responseCapability: "message",
+  dismissible: true,
+};
+const answer = { answers: { "q-1": "Friday" } };
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+/** One phone, whose app can be closed by the system and started again. */
+function device(entries: readonly object[] = []) {
+  let disk: string | null = null;
+  const sent: { readonly name: string; readonly input: unknown }[] = [];
+  const refusals: string[] = [];
+  const start = async (connected = true) => {
+    const registry = AtomRegistry.make();
+    const machinesAtom = Atom.make([
+      { environmentId, connectionState: connected ? "connected" : "offline" },
+    ]).pipe(Atom.keepAlive);
+    let isRunning = true;
+    const command = (name: string) => async (value: { readonly input: unknown }) => {
+      sent.push({ name, input: value.input });
+      const refusal = refusals.shift();
+      return refusal
+        ? AsyncResult.failure(Cause.fail(new Error(refusal)))
+        : AsyncResult.success({});
+    };
+    const phone = createForkInboxPhone({
+      registry,
+      list: {
+        inboxAtom: Atom.make({ entries, updates: [], briefings: [] }).pipe(Atom.keepAlive),
+        refresh: async () => true,
+        readItem: async () => null,
+      } as never,
+      machinesAtom: machinesAtom as never,
+      commands: {
+        respond: command("respond"),
+        dismiss: command("dismiss"),
+        startTurn: command("startTurn"),
+        readThread: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
+        newId: (() => {
+          let ids = 0;
+          return () => `id-${++ids}`;
+        })(),
+        messages: mSource,
+      } as never,
+      read: async () => disk,
+      write: async (saved) => {
+        if (isRunning) disk = saved;
+      },
+    });
+    let onState = (_state: string) => {};
+    const stop = phone.install((listener) => {
+      onState = listener;
+      return () => {};
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const state = () => registry.get(phone.session.stateAtom);
+    return {
+      phone,
+      registry,
+      state,
+      answers: () => phone.answersInThread(state(), ref),
+      connect: () => registry.set(machinesAtom, [{ environmentId, connectionState: "connected" }]),
+      /** The system closes it from the background. */
+      quit: async () => {
+        onState("background");
+        await vi.advanceTimersByTimeAsync(0);
+        isRunning = false;
+        stop();
+      },
+    };
+  };
+  return { start, sent, refusals };
+}
+
+it("keeps a refused reply when the app quits, and sends it again only when asked", async () => {
+  const { start, sent, refusals } = device();
+  const first = await start();
+  refusals.push("Not allowed.");
+  const entry = { ...ref, key: "draft", version: "1", title: "Reply to Erin" };
+  first.phone.actions.say(
+    entry,
+    { type: "comma_draft", id: "draft", text: "Hi" } as never,
+    "Shorter",
+    {
+      text: "Shorter",
+      attachments: [],
+    },
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.state().outgoing).toMatchObject([{ phase: "failed", text: "Shorter" }]);
+  expect(forkInboxReturned(first.state(), entry)).toBe("unsent");
+  await first.quit();
+
+  const second = await start();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sent).toHaveLength(1);
+  const [back] = second.state().outgoing;
+  expect(back).toMatchObject({ phase: "failed", text: "Shorter", editable: true });
+  // The list says so too, for whoever does not open it.
+  expect(forkInboxReturned(second.state(), entry)).toBe("unsent");
+  expect(forkInboxReturned(second.state(), { ...entry, key: "other" })).toBeNull();
+  second.phone.session.retry(back!.id);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toHaveLength(2);
+  await second.quit();
+  expect((await start()).state().outgoing).toEqual([]);
+});
+
+it("says in plain words that an agent's model is off, without the ids the server names", async () => {
+  const { start, refusals } = device();
+  const { phone, state } = await start();
+  refusals.push('Provider instance "codex_2" is disabled for project 0cb9df79-1f0e.');
+  phone.actions.say(
+    { ...ref, key: "draft", version: "1", title: "Reply to Erin" },
+    { type: "comma_draft", id: "draft", text: "Hi" } as never,
+    "Shorter",
+    { text: "Shorter", attachments: [] },
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state().outgoing[0]?.error).toBe(
+    "This agent's model is turned off for its project. Turn it on, then try again.",
+  );
+});
+
+it("sends an answer given in a thread once, though the app quit without a connection", async () => {
+  const { start, sent } = device();
+  const first = await start(false);
+  first.phone.answerInThread(ref, request, answer);
+  expect(first.answers().isDone("q")).toBe(true);
+  await first.quit();
+  expect(sent).toEqual([]);
+
+  const second = await start(false);
+  expect(second.answers().isDone("q")).toBe(true);
+  expect(second.answers().isHeld("q")).toBe(true);
+  second.connect();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sent).toMatchObject([{ name: "respond", input: { requestId: "q", ...answer } }]);
+});
+
+it("undoes an answer in its thread, and says there why one was refused", async () => {
+  const { start, sent, refusals } = device();
+  const { phone, answers } = await start();
+  phone.answerInThread(ref, request, answer);
+  // Null keeps the thread on screen rather than opening the question's Inbox page.
+  expect(phone.undo()).toBeNull();
+  expect(answers().isDone("q")).toBe(false);
+  expect(answers().returnedOf([request])).toBe("q");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(sent).toEqual([]);
+
+  refusals.push("The question changed.");
+  phone.dismissInThread(ref, request);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(sent).toMatchObject([{ name: "dismiss", input: { requestId: "q" } }]);
+  expect(answers().isDone("q")).toBe(false);
+  expect(answers().errorOf(request)).toBe("The question changed.");
+});
+
+it("knows a bot's reported item by the version its list gives it", async () => {
+  const listed = { ...ref, key: "q", version: "reported-1", title: "Which date?" };
+  for (const reported of [true, undefined]) {
+    const { start, refusals } = device([{ ...listed, reported }]);
+    const { phone, state, answers } = await start();
+    phone.answerInThread(ref, request, answer);
+    const [closed] = state().closed;
+    // A question of the thread's own has the version it shows, since the list can be behind.
+    expect(closed?.endsWith("\nreported-1")).toBe(reported === true);
+    phone.undo();
+    expect(answers().returnedOf([request])).toBe("q");
+    refusals.push("Not allowed.");
+    phone.answerInThread(ref, request, answer);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(answers().errorOf(request)).toBe("Not allowed.");
+  }
+});
+
+it("goes back to a draft with the edit still in it when its send is undone", async () => {
+  const entry = { ...ref, key: "draft", version: "1", title: "Reply to Erin" };
+  const next = { ...ref, key: "other", version: "1", title: "Tell Maya" };
+  const { start, sent } = device([next, entry]);
+  const { phone, registry } = await start();
+  const item = {
+    ...ref,
+    type: "comma_draft",
+    id: "draft",
+    draftId: "d",
+    draftUpdatedAt: 1,
+    recipientAddress: "erin@example.invalid",
+    text: "March 20 is open.",
+  } as never;
+  const edits = commaDraftEdits(environmentId, item);
+  const text = "March 20 is open. Any time is fine.";
+  // The card holds the edit, and leaves the screen when Send opens the next item.
+  const close = registry.mount(edits);
+  registry.set(edits, commaDraftEdit(item, { text }, null));
+  phone.actions.sendDraft(entry as never, item, { type: "send", text, seenMovedAt: null });
+  close();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(phone.undo()).toBe(forkInboxEntryId(entry as never));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toEqual([]);
+  expect(commaDraftFields(item, registry.get(edits)).text).toBe(text);
+});

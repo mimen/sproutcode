@@ -1,16 +1,21 @@
 import { assert, it } from "@effect/vitest";
 import type { ForkBotItem, ForkBotReport } from "@t3tools/contracts/forkBots";
 import type { ForkBriefing } from "@t3tools/contracts/forkBriefings";
-import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
+import { type ForkInboxAct, forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { makeForkBotQueue } from "./ForkBotQueue.ts";
 import { findForkBriefingRender } from "./ForkBriefings.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
+import { returnInboxTalk } from "./ForkInboxTalk.ts";
+import * as ForkInboxTalkReactor from "./ForkInboxTalkReactor.ts";
+import * as Orchestrator from "./Orchestrator.ts";
 
 const AT = "2026-12-03T10:00:00.000Z";
 const item = (id: string, more: Partial<ForkBotItem> = {}): ForkBotItem => ({
@@ -458,4 +463,142 @@ it.effect(
         link("sec:cancelled"),
       ]);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("opens the draft that took a replaced one's place, and no later one", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = ThreadId.make("travel");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (${threadId}, 'project-1', 'Band travel', 'codex', 'full-access', 'default', ${AT},
+        ${AT}, '{}')`;
+    const key = (ordinal: number) => `comma-draft:travel:${ordinal}`;
+    const draft = (ordinal: number, draftStatus: string, conversationId = "erin") =>
+      sql`INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+        ) VALUES (${key(ordinal)}, ${threadId}, 'node:draft', ${ordinal}, 'comma_draft',
+          'completed', ${AT}, ${JSON.stringify({
+            id: key(ordinal),
+            threadId,
+            runId: null,
+            nodeId: "node:draft",
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal,
+            status: "completed",
+            title: null,
+            startedAt: AT,
+            completedAt: AT,
+            updatedAt: AT,
+            type: "comma_draft",
+            conversationId,
+            draftId: String(ordinal),
+            draftUpdatedAt: 1,
+            platform: "gmail",
+            recipientName: "Erin",
+            recipientAddress: "erin@example.com",
+            text: "Hi",
+            attachments: [],
+            url: "https://comma.example/c",
+            draftStatus,
+          })})`;
+    yield* draft(1, "superseded");
+    yield* draft(2, "open", "someone-else");
+    yield* draft(3, "superseded");
+    yield* draft(4, "sent");
+    yield* draft(5, "open");
+    const index = yield* makeForkInboxIndex;
+    const opened = (ordinal: number) =>
+      Effect.map(index.item({ threadId, key: key(ordinal) }), ({ item: found }) => found?.id);
+    assert.equal(yield* opened(1), key(4));
+    assert.equal(yield* opened(4), key(4));
+    assert.equal(yield* opened(5), key(5));
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("opens an item's own text with an answer that was only kept beside it", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = ThreadId.make("bookings");
+    const said = (from: string, text: string) => ({ id: text, from, text, at: AT, revision: 1 });
+    const words = said("user", "why October?");
+    const talk = {
+      id: "talk",
+      messages: [said("bot", "Older."), words, said("bot", "It is full.")],
+    };
+    const update = { id: "u1", text: "The tour is booked", at: AT, story: "tour", talk };
+    const report = { asks: 0, status: "", due: false, reportedAt: AT, updates: [update] };
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (${threadId}, 'project-1', 'Bookings', 'codex', 'full-access', 'default', ${AT},
+        ${AT}, ${JSON.stringify({ botId: "bookings", botReport: report })})`;
+    const draft = (id: string, draftStatus: string, messages = talk.messages) => ({
+      id,
+      threadId,
+      type: "comma_draft",
+      draftStatus,
+      forkContext: "He asked about March.",
+      forkTalk: { ...talk, messages },
+    });
+    const open = draft("comma-draft:open", "open");
+    for (const item of [
+      open,
+      draft("comma-draft:sent", "sent"),
+      draft("comma-draft:unanswered", "open", [words]),
+    ])
+      yield* sql`INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, ordinal, type, status, updated_at, payload_json
+        ) VALUES (${item.id}, ${threadId}, 1, 'comma_draft', 'completed', ${AT},
+          ${JSON.stringify(item)})`;
+
+    // At the first start, it is brought back as an item is whose bot was at work.
+    const returned: string[] = [];
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const reactor = yield* ForkInboxTalkReactor.ForkInboxTalkReactor;
+        yield* reactor.start();
+        yield* Effect.yieldNow;
+        yield* reactor.drain;
+      }).pipe(
+        Effect.provide(
+          ForkInboxTalkReactor.layer.pipe(
+            Layer.provide(
+              Layer.succeed(Orchestrator.OrchestratorV2, {
+                streamDomainEvents: Stream.never,
+                dispatch: ((command: ForkInboxAct) =>
+                  Effect.sync(() => {
+                    if (command.change.type === "return") returned.push(command.change.requestId);
+                  })) as never,
+              } as never),
+            ),
+          ),
+        ),
+      ),
+    );
+    assert.deepEqual(returned.toSorted(), ["comma-draft:open", "comma-draft:sent"]);
+
+    const back = (item: object) =>
+      returnInboxTalk(threadId, RuntimeRequestId.make("comma-draft:open"), {
+        getTurnItem: () => Effect.succeed(item),
+      } as never);
+    const [event] = yield* back(open);
+    assert.deepInclude(event!.payload, {
+      forkContext: "It is full.\n\nHe asked about March.",
+      forkTalk: { id: "talk", messages: [words] },
+    });
+    // Once is enough, and a closed one keeps its text.
+    assert.lengthOf(yield* back(event!.payload), 0);
+    assert.lengthOf(yield* back(draft("comma-draft:sent", "sent")), 0);
+
+    const index = yield* makeForkInboxIndex;
+    const opened = yield* index.item({ threadId, key: "update:tour" });
+    assert.equal(opened.update?.body, "It is full.");
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

@@ -564,7 +564,7 @@ describe("remote thread lifecycle commands", () => {
     }),
   );
 
-  it.effect.each(["resume"])("shows restored placement after %s", (when) =>
+  it.effect("shows restored placement after resume", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const h = yield* makeHarness();
@@ -579,13 +579,12 @@ describe("remote thread lifecycle commands", () => {
         );
         const request = yield* Queue.take(h.requests);
         expect(h.registry.get(h.visibleAtom)?.threads[0]?.settledOverride).toBe("settled");
-        if (when === "late") h.registry.set(source, SNAPSHOT);
+
         yield* Deferred.succeed(request.reply, { sequence: 11 });
         yield* Fiber.join(settle);
 
         h.registry.set(h.statusAtom(ENVIRONMENT_ID), "synchronizing");
-        if (when !== "resume") h.registry.set(source, SNAPSHOT);
-        else h.registry.set(h.history(ENVIRONMENT_ID), { synchronizedSession: {} as RpcSession });
+        h.registry.set(h.history(ENVIRONMENT_ID), { synchronizedSession: {} as RpcSession });
         h.registry.set(h.statusAtom(ENVIRONMENT_ID), "live");
 
         // The queue drops the rewound update once it reads the shell change.
@@ -599,17 +598,27 @@ describe("remote thread lifecycle commands", () => {
   );
 
   // fork: bots
-  it.effect.each(["setBot", "editOwner"] as const)(
+  it.effect.each(["setBot", "setBotDeprioritized", "editOwner"] as const)(
     "drops %s after the history was rewound",
     (name) =>
       Effect.gen(function* () {
         const h = yield* makeHarness();
         const source = h.snapshotAtom(ENVIRONMENT_ID);
-        const rewound = { ...SNAPSHOT, snapshotSequence: 10 };
+        const rewound = {
+          ...SNAPSHOT,
+          snapshotSequence: 10,
+          threads:
+            name === "setBotDeprioritized"
+              ? SNAPSHOT.threads.map((thread) =>
+                  thread.id === THREAD_ID ? { ...thread, botId: "chief-of-staff" } : thread,
+                )
+              : SNAPSHOT.threads,
+        };
         h.registry.set(source, rewound);
         const input = {
           threadId: THREAD_ID,
           botId: "chief-of-staff",
+          deprioritized: true,
           change: "add" as const,
           ownerBotThreadId: ThreadId.make("thread:bot"),
         };

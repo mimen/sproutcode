@@ -1,5 +1,6 @@
 // fork: comma-drafts. Places agent drafts in Comma (the user's messaging app) and runs the inline
-// card's edits, sends, and discards against Comma's draft API. Only the user's card sends.
+// card's edits, sends, and discards against Comma's draft API. Only the user's card sends, or their
+// typed go-ahead about it (draftGoAhead.ts).
 import {
   CommandId,
   MessageId,
@@ -40,6 +41,12 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
+import {
+  answeredIn,
+  isUnread,
+  readTalkRun,
+  settlingWords,
+} from "../orchestration-v2/ForkInboxTalk.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
@@ -56,6 +63,7 @@ import {
   movedOf,
   statusRequest,
 } from "./commaDraftStatus.ts";
+import { goAheadCard, readGoAhead } from "./draftGoAhead.ts";
 
 type CardFields = Pick<
   CommaDraftItem,
@@ -84,6 +92,7 @@ type CardFields = Pick<
   | "failureTold"
   | "refusedAt"
   | "wakeOnSend"
+  | "goAhead"
 >;
 type CardTarget = { readonly threadId: ThreadId; readonly runId: RunId; readonly nodeId: NodeId };
 type SendAction = Extract<ForkCommaDraftAction, { readonly type: "send" }>;
@@ -123,7 +132,23 @@ export interface PrepareDraftResult {
   readonly recipient: string;
   readonly platform: ForkCommaDraftPlatform;
   /** Whether the user sees a card for it in their thread; otherwise it waits in Comma Drafts. */
+  /** The card it is on now. Every rewrite makes a new one. */
+  readonly requestId?: string;
   readonly card: boolean;
+}
+
+export interface GoAheadInput {
+  readonly threadId: ThreadId;
+  /** The run that asks, which must be the one that has the user's words. */
+  readonly runId: RunId;
+  /** The card, or an earlier one it replaced. */
+  readonly requestId: string;
+}
+
+export interface GoAheadResult extends ForkCommaDraftActResult {
+  readonly requestId: TurnItemId;
+  readonly recipient: string;
+  readonly text: string;
 }
 
 interface SyncScope {
@@ -148,6 +173,10 @@ export class CommaDrafts extends Context.Service<
     readonly act: (
       input: ForkCommaDraftActInput,
     ) => Effect.Effect<ForkCommaDraftActResult, ForkCommaDraftError>;
+    /** Sends a draft on what the user typed about it, once, as they saw it or as they asked. */
+    readonly sendOnGoAhead: (
+      input: GoAheadInput,
+    ) => Effect.Effect<GoAheadResult, ForkCommaDraftError>;
     /** Brings cards up to date with Comma: one thread's, one card, or all of them. Never fails. */
     readonly sync: (only: SyncScope | undefined) => Effect.Effect<void>;
     /** Syncs once now and then every two minutes. */
@@ -511,8 +540,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         const target = caller.threadId === undefined ? undefined : yield* cardRun(caller.threadId);
         // Comma keeps one agent draft per conversation, so this one replaced any card's, in any thread.
         yield* replaceOpenCards(prepared.conversationId);
+        const cardId = TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`);
         if (target !== undefined) {
-          yield* record(target, TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`), {
+          yield* record(target, cardId, {
             ...cardFields(prepared, input.text, appOrigin, "open"),
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
@@ -525,6 +555,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           recipient: prepared.recipient.name,
           platform: prepared.platform,
           card: target !== undefined,
+          ...(target === undefined ? {} : { requestId: cardId }),
         };
       }),
     );
@@ -682,7 +713,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       id: `comma-draft-sent${attemptId(delivery)}`,
       wake: item.wakeOnSend === true,
       steer: item.wakeOnSend !== true,
-      text: `[T3 Code: the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
+      text: `[T3 Code: ${item.goAhead && !item.goAhead.pressed ? `${draftTo(item)}, conversation ${item.conversationId}, went out on what the user typed` : `the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card`}${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
     });
 
   const tellFailure = (item: CommaDraftItem, delivery: ForkCommaDraftDelivery, outcome: string) =>
@@ -1004,13 +1035,16 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     target: CardTarget,
     item: CommaDraftItem,
     action: SendAction,
+    by: "button" | "words" = "button",
   ) {
     const edited =
       action.text !== item.text ||
       (action.subject !== undefined && action.subject !== item.subject);
     const base: CardFields = { ...cardOf(item), ...(edited ? { kept: "edited" } : {}) };
+    const pressed = by === "button" && item.goAhead !== undefined;
     const next: CardFields = {
       ...base,
+      ...(pressed ? { goAhead: { ...item.goAhead!, pressed: true } } : {}),
       text: action.text,
       ...(action.subject === undefined ? {} : { subject: action.subject }),
     };
@@ -1103,7 +1137,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     ).pipe(
       // Comma may have taken it before the answer got lost. Keep these words, so the card shows what went out.
       Effect.tapError(() =>
-        (edited ? record(target, item.id, next) : Effect.void).pipe(
+        (edited || pressed ? record(target, item.id, next) : Effect.void).pipe(
           Effect.andThen(followSend(item)),
           Effect.ignore,
         ),
@@ -1154,11 +1188,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     return yield* acting.withPermit(
       Effect.gen(function* () {
         const cards = yield* loadCards(input.threadId);
-        const item = cards.find((candidate) => candidate.id === input.turnItemId);
-        const target = item === undefined ? undefined : targetOf(item);
-        if (item === undefined || target === undefined) {
+        const card = cards.find((candidate) => candidate.id === input.turnItemId);
+        const target = card === undefined ? undefined : targetOf(card);
+        if (card === undefined || target === undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_found" });
         }
+        const item = { ...card, ...answeredIn(card.threadId, input.forkAnsweredIn) };
         const { action, expected } = input;
         // A restore reuses the turn item. Recheck the displayed draft under the action lock.
         if (expected?.draftId !== item.draftId || expected.draftUpdatedAt !== item.draftUpdatedAt) {
@@ -1213,6 +1248,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
             ...(item.subject === undefined ? {} : { subject: item.subject }),
             ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
+            ...(item.goAhead ? { goAhead: item.goAhead } : {}),
           });
           return { outcome: "restored" as const };
         }
@@ -1292,10 +1328,63 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     );
   });
 
+  const sendOnGoAhead = Effect.fn("CommaDrafts.sendOnGoAhead")(function* (input: GoAheadInput) {
+    const { threadId, runId } = input;
+    const stored = <A, E>(read: Effect.Effect<A, E>) =>
+      read.pipe(Effect.mapError((cause) => failed(String(cause))));
+    return yield* acting.withPermit(
+      Effect.gen(function* () {
+        const cards = yield* loadCards(threadId);
+        const card = goAheadCard(cards, input.requestId);
+        const target = card && targetOf(card);
+        const said = card && settlingWords(card);
+        const messageId = said && MessageId.make(said.id);
+        const message =
+          messageId &&
+          (yield* stored(
+            threads.getThreadRecords(threadId, ["messages"], { messageIds: [messageId] }),
+          )).messages.find(({ id }) => id === messageId);
+        const run = message && (yield* stored(readTalkRun(threadId, message, threads)));
+        const read =
+          run !== undefined && !(yield* stored(isUnread(threadId, run, message!.id, threads)));
+        const goAhead = readGoAhead({
+          cards,
+          card,
+          message,
+          runId,
+          wordsRunId: read ? run.id : undefined,
+          nowMs: yield* nowMillis,
+        });
+        if ("refused" in goAhead || card === undefined || target === undefined) {
+          return yield* new ForkCommaDraftError({
+            reason: "not_told",
+            ...("refused" in goAhead ? { detail: goAhead.refused } : {}),
+          });
+        }
+        const { words, text, subject } = goAhead;
+        const claimed: CommaDraftItem = {
+          ...card,
+          goAhead: { messageId: MessageId.make(words.id) },
+        };
+        // Before Comma hears of it: a crash from here on leaves the words spent, never sent twice.
+        yield* record(target, card.id, cardOf(claimed));
+        const action: SendAction = {
+          type: "send",
+          text,
+          ...(subject === undefined ? {} : { subject }),
+          // The words do not say that the user saw a newer message, so any stops the send.
+          seenMovedAt: null,
+        };
+        const result = yield* send(target, claimed, action, "words");
+        return { ...result, requestId: card.id, recipient: card.recipientName, text };
+      }),
+    );
+  });
+
   const start = () =>
     forkParked(sync(undefined).pipe(Effect.andThen(Effect.sleep("2 minutes")), Effect.forever));
 
-  return CommaDrafts.of({ prepare, register, history, act, sync, start });
+  return CommaDrafts.of({ prepare, register, history, act, sendOnGoAhead, sync, start });
 });
 
 const sendBody = (item: CommaDraftItem, next: CardFields) => ({
@@ -1334,6 +1423,8 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.failureTold === undefined ? {} : { failureTold: item.failureTold }),
     ...(item.refusedAt === undefined ? {} : { refusedAt: item.refusedAt }),
     ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
+    ...(item.goAhead === undefined ? {} : { goAhead: item.goAhead }),
+    ...(item.forkAnsweredIn === undefined ? {} : { forkAnsweredIn: item.forkAnsweredIn }),
   };
 }
 

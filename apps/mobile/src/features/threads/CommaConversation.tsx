@@ -1,88 +1,107 @@
 // fork: comma-drafts
-import { msg, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { firstName, isPerson } from "@t3tools/client-runtime/state/fork-draft-people";
+import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
+import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
 import { useIsFocused } from "@react-navigation/native";
-import { useKeyboardState } from "react-native-keyboard-controller";
-import { useAppActive } from "../../lib/appState";
-import { usePaneRole } from "../../components/ui/Pane";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { usePaneRole } from "../../components/ui/Pane";
+import { useAppActive } from "../../lib/appState";
+import { cn } from "../../lib/cn";
+import { useNowMinuteMs } from "../../lib/clock";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
+import { DraftFiles, Face } from "./CommaDraftWindow";
 import { useCommaConversation, type ConversationProps } from "./useCommaConversation";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 
+const MAX_HEIGHT = 240;
+
+/** The message being answered lies behind the reply, as the sheet under it, and opens upward. */
 export function CommaConversation(props: ConversationProps) {
-  const m = useMessages();
-  const formatTime = useMessageTimeFormatter();
-  const { height } = useWindowDimensions();
-  const [expanded, setExpanded] = useState(false);
-  const keyboardHeight = useKeyboardState((keyboard) => keyboard.height);
+  const gt = useGT();
   const focused = useIsFocused();
   const sidebar = usePaneRole() === "sidebar";
   const active = useAppActive();
+  const [open, setOpen] = useState(props.item.platform !== "gmail");
   const history = useCommaConversation(
     props,
     active && (focused || sidebar),
     appAtomRegistry,
     serverEnvironment,
   );
-  if (!history.allowed) return null;
-  const chat = props.item.platform !== "gmail";
-  const moreLabel = history.loading
-    ? m(msg("Loading…"))
-    : history.failed
-      ? m(msg("Retry"))
-      : m(msg("Older messages"));
+  const { messages, loading, failed, hasOlder } = history;
+  const latest = messages.find(({ isFromMe }) => !isFromMe) ?? messages[0];
+  if (!history.allowed || (!latest && !loading && !failed && !hasOlder)) return null;
   return (
-    <View className="gap-1">
-      <View className="flex-row items-center gap-4">
-        <Text className="flex-1 font-t3-medium text-sm text-foreground" numberOfLines={1}>
-          {m(msg("Conversation"))}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          disabled={history.loading}
-          onPress={history.refresh}
-          className="min-h-[44px] min-w-[44px] items-center justify-center"
-        >
-          <Text className="font-sans text-sm text-primary-text">
-            {history.loading && history.messages.length ? m(msg("Loading…")) : m(msg("Refresh"))}
+    <View className="-mb-4 mx-2.5 rounded-t-[20px] bg-foreground/5 pb-4">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint={gt`Conversation`}
+        accessibilityState={{ expanded: open }}
+        className="min-h-[44px] flex-row items-center gap-2 px-3 active:opacity-60"
+        onPress={() => setOpen(!open)}
+      >
+        {open || !latest ? (
+          <Text className="flex-1 text-sm tabular-nums text-foreground-muted">
+            {!latest
+              ? gt`Conversation`
+              : hasOlder
+                ? gt`${{ count: messages.length }}+ messages`
+                : gt`${plural(messages.length, {
+                    one: part`${{ count: messages.length }} message`,
+                    other: part`${{ count: messages.length }} messages`,
+                  })}`}
           </Text>
-        </Pressable>
-        {history.messages.length > 0 && (
+        ) : (
+          <>
+            {latest.isFromMe || !isPerson(latest.sender) ? null : <Face name={latest.sender} />}
+            <Text
+              numberOfLines={1}
+              className="max-w-[40%] font-t3-medium text-base text-foreground"
+            >
+              {latest.isFromMe ? gt`You` : firstName(latest.sender)}
+            </Text>
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground-muted">
+              {latest.text || latest.attachments.join(", ")}
+            </Text>
+          </>
+        )}
+        <SymbolView
+          name={open ? "chevron.up" : "chevron.down"}
+          size={13}
+          weight="medium"
+          tintColorClassName="accent-foreground-muted"
+        />
+      </Pressable>
+      {open && failed ? (
+        <View className="flex-row flex-wrap items-center gap-x-2 px-3">
+          <Text accessibilityLiveRegion="polite" className="shrink text-sm text-foreground-muted">
+            {gt`Could not refresh conversation.`}
+          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            className="min-h-[44px] min-w-[44px] items-center justify-center"
-            onPress={() => {
-              setExpanded(!expanded);
-            }}
+            className="min-h-[44px] justify-center active:opacity-60"
+            disabled={loading}
+            onPress={history.refresh}
           >
-            <Text className="font-sans text-sm text-primary-text">
-              {expanded ? m(msg("Collapse")) : m(msg("Expand"))}
-            </Text>
+            <Text className="font-t3-medium text-sm text-foreground">{gt`Try again`}</Text>
           </Pressable>
-        )}
-      </View>
-      {history.messages.length === 0 ? (
-        <Text className="font-sans text-sm text-foreground-muted">
-          {history.loading
-            ? m(msg("Loading…"))
-            : history.failed
-              ? m(msg("Conversation unavailable"))
-              : m(msg("No messages yet"))}
-        </Text>
-      ) : (
+        </View>
+      ) : null}
+      {open && latest ? (
+        // Upside down, so it starts at the newest message and older ones join at the far end.
         <ScrollView
           key={history.revision}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="never"
-          style={{
-            maxHeight: expanded ? Math.max(200, (height - keyboardHeight) * 0.54) : 160,
-            transform: [{ scaleY: -1 }],
-          }}
+          style={{ maxHeight: MAX_HEIGHT, transform: [{ scaleY: -1 }] }}
+          contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8 }}
           scrollEventThrottle={64}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
             history.onScroll(
@@ -91,61 +110,70 @@ export function CommaConversation(props: ConversationProps) {
             );
           }}
         >
-          {history.messages.map((message) => (
-            <View
-              key={message.id}
-              style={{ transform: [{ scaleY: -1 }] }}
-              className={
-                !chat
-                  ? "gap-1 py-1.5"
-                  : message.isFromMe
-                    ? "max-w-[82%] self-end items-end gap-1 py-1"
-                    : "max-w-[82%] self-start items-start gap-1 py-1"
-              }
-            >
-              <View className="flex-row items-center gap-2">
-                <Text
-                  className={
-                    message.isFromMe
-                      ? "shrink font-t3-medium text-xs text-primary-text"
-                      : "shrink font-t3-medium text-xs text-foreground"
-                  }
-                  numberOfLines={1}
-                >
-                  {message.isFromMe ? m(msg("You")) : message.sender || props.item.recipientName}
-                </Text>
-                <Text className="font-sans text-xs text-foreground-muted">
-                  {formatTime(new Date(message.sentAt).toISOString())}
-                </Text>
-              </View>
-              <Text
-                selectable
-                className={
-                  !chat
-                    ? "font-sans text-sm leading-5 text-foreground"
-                    : message.isFromMe
-                      ? "rounded-2xl rounded-br-sm bg-primary px-3 py-2 font-sans text-sm leading-5 text-primary-foreground overflow-hidden"
-                      : "rounded-2xl rounded-bl-sm bg-secondary px-3 py-2 font-sans text-sm leading-5 text-secondary-foreground overflow-hidden"
-                }
-              >
-                {[message.text, ...message.attachments].filter(Boolean).join("\n") ||
-                  m(msg("Message unavailable"))}
-              </Text>
+          {messages.map((message) => (
+            <View key={message.id} style={{ transform: [{ scaleY: -1 }] }}>
+              <Message message={message} isBubble={props.item.platform === "imessage"} />
             </View>
           ))}
-          {history.hasOlder && (
+          {hasOlder ? (
             <Pressable
               accessibilityRole="button"
-              disabled={history.loading}
+              disabled={loading}
               onPress={history.loadOlder}
               style={{ transform: [{ scaleY: -1 }] }}
-              className="min-h-[44px] min-w-[44px] items-center justify-center"
+              className="min-h-[44px] items-center justify-center active:opacity-60"
             >
-              <Text className="font-sans text-sm text-primary-text">{moreLabel}</Text>
+              <Text className="text-sm text-foreground-muted">
+                {loading ? gt`Loading…` : gt`Older messages`}
+              </Text>
             </Pressable>
-          )}
+          ) : null}
         </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
+/** As its app shows it: iMessage goes back and forth, mail and Slack read down a list. */
+function Message(props: { readonly message: ForkCommaDraftMessage; readonly isBubble: boolean }) {
+  const { message, isBubble } = props;
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const formatTime = useMessageTimeFormatter();
+  const nowMs = useNowMinuteMs();
+  const mine = message.isFromMe;
+  const isEmpty = message.text === "" && message.attachments.length === 0;
+  const text = isEmpty ? gt`Message unavailable` : message.text;
+  return (
+    <View
+      className={cn(
+        "gap-1 py-1.5",
+        isBubble && "max-w-[82%]",
+        isBubble && (mine ? "items-end self-end" : "items-start self-start"),
       )}
+    >
+      <View className="flex-row items-center gap-2">
+        <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground">
+          {mine ? gt`You` : firstName(message.sender)}
+        </Text>
+        <Text className="text-xs tabular-nums text-foreground-muted">
+          {forkInboxStamp(new Date(message.sentAt).toISOString(), { nowMs, locale, formatTime, m })}
+        </Text>
+      </View>
+      {text ? (
+        <View
+          className={cn(
+            isBubble && "rounded-2xl px-3 py-2",
+            isBubble && (mine ? "rounded-br-md bg-primary/12" : "rounded-bl-md bg-card"),
+          )}
+        >
+          <Text selectable className="text-base leading-6 text-foreground">
+            {text}
+          </Text>
+        </View>
+      ) : null}
+      <DraftFiles names={message.attachments} />
     </View>
   );
 }

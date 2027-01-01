@@ -1,7 +1,8 @@
-import type {
-  ForkInboxTalk,
-  ForkInboxTalkMessage,
-  ForkInboxTalkSend,
+import {
+  type ForkInboxShownDraft,
+  type ForkInboxTalk,
+  type ForkInboxTalkSend,
+  forkInboxHandled,
 } from "@t3tools/contracts/forkInboxTalk";
 import {
   type MessageId,
@@ -17,19 +18,23 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
-import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
-import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import type {
+  ProjectionRecordField,
+  ProjectionRecordFilter,
+  ProjectionRecords,
+  ProjectionStoreV2Shape,
+} from "./ProjectionStore.ts";
 
 /**
- * Fork: the back and forth about an Inbox item. A typed message leaves the item open and with its
- * bot, which settles it, rewrites it or answers. Whatever becomes of the bot's run, the item comes
- * back. The whole state sits on the item, so it needs no table and survives a restart.
+ * Fork: what typing about an Inbox item does to it. The item stays open and is with its bot, which
+ * settles or rewrites it. Whatever becomes of the bot's run, the item comes back. The whole state
+ * sits on the item, so it needs no table and survives a restart.
  */
 
 type Event = Omit<OrchestrationV2DomainEvent, "id">;
@@ -41,8 +46,15 @@ type Store = Pick<
   "getThreadRecords" | "getTurnItem" | "getRuntimeResponseContext" | "getMessagesById"
 >;
 
-const MAX_MESSAGES = 80;
-const MAX_BOT_WORDS = 4_000;
+/** Reads a thread's records, from the store or through the service that owns threads. */
+interface RecordReader<E> {
+  readonly getThreadRecords: <K extends ProjectionRecordField>(
+    threadId: ThreadId,
+    fields: ReadonlyArray<K>,
+    filter?: ProjectionRecordFilter,
+  ) => Effect.Effect<ProjectionRecords<K>, E>;
+}
+
 const DRAFT = "comma-draft:";
 
 export const isDraftKey = (key: string) => key.startsWith(DRAFT);
@@ -70,11 +82,6 @@ const talkTitle = (item: TalkItem) =>
 const lastFromUser = (talk: ForkInboxTalk | undefined) =>
   talk?.messages.findLast((message) => message.from === "user");
 
-const say = (talk: ForkInboxTalk, message: ForkInboxTalkMessage): ForkInboxTalk => ({
-  ...talk,
-  messages: [...talk.messages, message].slice(-MAX_MESSAGES),
-});
-
 const updated = (item: TalkItem, now: DateTime.Utc): Event => ({
   type: "turn-item.updated",
   threadId: item.threadId,
@@ -85,7 +92,7 @@ const updated = (item: TalkItem, now: DateTime.Utc): Event => ({
 });
 
 /** The card that now stands for a draft its bot has replaced since, in this thread. */
-const currentDraft = (drafts: readonly OrchestrationV2TurnItem[], from: DraftItem) => {
+export const currentDraft = (drafts: readonly OrchestrationV2TurnItem[], from: DraftItem) => {
   if (from.draftStatus !== "superseded") return from;
   const talkId = from.forkTalk?.id;
   return (
@@ -170,7 +177,12 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   yield* onlyFromUser(command);
   const { threadId } = command;
   const item = yield* findTalkItem(threadId, send, store);
-  if (!item) return { events: [], text: command.text };
+  if (!item) {
+    // Words about another thread's request are for that thread, never for the one that shows it.
+    if (send.forkAnsweredIn === threadId)
+      return yield* Effect.fail("That request belongs to another thread.");
+    return { events: [], text: command.text };
+  }
   const now = yield* DateTime.now;
   if (send.undo) {
     if (!item.forkSettledAs || !item.forkTalk)
@@ -183,9 +195,15 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   }
   const open = isOpen(item);
   const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
-  const next = yield* askedTalk(command, send, talk, talkRevision(item), now);
+  const shown =
+    item.type === "comma_draft" && send.draft && isShownDraft(item, send.draft)
+      ? send.draft
+      : undefined;
+  const next = yield* askedTalk(command, send, talk, talkRevision(item), now, shown);
   return {
-    events: [updated({ ...item, forkTalk: next }, now)],
+    events: [
+      updated({ ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next }, now),
+    ],
     text: messageText(item, send, open),
   };
 });
@@ -202,36 +220,55 @@ export const onlyFromUser = (
     ? Effect.fail("Only the user can reply to an Inbox item.")
     : Effect.void;
 
-/** An exchange with the user's new words in it, and with the bot from now on. */
+/** Where an item stands with the user's new words, and with the bot from now on. */
 export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
   send: ForkInboxTalkSend,
   previous: ForkInboxTalk,
   revision: number,
   now: DateTime.Utc,
+  shown?: ForkInboxShownDraft,
 ) {
   if (!send.text.trim() && command.attachments.length === 0)
     return yield* Effect.fail("Write something before sending.");
   const at = DateTime.formatIso(now);
-  const { news: _news, ...talk } = previous;
+  const { news: _news, unfinished: _unfinished, ...talk } = previous;
   return {
-    ...say(talk, {
-      id: command.messageId,
-      from: "user",
-      text: send.text.trim(),
-      at,
-      revision: Math.min(send.revision ?? revision, revision),
-      ...(command.attachments.length ? { attachments: command.attachments } : {}),
-    }),
+    ...talk,
+    messages: [
+      {
+        id: command.messageId,
+        from: "user",
+        text: send.text.trim(),
+        at,
+        revision: Math.min(send.revision ?? revision, revision),
+        ...(command.attachments.length ? { attachments: command.attachments } : {}),
+        ...(shown ? { draft: shown } : {}),
+      },
+    ],
     awaiting: command.messageId,
     waitingSince: at,
   } satisfies ForkInboxTalk;
 });
 
-const isOpen = (item: TalkItem) =>
+/** Whether a card still says what the user saw. Saving their own edit moves only its version. */
+export const isShownDraft = (
+  card: Pick<DraftItem, "draftId" | "draftUpdatedAt" | "text" | "subject">,
+  shown: ForkInboxShownDraft,
+) =>
+  card.draftId === shown.draftId &&
+  (card.draftUpdatedAt === shown.draftUpdatedAt ||
+    (card.text === shown.text && (card.subject ?? "") === (shown.subject ?? "")));
+
+export const isOpen = (item: TalkItem) =>
   item.type === "comma_draft"
     ? item.draftStatus === "open" && !item.forkSettledAs
     : item.status === "waiting";
+
+/** What an item keeps of where the user dealt with it. Dealt with at home, it says nothing. */
+export const answeredIn = (owner: ThreadId, where: ThreadId | undefined) => ({
+  forkAnsweredIn: where === owner ? undefined : where,
+});
 
 /** Puts back a settled item under its own id, with its exchange and its version. */
 const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
@@ -261,50 +298,14 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
   ] satisfies Event[];
 });
 
-/** What the bot did to an item the user wrote about, for the item to carry back. */
-export function withBotWord<T extends TalkItem>(item: T, word: BotWord, now: DateTime.Utc): T {
-  const { forkTalk } = item;
-  return forkTalk ? { ...item, forkTalk: botSaid(forkTalk, talkRevision(item), word, now) } : item;
-}
+/** An item its bot did something with. */
+export const withHandledTalk = <T extends TalkItem>(item: T, news: "changed" | null): T =>
+  item.forkTalk ? { ...item, forkTalk: forkInboxHandled(item.forkTalk, news) } : item;
 
-interface BotWord {
-  readonly reply?: string | undefined;
-  readonly news: "changed" | "replied" | null;
-}
-
-/** An exchange once the bot said or did something. */
-export function botSaid(
-  forkTalk: ForkInboxTalk,
-  revision: number,
-  word: BotWord,
-  now: DateTime.Utc,
-): ForkInboxTalk {
-  const { waitingSince: _since, awaiting, news, ...talk } = forkTalk;
-  const reply = word.reply?.trim();
-  const said = reply
-    ? say(talk, {
-        id: `bot:${DateTime.toEpochMillis(now)}:${talk.messages.length}`,
-        from: "bot",
-        text: reply,
-        at: DateTime.formatIso(now),
-        revision,
-      })
-    : talk;
-  // Only what the user asked for comes back as news. A bot tidying its own item stays quiet.
-  const fresh = awaiting ? word.news : (news ?? null);
-  return {
-    ...said,
-    // Until the bot says something, the last words of its run will do.
-    ...(awaiting && !reply ? { awaiting } : {}),
-    ...(fresh ? { news: fresh } : {}),
-  };
-}
-
-/** Settles a draft, asks about it or answers. Its text only ever changes through Comma. */
+/** Settles a draft or asks about it. Its text only ever changes through Comma. */
 export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* (
   item: DraftItem | undefined,
   word: {
-    readonly reply?: string | undefined;
     readonly settledAs?: string | undefined;
     readonly question?: OrchestrationV2UserInputQuestion | undefined;
   },
@@ -313,24 +314,12 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
     return yield* Effect.fail("That draft was sent, discarded or closed. Nothing changed.");
   if (!item.forkTalk)
     return yield* Effect.fail("The user has not written about that draft. Use t3_comma_draft.");
-  const now = yield* DateTime.now;
   const { forkQuestion: _asked, ...draft } = item;
   const { settledAs, question } = word;
   const next: DraftItem = settledAs
     ? { ...draft, forkSettledAs: settledAs }
-    : question
-      ? { ...draft, forkQuestion: question }
-      : item;
-  return [
-    updated(
-      withBotWord(
-        next,
-        { reply: word.reply, news: settledAs ? null : question ? "changed" : "replied" },
-        now,
-      ),
-      now,
-    ),
-  ];
+    : { ...draft, ...(question ? { forkQuestion: question } : {}) };
+  return [updated(withHandledTalk(next, settledAs ? null : "changed"), yield* DateTime.now)];
 });
 
 /** What the user wrote that its bot has not dealt with, for a bot that lost the message itself. */
@@ -348,7 +337,6 @@ function draftTalk(
   command: Pick<DraftItem, "conversationId" | "draftStatus">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-  now: DateTime.Utc,
 ): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs"> {
   if (existing) {
     if (existing.type !== "comma_draft") return {};
@@ -373,12 +361,11 @@ function draftTalk(
     previous.forkSettledAs
   )
     return {};
-  const { forkTalk } = withBotWord(previous, { news: "changed" }, now);
   return {
     forkTalk: {
-      ...forkTalk!,
+      ...forkInboxHandled(previous.forkTalk, "changed"),
       drafts: [
-        ...(forkTalk!.drafts ?? []),
+        ...(previous.forkTalk.drafts ?? []),
         {
           draftId: previous.draftId,
           text: previous.text,
@@ -400,10 +387,9 @@ export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
   command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-  now: DateTime.Utc,
   { threadId, store }: { readonly threadId: ThreadId; readonly store: Store },
 ) {
-  const carried = draftTalk(command, existing, items, now);
+  const carried = draftTalk(command, existing, items);
   const { forkFollows } = command;
   if (existing || carried.forkTalk || !forkFollows || command.draftStatus !== "open")
     return carried;
@@ -468,10 +454,10 @@ export function talkRunOf(
 }
 
 const RECENT_RUNS = 100;
-const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* (
+export const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* <E>(
   threadId: ThreadId,
   message: Pick<OrchestrationV2ConversationMessage, "id" | "runId">,
-  store: Pick<Store, "getThreadRecords">,
+  store: RecordReader<E>,
 ) {
   const recent = yield* store.getThreadRecords(threadId, ["runs"], { latestRunLimit: RECENT_RUNS });
   const run = talkRunOf(message, recent.runs);
@@ -481,8 +467,35 @@ const readTalkRun = Effect.fn("ForkInboxTalk.readRun")(function* (
 });
 
 /**
- * Brings an item back once the run that had its message is over: with the bot's last words, or with
- * why there are none. Reads everything from the server's own records, so calling it early or twice
+ * What a bot answered the user with before answers went on the item itself. It was kept beside the
+ * item, where nothing shows it any more, so the text of an open item opens with it.
+ */
+export function withSavedAnswer(talk: ForkInboxTalk | undefined, text: string | undefined) {
+  const asked = talk?.messages.findLastIndex(({ from }) => from === "user") ?? -1;
+  const answers = (talk?.messages ?? [])
+    .slice(asked + 1)
+    .flatMap(({ from, text: said }) => (from === "bot" && said.trim() ? [said.trim()] : []));
+  return answers.length ? [...answers, ...(text ? [text] : [])].join("\n\n") : undefined;
+}
+
+const withAnswerInText = (item: TalkItem): TalkItem | undefined => {
+  const { forkTalk } = item;
+  if (!forkTalk || !isOpen(item)) return undefined;
+  const messages = forkTalk.messages.filter((message) => message === lastFromUser(forkTalk));
+  const talk = { ...forkTalk, messages };
+  if (item.type === "comma_draft") {
+    const forkContext = withSavedAnswer(forkTalk, item.forkContext);
+    return forkContext === undefined ? undefined : { ...item, forkContext, forkTalk: talk };
+  }
+  const [question, ...rest] = item.questions;
+  const forkContext = withSavedAnswer(forkTalk, question?.forkContext);
+  return question && forkContext !== undefined
+    ? { ...item, questions: [{ ...question, forkContext }, ...rest], forkTalk: talk }
+    : undefined;
+};
+
+/**
+ * Brings an item back once the run that had its message is over. Reads everything from the server's own records, so calling it early or twice
  * does nothing.
  */
 export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
@@ -493,7 +506,9 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
   const item = yield* findTalkItem(threadId, { requestId }, store);
   if (!item?.forkTalk) return [];
   const now = yield* DateTime.now;
-  const forkTalk = yield* returnedTalk(threadId, item.forkTalk, talkRevision(item), store, now);
+  const answered = withAnswerInText(item);
+  if (answered) return [updated(answered, now)];
+  const forkTalk = yield* returnedTalk(threadId, item.forkTalk, store, now);
   return forkTalk ? [updated({ ...item, forkTalk }, now)] : [];
 });
 
@@ -501,7 +516,6 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
 export const returnedTalk = Effect.fn("ForkInboxTalk.returned")(function* (
   threadId: ThreadId,
   talk: ForkInboxTalk,
-  revision: number,
   store: Pick<Store, "getThreadRecords" | "getMessagesById">,
   now: DateTime.Utc,
 ): Effect.fn.Return<
@@ -512,17 +526,11 @@ export const returnedTalk = Effect.fn("ForkInboxTalk.returned")(function* (
   if (!talk.awaiting) return undefined;
   const message = (yield* store.getMessagesById(threadId, [talk.awaiting])).get(talk.awaiting);
   const run = message && (yield* readTalkRun(threadId, message, store));
-  const unfinished = talk.messages.at(-1)?.from === "t3";
   if (run && !isOver(run)) {
-    if (talk.waitingSince || !unfinished) return undefined;
+    if (talk.waitingSince || !talk.unfinished) return undefined;
     // T3 picked the work up again after a restart or a usage limit, so the bot has it after all.
-    const { news: _news, ...rest } = talk;
-    return {
-      ...rest,
-      messages: talk.messages.slice(0, -1),
-      waitingSince:
-        talk.messages.findLast(({ from }) => from === "user")?.at ?? DateTime.formatIso(now),
-    };
+    const { news: _news, unfinished: _unfinished, ...rest } = talk;
+    return { ...rest, waitingSince: lastFromUser(talk)?.at ?? DateTime.formatIso(now) };
   }
   // A message the run never read goes out again with the next one.
   if (
@@ -531,61 +539,21 @@ export const returnedTalk = Effect.fn("ForkInboxTalk.returned")(function* (
     (yield* isUnread(threadId, run, talk.awaiting, store))
   )
     return undefined;
-  if (run?.status === "completed") {
-    const returns = talk.waitingSince !== undefined || unfinished;
-    const { messages } = yield* store.getThreadRecords(threadId, ["messages"], {
-      messageRunIds: [run.id],
-      messageRoles: ["assistant"],
-    });
-    const words = messages
-      .filter((said) => said.text.trim())
-      .toSorted((a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt))
-      .at(-1)
-      ?.text.trim();
-    const back = botSaid(
-      talk,
-      revision,
-      { reply: words?.slice(0, MAX_BOT_WORDS), news: returns ? "replied" : null },
-      now,
-    );
-    const { awaiting: _done, ...rest } = back;
-    // The change came back before these words did, and may have been seen since.
-    return { ...rest, ...(!returns && talk.news ? { news: talk.news } : {}) };
-  }
-  // It already changed, so an unfinished run takes nothing from the user; clear awaiting once over.
-  if (!talk.waitingSince) {
-    if (run?.status === "queued" || talk.news === "unfinished") return undefined;
-    const { awaiting: _done, ...rest } = talk;
-    return rest;
-  }
-  const { waitingSince: _since, ...rest } = talk;
-  const note =
-    run === undefined
-      ? "failed"
-      : run.status !== "failed"
-        ? "stopped"
-        : (yield* ranOut(threadId, run, store))
-          ? "limited"
-          : "failed";
-  return {
-    // `awaiting` stays: a retry of the run can still answer.
-    ...say(rest, {
-      id: `t3:${run?.id ?? talk.awaiting}`,
-      from: "t3",
-      text: "",
-      at: DateTime.formatIso(now),
-      revision,
-      note,
-    }),
-    news: "unfinished",
-  };
+  const { awaiting, waitingSince, unfinished, ...rest } = talk;
+  // It ended its work without touching the item, which comes back as it was.
+  if (run?.status === "completed")
+    return waitingSince || unfinished ? { ...rest, news: "unfinished" } : rest;
+  // It already changed, so an unfinished run takes nothing from the user.
+  if (!waitingSince) return run?.status === "queued" || unfinished ? undefined : rest;
+  // `awaiting` stays: a retry of the run can still deal with it.
+  return { ...rest, awaiting, unfinished: true, news: "unfinished" };
 });
 
-const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* (
+export const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* <E>(
   threadId: ThreadId,
   run: OrchestrationV2Run,
   messageId: MessageId,
-  store: Pick<Store, "getThreadRecords">,
+  store: RecordReader<E>,
 ) {
   if (run.userMessageId === messageId) return false;
   const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
@@ -595,17 +563,4 @@ const isUnread = Effect.fn("ForkInboxTalk.isUnread")(function* (
     messageRoles: [],
   });
   return turnItems.some((item) => item.type === "user_message" && item.messageId === messageId);
-});
-
-const ranOut = Effect.fn("ForkInboxTalk.ranOut")(function* (
-  threadId: ThreadId,
-  run: OrchestrationV2Run,
-  store: Pick<Store, "getThreadRecords">,
-) {
-  const { turnItems } = yield* store.getThreadRecords(threadId, ["turnItems"], {
-    turnItemRunIds: [run.id],
-    turnItemTypes: ["error"],
-    messageRoles: [],
-  });
-  return latestRootProviderFailure(run, turnItems)?.class === "usage_limit";
 });

@@ -21,6 +21,15 @@ import { InboxList } from "./InboxList";
 const ENV_ID = EnvironmentId.make("environment-local");
 const NOW_MS = Date.parse("2026-12-22T20:00:00.000Z");
 
+const emptyDeprioritized = {
+  open: [],
+  bots: [],
+  snoozed: [],
+  waiting: [],
+  updates: [],
+  briefings: [],
+};
+
 const makeEntry = (key: string, overrides?: Partial<ForkInboxEntry>): ForkInboxEntry => ({
   environmentId: ENV_ID,
   key,
@@ -85,6 +94,7 @@ function makeContextMenuHandler(
         snoozePresets: PRESETS,
         canTakeBack: Boolean(entry.startedThreadId),
         canStartThread: !entry.startedThreadId,
+        canShowIn: false,
         canDismiss: true,
       },
       thread: {
@@ -139,6 +149,82 @@ it("moves the underline with the active Inbox filter", async () => {
   expect(underlined(all.element())).toBe(false);
 });
 
+it("keeps a bot's updates under its name when grouped by bot", async () => {
+  const open = [
+    makeEntry("hold", { title: "Hold the rooftop", botId: "tickets" }),
+    makeEntry("plot", { title: "Approve the stage plot", botId: "stage" }),
+  ];
+  const told = (id: string, botId: string, request?: string) => ({
+    environmentId: ENV_ID,
+    threadId: ThreadId.make(request ? `thread:${request}` : `bot:${botId}`),
+    botId,
+    id,
+    text: id,
+    at: "2026-12-22T18:00:00.000Z",
+    ...(request ? { request } : {}),
+  });
+  const updates = [
+    told("The rooftop sold out", "tickets", "hold"),
+    told("Refunds fell", "tickets"),
+    told("The payout arrived", "deposits"),
+  ];
+  const list = (grouping: "bot" | "kind") => (
+    <div className="flex h-120 w-86 flex-col">
+      <InboxList
+        inbox={{
+          open,
+          bots: [],
+          snoozed: [],
+          waiting: [],
+          updates,
+          briefings: [],
+          deprioritized: {
+            open: [],
+            bots: [],
+            snoozed: [],
+            waiting: [],
+            updates: [],
+            briefings: [],
+          },
+          more: 0,
+          nowMs: NOW_MS,
+          reach: { pending: false, unreached: [] },
+        }}
+        bots={{ of: () => undefined, name: (key: string) => key.split("\n")[1]! } as never}
+        search=""
+        grouping={grouping}
+        sort="due"
+        places={places}
+        filters={[]}
+        selected={null}
+        settled={null}
+        onSelect={() => {}}
+        placed={placeForkInbox({ open, updates }, NOW_MS)}
+        onUpdate={() => {}}
+      />
+    </div>
+  );
+  await using screen = await render(list("bot"));
+  await expect.element(screen.getByText("Refunds fell")).toBeVisible();
+  const text = () => screen.getByTestId("inbox-list").element().textContent;
+  const order = (...words: string[]) => words.map((word) => text().indexOf(word));
+  const at = order(
+    "tickets2",
+    "Hold the rooftop",
+    "The rooftop sold out",
+    "Refunds fell",
+    "stage1",
+    "Approve the stage plot",
+    "deposits1",
+    "The payout arrived",
+  );
+  expect(at).not.toContain(-1);
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
+  expect(text()).not.toContain("Good to know");
+  await screen.rerender(list("kind"));
+  await expect.element(screen.getByText("Good to know")).toBeVisible();
+});
+
 describe("InboxList right-click menu", () => {
   it("shows Snooze presets plus thread actions on open rows and dispatches the chosen action", async () => {
     using _menu = openContextMenuGuard();
@@ -155,6 +241,7 @@ describe("InboxList right-click menu", () => {
             waiting: [],
             updates: [],
             briefings: [],
+            deprioritized: emptyDeprioritized,
             more: 0,
             nowMs: NOW_MS,
             reach: { pending: false, unreached: [] },
@@ -219,6 +306,7 @@ describe("InboxList right-click menu", () => {
             waiting: [waitingEntry],
             updates: [],
             briefings: [],
+            deprioritized: emptyDeprioritized,
             more: 0,
             nowMs: NOW_MS,
             reach: { pending: false, unreached: [] },
@@ -260,5 +348,58 @@ describe("InboxList right-click menu", () => {
     await userEvent.click(archiveItem);
     await expect.poll(() => onAction.mock.calls.length).toBe(2);
     expect(onAction).toHaveBeenLastCalledWith(waitingEntry, "archive");
+  });
+
+  it("shows a collapsed Deprioritized section with count and expands its entries on click", async () => {
+    const mutedEntry = makeEntry("q-muted", {
+      title: "Low-priority newsletter digest",
+      botId: "newsletter",
+    });
+    const onSelect = vi.fn();
+
+    await using screen = await render(
+      <div className="flex h-120 w-86 flex-col">
+        <InboxFoot
+          inbox={{
+            open: [],
+            bots: [],
+            snoozed: [],
+            waiting: [],
+            updates: [],
+            briefings: [],
+            deprioritized: {
+              ...emptyDeprioritized,
+              open: [mutedEntry],
+            },
+            more: 0,
+            nowMs: NOW_MS,
+            reach: { pending: false, unreached: [] },
+          }}
+          bots={bots}
+          selected={null}
+          quiet={[]}
+          asked={[]}
+          onUpdate={() => {}}
+          onReadQuiet={() => {}}
+          onSelect={onSelect}
+          onWake={() => {}}
+          onTakeBack={() => {}}
+          history={false}
+          onHistory={() => {}}
+        />
+      </div>,
+    );
+
+    const toggle = screen.getByRole("button", { name: /Deprioritized/i });
+    await expect.element(toggle).toBeVisible();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Low-priority newsletter digest").query()).toBeNull();
+
+    await userEvent.click(toggle);
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    const row = screen.getByRole("button", { name: /Low-priority newsletter digest/i });
+    await expect.element(row).toBeVisible();
+    await userEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(mutedEntry);
   });
 });

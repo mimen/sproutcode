@@ -470,56 +470,6 @@ it.effect(
   },
 );
 
-it.effect("records only what the agent said of the mark, and a rewrite keeps that", () => {
-  const askId = CommandId.make("marks");
-  const marks = (...expected: (boolean | undefined)[]) =>
-    Story.projection(threadId, (p) =>
-      assert.deepEqual(
-        p.turnItems.flatMap((i) =>
-          i.type === "user_input_request" ? [i.questions[0]?.forkFacts?.confirm] : [],
-        ),
-        expected,
-      ),
-    );
-  const rewrite = (index: number, revision: number, more: object) =>
-    Story.when(
-      command(CommandId.make(`rewrite-${index}-${revision}`), {
-        type: "update",
-        requestId: forkInboxRequestId(askId, index),
-        revision,
-        replacement: { ...question, header: `Mix ${index}`, context: `Take ${revision}.`, ...more },
-      }),
-    );
-  return story(
-    Story.runningTurn(threadId, "Ask me about the mix"),
-    Story.when(
-      command(askId, {
-        type: "ask",
-        questions: [
-          { ...question, header: "Mix 0" },
-          { ...question, header: "Mix 1", confirm: true },
-          { ...question, header: "Mix 2", confirm: false },
-        ],
-      }),
-    ),
-    marks(undefined, true, false),
-    rewrite(0, 1, {}),
-    rewrite(1, 1, {}),
-    rewrite(2, 1, {}),
-    marks(undefined, true, false),
-    // Another question, or other options, is not what the "no" was about. A yes stays.
-    rewrite(1, 2, { question: "Pay for the mix?" }),
-    rewrite(2, 2, { question: "Pay for the mix?" }),
-    marks(undefined, true, undefined),
-    rewrite(0, 2, { confirm: false }),
-    rewrite(1, 3, { confirm: false }),
-    rewrite(2, 3, { confirm: true }),
-    marks(false, false, true),
-    rewrite(0, 3, { options: [{ label: "Pay", description: "I pay $300 for it." }] }),
-    marks(undefined, false, true),
-  );
-});
-
 it.effect.each(["command_execution", "file_change"] as const)(
   "links an answer once to successful later work without copying private contents (%s)",
   (kind) => {
@@ -1578,7 +1528,6 @@ it.effect(
       assert.strictEqual(updatedItem.questions[0]?.forkReportItemId, "ADS-24");
       assert.strictEqual(updatedItem.questions[0]?.question, "Confirm venue slot");
       assert.strictEqual(updatedItem.questions[0]?.forkSnoozedUntil, undefined);
-      assert.isUndefined(updatedItem.questions[0]?.forkFacts?.confirm);
 
       // 2) Changing an already-set reportItemId stays blocked.
       const changedId = yield* Effect.flip(
@@ -1868,6 +1817,67 @@ it.effect("leaves an answer in a queue the user paused", () => {
       const last = p.runs.at(-1);
       assert.equal(last?.status, "queued");
       assert.isTrue(last?.queueHeld);
+    }),
+  );
+});
+
+it.effect.each([
+  "resent before the queue goes on",
+  "resent after the queue went on",
+  "held offline until after the restart",
+] as const)("tells the agent once what a phone answered around a stop (%s)", (when) => {
+  const askId = CommandId.make("before-stop");
+  const requestId = forkInboxRequestId(askId, 0);
+  // A phone repeats an answer it got no reply to as the very same command.
+  const phone = Story.when({
+    _tag: "CommandBuilder",
+    threadId,
+    label: "phone answer",
+    build: (_ctx, tid) =>
+      Effect.succeed({
+        type: "runtime-request.respond" as const,
+        threadId: tid,
+        commandId: CommandId.make("phone-answer"),
+        requestId,
+        answers: { "decision-1": "The second mix" },
+      }),
+  });
+  const isQueued = when !== "held offline until after the restart";
+  const restart = (between: ReadonlyArray<ReturnType<typeof Story.when>> = []) => [
+    Story.reconcile("shutdown", { abortInFlightCalls: true }),
+    ...between,
+    Story.reconcile("startup"),
+  ];
+  return Story.make({
+    name: "fork-inbox-phone-stop",
+    continueThreadsAfterServerUpdate: true,
+    forkBots: true,
+  })(
+    Story.runningTurn(threadId, "Prepare the mix"),
+    Story.when(command(askId, { type: "ask", questions: [question] })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    ...(isQueued
+      ? [
+          Story.when(Thread.send(threadId, "And the cover")),
+          Story.call(Provider.startTurn, { threadId }),
+          phone,
+        ]
+      : []),
+    ...restart(when === "resent before the queue goes on" ? [phone] : []),
+    ...(isQueued ? [] : [phone]),
+    Story.turnStarts(threadId, /The second mix/),
+    phone,
+    Story.emit(Provider.turnCompleted(threadId)),
+    // Another restart finds nothing left to send.
+    ...restart(),
+    phone,
+    Story.runs(threadId, ["completed", ...(isQueued ? ["queued:held" as const] : []), "completed"]),
+    Story.projection(threadId, (p) => {
+      const told = p.messages.filter(({ text }) => text.includes("The second mix"));
+      assert.deepEqual(
+        told.map(({ id }) => id as string),
+        [`async-answer:${requestId}`],
+      );
     }),
   );
 });

@@ -26,7 +26,7 @@ import { m } from "../i18n/messages.ts";
 import { openAppLink } from "../navigation/rootNavigation.ts";
 import { onAppStateChange } from "../platform/deviceSignals.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
-import { hideToast, showToast } from "../ui/uikit.ts";
+import { showToast } from "../ui/uikit.ts";
 import { clearDraftAttachments } from "./composerAttachments.ts";
 import { clearComposerDraft } from "./composerDrafts.ts";
 import { forkInbox } from "./forkInbox.ts";
@@ -35,7 +35,7 @@ import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { useThreadListNow, workspaceConnections } from "./threadList.ts";
-import { environmentThreadShells, threadEnvironment } from "./threads.ts";
+import { environmentThreadShells, reconcileAnswerModel, threadEnvironment } from "./threads.ts";
 
 const SAVED_FILE = "fork-inbox-submissions.json";
 
@@ -58,7 +58,17 @@ const phone = createForkInboxPhone({
   list: inboxAtoms,
   machinesAtom: workspaceConnections.environmentsAtom,
   commands: {
-    respond: run(threadEnvironment.respondToUserInput),
+    respond: async (value) => {
+      const result = await run(threadEnvironment.respondToUserInput)(value);
+      const { modelSelection, threadId } = value.input;
+      if (result._tag === "Success" && modelSelection)
+        reconcileAnswerModel(
+          { environmentId: value.environmentId, threadId },
+          modelSelection,
+          result.value.sequence,
+        );
+      return result;
+    },
     dismiss: run(threadEnvironment.dismissUserInput),
     snoozeQuestion: run(threadEnvironment.snoozeUserInput),
     snoozeItem: run(threadEnvironment.snoozeBotItem),
@@ -93,7 +103,14 @@ const phone = createForkInboxPhone({
   read: () => t3Platform().readCacheFile(SAVED_FILE),
   write: (saved) => t3Platform().writeCacheFile(SAVED_FILE, saved),
 });
-export const { session: inboxSession, actions: inboxActions, threadCountsAtom } = phone;
+export const {
+  session: inboxSession,
+  actions: inboxActions,
+  threadCountsAtom,
+  answersInThread,
+  answerInThread,
+  dismissInThread,
+} = phone;
 
 /** The last answer with its Undo, or else what the Inbox last had to say, over any screen. */
 const toastAtom = Atom.make((get) => {
@@ -146,7 +163,7 @@ function installInboxToast(): () => void {
   const stop = appAtomRegistry.subscribe(toastAtom, show);
   return () => {
     stop();
-    if (hide) hideToast();
+    hide?.();
   };
 }
 

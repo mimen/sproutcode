@@ -1,0 +1,36 @@
+import { expect, it } from "vite-plus/test";
+
+import { answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
+
+const at = (windowHeight: number, more: object = {}) =>
+  answerCardMaxHeight({
+    windowHeight,
+    keyboardHeight: 0,
+    top: 105,
+    bottom: 30,
+    rowHeight: 44,
+    filesHeight: 0,
+    ...more,
+  });
+
+it("keeps some chat in view, and the row with Send on screen", () => {
+  // A tall phone stops at 600, and a small one at 70 percent of its height.
+  expect(at(932)).toBe(600 - 44);
+  expect(at(667)).toBe(Math.floor(667 * 0.7) - 44);
+  // Four lines of text and files take their room from the card, not from the screen.
+  expect(at(852, { rowHeight: 152, filesHeight: 80 })).toBe(Math.floor(852 * 0.7) - 152 - 80);
+  for (const windowHeight of [568, 667, 852]) {
+    const input = { keyboardHeight: 336, rowHeight: 152, filesHeight: 0 };
+    const card = at(windowHeight, input);
+    // Its name and the way to close it are all that is left on the smallest.
+    expect(card === 46 || card + 152 + 336 + 105 + 30 < windowHeight).toBe(true);
+  }
+});
+
+it("scrolls the context alone, or everything when the options leave it no room", () => {
+  expect(answerContextRoom({ maxHeight: 556, around: 300, context: 700 })).toBe(256);
+  expect(answerContextRoom({ maxHeight: 420, around: 400, context: 700 })).toBeNull();
+  // A short one that fits stays where it is.
+  expect(answerContextRoom({ maxHeight: 420, around: 370, context: 40 })).toBe(50);
+  expect(answerContextRoom({ maxHeight: 420, around: 430, context: 0 })).toBeNull();
+});

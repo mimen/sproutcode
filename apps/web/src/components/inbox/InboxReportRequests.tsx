@@ -12,20 +12,13 @@ import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import type { useInboxBots } from "../../state/forkInbox";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
-import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { useCalendarWords } from "./InboxCalendar";
-import {
-  Changed,
-  ClosedCard,
-  InboxItemFacts,
-  InboxProse,
-  ItemError,
-  ShowInChat,
-} from "./InboxItem";
+import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
 import { inboxSession } from "./inboxSession";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
@@ -164,11 +157,11 @@ function OpenCard(props: {
   const card = useRef<HTMLElement>(null);
   const { single } = question;
   useInboxSeen(entry, props.actions);
-  const { outgoing } = question.exchange.latest.at(-1) ?? {};
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- what the user just wrote is drawn under the card, which can be past the end of the page
+  const unsent = question.exchange.unsent.at(-1)?.id;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- words that did not go out are drawn under the card, which can be past the end of the page
   useEffect(() => {
-    if (outgoing?.id) card.current?.scrollIntoView({ block: "nearest" });
-  }, [outgoing?.id]);
+    if (unsent) card.current?.scrollIntoView({ block: "nearest" });
+  }, [unsent]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the reply box grows by the question it now holds, over the end of what was on screen
   useEffect(() => {
     if (attached) card.current?.scrollIntoView({ block: "nearest" });
@@ -181,7 +174,6 @@ function OpenCard(props: {
       title={entry.title}
       end={
         <>
-          <Changed before={question.before} />
           <InboxItemFacts due={single.forkReportDue} facts={question.facts} nowMs={props.nowMs} />
           {entry.snoozedUntil && (
             <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -265,7 +257,6 @@ function OpenCard(props: {
       )}
       <InboxTalk
         entry={entry}
-        item={item}
         exchange={question.exchange}
         run={question.run}
         bots={props.bots}
@@ -330,7 +321,6 @@ function ClosedRequestCard(props: {
       <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} actions={props.actions} />
       <InboxTalk
         entry={entry}
-        item={item}
         exchange={exchange}
         run={undefined}
         bots={props.bots}

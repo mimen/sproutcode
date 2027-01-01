@@ -134,6 +134,7 @@ describe("Area 3 desktop reliability fixes (N1/N3)", () => {
               main: Effect.succeedSome(window),
               currentMainOrFirst: Effect.succeedSome(window),
               focusedMainOrFirst: Effect.succeedSome(window),
+              reveal: () => Effect.void,
             } as unknown as ElectronWindow.ElectronWindow["Service"]),
           ),
           Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

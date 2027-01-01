@@ -9,7 +9,6 @@ import {
   type ForkInboxDraftItem,
   type ForkInboxQuestionItem,
   forkInboxStamp,
-  forkInboxVersions,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   type ForkInboxEntry,
@@ -149,61 +148,6 @@ function HistoryLine(props: { readonly by: string; readonly at: string; readonly
   );
 }
 
-function Versions(props: {
-  readonly item: ForkInboxQuestionItem;
-  readonly bot: string;
-  readonly nowMs: number;
-}) {
-  const stamp = useInboxStamp(props.nowMs);
-  return forkInboxVersions(props.item, useMessages()).map(({ id, at, text }) => (
-    <HistoryLine key={id} by={props.bot} at={at ? stamp(at) : ""} text={text} />
-  ));
-}
-
-function Fold(props: { readonly label: string; readonly children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View className="px-1">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        className="min-h-[44px] flex-row items-center gap-1.5 self-start active:opacity-60"
-        onPress={() => setOpen(!open)}
-      >
-        <SymbolView
-          name={open ? "chevron.down" : "chevron.right"}
-          size={10}
-          weight="semibold"
-          tintColorClassName="accent-foreground-muted"
-        />
-        <AppText textRole="footnote" className="text-foreground-muted">
-          {props.label}
-        </AppText>
-      </Pressable>
-      {open ? props.children : null}
-    </View>
-  );
-}
-
-/** How a message read before its bot rewrote it. */
-export function InboxEarlierDrafts(props: {
-  readonly item: ForkInboxDraftItem;
-  readonly bot: string;
-  readonly nowMs: number;
-}) {
-  const stamp = useInboxStamp(props.nowMs);
-  const drafts = props.item.forkTalk?.drafts ?? [];
-  const gt = useGT();
-  if (drafts.length === 0) return null;
-  return (
-    <Fold label={gt`Earlier versions`}>
-      {drafts.map((draft) => (
-        <HistoryLine key={draft.draftId} by={props.bot} at={stamp(draft.at)} text={draft.text} />
-      ))}
-    </Fold>
-  );
-}
-
 /** What a bot has to know before it can finish a draft. Its answer goes to the bot, not the draft. */
 export function InboxDraftQuestion(props: {
   readonly question: OrchestrationV2UserInputQuestion;
@@ -304,21 +248,6 @@ export function InboxSettledDraftCard(props: {
   );
 }
 
-/** The wordings a request had before this one. */
-export function InboxEarlierVersions(props: {
-  readonly item: ForkInboxQuestionItem;
-  readonly bot: string;
-  readonly nowMs: number;
-}) {
-  const gt = useGT();
-  if (!props.item.forkPriorQuestions?.length) return null;
-  return (
-    <Fold label={gt`Earlier versions`}>
-      <Versions {...props} />
-    </Fold>
-  );
-}
-
 /** What a request that is over asked, and what was chosen. `children` close the card. */
 export function InboxClosedAnswer(props: {
   readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -390,7 +319,7 @@ export function InboxClosedAnswer(props: {
   );
 }
 
-/** A request that is over: how it ended, what was chosen, and every version it went through. */
+/** A request that is over: how it ended, and what was chosen. */
 export function InboxClosedCard(props: {
   readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
   readonly item: ForkInboxQuestionItem;
@@ -411,10 +340,6 @@ export function InboxClosedCard(props: {
   return (
     <InboxClosedAnswer entry={props.entry} item={item} bot={bot}>
       <View className="mt-2.5 border-t border-border px-4 pb-1.5 pt-2.5">
-        <AppText textRole="footnote" className="font-t3-medium text-foreground-muted">
-          {gt`History`}
-        </AppText>
-        <Versions item={item} bot={bot} nowMs={nowMs} />
         {ending ? <HistoryLine by={ending.by} at={stamp(ending.at)} text={ending.text} /> : null}
         {item.forkWork ? (
           <HistoryLine by={bot} at={stamp(item.forkWork.at)} text={item.forkWork.summary} />

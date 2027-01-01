@@ -1,4 +1,5 @@
-import { useForkPaletteItems } from "./forkPaletteBots"; // fork: bots, today
+import { useForkPaletteItems } from "./forkPaletteBots"; // fork: bots, today, agent-messages
+import { FORK_AGENT_FILTER_ICONS } from "../threads/forkAgentFilterMenu"; // fork: agent-messages
 import { ForkBotIcon } from "../threads/forkBotIcon"; // fork: bots
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -113,6 +114,8 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
   today: "sun.max", // fork: today
+  tasks: "checkmark.square", // fork: tasks
+  ...FORK_AGENT_FILTER_ICONS, // fork: agent-messages
   wrapped: "star",
   archive: "archivebox",
   files: "doc.text",
@@ -353,6 +356,13 @@ export function CommandPalette(props: {
         title: gt`New thread in…`,
         searchTerms: ["new task", "chat", "create", "project"],
         run: () => runCommand("newTask"),
+      },
+      {
+        key: "arrangeThreads",
+        kind: "action",
+        title: gt`Arrange threads`,
+        searchTerms: ["reorder", "organize", "pin", "group", "sort"],
+        run: () => runCommand("arrangeThreads"),
       },
       {
         key: "addProject",
@@ -631,7 +641,7 @@ export function CommandPalette(props: {
     triageEnvironmentId,
     gt,
   ]);
-  const items = useForkPaletteItems(listed, threads, savedConnectionsById); // fork: bots, today
+  const items = useForkPaletteItems(listed, threads, savedConnectionsById, activeThread); // fork: bots, today, agent-messages
   const rankedMessageKeys = useMemo(() => {
     const subjectByKey = new Map(
       items.flatMap((item) => (item.threadSearch ? [[item.key, item.threadSearch] as const] : [])),
@@ -851,6 +861,7 @@ export function CommandPalette(props: {
                   contentMatchByKey,
                   query: search.query,
                 }}
+                onTouchStart={search.holdOrder}
                 keyboardShouldPersistTaps="handled"
                 keyExtractor={(item) => item.key}
                 estimatedItemSize={ROW_MIN_HEIGHT}

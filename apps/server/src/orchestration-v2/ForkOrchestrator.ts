@@ -27,10 +27,14 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
 export { isForkInboxAnswer } from "@t3tools/contracts/forkInbox";
+export {
+  applyForkBotThreadCommand,
+  type ForkBotThreadCommandType,
+  isForkBotThreadCommand,
+} from "./forkBotThreadCommands.ts";
 export { closeSecretCards, isStandingSecretCard } from "./ForkSecretCards.ts";
 export { inboxPromotion } from "./ForkInboxAct.ts";
 export { readInboxAnswer } from "./ForkInboxAnswer.ts";
-export { forkParentAbandonedSubagent } from "./forkLimitRecoveryParentGuard.ts";
 export { reopenedForkBotChat } from "@t3tools/contracts/forkBots";
 
 type Message = Extract<OrchestrationV2Command, { type: "message.dispatch" }>;
@@ -68,6 +72,7 @@ export const startedForkBotChat = (
 
 const FORK_COMMANDS = [
   "thread.bot.set",
+  "thread.bot.deprioritized.set",
   "thread.bot.report",
   "thread.bot.item.snooze",
   "thread.bot.inbox",

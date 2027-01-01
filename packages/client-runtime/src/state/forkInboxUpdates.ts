@@ -1,4 +1,3 @@
-import type { ForkInboxTalk, ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
 import {
   forkRatedKind,
   forkUpdateKey,
@@ -156,15 +155,6 @@ export function placeForkInbox<T extends ForkInboxEntry>(
 export type ForkInboxPlaced<T extends ForkInboxEntry = ForkInboxEntry> = ReturnType<
   typeof placeForkInbox<T>
 >;
-
-/** What the user last asked about an update, and what came of it. */
-export function forkUpdateExchange(talk: ForkInboxTalk | undefined): {
-  readonly question: ForkInboxTalkMessage;
-  readonly answers: readonly ForkInboxTalkMessage[];
-} | null {
-  const at = talk?.messages.findLastIndex(({ from }) => from === "user") ?? -1;
-  return at < 0 ? null : { question: talk!.messages[at]!, answers: talk!.messages.slice(at + 1) };
-}
 
 /** What a choice did, in the one line that says so. */
 export function forkUpdateOutcome(

@@ -1,15 +1,47 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useIsFocused } from "@react-navigation/native";
+import {
+  answeringConflict,
+  answeringId,
+  type AnsweringItem,
+  choiceWithWords,
+  closeAnswering,
+  dueToOpen,
+  followAnswering,
+  openAnswering,
+  putAwayIds,
+  sendsChoice,
+  stepAnswering,
+} from "@t3tools/client-runtime/state/fork-answering";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
+import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import {
+  type ForkInboxEntry,
+  forkInboxTalkId,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
+import {
+  forkPressedRequests,
+  forkThreadEntry,
+  forkThreadQuestionItem,
+  isForkQuestionWithAgent,
+} from "@t3tools/client-runtime/state/fork-thread-answers";
+import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   forkInboxLabel,
-  NO_QUESTION_REPLY,
-  openQuestionsKey,
-  openThreadQuestions,
   type PendingThreadRequests,
+  snoozedQuestionUntil,
+  splitQuestions,
   takesReply,
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
+import {
+  pendingThreadMessageJump,
+  requestThreadMessageJump,
+  subscribeThreadMessageJump,
+} from "@t3tools/client-runtime/thread-message-jump";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
@@ -18,23 +50,49 @@ import {
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
-import { createContext, useEffect, useLayoutEffect, useRef } from "react";
-import { type EmitterSubscription, Keyboard } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import * as Dialog from "../components/ui/Dialog";
+import { endKeptJump } from "../features/threads/forkFeedJump";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
-import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
+import { useForkRequestsList } from "../features/threads/useForkRequestsList";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useStableCallback } from "../lib/useStableCallback";
 import { appAtomRegistry } from "./atom-registry";
+import { pickBesideWords } from "./fork-answer-drafts";
+import { prepareAnswer, uploadedFiles } from "./fork-answer-files";
+import {
+  closeQuestion,
+  isQuestionClosed,
+  loadClosedQuestions,
+  readAnswering,
+  setAnswering,
+  useAnswering,
+  useClosedQuestionsReady,
+} from "./fork-answering-state";
+import { typingCardAtom } from "./fork-card-typing";
+import {
+  answerInThread,
+  answersInThread,
+  dismissInThread,
+  inboxActions,
+  inboxSession,
+  sayInThread,
+  useForkInbox,
+  useForkInboxItem,
+} from "./fork-inbox-list";
 import {
   adoptSavedReply,
   carryReply,
+  holdsMessage,
   holdsReply,
   mirrorReply,
   questionReplies,
@@ -42,14 +100,25 @@ import {
   setDictationReader,
 } from "./fork-question-replies";
 import { useQueuedRunEdit } from "./queued-run-edit";
-import { useEnvironmentScope } from "./session";
+import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
-import { setComposerDraftText } from "./use-composer-drafts";
+import { clearComposerDraft } from "./use-composer-drafts";
 import {
   returnUnsentAnswersToThreadDraft,
   useThreadRequestsForInbox,
 } from "./use-selected-thread-requests";
 import { useQuietThreadStructure } from "./use-thread-detail";
+
+/** One line of what the thread asks, in the order of the Inbox. */
+export interface ForkRequestItem extends AnsweringItem {
+  readonly entry: ForkInboxEntry;
+  readonly topic: string;
+  /** Where it is in the chat. Null for one the composer shows, and for one only its bot reported. */
+  readonly itemId: string | null;
+}
+
+/** What came back to the user that has opened by itself, so that closing it keeps it closed. */
+const openedNews = new Set<string>();
 
 type Thread = {
   readonly environmentId: EnvironmentId;
@@ -68,8 +137,6 @@ const noItemsAtom = Atom.make(noCards);
 export const questionJumpAtom = Atom.family((_threadKey: string) =>
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
 );
-/** Answers on their way, whether the card or the composer sent them. */
-const respondingAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(Atom.keepAlive);
 
 /** Open secrets and drafts, which have their own cards in the conversation. */
 function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
@@ -90,27 +157,28 @@ export function useForkQuestions(
   requests: PendingThreadRequests | null | undefined,
   inbox: { readonly wakeActions: ForkInboxBarProps["wakeActions"] },
 ) {
-  const gt = useGT();
   const canOperate = useEnvironmentScope(
     thread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
   const ref = thread ? { environmentId: thread.environmentId, threadId: thread.id } : null;
+  const shownRef = ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId };
   const threadKey = ref ? scopedThreadKey(ref.environmentId, ref.threadId) : "";
-  const reply = useAtomValue(questionReplies.replyAtom(threadKey));
+  const stored = useAnswering(threadKey);
   const sent = useAtomValue(questionReplies.sentAtom);
-  const ready = useAtomValue(questionReplies.readyAtom);
-  const responding = useAtomValue(respondingAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const typing = useAtomValue(questionReplies.typingAtom(threadKey));
   const structure = useQuietThreadStructure(ref);
+  const projection = structure?.projection ?? null;
   const editingQueued = useQueuedRunEdit(threadKey) !== null;
   const cards = useAtomValue(
     ref ? environmentThreadDetails.timelineVisibleTurnItemsAtom(ref) : noItemsAtom,
     openCards,
   );
-  const userInputs = requests?.userInputs ?? [];
+  const { inline: pending, forms } = splitQuestions(requests?.userInputs ?? []);
   const nowMs = Date.parse(
     useThreadListNow([
-      ...userInputs.map((request) => ({
+      ...pending.map((request) => ({
         snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
       })),
       ...cards.map(({ item }) => ({
@@ -118,55 +186,151 @@ export function useForkQuestions(
       })),
     ]),
   );
-  const open = openThreadQuestions({
-    ref: ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId },
-    requests: userInputs,
-    reply: ref ? reply : NO_QUESTION_REPLY,
-    sent,
-    responding: (requestId) =>
-      ref !== null && responding.has(userInputDraftKey(ref.environmentId, ref.threadId, requestId)),
-    composerTaken: (requests?.approvals.length ?? 0) > 0 || editingQueued,
-    nowMs,
-  });
-  const { attached, awake } = open;
+  const answers = answersInThread(session, shownRef);
+  const all = useForkInbox();
 
-  const sync = useStableCallback(() => {
-    if (!ref) return;
-    for (const request of open.pending) adoptSavedReply(ref, request);
-    questionReplies.sync(ref, open);
-  });
-  // Read once: the composer waits for it before a question may take the draft's place.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the cleared questions from native storage
-  useLayoutEffect(() => void questionReplies.load(), []);
-  const keyboardShownRef = useRef<EmitterSubscription | null>(null);
-  const keyboardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clearKeyboardReveal = () => {
-    keyboardShownRef.current?.remove();
-    keyboardShownRef.current = null;
-    if (keyboardTimerRef.current !== null) {
-      clearTimeout(keyboardTimerRef.current);
-      keyboardTimerRef.current = null;
-    }
+  /** The question as the server keeps it, with what was said about it. */
+  const loadedItem = (requestId: RuntimeRequestId) =>
+    projection?.turnItems.findLast(
+      (item): item is ForkInboxQuestionItem =>
+        item.type === "user_input_request" && item.requestId === requestId,
+    );
+  const itemOf = (request: ThreadPendingUserInput) =>
+    loadedItem(request.requestId) ?? forkThreadQuestionItem(shownRef, request);
+  const aboutOf = (request: ThreadPendingUserInput) =>
+    forkInboxTalkId({
+      ...shownRef,
+      key: request.requestId,
+      talk: loadedItem(request.requestId)?.forkTalk,
+    });
+  const exchangeOf = (request: ThreadPendingUserInput) => {
+    const about = aboutOf(request);
+    return forkInboxExchange(
+      loadedItem(request.requestId) ?? null,
+      session.outgoing.filter((message) => message.about === about),
+    );
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cleans up pending keyboard listener and jump timer on unmount
-  useEffect(
-    () => () => {
-      keyboardShownRef.current?.remove();
-      keyboardShownRef.current = null;
-      if (keyboardTimerRef.current !== null) {
-        clearTimeout(keyboardTimerRef.current);
-        keyboardTimerRef.current = null;
-      }
-    },
-    [],
+  /** Answered or dismissed here, whether or not the server has it. */
+  const isGone = (key: string) =>
+    answers.isDone(key) ||
+    sent.has(userInputDraftKey(shownRef.environmentId, shownRef.threadId, key));
+  /** What the user is done with for now, whether it is on its way or with the agent. */
+  const isDone = (key: string) => {
+    const request = pending.find(({ requestId }) => requestId === key);
+    return (
+      isGone(key) ||
+      (request !== undefined &&
+        isForkQuestionWithAgent(loadedItem(request.requestId), aboutOf(request), session.outgoing))
+    );
+  };
+  const isOver = (key: string) =>
+    isDone(key) ||
+    projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
+      true;
+  const awake = pending.filter(
+    (request) => !isDone(request.requestId) && !snoozedQuestionUntil(request.questions[0], nowMs),
   );
-  const questionsKey = ready && requests ? threadKey + openQuestionsKey(open) : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- questions arrive, change and close on the server, and what is typed at that moment lives in stores this screen does not subscribe to
+  const openDrafts = cards.filter(
+    ({ item }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
+  );
+  const belongs = (entry: ForkInboxEntry) =>
+    ref !== null &&
+    entry.environmentId === ref.environmentId &&
+    entry.threadId === ref.threadId &&
+    !isOver(entry.key);
+  const listed = all.open.filter(belongs);
+  const entryOf = (request: ThreadPendingUserInput) =>
+    listed.find(({ key }) => key === request.requestId) ?? forkThreadEntry(shownRef, request, null);
+  const items = [
+    ...listed,
+    // Asked since the list was read.
+    ...awake.filter(({ requestId }) => !listed.some(({ key }) => key === requestId)).map(entryOf),
+  ].map((entry): ForkRequestItem => {
+    const request = awake.find(({ requestId }) => requestId === entry.key) ?? null;
+    const question = request?.questions[0];
+    const onComposer = question !== undefined && !isAnsweredOnCard(question);
+    return {
+      key: entry.key,
+      entry,
+      request,
+      onComposer,
+      topic: (request && forkInboxLabel(request)) ?? "",
+      itemId: question
+        ? onComposer
+          ? null
+          : (loadedItem(request!.requestId)?.id ?? `item:${entry.key}`)
+        : (openDrafts.find(({ item }) => item.id === entry.key)?.item.id ?? null),
+    };
+  });
+
+  // What was just sent makes room in the same frame its line and Undo appear, not in the one after.
+  const state =
+    stored.key !== null && isDone(stored.key)
+      ? followAnswering(stored, { items, isDone, holdsWords: false })
+      : stored;
+  const read = () => readAnswering(threadKey);
+  const set = (next: ReturnType<typeof read>) => {
+    if (ref) setAnswering(threadKey, next);
+  };
+  const holds = (request: ThreadPendingUserInput | null) =>
+    ref !== null &&
+    request !== null &&
+    !isDone(request.requestId) &&
+    holdsReply(ref, { requestId: request.requestId, questionId: request.questions[0]!.id });
+  const showItem = useStableCallback((id: string) =>
+    requestThreadMessageJump(threadKey, MessageId.make(id)),
+  );
+  const showPlace = (key: string) => {
+    const item = items.find((one) => one.key === key);
+    if (item?.itemId) showItem(item.itemId);
+  };
+  const follow = useStableCallback(() => {
+    if (!ref) return;
+    for (const request of pending) adoptSavedReply(ref, request);
+    const current = read();
+    const next = followAnswering(current, { items, isDone, holdsWords: holds(current.request) });
+    set(next);
+    if (next.key !== null && next.key !== current.key) showPlace(next.key);
+  });
+  const ready = useClosedQuestionsReady() && requests != null && projection !== null;
+  const itemsKey = JSON.stringify([
+    threadKey,
+    items.map(({ key, request, onComposer }) => [key, request?.questions[0]?.id, onComposer]),
+    stored.key !== null && isDone(stored.key),
+  ]);
+  const visited = useRef<string | null>(null);
+  const weighed = useRef(new Set<string>());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads what the user closed from native storage
+  useLayoutEffect(() => void loadClosedQuestions(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests change and close on the server and in the Inbox, and what is typed at that moment lives in stores this screen does not subscribe to
   useLayoutEffect(() => {
-    if (questionsKey !== null) sync();
-  }, [questionsKey, sync]);
+    if (ready) follow();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is everything that can change about the open requests
+  }, [ready, itemsKey, follow]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- what was open is let go when the user leaves, and whether it opens again is decided when they come back
+  useLayoutEffect(
+    () => () => {
+      visited.current = null;
+      weighed.current.clear();
+      if (threadKey) setAnswering(threadKey, closeAnswering(readAnswering(threadKey)));
+    },
+    [threadKey],
+  );
+
+  /** Something that blocks the run has the composer. The request is back once it is dealt with. */
+  const isBlocked = (requests?.approvals.length ?? 0) > 0 || forms.length > 0 || editingQueued;
+  const attached =
+    state.request && !state.isShelved && !isBlocked && takesComposer(state.request)
+      ? state.request
+      : null;
+  const conflict = answeringConflict(state.request, {
+    live: pending.find(({ requestId }) => requestId === state.key),
+    isDone: state.key !== null && isDone(state.key),
+    isResolved:
+      projection?.runtimeRequests.find(({ id }) => id === state.key)?.status === "resolved",
+  });
   const draftKey =
-    ref && attached && !editingQueued
+    ref && attached
       ? replyDraftKey(ref, { requestId: attached.requestId, questionId: attached.questions[0]!.id })
       : null;
   const mirror = useStableCallback(() =>
@@ -175,129 +339,278 @@ export function useForkQuestions(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the composer's native draft store and the answer store on the same text while a reply is open
   useLayoutEffect(() => (draftKey === null ? undefined : mirror()), [draftKey, mirror]);
 
-  const composerRef = useRef<{ readonly focus: () => void } | null>(null);
-  const itemId = (requestId: RuntimeRequestId) =>
-    structure?.projection.turnItems.findLast(
-      (item) => item.type === "user_input_request" && item.requestId === requestId,
-    )?.id ?? "item:" + requestId;
-  const showItem = useStableCallback((id: string) =>
-    requestThreadMessageJump(threadKey, MessageId.make(id)),
+  const composerRef = useRef<{ readonly focus: () => void; readonly blur: () => void } | null>(
+    null,
   );
-  const attach = useStableCallback((request: ThreadPendingUserInput) =>
-    ref ? questionReplies.attach(ref, request) : false,
+  const open = (item: Pick<ForkRequestItem, "key" | "request">) => {
+    set(openAnswering(read(), item));
+    showPlace(item.key);
+  };
+  /** The user put the card away, so nothing on it opens by itself again. */
+  const keepClosed = () => {
+    if (ref) putAwayIds(ref, read().request, awake).forEach(closeQuestion);
+  };
+
+  /** The requests sheet is up. */
+  const list = useForkRequestsList<ForkRequestItem>(threadKey);
+  const { isListing } = list;
+  /** A page or a notification leads to a request by its place in the chat, where an open one is not. */
+  const jump = useSyncExternalStore(subscribeThreadMessageJump, () =>
+    pendingThreadMessageJump(threadKey),
   );
-  const explainHeld = useStableCallback(() => {
-    const current = ref ? questionReplies.read(ref).attached : null;
-    Dialog.alert(
-      current
-        ? gt`Your reply to ${{ topic: forkInboxLabel(current) ?? "" }} is still in the composer`
-        : gt`You have a message in the composer`,
-      gt`Send it or clear it first.`,
-    );
+  const sought =
+    jump === null
+      ? undefined
+      : items.find(({ key, onComposer }) => onComposer && jump === `item:${key}`);
+  const openSought = useStableCallback(() => {
+    endKeptJump(threadKey);
+    if (sought) open(sought);
+    else list.show();
   });
-  const status =
-    open.conflict === "closed" && attached
-      ? structure?.projection.runtimeRequests.find(({ id }) => id === attached.requestId)?.status
-      : undefined;
+  /** One put off is in the list, where it can be woken. */
+  const isSoughtAsleep =
+    jump !== null &&
+    pending.some(
+      (request) =>
+        jump === `item:${request.requestId}` &&
+        !isDone(request.requestId) &&
+        !isAnsweredOnCard(request.questions[0]!) &&
+        snoozedQuestionUntil(request.questions[0], nowMs) !== null,
+    );
+  const isSought = sought !== undefined || isSoughtAsleep;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link on another page was followed, and what it leads to is known only once this thread is loaded
+  useLayoutEffect(() => {
+    if (isSought) openSought();
+  }, [isSought, openSought]);
+
+  const returned = answers.returnedOf(awake);
+  // An undo from before this thread opened must not move its composer.
+  const reopened = useRef(returned);
+  const reopen = useStableCallback((requestId: RuntimeRequestId) => {
+    const request = awake.find((one) => one.requestId === requestId);
+    if (request) open({ key: requestId, request });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Undo is pressed on a line that knows no composer, and what it brought back is answered here again
+  useLayoutEffect(() => {
+    if (returned === reopened.current) return;
+    reopened.current = returned;
+    if (returned !== null) reopen(returned);
+  }, [returned, reopen, reopened]);
+
+  /** What came back to the user: an agent's answer, or their own words or answer that did not go out. */
+  const news = items.flatMap((item) => {
+    const { request } = item;
+    if (!request || !item.onComposer) return [];
+    const unsent = exchangeOf(request).unsent.at(-1);
+    const why =
+      loadedItem(request.requestId)?.forkTalk?.news ??
+      answers.errorOf(request) ??
+      (unsent?.phase === "failed" ? "failed" : undefined);
+    return why
+      ? [{ item, id: [threadKey, item.key, request.questions[0]?.id, why, unsent?.id].join() }]
+      : [];
+  });
+  const unseen = attached && loadedItem(attached.requestId)?.forkTalk?.news;
+  const unseenKey = unseen ? `${attached.requestId}\n${unseen}` : null;
+  const see = useStableCallback(() => {
+    if (attached) void inboxActions.seen(entryOf(attached));
+  });
+  const asks = items.flatMap((item) =>
+    item.request && item.onComposer ? [{ item, id: answeringId(shownRef, item.request) }] : [],
+  );
+  /** The turn that ended last. Null while the agent works. */
+  const endedTurn =
+    projection && resolveActiveThreadRun(projection) === null
+      ? (projection.runs.at(-1)?.id ?? "")
+      : null;
+  const isFocused = useIsFocused();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what the agent said is in front of the user
+  useEffect(() => {
+    if (unseenKey && isFocused) see();
+  }, [unseenKey, isFocused, see]);
+  /**
+   * Opens what came back, or else a question that is still open once its agent is done. What it finds
+   * the user busy for waits for the next turn to end, or for the user to come back to the thread.
+   */
+  const openByItself = useStableCallback(() => {
+    // Under a sheet, a file or another app nobody sees it open, so it is decided when they are back.
+    if (!ref || !isFocused || isListing || AppState.currentState !== "active") return;
+    const isReturn = visited.current !== threadKey;
+    visited.current = threadKey;
+    const due = dueToOpen({
+      news: news.filter(({ id }) => !openedNews.has(id)),
+      asks,
+      endedTurn,
+      isReturn,
+      isClosed: isQuestionClosed,
+      isWeighed: (id) => weighed.current.has(id),
+    });
+    for (const { id } of due) weighed.current.add(id);
+    const first = due[0];
+    const isBusy =
+      read().key !== null ||
+      isBlocked ||
+      holdsMessage(ref) ||
+      appAtomRegistry.get(questionReplies.typingAtom(threadKey)) ||
+      appAtomRegistry.get(typingCardAtom(threadKey)) !== null;
+    if (!first || isBusy) return;
+    openedNews.add(first.id);
+    open(first.item);
+  });
+  const dueKey = [endedTurn, ...[...news, ...asks].map(({ id }) => id)].join("\n");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the system says when the app is back in front
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", openByItself);
+    return () => subscription.remove();
+  }, [openByItself]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the server says when a turn ends or an agent answers, and whether something may open depends on what is typed in stores this screen does not subscribe to
+  useEffect(() => {
+    if (ready) openByItself();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is each turn that ended and everything that can open
+  }, [ready, threadKey, dueKey, isFocused, isListing, openByItself]);
 
   return {
     thread,
     ref,
     canOperate,
     ...inbox,
-    ...open,
-    nowMs,
+    pending,
+    awake,
+    attached,
+    conflict,
     draftKey,
-    conflict:
-      open.conflict === "closed" && status === "resolved" ? ("answered" as const) : open.conflict,
-    cards: cards.filter(
-      ({ item }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
+    /** Someone is in the middle of a word, so a form that takes the composer's place waits. */
+    typing,
+    nowMs,
+    cards: openDrafts,
+    /** Everything the thread asks, and what of it is put off. */
+    items,
+    snoozed: all.snoozed.filter(belongs),
+    /** The one open or folded. */
+    current: items.find(({ key }) => key === state.key) ?? null,
+    request: state.request,
+    isShelved: state.isShelved,
+    isBlocked,
+    isGone,
+    isDone,
+    itemOf,
+    entryOf,
+    exchangeOf,
+    /** What the user did with it here, until the server has it. */
+    leftAs: (request: ThreadPendingUserInput) => {
+      const left = session.submitted.get(answers.versionOf(request));
+      if (!left) return null;
+      const said = Object.values(left.answers ?? {}).flat();
+      const isAnswer = left.kind === "answer";
+      return {
+        isAnswer,
+        answer: isAnswer ? said.filter((one) => typeof one === "string").join(", ") : undefined,
+      };
+    },
+    errorOf: answers.errorOf,
+    /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
+    onComposerIds: pending
+      .filter(
+        (request) =>
+          !isAnsweredOnCard(request.questions[0]!) &&
+          !session.submitted.has(answers.versionOf(request)),
+      )
+      .map(({ requestId }) => requestId)
+      .join("\n"),
+    /** When the user dealt with each on this phone, which places its line until the server has it. */
+    pressed: forkPressedRequests(session.submitted, shownRef, pending, answers.versionOf),
+    /** What the pill above the composer can go to: what has its buttons on a card in the chat. */
+    targets: items.flatMap(({ itemId, request, topic, entry }) =>
+      itemId
+        ? [
+            {
+              id: itemId,
+              topic: topic || entry.title,
+              kind: request ? ("open" as const) : ("waiting" as const),
+            },
+          ]
+        : [],
     ),
-    /** What the pill above the composer can go to, the attached question first. */
-    targets: [
-      ...awake.map((request) => ({
-        id: itemId(request.requestId),
-        topic: forkInboxLabel(request) ?? "",
-        kind: attached?.requestId === request.requestId ? ("attached" as const) : ("open" as const),
-      })),
-      ...cards.flatMap(({ item }) =>
-        item.type === "secret_request"
-          ? [{ id: item.id as string, topic: item.label, kind: "waiting" as const }]
-          : item.type === "comma_draft" && !isForkCommaDraftSnoozed(item, nowMs)
-            ? [{ id: item.id as string, topic: item.recipientName, kind: "waiting" as const }]
-            : [],
-      ),
-    ].sort((a, b) => Number(b.kind === "attached") - Number(a.kind === "attached")),
-    setComposer: useStableCallback((composer: { readonly focus: () => void } | null) => {
+    list,
+    setComposer: useStableCallback((composer: typeof composerRef.current) => {
       composerRef.current = composer;
     }),
     showItem,
-    show: useStableCallback((requestId: RuntimeRequestId) => showItem(itemId(requestId))),
-    attach,
-    explainHeld,
+    onOpen: useStableCallback(open),
+    /** From its card in the chat, whose words are typed in the composer. */
     onReply: useStableCallback((request: ThreadPendingUserInput, focus: boolean) => {
       if (!takesReply(request)) return;
-      if (!attach(request)) return explainHeld();
-      if (!focus) return;
-      clearKeyboardReveal();
-      if (!Keyboard.isVisible()) {
-        // The keyboard can cover the question being answered, which only the feed can tell.
-        keyboardShownRef.current = Keyboard.addListener("keyboardDidShow", () => {
-          keyboardShownRef.current?.remove();
-          keyboardShownRef.current = null;
-          keyboardTimerRef.current = setTimeout(() => {
-            keyboardTimerRef.current = null;
-            if (appAtomRegistry.get(questionJumpAtom(threadKey)))
-              showItem(itemId(request.requestId));
-          }, 100);
-        });
-      }
+      set(openAnswering(read(), { key: request.requestId, request }));
       // Attaching changes the composer's draft, which can replace its editor on the next render.
-      requestAnimationFrame(() => composerRef.current?.focus());
+      if (focus) requestAnimationFrame(() => composerRef.current?.focus());
     }),
     onStep: useStableCallback((by: 1 | -1) => {
-      const at = ref ? questionReplies.step(ref, by, open) : null;
-      if (at) showItem(itemId(at));
+      const next = stepAnswering(read(), items, by);
+      if (next) open(next);
     }),
-    onClear: useStableCallback(() => {
-      if (ref) questionReplies.clear(ref, open);
+    onShelve: useStableCallback((isShelved: boolean) => {
+      if (isShelved) keepClosed();
+      composerRef.current?.blur();
+      set({ ...read(), isShelved });
     }),
-    /** Hands the composer back for something only a message can carry, unless a reply is started. */
+    /** Back to the chat. What was typed stays with its question. */
+    leave: useStableCallback(() => {
+      keepClosed();
+      composerRef.current?.blur();
+      set(closeAnswering(read()));
+    }),
+    blur: useStableCallback(() => composerRef.current?.blur()),
+    /** Hands the composer back for something only a message can carry. What was typed stays. */
     release: useStableCallback(() => {
-      if (ref && attached && !questionReplies.holdsReply(ref)) questionReplies.clear(ref, open);
+      if (attached) set({ ...read(), isShelved: true });
     }),
     onUseNewVersion: useStableCallback(() => {
-      const live = open.pending.find((request) => request.requestId === attached?.requestId);
-      if (!ref || !attached || !live) return;
-      carryReply(ref, attached, live);
-      questionReplies.attach(ref, live);
+      const live = pending.find(({ requestId }) => requestId === state.key);
+      if (!ref || !state.request || !live) return;
+      carryReply(ref, state.request, live);
+      set(openAnswering(read(), { key: live.requestId, request: live }));
     }),
     onMoveToMessage: useStableCallback((requestId: RuntimeRequestId) => {
       if (!ref) return;
       returnUnsentAnswersToThreadDraft(ref.environmentId, ref.threadId, [requestId]);
       questionReplies.discard(ref, requestId);
-      sync();
+      if (read().key === requestId) set(closeAnswering(read()));
     }),
     onDiscard: useStableCallback((requestId: RuntimeRequestId) => {
       if (!ref) return;
       questionReplies.discard(ref, requestId);
-      sync();
+      follow();
     }),
     /** Emptying a reply that can no longer be sent lets go of it. */
     onReplyChange: useStableCallback(() => {
-      if (open.conflict) sync();
+      if (conflict) follow();
     }),
   };
 }
 
+/** A sign-in is done on its card alone, and has no words to type. */
+const takesComposer = (request: ThreadPendingUserInput) =>
+  takesReply(request) || !isAnsweredOnCard(request.questions[0]!);
+
 export type ForkQuestions = ReturnType<typeof useForkQuestions>;
-export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
+
+const canAnswer = (ref: ScopedThreadRef) =>
+  readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope);
+
+/**
+ * The next request takes the place of the one just sent, and can hold a pick from before. A second
+ * tap that was meant for the first must neither send it nor change it.
+ */
+const SETTLES_MS = 600;
+let sentAt = Number.NEGATIVE_INFINITY;
+const isSettling = () => performance.now() - sentAt < SETTLES_MS;
 
 /** One question's answer, for its card and for the composer replying to it. */
 export function useForkQuestionAnswer(
   questions: ForkQuestions | null,
   request: ThreadPendingUserInput | null,
 ) {
+  const gt = useGT();
   const thread = questions?.thread ?? null;
   const state = useThreadRequestsForInbox(
     thread,
@@ -306,43 +619,78 @@ export function useForkQuestionAnswer(
   );
   const question = request?.questions[0];
   const draft = question ? state.activePendingUserInputDrafts[question.id] : undefined;
+  const picked = question
+    ? normalizeSelectedOptionValues(question, draft?.selectedOptionValues)
+    : [];
+  const words = draft?.customAnswer ?? "";
+  const hasWords = words.trim() !== "" || (draft?.attachmentCount ?? 0) > 0;
+  const entry = questions && request ? questions.entryOf(request) : null;
+  // Only this read says whether the server is too old to take words that leave a question open.
+  const detail = useForkInboxItem(entry).data;
+  const answersWords = detail?.item != null && detail.talks !== true;
   return {
     draft,
-    drafts: state.activePendingUserInputDrafts,
-    ready: state.activePendingUserInputAnswers !== null && !draft?.attachmentsBlocked,
+    picked,
+    hasWords,
+    ready:
+      (state.activePendingUserInputAnswers !== null || picked.length > 0) &&
+      !draft?.attachmentsBlocked,
     snoozing: request !== null && state.respondingUserInputId === request.requestId,
     snooze: state.inboxBar.onLater,
-    dismiss: state.onDismissUserInput,
-    select: (value: string) => {
-      if (!questions?.ref || !request || !question) return;
-      const reply = { requestId: request.requestId, questionId: question.id };
-      // The composer may hold a message, which stays; a reply to this one it cannot show is kept too.
-      if (!questions.attach(request) && holdsReply(questions.ref, reply)) {
-        questions.explainHeld();
-        return;
-      }
-      state.onSelectUserInputOption(request.requestId, question, value);
-      setComposerDraftText(replyDraftKey(questions.ref, reply), "");
+    error: request && questions ? questions.errorOf(request) : null,
+    dismiss: async () => {
+      if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
+        dismissInThread(questions.ref, request);
     },
-    submit: async (taskDone?: boolean) => {
-      if (!questions?.ref || !request) return false;
+    /** Only Send sends it. */
+    select: (value: string) => {
+      if (!questions?.ref || !request || !question || isSettling()) return;
+      const { environmentId, threadId } = questions.ref;
+      pickBesideWords(
+        userInputDraftKey(environmentId, threadId, request.requestId),
+        question,
+        value,
+      );
+    },
+    /**
+     * A pick answers, with the words typed beside it. Words alone go to the agent and leave the
+     * question open. False when nothing was sent.
+     */
+    submit: (taskDone?: boolean) => {
+      if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return false;
+      if (isSettling()) return false;
+      if (request.responseCapability === "not_resumable" || questions.isDone(request.requestId))
+        return false;
       const { ref } = questions;
-      const key = userInputDraftKey(ref.environmentId, ref.threadId, request.requestId);
-      if (appAtomRegistry.get(respondingAtom).has(key)) return false;
-      appAtomRegistry.update(respondingAtom, (keys) => new Set(keys).add(key));
-      const result = await state
-        .onSubmitUserInput(taskDone)
-        .then((answered) => {
-          if (answered?._tag === "Success") questionReplies.settleSent(ref, request.requestId);
-          return answered;
-        })
-        .finally(() =>
-          appAtomRegistry.update(
-            respondingAtom,
-            (keys) => new Set([...keys].filter((other) => other !== key)),
-          ),
+      const notReady = () => {
+        Dialog.alert(
+          gt`Attachments are not ready`,
+          gt`Wait for uploads to finish, or retry failed uploads.`,
         );
-      return result?._tag === "Success";
+        return false;
+      };
+      const both = picked.length > 0 && sendsChoice(question);
+      if (taskDone === undefined && hasWords && !both && !answersWords) {
+        const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
+        const attachments = uploadedFiles(key, ref.environmentId);
+        if (attachments === null || !state.canSubmit()) return attachments === null && notReady();
+        sayInThread(ref, request, questions.itemOf(request), { text: words, attachments });
+        // The agent has the words now, so the box is empty for the next ones.
+        clearComposerDraft(key);
+        sentAt = performance.now();
+        return true;
+      }
+      const read = state.readAnswers(state.activePendingUserInputDrafts, taskDone);
+      const answers =
+        both && state.canSubmit() && words.trim()
+          ? { [question.id]: choiceWithWords(picked, words) }
+          : read;
+      if (!answers) return false;
+      const prepared = prepareAnswer(ref, request, answers, thread?.modelSelection);
+      if (!prepared) return notReady();
+      answerInThread(ref, request, prepared);
+      sentAt = performance.now();
+      return true;
     },
   };
 }

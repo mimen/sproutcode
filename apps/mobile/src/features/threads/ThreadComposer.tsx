@@ -6,7 +6,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
+import { skillReloadRefresh } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { saveMobilePreferences } from "../../state/preferences";
@@ -14,7 +14,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2PromptSuggestion } from "@t3tools/contracts/orchestrationV2";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
@@ -185,7 +186,7 @@ export interface ThreadComposerProps {
   readonly canOperateThread: boolean;
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
-  readonly promptSuggestion?: string | null;
+  readonly promptSuggestion?: OrchestrationV2PromptSuggestion;
   readonly contentMaxWidth?: number;
   readonly draftControls?: ReactNode;
   readonly commandMenuStyle?: ComponentProps<typeof Animated.View>["style"];
@@ -193,6 +194,7 @@ export interface ThreadComposerProps {
   /** The editor row, and its height on the UI thread, which leads the row's layout while it animates. */
   readonly rowRef?: AnimatedRef<Animated.View>;
   readonly rowHeight?: SharedValue<number | null>;
+  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode }; // fork: inbox
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
@@ -546,7 +548,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
-    onForkLatest: props.onForkLatest,
+    onForkLatest:
+      props.onForkLatest &&
+      (async (consume) => props.onForkLatest?.(() => !nativePasteSubmit.isPending() && consume())),
     offersSideChat: props.offersSideChat === true,
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
   });
@@ -667,8 +671,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     isExpanded ||
     stripAttachments.some((attachment) => voiceMessageDuration(attachment) !== null) ||
     queuedEditAttachments.some((attachment) => voiceMessageDuration(attachment) !== null);
+  const [replacedSuggestion, setReplacedSuggestion] = useState<{
+    runId: RunId | undefined;
+    height: number;
+    rowWidth: number;
+  } | null>(null);
   const offeredPromptSuggestion =
-    draftMessage.length === 0 ? (props.promptSuggestion ?? null) : null;
+    draftMessage.length === 0 ? (props.promptSuggestion?.text ?? null) : null;
   const editorPlaceholder = offeredPromptSuggestion ?? props.placeholder;
   const editorPlaceholderHint = offeredPromptSuggestion === null ? undefined : gt`Space to use`;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
@@ -694,6 +703,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     bodyText,
     draftMessage.length > 0 || offeredPromptSuggestion !== null,
     Platform.OS === "ios" && isFocused,
+    // Kept through a clear too: the editor reports the offer's own height only frames later.
+    replacedSuggestion &&
+      replacedSuggestion.runId === props.promptSuggestion?.runId &&
+      replacedSuggestion.rowWidth === compactRowWidth
+      ? replacedSuggestion.height
+      : 0,
   );
   useAnimatedReaction(
     () => compactEditor.rowHeight.get(),
@@ -744,6 +759,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
+  const forkButtons = {
+    asks: props.forkAsks?.button,
+    isHidden: hasContent || queuedEdit !== null || props.forkReply !== undefined,
+    botId: props.selectedThread.botId,
+    showSqueeze: !(props.isDraft || pendingNativeImageCount > 0 || voiceInput.sendPending),
+    disabled: isSubmissionLocked || !canSendAfterDictation,
+  }; // fork: questions-button, inbox
 
   // A pending sheet presentation or focus restore has no composer left to act on.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the pending settings sheet presentation and focus restore on unmount
@@ -872,16 +894,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       return;
     }
     if (sent.value === null) return;
-    if (isSkillReloadCommand(draftAtSend.text) && props.projectCwd) {
-      void refreshProviders({
-        environmentId: props.environmentId,
-        input: {
-          instanceId: currentModelSelection.instanceId,
-          cwd: props.projectCwd,
-          fresh: true,
-        },
-      });
-    }
+    const skillRefresh = skillReloadRefresh({
+      prompt: draftAtSend.text,
+      environmentId: props.environmentId,
+      instanceId: currentModelSelection.instanceId,
+      cwd: props.projectCwd,
+    });
+    if (skillRefresh) void refreshProviders(skillRefresh);
     // Arm after send so preference reads and native Activity startup do not delay tap-frame feedback.
     armAgentAwarenessLiveActivityForLocalWork({
       environmentId: props.environmentId,
@@ -1130,7 +1149,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
-          {props.forkReply?.bar /* fork: inbox */}
+          {props.forkAsks?.card ?? props.forkReply?.bar /* fork: inbox */}
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
@@ -1172,22 +1191,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   : {})}
               />
               {/* fork: questions-button */}
-              {hasContent || queuedEdit !== null || props.forkReply ? null : (
-                <ForkQuestionsButton
-                  botId={props.selectedThread.botId}
-                  showSqueeze={
-                    !props.isDraft && pendingNativeImageCount === 0 && !voiceInput.sendPending
-                  }
-                  draftKey={composerDraftKey}
-                  size={usesLargeControls ? "large" : "regular"}
-                  disabled={isSubmissionLocked || !canSendAfterDictation}
-                  send={() => void handleSend()}
-                />
-              )}
+              <ForkQuestionsButton
+                {...forkButtons}
+                draftKey={composerDraftKey}
+                size={usesLargeControls ? "large" : "regular"}
+                send={() => void handleSend()}
+              />
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}
                   threadId={props.selectedThread.id}
+                  draftKey={composerDraftKey}
                   takenNames={addingSecret.takenNames}
                   onAdded={insertSecretReference}
                   onClose={() => setAddingSecret(null)}
@@ -1249,16 +1263,23 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     perfProbe?.key();
                     // Native readOnly blocks new input. Events already accepted before a queued send still belong to this draft.
                     if (composerLocked || !ownsActiveDraft()) return;
+                    // Keep the space the user started typing in, even when the first edit fits inline.
+                    if (draftMessage.length === 0) {
+                      setReplacedSuggestion(
+                        offeredPromptSuggestion !== null && compactEditor.isExpanded
+                          ? {
+                              runId: props.promptSuggestion?.runId,
+                              height: compactEditor.contentHeight,
+                              rowWidth: compactRowWidth,
+                            }
+                          : null,
+                      );
+                    }
                     // Mobile has no Tab key; a leading space has no other use in an empty draft.
                     if (offeredPromptSuggestion !== null && (text === " " || text === "\u3000")) {
-                      const end = offeredPromptSuggestion.length;
                       props.onChangeDraftMessage(offeredPromptSuggestion);
                       // The typed space's caret is reported next and would be paired with the suggestion.
                       acceptedSuggestionRef.current = offeredPromptSuggestion;
-                      // UIKit places its caret after the typed space once this edit returns.
-                      requestAnimationFrame(() =>
-                        inputRef.current?.setSelection({ start: end, end }),
-                      );
                       return;
                     }
                     const previous = getComposerDraftSnapshot(composerDraftKey).text;

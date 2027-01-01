@@ -11,6 +11,7 @@ export type InboxEntryMenuActionId =
   | `snooze:${string}`
   | "take-back"
   | "start-thread"
+  | "show-in"
   | "dismiss"
   | "open-thread"
   | "popout"
@@ -20,6 +21,8 @@ export type InboxEntryMenuActionId =
   | "unsettle"
   | "mark-unread"
   | "bot:here"
+  | "bot:deprioritize"
+  | "bot:reprioritize"
   | "copy-thread"
   | "copy"
   | "copy-thread-id"
@@ -37,11 +40,13 @@ export interface InboxEntryMenuState {
     readonly snoozePresets: ReadonlyArray<SnoozePreset>;
     readonly canTakeBack: boolean;
     readonly canStartThread: boolean;
+    readonly canShowIn: boolean;
     readonly canDismiss: boolean;
   };
   readonly thread: {
     readonly loaded: boolean;
     readonly isBotThread: boolean;
+    readonly isBotDeprioritized?: boolean;
     readonly isHandedOff: boolean;
     readonly canPopout: boolean;
     readonly isPoppedOut: boolean;
@@ -113,6 +118,13 @@ export function buildInboxEntryMenuItems(
         disabled: !canOperate,
       });
     }
+    if (item.canShowIn) {
+      triage.push({
+        id: "show-in",
+        label: resolve(msg("Bring into a thread…")),
+        disabled: !canOperate,
+      });
+    }
     if (item.canDismiss) {
       triage.push({
         id: "dismiss",
@@ -173,11 +185,20 @@ export function buildInboxEntryMenuItems(
     });
   }
   if (thread.loaded && thread.isBotThread && !thread.isHandedOff) {
-    threadActions.push({
-      id: "bot:here",
-      label: resolve(msg("Start /here")),
-      disabled: !canOperate,
-    });
+    threadActions.push(
+      {
+        id: "bot:here",
+        label: resolve(msg("Start /here")),
+        disabled: !canOperate,
+      },
+      {
+        id: thread.isBotDeprioritized ? "bot:reprioritize" : "bot:deprioritize",
+        label: thread.isBotDeprioritized
+          ? resolve(msg("Restore bot priority"))
+          : resolve(msg("Deprioritize bot")),
+        disabled: !canOperate,
+      },
+    );
   }
 
   const copyItems: ContextMenuItem<InboxEntryMenuActionId>[] = [];

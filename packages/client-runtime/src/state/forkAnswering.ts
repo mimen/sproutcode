@@ -1,3 +1,9 @@
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
+import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+
+import { scopedThreadKey } from "../environment/scoped.ts";
+import { recommendedOption } from "../work-log/forkQuestionPassages.ts";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
@@ -5,7 +11,7 @@ import {
 } from "./pendingUserInput.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
-/** Fork: which of a thread's requests the composer has open. The phones still use `forkQuestionReply`. */
+/** Fork: which of a thread's requests the composer has open, on web and on the phone. */
 
 type Request = Pick<ThreadPendingUserInput, "requestId" | "questions">;
 
@@ -35,7 +41,7 @@ export interface AnsweringItem<R extends Request = ThreadPendingUserInput> {
 }
 
 /** A revision replaces the question's id, and an answer is keyed by it. */
-export const isSameQuestion = (a: Request, b: Request) =>
+const isSameQuestion = (a: Request, b: Request) =>
   a.requestId === b.requestId && a.questions[0]?.id === b.questions[0]?.id;
 
 export const openAnswering = <R extends Request>(
@@ -104,30 +110,98 @@ export function followAnswering<R extends Request>(
   return closeAnswering(kept);
 }
 
-/**
- * Whether picking an option is the whole answer, so it can go out at once. Not beside words or files,
- * which may still be changing, and never for a pull request or a choice its agent marked, which need a
- * press of their own. One whose agent did not say waits too.
- */
-export const sendsOnPick = (
-  question: Request["questions"][number],
-  draft: { readonly holdsWords: boolean; readonly onCard: boolean },
-) =>
-  !question.multiSelect &&
-  question.forkFacts?.pullRequest === undefined &&
-  question.forkFacts?.confirm === false &&
-  !draft.holdsWords &&
-  !draft.onCard;
+/** Why what is typed for the open request can no longer be sent as it is. Null while it can. */
+export type AnsweringConflict = "revised" | "answered" | "closed";
 
-const SHORT_CONTEXT = 160;
-
-/** One plain paragraph that fits beside its question, so the chat need not print it. */
-export function isShortContext(context: string | undefined): boolean {
-  const text = context?.trim() ?? "";
-  return (
-    text.length <= SHORT_CONTEXT && !/[\n|`]|!\[|\]\(|https?:\/\/|^(?:[-*+>#]|\d+[.)])\s/.test(text)
-  );
+export function answeringConflict<R extends Request>(
+  request: R | null,
+  input: {
+    /** The same request as the server has it now, if it is still open. */
+    readonly live: R | null | undefined;
+    readonly isDone: boolean;
+    /** The server has an answer to it. */
+    readonly isResolved: boolean;
+  },
+): AnsweringConflict | null {
+  if (!request || input.isDone) return null;
+  if (!input.live) return input.isResolved ? "answered" : "closed";
+  return isSameQuestion(input.live, request) ? null : "revised";
 }
+
+/** Far more than are ever open at once, so only ones that are long over are forgotten. */
+const CLOSED_LIMIT = 300;
+
+/** Names what the user closed. Other words in the question or on its options make it another one. */
+export const answeringId = (threadRef: ScopedThreadRef, request: Request) => {
+  const { question, options } = request.questions[0]!;
+  return JSON.stringify([
+    scopedThreadKey(threadRef),
+    request.requestId,
+    question,
+    ...options.map(({ label }) => label),
+  ]);
+};
+
+/**
+ * What the user puts away with the card: the open one and all it can step to, or the next one would
+ * come up in its place as soon as they are back. One that has a card of its own in the chat never
+ * opens here by itself.
+ */
+export const putAwayIds = <R extends Request>(
+  threadRef: ScopedThreadRef,
+  open: R | null,
+  stepsTo: readonly R[],
+): readonly string[] => [
+  ...new Set(
+    [...(open ? [open] : []), ...stepsTo].flatMap((request) =>
+      isAnsweredOnCard(request.questions[0]!) ? [] : [answeringId(threadRef, request)],
+    ),
+  ),
+];
+
+/** The closed ones with one more, to be kept on the device. The same list when it was in it. */
+export const withClosedAnswering = (closed: readonly string[], id: string): readonly string[] =>
+  closed.includes(id) ? closed : [...closed, id].slice(-CLOSED_LIMIT);
+
+interface Due<Item> {
+  readonly item: Item;
+  /** Names it at what makes it due, so that each is opened or passed over once. */
+  readonly id: string;
+}
+
+/**
+ * What may open by itself now, the first to open first: what came back to the user, then a question
+ * that is still open once its agent is done. It stays closed once the user closed it.
+ */
+export function dueToOpen<Item>(input: {
+  /** An agent's answer, or words or an answer of the user that did not go out. */
+  readonly news: readonly Due<Item>[];
+  /** The thread's own open questions, by `answeringId`. */
+  readonly asks: readonly Due<Item>[];
+  /** The turn that ended last. Null while the agent works. */
+  readonly endedTurn: string | null;
+  /** The user just came to the thread. */
+  readonly isReturn: boolean;
+  readonly isClosed: (id: string) => boolean;
+  /** It was due before, and opened then or was passed over while the user was busy. */
+  readonly isWeighed: (id: string) => boolean;
+}): readonly Due<Item>[] {
+  const { endedTurn } = input;
+  const asks =
+    input.isReturn || endedTurn !== null
+      ? input.asks.flatMap(({ item, id }) =>
+          input.isClosed(id) ? [] : [{ item, id: `${endedTurn}\n${id}` }],
+        )
+      : [];
+  return [...input.news, ...asks].filter(({ id }) => !input.isWeighed(id));
+}
+
+/**
+ * Whether a choice goes out with the words typed beside it. "Ship it" approves only as it stands, so
+ * words about a pull request go to the agent on their own and approve nothing.
+ */
+export const sendsChoice = (question: ThreadPendingUserInput["questions"][number]) =>
+  question.forkFacts?.pullRequest === undefined;
 
 type ChoiceQuestion = Parameters<typeof togglePendingUserInputOptionSelection>[0];
 
@@ -149,6 +223,18 @@ export function pickChoice(
     ...(customAnswer === undefined ? {} : { customAnswer }),
     ...(isRepeat || after.length === 0 ? {} : { selectedOptionValues: after }),
   };
+}
+
+/** The draft without the single choice, when `value` is what it holds, or null for a new pick. */
+export function letGoOfChoice(
+  question: ChoiceQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  value: string,
+): PendingUserInputDraftAnswer | null {
+  const [picked] = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  return !question.multiSelect && draft && picked === value
+    ? pickChoice(question, draft, value)
+    : null;
 }
 
 /**
@@ -189,3 +275,17 @@ export function splitChoice(
   if (!picked.every((value) => values.includes(value))) return [answer];
   return rest.length > 0 ? [...picked, rest.join("\n\n")] : picked;
 }
+
+/** What the user said, on one line, with a picked option by its name. */
+export const forkAnswerOutcome = (
+  question: ThreadPendingUserInput["questions"][number] | OrchestrationV2UserInputQuestion,
+  answer: string,
+): string =>
+  splitChoice(question, answer)
+    .map((said) => {
+      const option = question.options.find(({ label, value }) => (value ?? label) === said);
+      return option ? recommendedOption(option).label : said;
+    })
+    .join(", ")
+    .replace(/\s+/g, " ")
+    .trim();

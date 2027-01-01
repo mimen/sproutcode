@@ -3,10 +3,12 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { useProject, useThreadWorkspace } from "../../state/entities";
 
-export function useThreadCwd(threadRef: ScopedThreadRef) {
+export function useThreadCwd(threadRef: ScopedThreadRef | null) {
   const workspace = useThreadWorkspace(threadRef);
   const project = useProject(
-    workspace?.projectId ? scopeProjectRef(threadRef.environmentId, workspace.projectId) : null,
+    threadRef && workspace?.projectId
+      ? scopeProjectRef(threadRef.environmentId, workspace.projectId)
+      : null,
   );
   return workspace?.worktreePath ?? project?.workspaceRoot;
 }

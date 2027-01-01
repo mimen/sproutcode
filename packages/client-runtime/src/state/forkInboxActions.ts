@@ -121,6 +121,7 @@ export type ForkInboxJob =
       readonly attachmentsByQuestionId?: UserInputAttachments | undefined;
       readonly modelSelection?: ModelSelection | undefined;
       readonly forkOffer?: ForkOfferTimes | undefined;
+      readonly forkAnsweredIn?: ThreadId | undefined;
       /** It turns the question down, so what was typed as an answer was not sent. */
       readonly dismisses?: true;
     })
@@ -164,6 +165,8 @@ export interface ForkInboxNotice {
   readonly description?: string;
   /** A thread the notice offers to open. */
   readonly thread?: ScopedThreadRef;
+  /** The entry it says something about, by its id. */
+  readonly about?: string;
 }
 
 type Run<Input, A = unknown> = (value: {
@@ -237,6 +240,17 @@ export const commaDraftErrorMessage = (failure: unknown): string | null =>
     ? failure.message
     : null;
 
+/** The server names an agent's model setup and project by their ids, which tell the user nothing. */
+const MODEL_OFF = /^Provider instance ".+" is disabled for project /;
+
+/** Why the server did not take something, in words for the user. */
+function forkInboxRefusal(failure: unknown, m: M): string {
+  const message = thrownErrorMessage(failure, m);
+  if (message !== null && MODEL_OFF.test(message))
+    return m(msg("This agent's model is turned off for its project. Turn it on, then try again."));
+  return message ?? m(msg("Failed to send the answer."));
+}
+
 const SENT: ForkInboxOutcome = { type: "sent" };
 const refused = (error: string): ForkInboxOutcome => ({ type: "refused", error });
 
@@ -259,8 +273,7 @@ async function runForkInboxJob(
   sendBy?: number,
 ): Promise<ForkInboxOutcome> {
   const m = client.messages;
-  const explain = (failure: unknown) =>
-    thrownErrorMessage(failure, m) ?? m(msg("Failed to send the answer."));
+  const explain = (failure: unknown) => forkInboxRefusal(failure, m);
   switch (job.type) {
     case "answer": {
       const { environmentId, type: _type, dismisses: _dismisses, ...input } = job;
@@ -421,7 +434,7 @@ export interface ForkInboxPreparedReply {
 /** What a message about an entry needs of it, open or closed. */
 export type ForkInboxSubject = Pick<
   ForkInboxEntry,
-  "environmentId" | "threadId" | "key" | "version" | "title"
+  "environmentId" | "threadId" | "key" | "version" | "title" | "answeredIn"
 >;
 
 /** What a read of the list has to say of it, a request or an update. */
@@ -470,12 +483,7 @@ export function createForkInboxActions(
 
   /** Why a command did not go through, or null when it did. */
   const failure = (result: AtomCommandResult<unknown, unknown>) =>
-    failureOf(
-      forkInboxOutcomeOf(
-        result,
-        (cause) => thrownErrorMessage(cause, m) ?? m(msg("Failed to send the answer.")),
-      ),
-    );
+    failureOf(forkInboxOutcomeOf(result, (cause) => forkInboxRefusal(cause, m)));
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
   const settled = sessionSet(settledBySession, session);
   /** Updates whose rating the server has, so taking back a later change of it is not enough. */
@@ -539,7 +547,7 @@ export function createForkInboxActions(
             client.onSent?.(job, subject.closes);
           }
         } catch (cause) {
-          outcome = refused(thrownErrorMessage(cause, m) ?? m(msg("Failed to send the answer.")));
+          outcome = refused(forkInboxRefusal(cause, m));
         }
         await options.settled?.(outcome);
         return outcome;
@@ -605,12 +613,20 @@ export function createForkInboxActions(
   };
 
   const submitted = (
-    { environmentId, threadId, key, itemId, version, title }: ForkInboxEntry,
+    { environmentId, threadId, key, itemId, version, title, answeredIn }: ForkInboxEntry,
     kind: ForkInboxSubmitted["kind"],
     answers?: ProviderUserInputAnswers,
   ): ForkInboxSubmitted => ({
     kind,
-    about: withoutUndefined({ environmentId, threadId, key, itemId, version, title }),
+    about: withoutUndefined({
+      environmentId,
+      threadId,
+      key,
+      itemId,
+      version,
+      title,
+      answeredIn,
+    }),
     ...(answers ? { answers } : {}),
     // oxlint-disable-next-line effecttsgo/global-date -- when the user did it, outside Effect
     at: new Date().toISOString(),
@@ -774,9 +790,21 @@ export function createForkInboxActions(
   };
 
   /** What a phone still holds of an edit, which it saves to Comma only when the page closes. */
-  const unsavedDraftText = (environmentId: EnvironmentId, item: ForkInboxDraftItem) => {
-    const { text } = commaDraftFields(item, client.readDraftEdit?.(environmentId, item) ?? null);
-    return text.trim() && text !== item.text ? text : undefined;
+  const unsavedDraftText = (item: ForkInboxDraftItem, text: string) =>
+    text.trim() && text !== item.text ? text : undefined;
+
+  /** The draft exactly as it is on this screen, which a typed go-ahead may send. */
+  const shownDraft = (environmentId: EnvironmentId, item: ForkInboxDraftItem) => {
+    const { text, subject } = commaDraftFields(
+      item,
+      client.readDraftEdit?.(environmentId, item) ?? null,
+    );
+    return {
+      draftId: item.draftId,
+      draftUpdatedAt: item.draftUpdatedAt,
+      text,
+      ...(item.subject === undefined ? {} : { subject }),
+    };
   };
 
   const talkOf = (
@@ -792,6 +820,7 @@ export function createForkInboxActions(
       requestId: RuntimeRequestId.make(item.type === "comma_draft" ? item.id : entry.key),
       ...(revision ? { revision } : {}),
       ...(reported ? { itemId: reported } : {}),
+      ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
     };
   };
 
@@ -818,12 +847,14 @@ export function createForkInboxActions(
       onLeave?: () => void,
     ) {
       const messageId = MessageId.make(client.newId());
+      const draft = item.type === "comma_draft" ? shownDraft(entry.environmentId, item) : undefined;
       const edited =
-        item.type === "comma_draft" ? unsavedDraftText(entry.environmentId, item) : undefined;
+        item.type === "comma_draft" && draft ? unsavedDraftText(item, draft.text) : undefined;
       const times = item.type === "comma_draft" ? undefined : client.readTimes?.(entry, item);
       const talk = {
         ...talkOf(entry, item),
         ...(edited === undefined ? {} : { draftText: edited }),
+        ...(draft?.text.trim() ? { draft } : {}),
         ...(times ? { times } : {}),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
@@ -856,6 +887,7 @@ export function createForkInboxActions(
         type: "success",
         title: bot ? m(msg`With ${{ bot }}`) : m(msg("With the agent")),
         description: entry.title,
+        about: forkInboxEntryId(entry),
       });
     },
 
@@ -884,6 +916,37 @@ export function createForkInboxActions(
         },
       });
       void client.refresh(environmentId);
+    },
+
+    /** Shows an entry in another thread as well, which leaves it where it is. */
+    async showIn(entry: ForkInboxSubject, thread: ScopedThreadRef) {
+      const { threadId } = entry;
+      const requests = [{ threadId, requestId: RuntimeRequestId.make(entry.key) }];
+      const error = failure(
+        await client.actOnInbox({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.threadId, change: { type: "show", requests } },
+        }),
+      );
+      if (error !== null)
+        client.notify({
+          type: "error",
+          title: m(msg("Could not show it there")),
+          description: error,
+        });
+      return error === null;
+    },
+
+    /** Takes a request of another thread off the one that shows it. */
+    async hideFrom({ environmentId, threadId }: ScopedThreadRef, requestId: RuntimeRequestId) {
+      const error = failure(
+        await client.actOnInbox({
+          environmentId,
+          input: { threadId, change: { type: "unshow", requestId } },
+        }),
+      );
+      if (error !== null)
+        client.notify({ type: "error", title: m(msg("Could not remove it")), description: error });
     },
 
     /** Opens an item again that its bot settled from what the user typed, and stops the bot. */
@@ -923,6 +986,7 @@ export function createForkInboxActions(
           threadId: entry.threadId,
           commandId: commandId(),
           requestId,
+          ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           ...prepared,
         })),
         { submitted: submitted(entry, "answer", picked) },
@@ -951,6 +1015,7 @@ export function createForkInboxActions(
           threadId: entry.threadId,
           commandId: commandId(),
           requestId: item.requestId,
+          ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           answers: {},
           forkOffer: { revision: question.forkRevision, windows },
         },

@@ -4,7 +4,10 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import * as ForkTaskPlanner from "./forkTasks/ForkTaskPlanner.ts";
+import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
+import * as ForkOpenRequests from "./mcp/forkOpenRequests.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
 import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
 import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
@@ -92,6 +95,8 @@ const jobs = Layer.mergeAll(
     Layer.provide(ForkTitleDriftReactor.layer),
   ),
   started(CommaDrafts.CommaDrafts),
+  started(ForkTasks.ForkTasks),
+  started(ForkTaskPlanner.ForkTaskPlanner),
   ForkWatchRevive.layer.pipe(Layer.tap(() => runs("ForkWatchRevive"))),
 ).pipe(Layer.provide(ProjectionStore.layer));
 
@@ -105,5 +110,6 @@ export const services = Layer.mergeAll(
   ForkBots.layer,
   ForkThreadOwners.layer,
   ForkUpdateRatings.layer,
+  ForkOpenRequests.layer,
   ForkUpdateContents.layer.pipe(Layer.provide(ForkBots.layer)),
 );

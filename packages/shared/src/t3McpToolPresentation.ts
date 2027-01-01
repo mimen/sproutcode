@@ -1,3 +1,5 @@
+import { forkToolDefinitions } from "./forkT3McpTools.ts"; // fork: inbox
+
 export type T3McpToolLogo = "t3-code";
 
 export interface T3McpToolPresentation {
@@ -236,6 +238,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Cancel", "Canceling", "Requested cancellation of", "a delegated task"],
     "task-cancel",
   ),
+  // fork: tasks
+  t3_user_task_give: tool(["Hand", "Handing", "Handed", "you a task"], "question-list"),
+  t3_user_task_withdraw: tool(["Take back", "Taking back", "Took back", "a task"], "question-read"),
+  t3_user_task_list: tool(["List", "Listing", "Listed", "your tasks"], "question-list"),
+  t3_user_task_schedule: tool(["Plan", "Planning", "Planned", "your tasks"], "schedule-list"),
   schedule_task: tool(["Schedule", "Scheduling", "Scheduled", "a task"], "schedule-create"),
   list_scheduled_tasks: tool(["List", "Listing", "Listed", "scheduled tasks"], "schedule-list"),
   update_scheduled_task: tool(
@@ -380,12 +387,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "schedule-run",
   ),
   t3_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
-  // fork: inbox
-  t3_ask_user: tool(["Ask", "Asking", "Asked", "the user"], "question-list"),
-  t3_list_requests: tool(["List", "Listing", "Listed", "open decisions"], "question-list"),
-  t3_update_request: tool(["Update", "Updating", "Updated", "a decision"], "question-read"),
-  // fork: bots
-  t3_bot_status: tool(["Report", "Reporting", "Reported", "bot status"], "thread-update"),
+  ...forkToolDefinitions(tool), // fork: inbox
   // fork: thread-project-move
   t3_thread_move_project: tool(
     ["Move", "Moving", "Moved", "a thread to another project"],

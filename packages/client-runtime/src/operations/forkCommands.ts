@@ -6,7 +6,8 @@ import * as Effect from "effect/Effect";
 // Upstream's own sender, because it also tells the thread list which connection carried the command.
 import { dispatchThreadCommand as dispatch, type ThreadCommandInput } from "./commands.ts";
 
-export { editForkOwners } from "@t3tools/contracts/forkCollab";
+import { editForkOwners } from "@t3tools/contracts/forkCollab";
+export { editForkOwners };
 
 const allocateCommandId = Effect.fn("EnvironmentCommands.allocateForkCommandId")(function* (
   input: Pick<ThreadCommandInput, "commandId">,
@@ -30,6 +31,67 @@ export const setThreadBot = Effect.fn("EnvironmentCommands.setThreadBot")(functi
     botId: input.botId,
   });
 });
+
+// fork: bots
+interface SetThreadBotDeprioritizedInput extends ThreadCommandInput {
+  readonly deprioritized: boolean;
+}
+export const setThreadBotDeprioritized = Effect.fn("EnvironmentCommands.setThreadBotDeprioritized")(
+  function* (input: SetThreadBotDeprioritizedInput) {
+    return yield* dispatch({
+      type: "thread.bot.deprioritized.set",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      deprioritized: input.deprioritized,
+    });
+  },
+);
+
+// fork: bots
+export const optimisticSetBot =
+  (input: { readonly botId: string | null }) =>
+  <
+    T extends {
+      readonly botId?: string | null | undefined;
+      readonly botDeprioritized?: boolean | undefined;
+    },
+  >(
+    thread: T,
+  ): T => {
+    const { botDeprioritized: _cleared, ...rest } = thread;
+    return {
+      ...rest,
+      botId: input.botId,
+      ...(input.botId !== null && input.botId === thread.botId && thread.botDeprioritized
+        ? { botDeprioritized: true }
+        : {}),
+    } as T;
+  };
+
+// fork: bots
+export const optimisticBotPriority =
+  (input: { readonly deprioritized: boolean }) =>
+  <
+    T extends {
+      readonly botId?: string | null | undefined;
+      readonly botDeprioritized?: boolean | undefined;
+    },
+  >(
+    thread: T,
+  ): T => {
+    if (!thread.botId) return thread;
+    if (input.deprioritized) return { ...thread, botDeprioritized: true };
+    const { botDeprioritized: _cleared, ...rest } = thread;
+    return rest as T;
+  };
+
+// fork: collab
+export const optimisticEditOwner =
+  (input: Parameters<typeof editForkOwners>[1]) =>
+  <T extends Parameters<typeof editForkOwners>[0]>(thread: T): T => ({
+    ...thread,
+    ...editForkOwners(thread, input),
+  });
 
 // fork: collab
 interface EditThreadOwnerInput extends ThreadCommandInput {

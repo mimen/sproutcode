@@ -19,7 +19,7 @@ export const CommaDraftInput = Schema.Struct({
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
   context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
     description:
-      "Private Inbox Markdown. Explain this recipient's request and why this reply fits. Never sent.",
+      "Private Inbox Markdown. Explain this recipient's request and why this reply fits. Opens with the answer to what the user asked about the draft. Never sent.",
   }),
   title: Schema.optional(
     TrimmedNonEmptyString.check(Schema.isMaxLength(80)).annotate({
@@ -56,6 +56,7 @@ export const CommaDraftResult = Schema.Struct({
   recipient: Schema.String,
   platform: ForkCommaDraftPlatform,
   card: Schema.Boolean,
+  requestId: Schema.optional(Schema.String),
   note: Schema.String,
 });
 

@@ -4,7 +4,6 @@ import {
   type SidebarRowLayout,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { isWaitingOnUser } from "@t3tools/client-runtime/state/fork-bots-section";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isForkBotChatting } from "@t3tools/contracts/forkBots";
 import type { ComponentProps } from "react";
@@ -12,6 +11,7 @@ import type { ComponentProps } from "react";
 import { useForkBotMenu } from "../state/forkBotMenu";
 import { useForkInboxCounts } from "./Sidebar.forkInbox";
 import { useNeedsYou } from "./Sidebar.forkNeedsYou";
+import { type HeldRow, listsInNeedsYou } from "./Sidebar.forkNeedsYou.logic";
 import type { SidebarListItem, SidebarSection } from "./Sidebar.logic";
 import type { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 
@@ -24,9 +24,21 @@ const keyOf = (thread: EnvironmentThreadShell) =>
 /** Messaging a bot lists it like any thread, until its chat is settled. The rest are on the Bots page. */
 const listed = (threads: Threads) =>
   threads.filter((thread) => !thread.botId || isForkBotChatting(thread));
-/** A bot stopped on the user shows in Needs you whether or not they ever messaged it. */
-const listedOrWaiting = (threads: Threads) =>
-  threads.filter((thread) => !thread.botId || isForkBotChatting(thread) || isWaitingOnUser(thread));
+/** A bot stopped on the user shows in Needs you whether or not they ever messaged it, unless deprioritized. */
+const listedOrWaiting = (threads: Threads, heldRow: HeldRow) => {
+  const needsYou = listsInNeedsYou(heldRow);
+  return threads.filter(
+    (thread) =>
+      !thread.botId || isForkBotChatting(thread) || (!thread.botDeprioritized && needsYou(thread)),
+  );
+};
+
+/** Upstream has no Needs you, so it keeps a row renamed there among the open threads. */
+export const heldInUpstream = (heldRow: HeldRow) =>
+  heldRow && {
+    key: heldRow.key,
+    section: heldRow.section === "needs" ? ("active" as const) : heldRow.section,
+  };
 
 /** Upstream's sections with Needs you on top, whose threads leave the ones they would sit in. */
 export function useSections<
@@ -37,14 +49,15 @@ export function useSections<
     readonly snoozedThreads: Threads;
     readonly settledThreads: Threads;
   },
->(partition: Partition, routeThreadKey: string | null) {
+>(partition: Partition, routeThreadKey: string | null, heldRow: HeldRow) {
   const needsYou = useNeedsYou(
     {
-      pinnedThreads: listedOrWaiting(partition.pinnedThreads),
-      activeThreads: listedOrWaiting(partition.activeThreads),
-      workingThreads: listedOrWaiting(partition.workingThreads),
+      pinnedThreads: listedOrWaiting(partition.pinnedThreads, heldRow),
+      activeThreads: listedOrWaiting(partition.activeThreads, heldRow),
+      workingThreads: listedOrWaiting(partition.workingThreads, heldRow),
     },
     routeThreadKey,
+    heldRow,
   );
   const counts = useForkInboxCounts();
   const forkItems: SidebarListItem[] = [];

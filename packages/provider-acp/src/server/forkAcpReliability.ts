@@ -1,15 +1,10 @@
 // fork: live-turn-guard
 import type { MessageId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ProviderFailure,
-  OrchestrationV2ProviderThread,
-} from "@t3tools/contracts/orchestrationV2";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type { OrchestrationV2ProviderFailure } from "@t3tools/contracts/orchestrationV2";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Ref from "effect/Ref";
 
 export interface ForkAcpOutcomeFailure {
   readonly failure: OrchestrationV2ProviderFailure;
@@ -21,32 +16,6 @@ export type ForkAcpOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,
   options?: { readonly retired?: boolean },
 ) => Effect.Effect<ForkAcpOutcomeFailure | "completed" | undefined>;
-
-/** Emits background_work.lost for idle threads whose pending background work dies with the process. */
-export const emitLostWork = Effect.fnUntraced(function* <
-  TTurn extends { readonly finalized: boolean },
->(
-  flavor: { readonly backgroundTasksEndWithProcess?: boolean },
-  quarantinedRef: Ref.Ref<boolean>,
-  activeTurnRef: Ref.Ref<TTurn | null>,
-  threadsRef: Ref.Ref<Map<string, OrchestrationV2ProviderThread>>,
-  emit: (event: ProviderAdapter.ProviderAdapterEvent) => Effect.Effect<void>,
-) {
-  if (flavor.backgroundTasksEndWithProcess !== true || (yield* Ref.get(quarantinedRef))) return;
-  const active = yield* Ref.get(activeTurnRef);
-  if (active !== null && !active.finalized) return;
-  for (const thread of (yield* Ref.get(threadsRef)).values()) {
-    const tasks = thread.pendingBackgroundTasks;
-    if (thread.appThreadId === null || tasks === undefined || tasks.length === 0) continue;
-    yield* emit({
-      type: "background_work.lost",
-      driver: thread.driver,
-      threadId: thread.appThreadId,
-      providerThreadId: thread.id,
-      tasks,
-    });
-  }
-});
 
 /** Completes dispatched non-deferred prompt steers once post-dispatch output arrives. */
 export const forkCompleteImmediateSteers = Effect.fnUntraced(function* <

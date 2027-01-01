@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxHeld, forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  forkInboxAllEntries,
+  forkInboxHeld,
+  forkInboxUpdateId,
+} from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   arrangeForkInbox,
   filterForkInbox,
@@ -81,6 +85,7 @@ import { UndoStatus } from "./InboxUndo";
 import { InboxUpdate } from "./InboxUpdate";
 import { setInboxUpdateDone, undoInbox } from "./inboxUpdateDone";
 import { useInboxActions } from "./useInboxActions";
+import { ForkShowInThread } from "./ForkShowInThread";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 const groupingSchema = Schema.Literals(["priority", "kind", "bot", "project", "none"]);
@@ -195,7 +200,9 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   useInboxUndoKeys();
   useInboxPageKeys();
 
-  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
+  const all = forkInboxAllEntries(inbox);
+  const allUpdates = [...inbox.updates, ...inbox.deprioritized.updates];
+  const allBriefings = [...inbox.briefings, ...inbox.deprioritized.briefings];
   const count = inbox.open.length;
   const words = search.trim();
   const shown = filterForkInbox(inbox, places, filters);
@@ -225,7 +232,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         },
       ),
       placed,
-      { byDue: grouping === "priority" },
+      { group: grouping },
     ).filter((line) => line.type === "entry" || line.type === "update"),
     ...shown.briefings
       .filter((briefing) =>
@@ -318,9 +325,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   // Its story can move on while it is open. One cleared elsewhere stays open to read.
   const update =
     picked &&
-    (inbox.updates.find(
-      (other) => forkInboxUpdateTalkId(other) === forkInboxUpdateTalkId(picked),
-    ) ??
+    (allUpdates.find((other) => forkInboxUpdateTalkId(other) === forkInboxUpdateTalkId(picked)) ??
       picked);
   // An answer that arrives while it is open holds its place as one that was there before.
   if (update?.talk?.news && update.talk.news !== picked?.talk?.news) showUpdate(update);
@@ -348,7 +353,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     known.find((other) => forkInboxBriefingId(other) === forkInboxBriefingId(briefing));
   const selected = selection?.type === "report" ? selection.briefing : null;
   // One finished elsewhere, or followed by a newer issue, stays open to read.
-  const unread = selected && latestOf(inbox.briefings, selected);
+  const unread = selected && latestOf(allBriefings, selected);
   const report = unread ?? selected;
   const pastRead = useForkPastReports(pastReports && pastReports.of);
   // The newest of the same report is open to begin with, where there is room beside the list.
@@ -365,11 +370,11 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
     setSeenReturn(returned);
     if (quietReturns) setQuietReturns(false);
     const entry = returned && all.find((candidate) => forkInboxVersionId(candidate) === returned);
-    const back = inbox.briefings.find((entry) => forkInboxBriefingId(entry) === returned);
+    const back = allBriefings.find((entry) => forkInboxBriefingId(entry) === returned);
     if (entry && !(reading && forkInboxBriefingHas(reading, entry))) show(entry);
     else if (back) showReport(back);
     else {
-      const news = inbox.updates.find((one) => forkInboxUpdateId(one) === returned);
+      const news = allUpdates.find((one) => forkInboxUpdateId(one) === returned);
       // Many come back to Quiet together, and none of them was being read.
       if (news && !quietReturns) showUpdate(news);
     }
@@ -627,7 +632,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   {...{ bots, search, nowMs: inbox.nowMs }}
                 />
               </>
-            ) : narrow && all.length === 0 && inbox.updates.length === 0 ? (
+            ) : narrow && all.length === 0 && allUpdates.length === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6">
                 {state}
               </div>
@@ -683,6 +688,20 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   onContextMenu={entryMenu.openThreadMenu}
                 />
               }
+              deprioritizedReports={
+                <InboxReports
+                  briefings={shown.deprioritized.briefings}
+                  requests={inbox.deprioritized.open}
+                  bots={bots}
+                  search={words}
+                  selected={report && forkInboxBriefingId(report)}
+                  onSelect={(briefing) => {
+                    setView("queue");
+                    showReport(briefing);
+                  }}
+                  onContextMenu={entryMenu.openThreadMenu}
+                />
+              }
               history={view === "history"}
               onHistory={() => {
                 setView(view === "history" ? "queue" : "history");
@@ -696,6 +715,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         )}
       </div>
       {panelThread && <InboxFilePane thread={panelThread} />}
+      <ForkShowInThread />
     </SidebarInset>
   );
 }

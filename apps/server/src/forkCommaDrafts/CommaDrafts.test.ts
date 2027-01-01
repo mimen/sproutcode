@@ -16,6 +16,8 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as CommaDraftCards from "./CommaDraftCards.ts";
 import * as CommaDrafts from "./CommaDrafts.ts";
+import type { CommaDraftItem } from "./commaDraftStatus.ts";
+import { GO_AHEAD_REFUSALS } from "./draftGoAhead.ts";
 
 const threadId = ThreadId.make("thread:drafts");
 const expected = { draftId: "draft1", draftUpdatedAt: 100 };
@@ -75,6 +77,7 @@ const harness = (
   thread: {
     readonly botId?: string;
     readonly runs?: ReadonlyArray<unknown>;
+    readonly messages?: ReadonlyArray<unknown>;
     readonly watches?: () => readonly CommaDraftCards.ReplyWatch[];
   } = {},
 ) => {
@@ -100,14 +103,17 @@ const harness = (
     const { type: _type, commandId: _commandId, turnItemId, ...fields } = command;
     const next = { ...card, ...fields, id: turnItemId, type: "comma_draft" };
     if (at === -1) cards.push(next as OrchestrationV2TurnItem);
-    else cards[at] = { ...next, startedAt: cards[at]!.startedAt } as OrchestrationV2TurnItem;
+    else {
+      const { startedAt, forkTalk, ordinal } = cards[at] as CommaDraftItem;
+      cards[at] = { ...next, startedAt, forkTalk, ordinal } as OrchestrationV2TurnItem;
+    }
   };
   const threads = Layer.mock(Threads.ThreadManagementService)({
     getThreadRecords: (id) =>
       Effect.succeed({
         turnItems: cards.filter((item) => item.threadId === id),
         runs: thread.runs ?? [],
-        messages: [],
+        messages: thread.messages ?? [],
       }) as never,
     getThreadShell: () =>
       Effect.succeed({
@@ -1360,3 +1366,298 @@ it.effect("discarding a wakeOnSend draft wakes nothing, and restoring preserves 
     }),
   );
 });
+
+const typedRun = RunId.make("run:typed");
+const shown = { ...expected, text: "Running late" };
+const typedWords = {
+  id: "typed:1",
+  from: "user",
+  text: "yes, send it",
+  // The test clock starts here.
+  at: "1970-01-01T00:00:00.000Z",
+  revision: 1,
+  draft: shown,
+};
+const typedTalk = { id: card.id, messages: [typedWords], awaiting: typedWords.id };
+const typedMessage = {
+  id: typedWords.id,
+  createdBy: "user",
+  creationSource: "web",
+  runId: typedRun,
+  text: typedWords.text,
+};
+const draftCard = (more: object = {}) =>
+  ({ ...fresh, ordinal: 1, forkTalk: typedTalk, ...more }) as unknown as CommaDraftItem;
+/** The card the agent put in place of the first one, on the user's words. */
+const rewritten = (more: object = {}) =>
+  draftCard({
+    id: TurnItemId.make("comma-draft:2"),
+    runId: typedRun,
+    ordinal: 2,
+    draftUpdatedAt: 300,
+    text: "Running late, sorry",
+    forkTalk: { ...typedTalk, drafts: [{ draftId: "draft1", text: "Running late", at: "" }] },
+    ...more,
+  });
+const replacedCard = (more: object = {}) => draftCard({ draftStatus: "superseded", ...more });
+
+/** A thread whose agent has the user's words in its running turn. Every \`run\` is a new server. */
+const typedScene = (
+  cards: ReadonlyArray<OrchestrationV2TurnItem> = [draftCard()],
+  message: object = {},
+) => {
+  const comma = newComma();
+  // A steered message is not the one its run started with, and waits as an item until it is read.
+  const steered = cards.some(({ type }) => type === "user_message");
+  const world = harness([...cards], typedRun, {
+    botId: "whoville",
+    runs: [
+      {
+        id: typedRun,
+        ordinal: 1,
+        status: "running",
+        userMessageId: steered ? "before" : typedWords.id,
+      },
+    ],
+    messages: [{ ...typedMessage, ...message }],
+  });
+  return {
+    ...world,
+    comma,
+    last: () => world.drafts().at(-1)!,
+    run: <A, E>(effect: Effect.Effect<A, E, CommaDrafts.CommaDrafts>) =>
+      effect.pipe(
+        Effect.provide(world.layer),
+        Effect.provideService(FetchHttpClient.Fetch, comma.fetch),
+      ),
+  };
+};
+const sendIt = (requestId: string = card.id, runId = typedRun) =>
+  CommaDrafts.CommaDrafts.use((drafts) => drafts.sendOnGoAhead({ threadId, runId, requestId }));
+
+it.effect("typed words send the draft as it was on screen, once", () => {
+  const onScreen = { ...shown, text: "Running 10 min late", subject: "Friday" };
+  const { comma, last, run, sent } = typedScene([
+    draftCard({
+      platform: "gmail",
+      subject: "Re: Friday",
+      forkTalk: { ...typedTalk, messages: [{ ...typedWords, draft: onScreen }] },
+    }),
+  ]);
+  return Effect.gen(function* () {
+    expect(yield* run(sendIt())).toMatchObject({ outcome: "sent", recipient: "Jordan Lee" });
+    expect(comma.queued).toEqual([{ text: "Running 10 min late", attempt: 1 }]);
+    expect(comma.calls.at(-1)?.body.subject).toBe("Friday");
+    expect(last()).toMatchObject({
+      draftStatus: "sent",
+      text: "Running 10 min late",
+      goAhead: { messageId: "typed:1" },
+    });
+    expect((yield* Effect.flip(run(sendIt()))).detail).toBe(GO_AHEAD_REFUSALS.closed);
+
+    // It failed, so the card is open again. The same words must not send it a second time.
+    comma.state.delivery = { state: "failed", at: 1, attempt: 1 };
+    yield* run(CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)));
+    expect(last().draftStatus).toBe("open");
+    expect((yield* Effect.flip(run(sendIt()))).detail).toBe(GO_AHEAD_REFUSALS.used);
+    expect(comma.queued).toHaveLength(1);
+    expect(sent).toEqual([]);
+  });
+});
+
+it.effect("a thread that shows another one's draft can never send it", () => {
+  const { comma, dispatched, run } = typedScene();
+  const elsewhere = ThreadId.make("thread:shows-it");
+  return Effect.gen(function* () {
+    const refused = run(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.sendOnGoAhead({ threadId: elsewhere, runId: typedRun, requestId: card.id }),
+      ),
+    );
+    expect((yield* Effect.flip(refused)).detail).toBe(GO_AHEAD_REFUSALS.closed);
+    expect(comma.calls).toEqual([]);
+    expect(dispatched).toEqual([]);
+    // Its own thread still can, once.
+    expect((yield* run(sendIt())).outcome).toBe("sent");
+    expect((yield* Effect.flip(refused)).detail).toBe(GO_AHEAD_REFUSALS.closed);
+    expect(comma.queued).toHaveLength(1);
+  });
+});
+
+it.effect("words are spent before Comma hears of the send, so a crash never sends twice", () => {
+  const { comma, last, run } = typedScene();
+  return Effect.gen(function* () {
+    comma.state.down = true;
+    yield* Effect.flip(run(sendIt()));
+    expect(last()).toMatchObject({ draftStatus: "open", goAhead: { messageId: "typed:1" } });
+    comma.state.down = false;
+    expect((yield* Effect.flip(run(sendIt()))).detail).toBe(GO_AHEAD_REFUSALS.used);
+    expect(comma.queued).toEqual([]);
+
+    const lost = typedScene();
+    lost.comma.state.loseAnswer = true;
+    yield* Effect.flip(lost.run(sendIt()));
+    lost.comma.state.loseAnswer = false;
+    yield* Effect.flip(lost.run(sendIt()));
+    expect(lost.comma.queued).toHaveLength(1);
+  });
+});
+
+it.effect("a change the agent made on the user's words goes out as the agent left it", () => {
+  const { comma, last, run } = typedScene([replacedCard(), rewritten()]);
+  comma.state.draft = { updatedAt: 300, source: "agent" };
+  return Effect.gen(function* () {
+    // The agent knows only the card the words named.
+    expect(yield* run(sendIt())).toMatchObject({ outcome: "sent", requestId: "comma-draft:2" });
+    expect(comma.queued).toEqual([{ text: "Running late, sorry", attempt: 1 }]);
+    expect(last()).toMatchObject({ draftStatus: "sent", text: "Running late, sorry" });
+  });
+});
+
+it.effect("typed words send nothing once the conversation or Comma's draft moved on", () =>
+  Effect.gen(function* () {
+    const wrote = typedScene();
+    wrote.comma.state.theirs = { at: 500, senderName: "Jordan" };
+    expect(yield* wrote.run(sendIt())).toMatchObject({ outcome: "changed", moved: { by: "them" } });
+    expect(wrote.comma.queued).toEqual([]);
+
+    const edited = typedScene();
+    edited.comma.state.draft = { updatedAt: 200, source: "user" };
+    expect((yield* edited.run(sendIt())).outcome).toBe("changed");
+    expect(edited.comma.queued).toEqual([]);
+  }),
+);
+
+it.effect("typed words send for fifteen minutes and never later", () => {
+  const inTime = typedScene();
+  const late = typedScene();
+  return Effect.gen(function* () {
+    yield* TestClock.adjust("15 minutes");
+    expect((yield* inTime.run(sendIt())).outcome).toBe("sent");
+    yield* TestClock.adjust("1 second");
+    expect((yield* Effect.flip(late.run(sendIt()))).detail).toBe(GO_AHEAD_REFUSALS.late);
+    expect(late.comma.calls).toEqual([]);
+    expect(late.dispatched).toEqual([]);
+  });
+});
+
+it.effect("a card the user sent by its button never says their words did it", () => {
+  const { comma, dispatched, last, run } = typedScene();
+  comma.state.theirs = { at: 500, senderName: "Jordan" };
+  return Effect.gen(function* () {
+    expect((yield* run(sendIt())).outcome).toBe("changed");
+    const { draftId, draftUpdatedAt } = last();
+    const action = { type: "send", text: "Running late", seenMovedAt: 500 } as const;
+    yield* run(
+      CommaDrafts.CommaDrafts.use((drafts) =>
+        drafts.act({
+          threadId,
+          turnItemId: card.id,
+          expected: { draftId, draftUpdatedAt },
+          action,
+        }),
+      ),
+    );
+    // The words stay spent all the same.
+    expect(last()).toMatchObject({
+      draftStatus: "sent",
+      goAhead: { messageId: "typed:1", pressed: true },
+    });
+    comma.state.delivery = { state: "sent", at: 9, attempt: 1 };
+    yield* run(CommaDrafts.CommaDrafts.use((drafts) => drafts.sync(undefined)));
+    expect(notes(dispatched).at(-1)).toContain("the user sent your Comma draft");
+  });
+});
+
+const unread = {
+  id: "item:typed",
+  threadId,
+  type: "user_message",
+  status: "pending",
+  messageId: typedWords.id,
+} as unknown as OrchestrationV2TurnItem;
+const talkWith = (words: object) => ({ ...typedTalk, messages: [{ ...typedWords, ...words }] });
+const refusals: ReadonlyArray<
+  readonly [
+    why: keyof typeof GO_AHEAD_REFUSALS,
+    what: string,
+    cards: ReadonlyArray<OrchestrationV2TurnItem>,
+    message?: object,
+    runId?: RunId,
+  ]
+> = [
+  ["closed", "a sent draft", [draftCard({ draftStatus: "sent" })]],
+  [
+    "closed",
+    "a send nobody could confirm",
+    [draftCard({ draftStatus: "sent", draftDelivery: { state: "unknown", at: 1 } })],
+  ],
+  ["closed", "a draft closed from the user's words", [draftCard({ forkSettledAs: "No" })]],
+  ["closed", "another thread's draft", [draftCard({ threadId: ThreadId.make("other") })]],
+  ["taken", "a draft in the user's own thread", [draftCard({ forkThreadId: "mine" })]],
+  ["noWords", "a draft nobody wrote about", [draftCard({ forkTalk: undefined })]],
+  [
+    "noWords",
+    "words about the question before it",
+    [draftCard({ forkTalk: { ...typedTalk, awaiting: undefined } })],
+  ],
+  [
+    "used",
+    "words another draft went out on",
+    [
+      draftCard(),
+      draftCard({
+        id: TurnItemId.make("comma-draft:9"),
+        draftStatus: "sent",
+        forkTalk: undefined,
+        goAhead: { messageId: "typed:1" },
+      }),
+    ],
+  ],
+  ["notUser", "an agent's words", [draftCard()], { createdBy: "agent" }],
+  ["notUser", "words sent over MCP", [draftCard()], { creationSource: "mcp" }],
+  ["notUser", "another thread's words", [draftCard()], { senderThreadId: "other" }],
+  ["notUser", "a linked machine's words", [draftCard()], { linkedSender: {} }],
+  ["notUser", "a schedule's words", [draftCard()], { scheduledTaskId: "task" }],
+  ["otherRun", "a run without the words", [draftCard()], {}, RunId.make("run:later")],
+  ["otherRun", "words the run has not read", [draftCard(), unread]],
+  ["unseen", "an app that does not say", [draftCard({ forkTalk: talkWith({ draft: undefined }) })]],
+  [
+    "changed",
+    "the user's later edit",
+    [draftCard({ draftUpdatedAt: 200, text: "Running 20 min late", kept: "edited" })],
+  ],
+  [
+    "changed",
+    "an edit between the words and the agent's",
+    [replacedCard({ draftUpdatedAt: 200, text: "Running 20 min late" }), rewritten()],
+  ],
+  [
+    "changed",
+    "the user's edit of the agent's change",
+    [replacedCard(), rewritten({ kept: "edited" })],
+  ],
+  [
+    "changed",
+    "another run's change",
+    [replacedCard(), rewritten({ runId: RunId.make("run:other") })],
+  ],
+  [
+    "recipients",
+    "a new recipient",
+    [replacedCard(), rewritten({ recipientAddress: "(415) 555-0199" })],
+  ],
+  ["files", "a lost file", [replacedCard({ attachments: ["plan.pdf"] }), rewritten()]],
+];
+it.effect.each(refusals.map(([why, what, ...rest]) => ({ why, what, rest })))(
+  "typed words never send over $what",
+  ({ why, rest: [cards, message, runId] }) => {
+    const { comma, run, dispatched } = typedScene(cards, message);
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(run(sendIt(card.id, runId)));
+      expect(error).toMatchObject({ reason: "not_told", detail: GO_AHEAD_REFUSALS[why] });
+      expect(comma.calls).toEqual([]);
+      expect(dispatched).toEqual([]);
+    });
+  },
+);
