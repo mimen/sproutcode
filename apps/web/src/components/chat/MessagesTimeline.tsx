@@ -1897,7 +1897,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     listIdentityKey,
     timelineEntries,
     historyControls,
-    agents.reveal,
+    agents.reveal, // fork: agent-messages
   ); // fork: inbox
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>

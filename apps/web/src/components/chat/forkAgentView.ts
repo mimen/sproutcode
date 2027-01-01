@@ -139,6 +139,10 @@ export function useForkAgentConversation(ref: ScopedThreadRef | null) {
       to({ forkAgentConversation: { thread: threadKey, peer, item } }, conversation !== null);
   });
   const leaving = useRef<Conversation | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Forward brings the same history entry back, which can then be left again
+  useEffect(() => {
+    if (conversation === null) leaving.current = null;
+  }, [conversation]);
   const leave = useStableCallback(() => {
     // Back takes a moment, and a second Escape must not go back twice.
     if (conversation === null || leaving.current === conversation) return;

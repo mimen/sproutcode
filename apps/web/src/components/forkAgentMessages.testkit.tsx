@@ -129,6 +129,10 @@ it("opens the exchange with one agent and comes back by Escape, Back and a messa
   await openPrintShop();
   app.router.history.back();
   await vi.waitFor(() => expect(conversation()).toBeNull());
+  app.router.history.forward();
+  await vi.waitFor(() => expect(conversation()).not.toBeNull());
+  await page.getByRole("button", { name: "Back to the thread" }).click();
+  await vi.waitFor(() => expect(conversation()).toBeNull());
 
   // Just me leaves the message out, so its stretch opens.
   await tab("Just me").click();
