@@ -19,7 +19,11 @@ export const inboxPaletteItems = (
     (place): CommandPaletteActionItem => ({
       kind: "action",
       value: place === "inbox" ? "action:inbox" : `action:inbox:${place}`,
-      searchTerms: ["inbox", labels[place], ...(place === "inbox" ? ["questions", "bots"] : [])],
+      searchTerms: [
+        "inbox",
+        labels[place],
+        ...(place === "inbox" ? ["questions", "decisions", "bots"] : []),
+      ],
       title: labels[place],
       icon: <InboxPlaceIcon place={place} className={ITEM_ICON_CLASS} />,
       run: async () => {
