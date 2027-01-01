@@ -345,7 +345,10 @@ export function addForkUpdates(
     const old = seen.includes(id) || prior?.earlier?.some((entry) => entry.id === id);
     const goesOn = entries.slice(index + 1).some((entry) => entry.id === prior?.id);
     if (prior ? prior.id === id || (old && goesOn) : old) continue;
+    // The user asked about it, so this is the same news with the answer in it, and not the next.
+    const rewritten = prior?.talk?.awaiting !== undefined;
     seen = seen.filter((known) => known !== id && known !== prior?.id);
+    if (rewritten) seen.push(prior.id);
     updates = updates.filter((update) => !same(update));
     past = past.filter((update) => !same(update));
     updates.push({
@@ -353,7 +356,7 @@ export function addForkUpdates(
         ...without(said, "text"),
         earlier:
           prior &&
-          [entryOf(prior), ...(prior.earlier ?? [])]
+          [...(rewritten ? [] : [entryOf(prior)]), ...(prior.earlier ?? [])]
             .filter((entry) => entry.id !== id)
             .slice(0, MAX_EARLIER),
         talk: prior?.talk && forkInboxHandled(prior.talk, "changed"),

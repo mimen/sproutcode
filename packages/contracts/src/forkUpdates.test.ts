@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { MessageId } from "./baseSchemas.ts";
 import {
   acknowledgeForkBotUpdates,
   ForkBotReport,
@@ -216,6 +217,34 @@ it("brings a read update back for its bot's answer, and not for opening it", () 
   const opened = talkedForkUpdate(cleared, key, talk);
   expect(opened).not.toHaveProperty("updates");
   expect(opened.pastUpdates?.map((update) => update.talk)).toEqual([talk]);
+});
+
+it("shows a rewrite that answers the user as it is now, and keeps real news under Earlier", () => {
+  const first = sends(1, [{ text: "Presale opens at ten", story: "rooftop" }]);
+  const second = sends(2, [{ text: "Half are gone", story: "rooftop" }], first);
+  const key = forkUpdateKey(second.updates![0]!);
+  const asked = talkedForkUpdate(second, key, {
+    id: key,
+    messages: [],
+    awaiting: MessageId.make("words"),
+    waitingSince: "2026-12-01T00:02:00.000Z",
+  });
+  const earlier = (report: ForkBotReport) => report.updates?.[0]?.earlier?.map(({ text }) => text);
+  const answer = { text: "Half are gone", story: "rooftop", id: "answer" };
+  const answered = sends(3, [answer], asked);
+  expect(texts(answered)).toEqual(["Half are gone"]);
+  expect(earlier(answered)).toEqual(["Presale opens at ten"]);
+  // The same run sends its whole report again, which ends where the story stands.
+  const whole = [{ text: "Half are gone", story: "rooftop" }, answer];
+  expect(sends(4, whole, answered).updates).toEqual(answered.updates);
+  // Once the run is over, what it says next is news, and the answer is what came before.
+  const { awaiting: _over, ...talk } = answered.updates![0]!.talk!;
+  const news = sends(
+    5,
+    [{ text: "It sold out", story: "rooftop" }],
+    talkedForkUpdate(answered, key, talk),
+  );
+  expect(earlier(news)).toEqual(["Half are gone", "Presale opens at ten"]);
 });
 
 it("stays within its size with everything full, and gives up history before anything unread", () => {
