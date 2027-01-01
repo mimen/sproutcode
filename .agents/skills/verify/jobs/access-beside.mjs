@@ -91,6 +91,8 @@ try {
   await requests.getByText("Pick the paper lanterns").click();
   await page.waitForTimeout(800);
   await page.keyboard.press("Alt+1");
+  // Picking sends nothing by itself.
+  await page.keyboard.press("Enter");
   right(
     "answering the request leaves the card open",
     (await until(() => ordinary() === "completed", 20)) && status() === "pending",
