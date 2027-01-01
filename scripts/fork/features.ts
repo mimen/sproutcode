@@ -556,8 +556,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   {
     id: "providers-refresh",
     does: "The provider list still refreshes after a refresh was cut off.",
-    labels: ["live-turn-guard"],
-    paths: /provider\/ProviderRegistry/,
+    labels: [],
     tests: [`${server}/provider/forkProviderRegistryRefresh.test.ts`],
   },
   {

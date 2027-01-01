@@ -566,9 +566,11 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
 
-/** The chat with each decision where it was made, and what only this device draws in it. */
-export const useForkRequestEntries = (entries: readonly TimelineEntry[]) =>
-  placeForkRequests(entries, use(ForkQuestionsContext)?.reported);
+/** The chat in the order things happened, with what only this device draws in it. */
+export const useForkRequestEntries = (entries: readonly TimelineEntry[]) => {
+  const questions = use(ForkQuestionsContext);
+  return placeForkRequests(entries, questions?.reported, questions?.answers.pressed);
+};
 
 /** A callback that hands the composer back first, for something only a message can carry. */
 export const useReleasingReply = <Args extends ReadonlyArray<unknown>, Result>(

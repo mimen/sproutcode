@@ -19,12 +19,15 @@ export const forkAcpQuestionExample =
 
 export function forkWithInboxInstructions(sections: ReadonlyArray<string>): ReadonlyArray<string> {
   const [orchestration, links, ...rest] = sections;
-  const intro = "Ordinary coding tasks need no T3 tools.\n\n";
+  const intro = "Ordinary coding tasks need no T3 tools.";
   const login = "- A login, token,";
   const at = orchestration?.indexOf(intro) ?? -1;
+  // The Inbox goes after the whole opening paragraph, which upstream adds sentences to.
+  const end = orchestration?.indexOf("\n\n", at) ?? -1;
   if (
     orchestration === undefined ||
     at === -1 ||
+    end === -1 ||
     at !== orchestration.lastIndexOf(intro) ||
     links === undefined ||
     !links.includes(login)
@@ -33,7 +36,7 @@ export function forkWithInboxInstructions(sections: ReadonlyArray<string>): Read
       "The upstream orchestration instructions changed. Check the Inbox section boundary and credential wording.",
     );
   }
-  const boundary = at + intro.length;
+  const boundary = end + 2;
   return [
     orchestration.slice(0, boundary) + forkInboxInstructions,
     orchestration.slice(boundary),

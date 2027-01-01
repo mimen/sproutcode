@@ -34,6 +34,7 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import { ServerActivation } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
@@ -81,6 +82,7 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const activated = (yield* ServerActivation) ?? Effect.void;
   const linked = yield* WorkflowAgentLinks.make;
   const forge = yield* WorkflowForge;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
@@ -304,6 +306,14 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(failed("Could not read the thread")));
       // fork: live-turn-guard
       if (shell === null) return forkStoppedDeletedThread(turn.threadId);
+      // A restart can cut the launch's workspace setup. Does nothing while that setup still runs.
+      // Startup recovery decides first, or a setup that crashes the server is never counted.
+      yield* activated;
+      yield* launches.prepareRun({
+        commandId: CommandId.make(turn.threadId),
+        threadId,
+        runId: turn.turnId as RunId,
+      });
       const waitLocal = forkMakeLocalWorkflowWaiter(threads, threadId, shell.projectId, failed);
       // The newest turn already seen to end without the result, so quiet is not restarted by it.
       let quietSince = -1;

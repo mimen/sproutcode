@@ -157,6 +157,19 @@ export function useForkThreadAnswers(input: {
       (isGone(request.requestId) ? ("answer" as const) : null),
     isHeld: (request: PendingUserInput) =>
       session.pending.some(({ closes, held }) => held && closes.includes(versionOf(request))),
+    /** When the user answered or dismissed each request on this device: its id, a tab and the time. */
+    pressed: [...session.submitted.values()]
+      .filter(({ about }) => {
+        const open = inline.find(({ requestId }) => requestId === about.key);
+        return (
+          about.threadId === threadRef?.threadId &&
+          about.environmentId === threadRef.environmentId &&
+          // One that is open again, or in another version, is not over.
+          (!open || session.submitted.has(versionOf(open)))
+        );
+      })
+      .map(({ about, at }) => `${about.key}\t${at}`)
+      .join("\n"),
     /** The answer as it was given here, before the server shows it. */
     answerOf: (request: PendingUserInput) =>
       Object.values(session.submitted.get(versionOf(request))?.answers ?? {})

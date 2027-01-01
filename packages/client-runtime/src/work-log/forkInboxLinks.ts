@@ -68,7 +68,7 @@ export function forkInboxLink(row: Row, peer: Row) {
   };
 }
 
-export function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAuthor"]) {
+function forkInboxAuthor(source: OrchestrationV2UserInputQuestion["forkAuthor"]) {
   if (!source) return undefined;
   const driver = source.driver;
   switch (String(driver)) {

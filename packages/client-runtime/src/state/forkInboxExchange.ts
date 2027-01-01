@@ -3,6 +3,7 @@
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkInboxTalk, ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -118,6 +119,25 @@ export function forkInboxExchange(
   };
 }
 
+/**
+ * The last exchange, for as long as the item does not say it all by itself: words on their way or
+ * with the bot, and what it answered. Once the item is closed, only the words that settled it and
+ * what was said since.
+ */
+export function forkInboxLastExchange(
+  item: ForkInboxTalked | null,
+  exchange: ForkInboxExchange,
+): readonly ForkInboxSaid[] {
+  const { latest, workingSince } = exchange;
+  if (workingSince || latest.some(({ outgoing }) => outgoing)) return latest;
+  if (latest.every(({ from }) => from === "user")) return [];
+  const closedAt =
+    item?.type === "user_input_request" && !item.forkSettledAs && item.status !== "waiting"
+      ? item.completedAt
+      : null;
+  return closedAt && Date.parse(latest.at(-1)!.at) < DateTime.toEpochMillis(closedAt) ? [] : latest;
+}
+
 /** Why T3 brought an item back without its bot having dealt with it. */
 export function forkInboxNoteLabel(note: string | undefined, m: M): string {
   switch (note) {
@@ -170,86 +190,6 @@ export function forkInboxBefore(
   if ((versions.at(-1)?.forkRevision ?? 1) <= known) return null;
   const version = versions.find(({ forkRevision }) => forkRevision === known);
   return version ? { context: version.forkContext ?? "", text: null } : null;
-}
-
-export interface ForkInboxTintPart {
-  /** Where it starts in the text. */
-  readonly at: number;
-  readonly text: string;
-  readonly fresh: boolean;
-}
-
-const TOKEN = /\s+|[\p{L}\p{N}'’]+|[^\s\p{L}\p{N}'’]/gu;
-const SPACE = /^\s+$/;
-const WORD = /[\p{L}\p{N}]/u;
-/** Past this many comparisons the changed part is marked as a whole. */
-const MAX_CELLS = 1_000_000;
-
-function commonWords(before: readonly string[], after: readonly string[]): boolean[] {
-  const kept = after.map(() => false);
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start])
-    kept[start++] = true;
-  let [oldEnd, newEnd] = [before.length, after.length];
-  while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) {
-    kept[--newEnd] = true;
-    oldEnd--;
-  }
-  const [rows, columns] = [oldEnd - start, newEnd - start];
-  if (rows === 0 || columns === 0 || rows * columns > MAX_CELLS) return kept;
-  const width = columns + 1;
-  const lengths = new Uint32Array((rows + 1) * width);
-  for (let row = rows - 1; row >= 0; row--)
-    for (let column = columns - 1; column >= 0; column--)
-      lengths[row * width + column] =
-        before[start + row] === after[start + column]
-          ? lengths[(row + 1) * width + column + 1]! + 1
-          : Math.max(lengths[(row + 1) * width + column]!, lengths[row * width + column + 1]!);
-  for (let row = 0, column = 0; row < rows && column < columns;) {
-    if (before[start + row] === after[start + column]) {
-      kept[start + column] = true;
-      row++;
-      column++;
-    } else if (lengths[(row + 1) * width + column]! >= lengths[row * width + column + 1]!) row++;
-    else column++;
-  }
-  return kept;
-}
-
-/**
- * The new text in pieces, marked where it says something the old one did not. A sentence that is
- * mostly new is marked whole, since a few words it happens to share would only speckle it.
- */
-export function forkInboxTint(before: string, after: string): readonly ForkInboxTintPart[] {
-  const words = (text: string) => (text.match(TOKEN) ?? []).filter((token) => !SPACE.test(token));
-  const tokens = after.match(TOKEN) ?? [];
-  const next = tokens.filter((token) => !SPACE.test(token));
-  const kept = commonWords(words(before), next);
-  for (let start = 0; start < next.length;) {
-    let end = start;
-    while (end < next.length - 1 && !/^[.!?]$/.test(next[end]!)) end++;
-    const own = next
-      .slice(start, end + 1)
-      .flatMap((word, index) => (WORD.test(word) ? [index] : []));
-    const fresh = own.filter((index) => !kept[start + index]).length;
-    if (fresh * 2 > own.length) kept.fill(false, start, end + 1);
-    start = end + 1;
-  }
-  const parts: { at: number; text: string; fresh: boolean }[] = [];
-  let at = 0;
-  let offset = 0;
-  for (const token of tokens) {
-    const space = SPACE.test(token);
-    // A gap is marked only between two marked words of one line.
-    const fresh = space
-      ? !token.includes("\n") && at > 0 && at < next.length && !kept[at - 1] && !kept[at]
-      : !kept[at++];
-    const last = parts.at(-1);
-    if (last?.fresh === fresh) last.text += token;
-    else parts.push({ at: offset, text: token, fresh });
-    offset += token.length;
-  }
-  return parts;
 }
 
 /** "Just now", "2m ago", "Yesterday": when something was said, beside who said it. */

@@ -1,7 +1,7 @@
 import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { use, useEffect } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import type { useForkInboxTargets } from "./ForkInboxJump";
+import type { useForkInboxTargets } from "./useForkInboxTargets";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { useForkChatPlace } from "./forkChatPlace";
 import { ForkQuestionsContext } from "./useForkQuestions";
@@ -29,19 +29,19 @@ export function ForkQuestionJump({
     rows.length > 0;
   /** One step toward the place. Returns where it is, or null when it cannot be reached from here. */
   const approach = useStableCallback((itemId: string) => {
-    const target = jumps.targets.get("work:" + itemId) ?? jumps.targets.get(itemId);
-    if (!target) {
-      jumps.load?.({ itemId: itemId as TurnItemId });
+    const target = jumps.targets.get(itemId);
+    if (target === undefined) {
+      jumps.load?.(itemId as TurnItemId);
       return null;
     }
-    const id = rows[target.index]?.id;
+    const id = rows[target]?.id;
     const row = id && viewport?.querySelector(`[data-timeline-row-id="${CSS.escape(id)}"]`);
     if (row && viewport) {
       const top = row.getBoundingClientRect().top;
       const bounds = viewport.getBoundingClientRect();
       if (top >= bounds.top + FADE && top < bounds.top + bounds.height / 2) return top;
     }
-    jumps.jump(target.index);
+    jumps.jump(target);
     return row ? row.getBoundingClientRect().top : Number.NaN;
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the composer, the Requests box or another page named a place that only this list can scroll to
