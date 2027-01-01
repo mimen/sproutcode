@@ -118,9 +118,8 @@ const ask = Schema.Struct({
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
-const { reply: _reply, ...updateFields } = ForkInboxUpdate.fields;
 const Update = Schema.Struct({
-  ...updateFields,
+  ...ForkInboxUpdate.fields,
   sendDraft: Schema.optional(Schema.Literal(true)).annotate({
     description: "Sends that comma-draft now. Goes alone with requestId and revision.",
   }),

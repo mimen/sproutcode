@@ -121,7 +121,6 @@ export const withdrawSecretCard = Effect.fn("ForkSecretCards.withdraw")(function
   if (
     (input.withdrawReason === undefined) === (input.settledAs === undefined) ||
     input.replacement ||
-    input.reply ||
     input.work
   )
     return yield* invalid(

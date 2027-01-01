@@ -1,10 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import {
-  type ForkInboxExchange,
-  forkInboxExchange,
-  forkInboxNoteLabel,
-} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
@@ -16,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowDownIcon,
@@ -36,7 +31,6 @@ import { inboxThreadRef, useForkInboxUpdate, type useInboxBots } from "../../sta
 import { useEnvironmentScope } from "../../state/session";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
-import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Skeleton } from "../ui/skeleton";
@@ -111,40 +105,6 @@ function UpdateChoices(props: { disabled: boolean; onChoose: (choice: Choice) =>
   );
 }
 
-/** What the user asked and what came of it, over the update it is about. */
-function Answered(props: { exchange: ForkInboxExchange; threadRef: ScopedThreadRef }) {
-  const m = useMessages();
-  const gt = useGT();
-  return (
-    <section aria-label={gt`Your question`} className="flex flex-col gap-2 border-b pb-6">
-      {props.exchange.latest.map((said) =>
-        said.from === "user" ? (
-          <p
-            key={said.id}
-            dir="auto"
-            className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground wrap-anywhere"
-          >
-            {said.text}
-          </p>
-        ) : said.from === "t3" ? (
-          <p key={said.id} className="text-sm leading-6">
-            {forkInboxNoteLabel(said.note, m)}
-          </p>
-        ) : (
-          <ChatMarkdown
-            key={said.id}
-            text={said.text}
-            cwd={undefined}
-            threadRef={props.threadRef}
-            className="text-base leading-7"
-            lineBreaks
-          />
-        ),
-      )}
-    </section>
-  );
-}
-
 function UpdateLink({ url }: { url: string }) {
   const host = URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : url;
   const gt = useGT();
@@ -200,10 +160,6 @@ export function InboxUpdate(props: {
     talked,
     outgoing.filter((message) => message.about === about),
   );
-  const isAnswered =
-    exchange.workingSince === null &&
-    exchange.latest.some(({ from }) => from !== "user") &&
-    exchange.latest.every((said) => said.outgoing === undefined);
   const working = exchange.workingSince !== null;
 
   useInboxSeen(item, actions);
@@ -283,23 +239,20 @@ export function InboxUpdate(props: {
         </time>
       }
       talk={
-        !isAnswered && (
-          <InboxTalk
-            entry={{ ...item, botId: update.botId }}
-            item={talked}
-            exchange={exchange}
-            run={query.data?.talkRun}
-            bots={bots}
-            onEdit={(words) => editInboxMessage(messageDraftKey(item, null), words)}
-          />
-        )
+        <InboxTalk
+          entry={{ ...item, botId: update.botId }}
+          exchange={exchange}
+          run={query.data?.talkRun}
+          bots={bots}
+          onEdit={(words) => editInboxMessage(messageDraftKey(item, null), words)}
+        />
       }
       reply={
         <MessageReply
           entry={item}
           actions={actions}
           bot={bot}
-          placeholder={opened?.talk ? gt`Ask another question` : gt`Ask ${{ bot }} about this`}
+          placeholder={gt`Ask ${{ bot }} about this`}
           onStop={
             query.data?.talkRun ? () => void actions.stop(item, query.data!.talkRun!) : undefined
           }
@@ -313,7 +266,6 @@ export function InboxUpdate(props: {
         />
       }
     >
-      {isAnswered && <Answered exchange={exchange} threadRef={threadRef} />}
       {error && (
         <p role="alert" className="text-sm text-destructive-foreground">
           {`${gt`Not sent`}. ${error}`}

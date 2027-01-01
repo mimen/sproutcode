@@ -389,7 +389,7 @@ it("an answer is a line where it was given, from the press on, and Undo takes it
   await settled();
 });
 
-it("typed words leave a request open with its agent, whose reply brings it back", async () => {
+it("typed words leave a request open with its agent, whose rewrite brings it back", async () => {
   await using asking = await openAsking("typed-words", ["Venue"]);
   const { thread } = asking;
   const { item: venue } = asking.asks[0]!;
@@ -413,12 +413,18 @@ it("typed words leave a request open with its agent, whose reply brings it back"
   );
 
   const said = { at: "2026-01-01T00:00:00.000Z", revision: 1 };
-  const answered = (messages: object[], state: object) =>
+  const answered = (messages: object[], state: object, context?: string) =>
     updateFakeThread({
       ...thread,
       items: thread.items.map((item) =>
         item.id === venue.id
-          ? { ...item, forkTalk: { id: venue.requestId, messages, ...state } }
+          ? {
+              ...venue,
+              ...(context
+                ? { questions: [{ ...venue.questions[0]!, forkRevision: 2, forkContext: context }] }
+                : {}),
+              forkTalk: { id: venue.requestId, messages, ...state },
+            }
           : item,
       ),
     } as typeof thread);
@@ -430,17 +436,15 @@ it("typed words leave a request open with its agent, whose reply brings it back"
   await expect
     .element(page.getByRole("button", { name: /^Open the first/ }))
     .not.toBeInTheDocument();
-  answered([mine, { ...said, id: "theirs", from: "bot", text: "Only the stage is." }], {
-    news: "replied",
-  });
+  answered([mine], { news: "changed" }, "Only the stage is covered.");
   await expect.element(page.getByRole("button", { name: /^Open the first of 1/ })).toBeVisible();
   await settled();
   await userEvent.click(page.getByRole("button", { name: /^Open the first of 1/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
-  // What was said is on the card, with the question.
+  // The answer is in the question itself. Nothing shows what was asked.
   const card = page.elementLocator(document.querySelector("[data-fork-answer-panel]")!);
-  await expect.element(card.getByText("Is the roof covered")).toBeVisible();
-  await expect.element(card.getByText("Only the stage is.")).toBeVisible();
+  await expect.element(card.getByText("Only the stage is covered.")).toBeVisible();
+  await expect.element(card.getByText("Is the roof covered")).not.toBeInTheDocument();
 });
 
 it("the Requests box lists what the thread asks, goes to each, and hands over to the composer", async () => {
@@ -1149,7 +1153,7 @@ it("an answered update is read once it opens, and keeps its place until somethin
     id: "money",
     text: "The money arrived",
     at: "2020-01-01T00:00:00.000Z",
-    talk: { id: "update:money", news: "replied" },
+    talk: { id: "update:money", news: "changed" },
   };
   const others = ["The rig is up", "The recap is cut"].map((text, index) => ({
     ...about,
@@ -1189,7 +1193,7 @@ it("an answered update is read once it opens, and keeps its place until somethin
   list = [
     { ...answered, talk: { id: "update:money" } },
     ...others,
-    { ...late, talk: { id: "update:late", news: "replied" } },
+    { ...late, talk: { id: "update:late", news: "changed" } },
   ];
   await refreshForkInbox(ENVIRONMENT_ID);
   await vi.waitFor(() =>

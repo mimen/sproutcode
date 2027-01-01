@@ -186,7 +186,6 @@ export const ForkInboxUpdate = Schema.Struct({
   replacement: Schema.optional(ForkInboxReplacement),
   withdrawReason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
   settledAs: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
-  reply: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1000))),
 });
 
 export const ForkInboxCommand = Schema.Struct({

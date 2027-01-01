@@ -1,10 +1,8 @@
 import { EnvironmentId, CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkInboxRequestId } from "@t3tools/contracts/forkInbox";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
-import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { forkInboxBefore, forkInboxExchange, forkInboxLastExchange } from "./forkInboxExchange.ts";
+import { forkInboxExchange } from "./forkInboxExchange.ts";
 import {
   followForkInboxEntry,
   type ForkInboxEntry,
@@ -17,99 +15,18 @@ import {
 } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 
-const version = (revision: number, picture: string): OrchestrationV2UserInputQuestion => ({
-  id: `decision-${revision}`,
-  forkRevision: revision,
-  header: "Cover",
-  question: "Use this cover?",
-  forkContext: `The cover.\n\n![cover](${picture})`,
-  options: [],
-});
 const requestId = forkInboxRequestId(CommandId.make("ask"), 0);
 const at = "2027-01-01T12:00:00.000Z";
-const said = (from: string, text: string, revision: number) => ({
-  id: text,
-  from,
-  text,
-  at,
-  revision,
-});
-const cover = {
+const asked = {
   type: "user_input_request",
   requestId,
-  questions: [version(3, "/c.jpg")],
-  forkPriorQuestions: [version(1, "/a.jpg"), version(2, "/b.jpg")],
   forkTalk: {
     id: requestId,
-    messages: [
-      said("user", "brighter", 1),
-      said("bot", "Brighter now.", 2),
-      said("user", "lose the small print", 2),
-      said("bot", "Only your names are left.", 3),
-    ],
+    messages: [{ id: "why", from: "user", text: "why this one?", at, revision: 1 }],
   },
 } as unknown as ForkInboxQuestionItem;
 
-it("shows the last exchange, folds the rest, and says which picture became which", () => {
-  const { earlier, latest, workingSince } = forkInboxExchange(cover, []);
-  expect(earlier.map(({ text }) => text)).toEqual(["brighter", "Brighter now."]);
-  expect(latest.map(({ text }) => text)).toEqual([
-    "lose the small print",
-    "Only your names are left.",
-  ]);
-  expect(latest[1]!.pictures).toEqual({ before: "/b.jpg", after: ["/c.jpg"] });
-  expect(workingSince).toBeNull();
-  // The version the last words were about, not the one before it.
-  expect(forkInboxBefore(cover)?.context).toContain("/b.jpg");
-  const answered = {
-    ...cover,
-    forkTalk: {
-      ...cover.forkTalk!,
-      messages: [...cover.forkTalk!.messages, said("user", "good", 3)],
-    },
-  };
-  expect(forkInboxBefore(answered)).toBeNull();
-});
-
-it("shows an exchange only while the item does not say it all by itself", () => {
-  const texts = (
-    item: ForkInboxQuestionItem,
-    outgoing: Parameters<typeof forkInboxExchange>[1] = [],
-  ) => forkInboxLastExchange(item, forkInboxExchange(item, outgoing)).map(({ text }) => text);
-  const last = ["lose the small print", "Only your names are left."];
-  expect(texts(cover)).toEqual(last);
-
-  const talk = cover.forkTalk!;
-  const asked = { ...talk, messages: talk.messages.slice(0, 3) };
-  // Rewritten without a word, the new version is the answer.
-  expect(texts({ ...cover, forkTalk: asked })).toEqual([]);
-  expect(texts({ ...cover, forkTalk: { ...asked, waitingSince: at } })).toEqual(last.slice(0, 1));
-  const failed = {
-    id: "1",
-    about: requestId,
-    messageId: "new",
-    text: "one more",
-    at,
-    phase: "failed",
-    editable: true,
-  } as const;
-  expect(texts({ ...cover, forkTalk: asked }, [failed])).toEqual(["one more"]);
-
-  const closed = (completedAt: string, more: Partial<ForkInboxQuestionItem> = {}) =>
-    ({
-      ...cover,
-      status: "completed",
-      completedAt: DateTime.makeUnsafe(completedAt),
-      ...more,
-    }) as ForkInboxQuestionItem;
-  // Answered later with a button, what was said before is over.
-  expect(texts(closed("2027-01-01T13:00:00.000Z"))).toEqual([]);
-  // These words closed it, or came after.
-  expect(texts(closed("2027-01-01T13:00:00.000Z", { forkSettledAs: "Use it" }))).toEqual(last);
-  expect(texts(closed("2027-01-01T11:00:00.000Z"))).toEqual(last);
-});
-
-it("shows words on their way once, moves the item to bots immediately, and returns it when the bot replies", () => {
+it("moves an item to its bot with the words, keeps words that did not go out, and brings it back", () => {
   const entry: ForkInboxEntry = {
     environmentId: EnvironmentId.make("mini"),
     threadId: ThreadId.make("bot"),
@@ -125,17 +42,27 @@ it("shows words on their way once, moves the item to bots immediately, and retur
     [
       { id: "1", about, messageId, text: "one more", at, phase: "sending", editable: false },
     ] as const;
-  const sent = forkInboxExchange(cover, outgoing("new"));
-  expect(sent.latest.map(({ text }) => text)).toEqual(["one more"]);
-  expect(sent.workingSince).toBe(at);
-  expect(forkInboxExchange(cover, outgoing("lose the small print")).latest).toHaveLength(2);
+  expect(forkInboxExchange(asked, outgoing("new"))).toEqual({
+    unsent: [],
+    workingSince: at,
+    arrived: false,
+  });
+  // The server has these words, and the bot is done with them.
+  expect(forkInboxExchange(asked, outgoing("why"))).toMatchObject({ workingSince: null });
+  const waiting = { ...asked, forkTalk: { ...asked.forkTalk!, waitingSince: at } };
+  expect(forkInboxExchange(waiting, [])).toMatchObject({ workingSince: at, arrived: true });
+  const failed = { ...outgoing("new")[0], phase: "failed" as const };
+  expect(forkInboxExchange(asked, [failed])).toMatchObject({
+    unsent: [{ text: "one more" }],
+    workingSince: null,
+  });
 
   const sending = splitForkInbox([entry], Date.parse(at), { sending: new Set([about]) });
   expect([sending.open.length, sending.bots.length]).toEqual([0, 1]);
   const replaced = { ...entry, key: "comma-draft:two", talk: { id: requestId, waitingSince: at } };
   expect(forkInboxTalkId(replaced)).toBe(about);
   expect(splitForkInbox([replaced], Date.parse(at)).bots).toHaveLength(1);
-  const returned = { ...entry, talk: { id: requestId, news: "replied" } };
+  const returned = { ...entry, talk: { id: requestId, news: "changed" } };
   const back = splitForkInbox([returned], Date.parse(at));
   expect([back.open.length, back.bots.length]).toEqual([1, 0]);
 });

@@ -1,85 +1,27 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
-import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { ForkInboxTalk, ForkInboxTalkMessage } from "@t3tools/contracts/forkInboxTalk";
-import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
-import * as DateTime from "effect/DateTime";
+import type { ForkInboxTalk } from "@t3tools/contracts/forkInboxTalk";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { ForkInboxOutgoing } from "./forkInboxSession.ts";
 import type { ForkInboxDraftItem, ForkInboxQuestionItem } from "./forkInboxText.ts";
 
-/** Fork: what was said about an Inbox item, and what of it changed since, the same on every client. */
+/** Fork: where an Inbox item stands with its bot once the user wrote about it, on every client. */
 
 export type ForkInboxTalkItem = ForkInboxQuestionItem | ForkInboxDraftItem;
-/** Anything with an exchange about it. An update never changes in one, so its words are all there is. */
+/** Anything the user can write about. */
 export type ForkInboxTalked =
   | ForkInboxTalkItem
   | { readonly type: "update"; readonly forkTalk?: ForkInboxTalk | undefined };
 
-interface Pictures {
-  /** The one picture that was replaced by `after`. */
-  readonly before: string | null;
-  readonly after: readonly string[];
-}
-
-type Speaker = "user" | "bot" | "t3";
-const speakerOf = (from: string): Speaker => (from === "user" || from === "t3" ? from : "bot");
-
-export interface ForkInboxSaid {
-  readonly id: string;
-  readonly from: Speaker;
-  readonly text: string;
-  readonly at: string;
-  readonly attachments: readonly ChatAttachment[];
-  readonly pictures: Pictures;
-  readonly note?: string | undefined;
-  /** Only this device has it so far. */
-  readonly outgoing?: ForkInboxOutgoing | undefined;
-}
-
 export interface ForkInboxExchange {
-  /** Folded away, oldest first. */
-  readonly earlier: readonly ForkInboxSaid[];
-  /** The user's last message and what came of it. */
-  readonly latest: readonly ForkInboxSaid[];
+  /** Words that did not go out, which only this device has. */
+  readonly unsent: readonly ForkInboxOutgoing[];
   /** The bot has the item since then. */
   readonly workingSince: string | null;
-}
-
-const IMAGE = /!\[[^\]]*\]\((<[^>]+>|[^)\s]+)/g;
-const NO_PICTURES: Pictures = { before: null, after: [] };
-
-function picturesOf(question: OrchestrationV2UserInputQuestion | undefined): readonly string[] {
-  if (!question) return [];
-  const markdown = [
-    question.forkContext ?? "",
-    ...question.options.map(({ preview }) => preview ?? ""),
-  ].join("\n");
-  return [
-    ...new Set(Array.from(markdown.matchAll(IMAGE), ([, url]) => url!.replace(/^<|>$/g, ""))),
-  ];
-}
-
-const versionsOf = (item: ForkInboxTalked) =>
-  item.type === "user_input_request"
-    ? [...(item.forkPriorQuestions ?? []), ...item.questions.slice(0, 1)]
-    : [];
-
-function picturesOfWord(
-  item: ForkInboxTalked,
-  word: ForkInboxTalkMessage,
-  before: ForkInboxTalkMessage | undefined,
-): Pictures {
-  if (word.from !== "bot" || !before || word.revision <= before.revision) return NO_PICTURES;
-  const versions = versionsOf(item);
-  const at = (revision: number) =>
-    picturesOf(versions.find(({ forkRevision }) => forkRevision === revision));
-  const [old, next] = [at(before.revision), at(word.revision)];
-  const after = next.filter((picture) => !old.includes(picture));
-  const gone = old.filter((picture) => !next.includes(picture));
-  return { before: after.length === 1 && gone.length === 1 ? gone[0]! : null, after };
+  /** The server has the words. */
+  readonly arrived: boolean;
 }
 
 export function forkInboxExchange(
@@ -87,67 +29,14 @@ export function forkInboxExchange(
   outgoing: readonly ForkInboxOutgoing[],
 ): ForkInboxExchange {
   const talk = item?.forkTalk;
-  const messages = talk?.messages ?? [];
-  const known = new Set(messages.map(({ id }) => id));
+  const known = new Set(talk?.messages.map(({ id }) => id));
   const local = outgoing.filter(({ messageId }) => !known.has(messageId));
-  const said: ForkInboxSaid[] = [
-    ...messages.map((message, index) => ({
-      id: message.id,
-      from: speakerOf(message.from),
-      text: message.text,
-      at: message.at,
-      attachments: message.attachments ?? [],
-      pictures: item ? picturesOfWord(item, message, messages[index - 1]) : NO_PICTURES,
-      note: message.note,
-    })),
-    ...local.map((message) => ({
-      id: message.messageId,
-      from: "user" as const,
-      text: message.text,
-      at: message.at,
-      attachments: message.attachments ?? [],
-      pictures: NO_PICTURES,
-      outgoing: message,
-    })),
-  ];
-  const last = said.findLastIndex(({ from }) => from === "user");
   const sending = local.find(({ phase }) => phase === "sending" || phase === "sent");
   return {
-    earlier: last > 0 ? said.slice(0, last) : [],
-    latest: said.slice(Math.max(last, 0)),
+    unsent: local.filter(({ phase }) => phase === "failed" || phase === "held"),
     workingSince: talk?.waitingSince ?? sending?.at ?? null,
+    arrived: talk?.waitingSince !== undefined,
   };
-}
-
-/**
- * The last exchange, for as long as the item does not say it all by itself: words on their way or
- * with the bot, and what it answered. Once the item is closed, only the words that settled it and
- * what was said since.
- */
-export function forkInboxLastExchange(
-  item: ForkInboxTalked | null,
-  exchange: ForkInboxExchange,
-): readonly ForkInboxSaid[] {
-  const { latest, workingSince } = exchange;
-  if (workingSince || latest.some(({ outgoing }) => outgoing)) return latest;
-  if (latest.every(({ from }) => from === "user")) return [];
-  const closedAt =
-    item?.type === "user_input_request" && !item.forkSettledAs && item.status !== "waiting"
-      ? item.completedAt
-      : null;
-  return closedAt && Date.parse(latest.at(-1)!.at) < DateTime.toEpochMillis(closedAt) ? [] : latest;
-}
-
-/** Why T3 brought an item back without its bot having dealt with it. */
-export function forkInboxNoteLabel(note: string | undefined, m: M): string {
-  switch (note) {
-    case "stopped":
-      return m(msg("Stopped before it finished. This is as it was."));
-    case "limited":
-      return m(msg("Ran into a usage limit before it finished. This is as it was."));
-    default:
-      return m(msg("Something went wrong before it finished. This is as it was."));
-  }
 }
 
 /** The mark on an item its bot sent back, until it is opened. */
@@ -155,8 +44,6 @@ export function forkInboxNewsLabel(news: string | undefined, m: M): string | nul
   switch (news) {
     case undefined:
       return null;
-    case "changed":
-      return m(msg({ context: "the bot rewrote this inbox item" })`Changed`);
     case "unfinished":
       return m(msg({ context: "the bot stopped before it was done" })`Not finished`);
     default:
@@ -170,26 +57,6 @@ export function forkInboxElapsed(sinceIso: string, nowMs: number): string {
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-/**
- * What the item said when the user last wrote about it, if its bot has changed it since. Acting on
- * it or writing again makes the current words the ones the user knows.
- */
-export function forkInboxBefore(
-  item: ForkInboxTalkItem,
-): { readonly context: string; readonly text: string | null } | null {
-  const talk = item.forkTalk;
-  const known = talk?.messages.findLast(({ from }) => from === "user")?.revision;
-  if (!talk || talk.waitingSince || known === undefined) return null;
-  if (item.type === "comma_draft") {
-    const draft = talk.drafts?.[known - 1];
-    return draft ? { context: draft.context ?? "", text: draft.text } : null;
-  }
-  const versions = versionsOf(item);
-  if ((versions.at(-1)?.forkRevision ?? 1) <= known) return null;
-  const version = versions.find(({ forkRevision }) => forkRevision === known);
-  return version ? { context: version.forkContext ?? "", text: null } : null;
 }
 
 /** "Just now", "2m ago", "Yesterday": when something was said, beside who said it. */

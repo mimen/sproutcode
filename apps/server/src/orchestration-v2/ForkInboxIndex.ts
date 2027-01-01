@@ -60,7 +60,7 @@ import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
-import { talkRunOf } from "./ForkInboxTalk.ts";
+import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
@@ -537,9 +537,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       Effect.tapError((cause) => Effect.logWarning("inbox: update content unread", { cause })),
       Effect.orElseSucceed(() => new Map<string, ForkUpdateContent>()),
     );
+    const answered = withSavedAnswer(update.talk, contents.get(update.id)?.body);
     return {
       ...row,
       ...contents.get(update.id),
+      ...(answered ? { body: answered } : {}),
       ...(earlier.length
         ? {
             earlier: earlier.map((entry) => {

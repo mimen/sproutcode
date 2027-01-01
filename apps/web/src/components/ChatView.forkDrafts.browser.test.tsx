@@ -584,15 +584,18 @@ const answeredBack = (thread: ReturnType<typeof asking>, topic: string, words: s
             ...item,
             forkTalk: {
               id: item.requestId,
-              news: "replied",
-              messages: ["user", "bot"].map((from) => ({
-                id: `${from}-${words}`,
-                from,
-                text: from === "bot" ? words : "Send it from the other account",
-                at: "2026-01-01T00:00:00.000Z",
-                revision: 1,
-              })),
+              news: "changed",
+              messages: [
+                {
+                  id: `user-${words}`,
+                  from: "user",
+                  text: "Send it from the other account",
+                  at: "2026-01-01T00:00:00.000Z",
+                  revision: 1,
+                },
+              ],
             },
+            questions: [{ ...item.questions[0]!, id: `decision-${words}`, forkContext: words }],
           }
         : item,
     ),

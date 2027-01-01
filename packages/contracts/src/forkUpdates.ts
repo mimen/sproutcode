@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import type { ForkBotReport } from "./forkBots.ts";
-import { ForkInboxTalk } from "./forkInboxTalk.ts";
+import { ForkInboxTalk, forkInboxHandled } from "./forkInboxTalk.ts";
 
 /**
  * Fork: news a bot tells the user, with nothing to decide. The report carries a light row for each,
@@ -21,9 +21,8 @@ const MAX_EARLIER = 5;
 /** All one bot's updates may add to its thread record, which every change to a report rewrites. */
 export const FORK_UPDATE_BYTES = 64 * 1024;
 const STORY_BYTES = 32 * 1024;
-/** Questions and answers on one bot's updates. */
-export const FORK_UPDATE_TALK_BYTES = 32 * 1024;
-const MAX_TALK_TEXT = 8_000;
+/** Of the user's words on an update, for a bot that lost the message itself. */
+const MAX_TALK_TEXT = 300;
 
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
@@ -289,43 +288,6 @@ function withinStoryLimit(kept: Kept): Kept {
   };
 }
 
-/** Drops the oldest words over the limit, and never the newest. */
-function withinTalkLimit(kept: Kept): Kept {
-  const stories = [...(kept.pastUpdates ?? []), ...(kept.updates ?? [])];
-  const room = Math.min(
-    FORK_UPDATE_TALK_BYTES,
-    FORK_UPDATE_BYTES - stories.reduce((sum, story) => sum + storyBytes(story), 0),
-  );
-  const said = stories
-    .flatMap(({ talk }) => talk?.messages ?? [])
-    .sort((left, right) => right.at.localeCompare(left.at));
-  let total = 0;
-  const dropped = new Set(
-    said.filter((message, index) => {
-      total += bytesOf(message);
-      return index > 0 && total > room;
-    }),
-  );
-  if (!dropped.size) return kept;
-  const trim = (update: ForkBotUpdate): ForkBotUpdate =>
-    update.talk?.messages.some((message) => dropped.has(message))
-      ? {
-          ...update,
-          talk: {
-            ...update.talk,
-            messages: update.talk.messages.filter((message) => !dropped.has(message)),
-          },
-        }
-      : update;
-  return {
-    ...kept,
-    ...(kept.updates ? { updates: kept.updates.map(trim) } : {}),
-    ...(kept.pastUpdates ? { pastUpdates: kept.pastUpdates.map(trim) } : {}),
-  };
-}
-
-const withinLimits = (kept: Kept) => withinTalkLimit(withinStoryLimit(kept));
-
 /** The newest unread updates. One the bot still owes an answer on goes last. */
 function newest(updates: readonly ForkBotUpdate[]): readonly ForkBotUpdate[] {
   const kept = [...updates];
@@ -343,7 +305,7 @@ function newest(updates: readonly ForkBotUpdate[]): readonly ForkBotUpdate[] {
 /** The report with what it keeps of updates replaced, and nothing left behind that is empty. */
 const replaced = (report: ForkBotReport, change: Kept): ForkBotReport => {
   const next = { ...report, ...change };
-  const kept = withinLimits(next);
+  const kept = withinStoryLimit(next);
   return {
     ...without(report, "updates", "seenUpdates", "pastUpdates", "ratedUpdates", "loweredUpdates"),
     ...optional({
@@ -394,7 +356,7 @@ export function addForkUpdates(
           [entryOf(prior), ...(prior.earlier ?? [])]
             .filter((entry) => entry.id !== id)
             .slice(0, MAX_EARLIER),
-        talk: prior?.talk,
+        talk: prior?.talk && forkInboxHandled(prior.talk, "changed"),
         lowered: current?.lowered,
       }),
       ...holds,
@@ -403,7 +365,7 @@ export function addForkUpdates(
       at,
     });
   }
-  return withinLimits(
+  return withinStoryLimit(
     optional({
       updates: newest(updates),
       seenUpdates: seen.slice(-MAX_SEEN),

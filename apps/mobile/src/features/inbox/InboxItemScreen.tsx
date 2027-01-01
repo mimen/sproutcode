@@ -5,10 +5,7 @@ import type {
   ForkInboxPreparedReply,
   ForkInboxSubject,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import {
-  forkInboxLastExchange,
-  type ForkInboxTalkItem,
-} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { type ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   type ForkInboxPagePlace,
@@ -92,7 +89,7 @@ import {
 } from "./InboxQuestionCard";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
-import { InboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
+import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
 import { InboxToast } from "./InboxToast";
@@ -368,7 +365,7 @@ function OpenItem(
   );
 }
 
-/** What was said about an item, for the page to put on its reply box. */
+/** Where an item stands with its bot, for the page to put on its reply box. */
 function useTalk(
   props: Pick<Page, "bots" | "nowMs"> & {
     readonly entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -379,12 +376,9 @@ function useTalk(
   draftKey: string | null,
 ) {
   const { entry } = props;
-  const [open, setOpen] = useState(false);
   const exchange = useInboxExchange(entry, item);
   const run = detail?.talkRun;
-  const shown = forkInboxLastExchange(item, exchange).length > 0;
   return {
-    open: open && shown,
     working: exchange.workingSince !== null,
     onStop: run ? () => void inboxActions.stop(entry, run) : undefined,
     /** The bot has the words now, so the box is empty for the next ones. */
@@ -393,16 +387,12 @@ function useTalk(
       inboxActions.say(entry, item, words, { text: words, attachments });
       clearComposerDraft(key);
     },
-    block: shown ? (
+    block: showsInboxTalk(exchange) ? (
       <InboxTalk
         entry={entry}
-        item={item}
         exchange={exchange}
         run={run}
         bots={props.bots}
-        nowMs={props.nowMs}
-        open={open}
-        onOpen={setOpen}
         onEdit={(words) => draftKey && setComposerDraftText(draftKey, words)}
       />
     ) : null,
@@ -485,7 +475,6 @@ function Framed(
       {...(jump ? { scrollRef: jump.ref, onScroll: jump.onScroll } : {})}
       pinned={props.pinned}
       talk={props.talk?.block}
-      raised={props.talk?.open === true}
       bot={props.bots.name(forkInboxBotKey(props.entry))}
       kind={kinds(props.entry.category).one}
       title={props.entry.title}
@@ -859,7 +848,6 @@ function SettledDraft(
       version={props.version}
       onBack={props.onBack}
       talk={talk.block}
-      raised={talk.open}
       renderReply={(onHeight) => (
         <InboxMessageReply
           entry={entry}
@@ -911,7 +899,6 @@ function ClosedQuestion(
         true,
       )}
       talk={talk.block}
-      raised={talk.open}
       bot={bot}
       kind={kinds(entry.category).one}
       title={entry.title}

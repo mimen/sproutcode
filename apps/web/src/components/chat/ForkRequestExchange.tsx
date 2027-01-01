@@ -1,4 +1,3 @@
-import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { PendingUserInput } from "../../session-logic";
 import { useInboxBots } from "../../state/forkInbox";
 import { InboxTalk } from "../inbox/InboxTalk";
@@ -7,46 +6,32 @@ import type { ForkQuestions } from "./useForkQuestions";
 interface Props {
   readonly questions: Pick<ForkQuestions, "answers" | "onEditReply">;
   readonly request: PendingUserInput;
-  readonly item: ForkInboxTalkItem;
 }
 
-/** The user's words about a request and what came of them, as the Inbox shows them. */
-export function ForkRequestExchange(props: Props) {
-  const { answers } = props.questions;
-  const exchange = answers.exchangeOf(props.request);
-  const error = answers.errorOf(props.request);
+/** Where a request stands with its agent once the user wrote about it, as the Inbox shows it. */
+export function ForkRequestExchange({ questions, request }: Props) {
+  const { answers } = questions;
+  const bots = useInboxBots();
+  const entry = answers.entryOf(request);
+  const error = answers.errorOf(request);
   return (
     <>
-      {exchange.latest.length > 0 && <Talk {...props} exchange={exchange} />}
+      {entry && (
+        <InboxTalk
+          entry={entry}
+          exchange={answers.exchangeOf(request)}
+          run={undefined}
+          bots={bots}
+          onEdit={(words) => questions.onEditReply(request, words)}
+          // What is around it scrolls.
+          className="max-h-none shrink-0 overflow-visible"
+        />
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive-foreground">
           {error}
         </p>
       )}
     </>
-  );
-}
-
-function Talk({
-  questions,
-  request,
-  item,
-  exchange,
-}: Props & { exchange: ReturnType<ForkQuestions["answers"]["exchangeOf"]> }) {
-  const bots = useInboxBots();
-  const entry = questions.answers.entryOf(request);
-  return (
-    entry && (
-      <InboxTalk
-        entry={entry}
-        item={item}
-        exchange={exchange}
-        run={undefined}
-        bots={bots}
-        onEdit={(words) => questions.onEditReply(request, words)}
-        // What is around it scrolls.
-        className="max-h-none shrink-0 overflow-visible"
-      />
-    )
   );
 }

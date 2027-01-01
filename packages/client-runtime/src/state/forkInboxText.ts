@@ -279,9 +279,7 @@ export function forkInboxThreadBrief(
           : [];
   const talk =
     item.type === "user_input_request" || item.type === "comma_draft" ? item.forkTalk : undefined;
-  const exchange = (talk?.messages ?? []).flatMap(({ from, text }) =>
-    text.trim() && from !== "t3" ? [`${from === "user" ? "Me" : bot}: ${text}`] : [],
-  );
+  const mine = talk?.messages.findLast(({ from, text }) => from === "user" && text.trim())?.text;
   const drafts = (talk?.drafts ?? []).map(({ text }, index) => `Draft ${index + 1}:\n${text}`);
   return [
     `I'm taking this over from the ${bot} bot: ${entry.title}`,
@@ -296,7 +294,7 @@ export function forkInboxThreadBrief(
     "I should be able to finish this without opening the other thread. After that, wait for me before you send, change or spend anything.",
     `From ${bot}:`,
     ...said,
-    ...(exchange.length ? [`What ${bot} and I said about it in my Inbox:`, ...exchange] : []),
+    ...(mine ? ["What I last wrote about it in my Inbox:", mine] : []),
     ...(drafts.length ? ["How the message read before:", ...drafts] : []),
   ]
     .filter(Boolean)
@@ -330,7 +328,7 @@ export function forkInboxClosing(
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
   const settledAs = item.forkSettledAs;
-  // What was typed is in the exchange. The reading says what it came to.
+  // What was typed is in the chat. The reading says what it came to.
   const chosen = settledAs
     ? []
     : item.forkOffered
