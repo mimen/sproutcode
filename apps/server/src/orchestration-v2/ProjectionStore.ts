@@ -3156,6 +3156,12 @@ const INLINE_TOOL_NAME = /(?:delegate.task|send.to.user|t3.widget.set)"/is;
 const isInlineWorkOutput = (payloadJson: string) => {
   if (INLINE_WORK_OUTPUT.test(payloadJson)) return true;
   const toolName = TOOL_NAME_PREFIX.exec(payloadJson);
+  // fork: agent-messages. A message to another agent is a row of its own on the client.
+  if (
+    toolName !== null &&
+    /^"toolName":"[^"]*t3_thread_send"/i.test(payloadJson.slice(toolName.index))
+  )
+    return true;
   return (
     toolName !== null &&
     INLINE_TOOL_NAME.test(payloadJson.slice(toolName.index + toolName[0].length))
