@@ -362,7 +362,6 @@ An underline marks the active view in groups of tabs, including those on Today. 
 #### Tools for agents
 
 - **Thread search** also covers archived threads, messages from other agents and the answers you gave to questions. <!-- features: fleet-search -->
-- **Delegation** can target another project on the same machine. <!-- features: cross-project-delegate -->
 - **Scheduled tasks** can each name their model and an optional gate script that skips runs unless it exits 0. <!-- features: scheduled-task-model scheduled-task-gate-script -->
 - **New thread notices** can go to one thread you pick. <!-- features: new-thread-notify -->
 - **Pull requests** can open from a checkout outside the thread's own folder. <!-- features: pr-repository -->
