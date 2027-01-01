@@ -273,7 +273,8 @@ try {
   await page.waitForTimeout(700);
   await page.keyboard.press("Enter");
   await see("What is the case number?");
-  await page.waitForTimeout(300);
+  // A click right after a step is taken for a second press of it, wherever it lands.
+  await page.waitForTimeout(700);
   await shot("task-answered");
   // What was typed is still there after a look at something else.
   await leaveTask();
