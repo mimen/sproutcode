@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
+import { ItemActionHint } from "../inbox/ItemAction";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
@@ -44,13 +45,15 @@ export function CommaDraftCard(props: CommaDraftProps) {
     <section
       data-v2-item-type={item.type}
       aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
-      className="@container/draft max-w-[36rem] min-w-0"
+      // On its own page it is as wide as everything else there.
+      className={cn("@container/draft min-w-0", !props.onSend && "max-w-[36rem]")}
     >
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
       {draft.failed ? null : <ForkDraftConversation environmentId={environmentId} item={item} />}
       <div
         className={cn(
-          DRAFT_SHEET,
+          // A page has other cards, and the box right below, which cuts off a deep shadow.
+          props.onSend ? "relative rounded-2xl border bg-card shadow-xs" : DRAFT_SHEET,
           "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
         )}
       >
@@ -219,6 +222,7 @@ function DraftActions({
   environmentId,
   item,
   onSend,
+  lead = "filled",
   draft,
 }: CommaDraftProps & { readonly draft: CommaDraftControls }) {
   const gt = useGT();
@@ -276,14 +280,14 @@ function DraftActions({
           <T>Discard</T>
         </Button>
       )}
+      <ItemActionHint lead={lead} />
       <Tooltip>
         <TooltipTrigger
           render={
-            <button
-              type="button"
+            <Button
+              variant={lead === "quiet" ? "outline" : "default"}
               disabled={!draft.canSend}
               onClick={draft.send}
-              className="ml-1 inline-flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-lg bg-foreground pr-2.5 pl-3 text-sm font-medium text-background shadow-sm outline-none hover:bg-foreground/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-64"
             />
           }
         >
@@ -296,7 +300,7 @@ function DraftActions({
               <T>Send</T>
             )}
           </span>
-          <SendIcon aria-hidden className="size-3.5 shrink-0 opacity-80" />
+          <SendIcon aria-hidden />
         </TooltipTrigger>
         <TooltipPopup>{m(msg("Send (⌘↵)"))}</TooltipPopup>
       </Tooltip>

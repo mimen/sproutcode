@@ -130,6 +130,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${v2}/ForkInboxTitles.test.ts`,
       `${runtime}/state/forkItem.test.ts`,
+      "apps/web/src/components/inbox/InboxItem.browser.test.tsx",
       `${runtime}/state/forkInboxFolders.test.ts`,
       `${runtime}/state/forkTaskFolder.test.ts`,
     ],

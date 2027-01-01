@@ -1,0 +1,130 @@
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/components/ChatView";
+import "~/index.css";
+import { refreshForkInbox } from "~/state/forkInbox";
+import {
+  answerRpc,
+  dispatchedCommands,
+  ENVIRONMENT_ID,
+  type FakeDriver,
+  installFakeEnvironment,
+  threadWithHistory,
+} from "../../../test/fakeEnvironment";
+import { openApp } from "../../../test/openApp";
+import { inboxSession } from "./inboxSession";
+
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
+vi.mock(
+  "../../../../../packages/client-runtime/src/connection/driver.ts",
+  async (importOriginal) => {
+    const [actual, { fakeDriver }, Layer] = await Promise.all([
+      importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+      import("../../../test/fakeEnvironment"),
+      import("effect/Layer"),
+    ]);
+    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+  },
+);
+
+const KEY = "fork:inbox:ship:0";
+const AT = "2027-01-01T10:00:00.000Z";
+const threadId = ThreadId.make("tickets");
+const option = (label: string) => ({ label, description: `${label}, as it stands` });
+const item = {
+  id: "item:ship",
+  threadId,
+  runId: null,
+  nodeId: "node:ship",
+  providerThreadId: null,
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal: 1,
+  status: "waiting",
+  title: null,
+  startedAt: DateTime.makeUnsafe(AT),
+  completedAt: null,
+  updatedAt: DateTime.makeUnsafe(AT),
+  type: "user_input_request",
+  requestId: KEY,
+  responseMode: "message",
+  questions: [
+    {
+      id: "decision-1",
+      forkRevision: 1,
+      header: "Ship it",
+      question: "Ship the refund fee?",
+      forkContext: "A refund now lists the card fee.",
+      options: ["Ship today", "Ship on Monday", "Not yet"].map(option),
+      forkFacts: {
+        pullRequest: {
+          repository: "larkspur/shop",
+          number: 212,
+          ships: ["Ship today", "Ship on Monday"],
+        },
+      },
+    },
+  ],
+};
+const answers = () =>
+  dispatchedCommands().flatMap((command) =>
+    command.type === "runtime-request.respond" ? [command.answers] : [],
+  );
+
+it("ships by its own button, and never with words still in the box", async () => {
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [
+        {
+          key: KEY,
+          threadId,
+          botId: "ticketing",
+          type: "question",
+          title: "Ship the refund fee",
+          category: "code",
+          createdAt: AT,
+        },
+      ],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1280, 800);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await userEvent.click(page.getByText("Ship the refund fee").first());
+
+  const ship = page.getByRole("button", { name: "Ship today", exact: true });
+  await expect.element(ship).toBeEnabled();
+  // The ways to ship are on the button alone. What is left to pick approves nothing.
+  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: /^Ship on Monday/ }))
+    .not.toBeInTheDocument();
+
+  const box = page.getByTestId("composer-editor");
+  await userEvent.click(box);
+  await userEvent.keyboard("Only after the sale");
+  await expect.element(ship).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Other ways" })).toBeDisabled();
+  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.click(page.getByRole("button", { name: "Other ways" }));
+  await userEvent.click(page.getByRole("menuitem", { name: /^Ship on Monday/ }));
+  inboxSession.flush();
+  await expect.poll(answers).toEqual([{ "decision-1": "Ship on Monday" }]);
+});

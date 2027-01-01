@@ -5,6 +5,7 @@ import {
   resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -43,6 +44,8 @@ export function useInboxQuestion(input: {
   item: ForkInboxQuestionItem;
   detail: ForkInboxItemResult;
   actions: InboxActions;
+  /** The card has a button that ships it, so the ways to ship are none of the answers. */
+  shipsApart?: boolean;
   /** It was answered or written about, and leaves the list. */
   onClosed: (entry: ForkInboxEntry) => void;
 }) {
@@ -64,13 +67,14 @@ export function useInboxQuestion(input: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const supportsAttachments = (useEnvironment(environmentId)?.serverConfig ?? null) !== null;
   const cwd = useThreadCwd(threadRef);
+  const asked = item.questions.map((raw) => {
+    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
+    return input.shipsApart ? splitForkShips(question) : { ships: [], question };
+  });
   const request: PendingUserInput = {
     requestId,
     createdAt: entry.createdAt,
-    questions: item.questions.map((question) => ({
-      ...question,
-      multiSelect: question.multiSelect ?? false,
-    })),
+    questions: asked.map(({ question }) => question),
     ...(item.responseMode ? { responseMode: item.responseMode } : {}),
     responseCapability: detail.responseCapability ?? "message",
     // Dismissing sits with the page's own actions.
@@ -152,6 +156,15 @@ export function useInboxQuestion(input: {
     );
     onClosed(entry);
   };
+  const lead = forkItemLead({
+    isPicked: request.questions.some((question) => given(question).picked.length > 0),
+    holdsUnsent: request.questions.some((question) => given(question).holdsWords),
+  });
+  /** Approves the version there is now, as its option says. Nothing typed goes along. */
+  const ship = (label: string) => {
+    if (!single || !answerable || lead === "off" || isInboxSettling(window)) return;
+    send({ [single.id]: label });
+  };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
     if (!single || !answerable || files.blocked) return;
@@ -208,6 +221,9 @@ export function useInboxQuestion(input: {
       if (next) goTo(next);
     },
     submit,
+    lead,
+    ships: asked.length === 1 ? asked[0]!.ships : [],
+    ship,
     facts,
     request,
     draftKey,

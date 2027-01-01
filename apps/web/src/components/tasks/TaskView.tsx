@@ -162,17 +162,13 @@ function TaskNeeds({ task }: { task: ForkTaskEntry }) {
             )}
           </div>
           {contact.email && (
-            <Button
-              size="lg"
-              variant={contact.phone ? "outline" : "default"}
-              render={<a href={`mailto:${contact.email}`} />}
-            >
+            <Button size="lg" variant="outline" render={<a href={`mailto:${contact.email}`} />}>
               <MailIcon />
               {gt({ context: "verb, write an email" })`Email`}
             </Button>
           )}
           {contact.phone && (
-            <Button size="lg" render={<a href={forkPhoneHref(contact.phone)} />}>
+            <Button size="lg" variant="outline" render={<a href={forkPhoneHref(contact.phone)} />}>
               <PhoneIcon />
               {gt({ context: "verb, phone" })`Call`}
             </Button>
