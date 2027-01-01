@@ -297,7 +297,7 @@ function Framed(
     <InboxPage
       {...page}
       bot={bots.name(forkInboxBotKey(entry))}
-      kind={kinds(entry.category).one}
+      kind={kinds(entry.category)}
       title={entry.title}
     >
       {children}

@@ -230,7 +230,7 @@ export function InboxUpdate(props: {
       kind={
         <>
           <NewspaperIcon aria-hidden className="size-3.5" />
-          {gt`Update`}
+          {gt`Updates`}
         </>
       }
       due={

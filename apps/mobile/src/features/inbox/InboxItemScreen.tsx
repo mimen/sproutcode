@@ -476,7 +476,7 @@ function Framed(
       pinned={props.pinned}
       talk={props.talk?.block}
       bot={props.bots.name(forkInboxBotKey(props.entry))}
-      kind={kinds(props.entry.category).one}
+      kind={kinds(props.entry.category)}
       title={props.entry.title}
       facts={props.facts}
       {...(props.actions ? { actions: props.actions } : {})}
@@ -841,7 +841,7 @@ function SettledDraft(
     <InboxPageFrame
       source={usePageSource(props, entry)}
       bot={bot}
-      kind={kinds(entry.category).one}
+      kind={kinds(entry.category)}
       title={entry.title}
       {...(props.actions ? { actions: props.actions } : {})}
       {...(props.menus ? { menus: props.menus } : {})}
@@ -900,7 +900,7 @@ function ClosedQuestion(
       )}
       talk={talk.block}
       bot={bot}
-      kind={kinds(entry.category).one}
+      kind={kinds(entry.category)}
       title={entry.title}
       {...(props.actions ? { actions: props.actions } : {})}
       menus={props.menus}
@@ -1018,7 +1018,7 @@ function PastItem({ id }: { readonly id: string }) {
   return (
     <InboxPageFrame
       bot={bot}
-      kind={entry ? kinds(entry.category).one : ""}
+      kind={entry ? kinds(entry.category) : ""}
       title={entry?.title ?? ""}
       version={id}
       onBack={page.onBack}

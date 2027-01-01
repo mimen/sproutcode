@@ -103,7 +103,7 @@ function RequestsBox({
                             }}
                           />
                         ) : (
-                          (topic ?? kinds(entry.category).one)
+                          (topic ?? kinds(entry.category))
                         )}
                       </span>
                     }

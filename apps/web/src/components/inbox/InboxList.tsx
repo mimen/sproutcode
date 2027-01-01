@@ -414,7 +414,7 @@ export function InboxList(props: {
 
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
-    if (grouping === "kind") return kinds(key).many;
+    if (grouping === "kind") return kinds(key);
     if (grouping === "bot") return bots.name(key);
     if (grouping === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;

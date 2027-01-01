@@ -176,7 +176,7 @@ function InboxListAt(props: InboxListProps) {
   };
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
-    if (group === "kind") return kinds(key).many;
+    if (group === "kind") return kinds(key);
     if (group === "bot") return bots.name(key);
     if (group === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
