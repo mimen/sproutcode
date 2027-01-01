@@ -8,6 +8,7 @@ import {
   filterForkInbox,
   toggleForkInboxFilter,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
+import { forkInboxAt, type ForkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import {
   forkInboxBotKey,
   matchesForkInboxSearch,
@@ -37,6 +38,11 @@ export const inboxFiltersAtom = Atom.make<readonly ForkInboxFilter[]>([]).pipe(A
 /** The filter sheet, which the bar opens and the list draws. */
 export const inboxFilterSheetAtom = Atom.make(false).pipe(Atom.keepAlive);
 
+/** Which place of the Inbox is open. Its tab, its items and what follows an answer all keep to it. */
+export const inboxPlaceAtom = Atom.make<ForkInboxPlace>("inbox").pipe(Atom.keepAlive);
+/** The list of places, which the title opens and the list draws. */
+export const inboxPlaceSheetAtom = Atom.make(false).pipe(Atom.keepAlive);
+
 const orderAtom = Atom.make((get) => {
   const preferences = get(mobilePreferencesAtom);
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : {};
@@ -49,6 +55,7 @@ const save = (order: {
   readonly forkInboxSort?: ForkInboxSort;
 }) => void runAtomCommand(appAtomRegistry, saveMobilePreferences, order);
 export const inboxView = {
+  place: (place: ForkInboxPlace) => appAtomRegistry.set(inboxPlaceAtom, place),
   toggle: (filter: ForkInboxFilter) =>
     appAtomRegistry.update(inboxFiltersAtom, (filters) => toggleForkInboxFilter(filters, filter)),
   group: (forkInboxGroup: ForkInboxGroupBy) => save({ forkInboxGroup }),
@@ -80,7 +87,9 @@ export function useArrangedInbox(whole: ForkInbox, search = "") {
   const { group, sort } = useInboxOrder();
   const places = useForkInboxPlaces();
   const bots = useInboxBots();
-  const inbox = filterForkInbox(whole, places, filters);
+  const place = useAtomValue(inboxPlaceAtom);
+  const here = forkInboxAt(whole, place);
+  const inbox = filterForkInbox(here, places, filters);
   const { nowMs } = inbox;
   const words = search.toLowerCase();
   const visible = words
@@ -93,6 +102,9 @@ export function useArrangedInbox(whole: ForkInbox, search = "") {
     updates: words ? inbox.updates.filter((update) => matches(update, bots, words)) : inbox.updates,
   });
   return {
+    place,
+    /** What the place holds, before the filter. */
+    here,
     inbox,
     placed,
     places,
@@ -100,7 +112,13 @@ export function useArrangedInbox(whole: ForkInbox, search = "") {
     arranged: {
       groups: arrangeForkInbox(visible, { group, sort, places, nowMs }),
       group,
-      fold: words === "" && filters.length === 0 && group !== "bot" && sort === "due",
+      // One bot may fill a place of its own kind. Only a mixed list is kept from that.
+      fold:
+        place === "inbox" &&
+        words === "" &&
+        filters.length === 0 &&
+        group !== "bot" &&
+        sort === "due",
     },
   };
 }
