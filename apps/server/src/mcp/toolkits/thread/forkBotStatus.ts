@@ -41,7 +41,7 @@ const refuseNewDo = Effect.fn("ForkBotStatus.refuseNewDo")(function* (
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
     "End every bot run with this, on your own bot thread.",
-    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap.",
+    "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap. `category` as in t3_ask_user.",
     "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
     "Work only the user can do is never a new item here. Hand it over with t3_user_task_give. A `do` already open stays until you gave it there. Omit credentials and private links.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, or request_secret for any other sign-in or secret.",
