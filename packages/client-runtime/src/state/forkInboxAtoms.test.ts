@@ -6,7 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it } from "vite-plus/test";
 
-import { forkToday } from "./forkToday.ts";
+import { forkToday, forkTodaySearch } from "./forkToday.ts";
 import {
   createForkInboxListAtoms,
   forkInboxBotNames,
@@ -166,6 +166,36 @@ it("keeps Today links on the publishing machine, follows the item and only cross
   expect(
     forkToday({ ...today, nowMs: Date.parse("2027-01-12T00:00:00Z") }, "overview").source,
   ).toBeUndefined();
+  // Answered here and not confirmed yet: it isn't crossed off, and it didn't go missing either.
+  const entry = { ...row("next", { itemId: "hold" }), environmentId };
+  const answered = viewForkInbox(
+    {
+      entries: [entry],
+      updates: [],
+      briefings: [],
+      more: 0,
+      reach: view.reach,
+      issues: [issue],
+    },
+    new Set([forkInboxVersionId(entry)]),
+    today.nowMs,
+  );
+  expect(answered.open).toEqual([]);
+  expect(forkToday(answered, "overview").sections[0]?.lines[0]).toMatchObject({
+    entries: [],
+    done: false,
+    missing: 0,
+  });
+});
+
+it("opens Today from an address with a part it does not know", () => {
+  const typed = { view: "nonsense", insight: 5, item: "a" };
+  // The router lays the answer over the address as typed.
+  expect({ ...typed, ...forkTodaySearch(typed) }).toEqual({ item: "a" });
+  expect(forkTodaySearch({ view: "people", insight: "b" })).toEqual({
+    view: "people",
+    insight: "b",
+  });
 });
 
 it("hides what a snoozed thread asked until the thread wakes, and names it by its title", () => {

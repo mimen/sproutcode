@@ -64,7 +64,8 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
   const [isFolded, setFolded] = useState(false);
   const { shown, step, onReplyBox, picked } = question;
   const category = entry.category ?? "decision";
-  const topic = shown.header || kinds(category).one;
+  // An item its bot reported has no topic of its own, only the id its bot knows it by.
+  const topic = (shown.header !== shown.forkReportItemId && shown.header) || kinds(category).one;
   const heading = (
     <>
       <InboxKindIcon category={category} via={entry.via} className="size-3.5" />

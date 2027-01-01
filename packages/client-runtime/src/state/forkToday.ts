@@ -18,6 +18,23 @@ export type TodayTab = (typeof TODAY_TABS)[number];
 export const isTodayTab = (value: unknown): value is TodayTab =>
   TODAY_TABS.some((tab) => tab === value);
 
+/**
+ * What a Today address asks for. An old or mistyped part of one is undefined rather than left out:
+ * the router lays this over the address as typed, so a part left out would come through as it was.
+ */
+export function forkTodaySearch(raw: Readonly<Record<string, unknown>>): {
+  readonly view?: TodayTab | undefined;
+  readonly insight?: string | undefined;
+  readonly item?: string | undefined;
+} {
+  const { view, insight, item } = raw;
+  return {
+    view: isTodayTab(view) ? view : undefined,
+    insight: typeof insight === "string" ? insight : undefined,
+    item: typeof item === "string" ? item : undefined,
+  };
+}
+
 export type ForkBotAppLink =
   | { readonly kind: "today"; readonly view: TodayTab }
   | { readonly kind: "inbox"; readonly item?: string };
@@ -171,7 +188,10 @@ function sectionsFor(
       forkInboxEntryId({ environmentId, threadId, key });
     const closed = new Set(issue.closed.map(({ threadId, key }) => localKey(threadId, key)));
     const lookup = new Map<string, ForkInboxEntry>();
-    for (const entry of [...view.open, ...view.bots, ...view.waiting, ...view.snoozed]) {
+    const leaving = new Set(view.leaving);
+    const listed = [...view.open, ...view.bots, ...view.waiting, ...view.snoozed];
+    // The ones on their way out come first, so a newer version of one takes its place.
+    for (const entry of [...leaving, ...listed]) {
       if (entry.environmentId !== environmentId) continue;
       lookup.set(forkInboxEntryId(entry), entry);
       if (entry.itemId) lookup.set(localKey(entry.threadId, entry.itemId), entry);
@@ -185,17 +205,19 @@ function sectionsFor(
       const live = new Set<ForkInboxEntry>();
       let missing = 0;
       let hidden = 0;
+      let isLeaving = false;
       for (const link of insight.links) {
         const key = localKey(link.threadId, link.key);
         const entry = lookup.get(key);
         if (entry) {
-          if (asleep.has(entry)) hidden++;
+          if (leaving.has(entry)) isLeaving = true;
+          else if (asleep.has(entry)) hidden++;
           else live.add(entry);
         } else if (!closed.has(key)) missing++;
       }
-      if (hidden && !live.size) continue;
+      if (hidden && !live.size && !isLeaving) continue;
       const entries = [...live];
-      const done = insight.links.length > 0 && !entries.length && !missing;
+      const done = insight.links.length > 0 && !entries.length && !missing && !isLeaving;
       const line: TodayLine = {
         id: insight.id,
         title: insight.title,

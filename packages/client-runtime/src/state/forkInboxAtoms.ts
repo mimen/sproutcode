@@ -378,6 +378,9 @@ export function viewForkInbox(
             ),
         )
       : entries;
+  const leaving = closed.size
+    ? entries.filter((entry) => closed.has(forkInboxVersionId(entry)))
+    : [];
   const openUpdates = closed.size
     ? updates.filter((update) => !closed.has(forkInboxUpdateId(update)))
     : updates;
@@ -402,6 +405,8 @@ export function viewForkInbox(
   const deprioritizedBriefings = deprioritized?.size ? openBriefings.filter(isDeprioritized) : [];
   return {
     ...splitForkInbox(activeEntries, nowMs, held),
+    /** Closed here, and still open on its machine until that is confirmed. */
+    ...(leaving.length ? { leaving } : {}),
     ...(issues ? { issues } : {}),
     updates: activeUpdates,
     ...(verdicts ? { verdicts } : {}),
