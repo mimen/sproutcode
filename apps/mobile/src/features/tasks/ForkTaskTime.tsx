@@ -3,6 +3,7 @@ import { forkTaskRouteUrl } from "@t3tools/client-runtime/state/fork-task-plan";
 import {
   forkTaskStatusLabel,
   forkTaskTimeLabel,
+  forkTaskTimeNote,
 } from "@t3tools/client-runtime/state/fork-task-plan-text";
 import { forkTaskMinutesLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import {
@@ -95,7 +96,7 @@ export function ForkTaskTimeHead(props: {
   const offline = tasks.some((task) => task.offline);
   const { act, error, disabled } = useForkTaskPlanAct(block.environmentId, offline);
   const ref = { blockId: block.id, version: block.version };
-  const note = error ?? block.problem ?? (status === "suggested" ? block.reason : undefined);
+  const note = error ?? forkTaskTimeNote(props.group);
   const { eventUrl } = block;
   const booked = status === "booking" || status === "scheduled";
   const label = forkTaskStatusLabel(status, m);

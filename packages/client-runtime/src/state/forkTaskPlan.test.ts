@@ -13,7 +13,7 @@ import {
   forkTaskResized,
   forkTaskTimeAt,
 } from "./forkTaskPlan.ts";
-import { forkTaskConfirmLabel, forkTaskTimeLabel } from "./forkTaskPlanText.ts";
+import { forkTaskConfirmLabel, forkTaskTimeLabel, forkTaskTimeNote } from "./forkTaskPlanText.ts";
 import { arrangeForkTasks, type ForkTaskEntry, forkTaskKey } from "./forkTasks.ts";
 
 const mini = EnvironmentId.make("mini");
@@ -95,6 +95,9 @@ it("keeps tasks with a time together, and drops a suggestion whose time came", (
     ["passed", 1],
     ["suggested", 2],
   ]);
+  // A new time for what could not be booked says both what was in the way and why now.
+  const [again] = groupsOf(block("again", { problem: "Lunch is there.", reason: "On your way." }));
+  expect(forkTaskTimeNote(again!)).toBe("Lunch is there.\nOn your way.");
   // One of the two matches a filter: both stay, and one counts.
   const errands = arrangeForkTasks([lantern], groups).find(({ kind }) => kind === "errand")!;
   expect([errands.groups.length, errands.count, errands.tasks]).toEqual([1, 1, []]);

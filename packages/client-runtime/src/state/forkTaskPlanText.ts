@@ -17,6 +17,10 @@ export const forkTaskStatusLabel = (status: ForkTaskGroupStatus, m: M) =>
     suggested: m(msg("Suggested")),
   })[status];
 
+/** What kept the last pick off the calendar, then why this time. */
+export const forkTaskTimeNote = ({ status, block }: ForkTaskGroup) =>
+  [block.problem, status === "suggested" ? block.reason : undefined].filter(Boolean).join("\n");
+
 const named = (day: string, locale: string | undefined, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(forkDateOf(day));
 /** "Today", "Tomorrow", "Thursday", "January 21". */

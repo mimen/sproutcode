@@ -3,6 +3,7 @@ import { forkTaskGroupOf, forkTaskRouteUrl } from "@t3tools/client-runtime/state
 import {
   forkTaskStatusLabel,
   forkTaskTimeLabel,
+  forkTaskTimeNote,
 } from "@t3tools/client-runtime/state/fork-task-plan-text";
 import { forkTaskMinutesLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import {
@@ -81,7 +82,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
   const offline = tasks.some((task) => task.offline);
   const { act, error, disabled } = useForkTaskPlanAct(block.environmentId, offline);
   const ref = { blockId: block.id, version: block.version };
-  const note = error ?? block.problem ?? (status === "suggested" ? block.reason : undefined);
+  const note = error ?? forkTaskTimeNote(group);
   return (
     <header className={cn("py-2 ps-3 pe-1.5", head)}>
       <div className={cn("flex h-6 items-center gap-1.5 text-xs", tone)}>
@@ -137,7 +138,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
           dir="auto"
           role={error ? "alert" : undefined}
           className={cn(
-            "pe-1.5 pt-0.5 text-xs leading-4.5 text-pretty",
+            "pe-1.5 pt-0.5 text-xs leading-4.5 text-pretty whitespace-pre-line",
             error ? "text-destructive-foreground" : "text-muted-foreground",
           )}
         >
