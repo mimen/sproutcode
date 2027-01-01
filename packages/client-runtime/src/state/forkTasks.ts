@@ -75,6 +75,8 @@ export interface ForkTaskList {
   readonly reach: ForkInboxReach;
   /** No machine has answered yet, and one still may. */
   readonly loading: boolean;
+  /** At least one machine answered, so an empty list means there is nothing to do there. */
+  readonly answered: boolean;
 }
 export function mergeForkTasks(
   machines: readonly {
@@ -105,13 +107,13 @@ export function mergeForkTasks(
           : ("pending" as const);
     return { environmentId, label, answer };
   });
+  const answered = reached.some(({ answer }) => answer === "answered");
   return {
     open,
     recent: recent.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     reach: forkInboxReach(reached),
-    loading:
-      reached.some(({ answer }) => answer === "pending") &&
-      !reached.some(({ answer }) => answer === "answered"),
+    loading: !answered && reached.some(({ answer }) => answer === "pending"),
+    answered,
   };
 }
 
