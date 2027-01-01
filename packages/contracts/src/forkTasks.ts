@@ -5,12 +5,19 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
+import { ForkTaskPayment, hasFullAccount, hasFullCard, toldLine } from "./forkTaskPayment.ts";
 
 export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"));
 export type ForkTaskId = typeof ForkTaskId.Type;
 
 /** How the user does it, which is what lets them do several alike in one go. */
-export const ForkTaskKind = Schema.Literals(["conversation", "computer", "errand", "hands"]);
+export const ForkTaskKind = Schema.Literals([
+  "conversation",
+  "computer",
+  "errand",
+  "hands",
+  "payment",
+]);
 export type ForkTaskKind = typeof ForkTaskKind.Type;
 
 /** The only reasons a person is needed. Being stuck is not one of them. */
@@ -57,9 +64,7 @@ const ForkTaskOption = Schema.Struct({
 /** What to ask once they picked an outcome. Any answer can be typed, also beside options. */
 export const ForkTaskQuestion = Schema.Struct({
   id: line(40),
-  label: line(30).annotate({
-    description: "Two or three words its answer is listed under, such as Refund date.",
-  }),
+  label: toldLine(30, "Two or three words its answer is listed under, such as Refund date."),
   question: line(200),
   options: Schema.optional(list(ForkTaskOption, 6).check(Schema.isMinLength(2))),
 });
@@ -76,10 +81,10 @@ export const ForkTaskContentFields = {
   title: line(80),
   kind: ForkTaskKind.annotate({
     description:
-      "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work.",
+      "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work. payment: pay one person one amount.",
   }),
-  part: line(500).annotate({ description: "The one thing left for the user." }),
-  doneWhen: line(300).annotate({ description: "How they know it is finished." }),
+  part: toldLine(500, "The one thing left for the user."),
+  doneWhen: toldLine(300, "How they know it is finished."),
   minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
   did: list(line(300), 10)
     .check(Schema.isMinLength(1))
@@ -88,7 +93,11 @@ export const ForkTaskContentFields = {
     description:
       "voice: they only talk to the user. identity: the user must sign or prove who they are. place: be somewhere. hands: physical work. choice: judge it in person.",
   }),
-  stopped: line(500).annotate({ description: "What keeps an agent from doing this part." }),
+  stopped: toldLine(500, "What keeps an agent from doing this part."),
+  payment: Schema.optional(ForkTaskPayment).annotate({
+    description:
+      "For a payment, and only then. One task per payee. Its first outcome is that it is paid, which asks nothing more.",
+  }),
   person: Schema.optional(line(120)).annotate({
     description: "Who else has to be there or picks up.",
   }),
@@ -141,8 +150,34 @@ export const ForkTaskContentFields = {
 export const ForkTaskContent = Schema.Struct(ForkTaskContentFields);
 export type ForkTaskContent = typeof ForkTaskContent.Type;
 
+/** What is wrong with a payment, or null. */
+function paymentGap({ kind, payment, ...task }: ForkTaskContent): string | null {
+  if (kind !== "payment") return payment ? "payment is only for the kind payment." : null;
+  if (!payment) return "This kind needs payment: who, how much, for what and how.";
+  const facts = task.facts ?? [];
+  const texts = [task.title, task.part, task.doneWhen, task.stopped, task.script ?? ""].concat(
+    task.did,
+    facts.map(({ value }) => value),
+    // An invoice has a long number of its own.
+    [payment.payee, payment.for],
+  );
+  if (
+    [payment.method, payment.to].some(hasFullAccount) ||
+    texts.some(hasFullCard) ||
+    facts.some(
+      ({ label, value }) => /account|routing|card|iban/i.test(label) && hasFullAccount(value),
+    )
+  )
+    return "Leave out the full card or account number. The last four digits are enough. Write a phone number as people do, such as (619) 555-0100.";
+  if (task.outcomes?.[0]?.questions?.length)
+    return "The first outcome of a payment is that it is paid, and asks nothing more.";
+  return null;
+}
+
 /** What is missing before the user could do it, or null. */
 export function forkTaskGap(task: ForkTaskContent): string | null {
+  const payment = paymentGap(task);
+  if (payment) return payment;
   const { contact, person, place, links } = task;
   if (task.kind === "conversation" && !contact && !person)
     return "A conversation needs contact or person: who the user talks to.";

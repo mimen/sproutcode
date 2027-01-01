@@ -1,6 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
+import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import {
   FORK_TASK_LONG_MINUTES,
   type ForkTask,
@@ -92,6 +93,14 @@ const read = (row: Row): ForkTask[] =>
   });
 
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+const PAID_DAYS = 60;
+const samePayment = (a: ForkTaskPayment | undefined, b: ForkTaskPayment) =>
+  a !== undefined &&
+  sameTitle(a.payee, b.payee) &&
+  Number(a.amount) === Number(b.amount) &&
+  a.currency === b.currency &&
+  sameTitle(a.for, b.for);
 
 const ENDED = { done: "done", "hand-back": "handed-back", drop: "dropped" } as const;
 type Said = Exclude<ForkTaskAction, { readonly type: "undo" | "snooze" }>;
@@ -310,6 +319,24 @@ const make = Effect.gen(function* () {
       if (twin)
         return yield* refuse(
           `You already have this task: ${twin.id}, version ${twin.version}, ${twin.state}. Pass that taskId to change it.`,
+        );
+    }
+    const { payment } = content;
+    if (payment && !before) {
+      const since = DateTime.formatIso(
+        DateTime.subtractDuration(yield* DateTime.now, Duration.days(PAID_DAYS)),
+      );
+      // From any bot: two that read the same invoice must not get it paid twice.
+      const rows = yield* sql<Row>`
+        SELECT ${columns} FROM fork_tasks
+        WHERE (${isOpen} OR (state = 'done' AND updated_at > ${since}))
+          AND json_extract(content_json, '$.payment') IS NOT NULL`;
+      const same = rows.flatMap(read).find((task) => samePayment(task.payment, payment));
+      if (same)
+        return yield* refuse(
+          same.state === "done"
+            ? `The user already finished this payment on ${same.updatedAt.slice(0, 10)}, as "${same.result?.outcome ?? "Paid"}": same payee, amount and reason. If money is still owed, say why in payment.for.`
+            : "The user already has this payment on their page: same payee, amount and reason. If it is another one, say which in payment.for.",
         );
     }
     const id = before?.id ?? ForkTaskId.make(`task-${yield* random.uuidV4()}`);

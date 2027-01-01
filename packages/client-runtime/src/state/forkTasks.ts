@@ -119,7 +119,13 @@ export function mergeForkTasks(
   };
 }
 
-const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["conversation", "computer", "errand", "hands"];
+const FORK_TASK_KINDS: readonly ForkTaskKind[] = [
+  "conversation",
+  "computer",
+  "errand",
+  "hands",
+  "payment",
+];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
 

@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
+  forkTaskAmountLabel,
   forkTaskDayLabel,
   forkTaskMinutesLabel,
   isForkTaskDayOver,
@@ -14,6 +15,7 @@ import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
+  BanknoteIcon,
   CarFrontIcon,
   CheckIcon,
   HammerIcon,
@@ -50,6 +52,7 @@ const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
   computer: <LaptopIcon />,
   errand: <CarFrontIcon />,
   hands: <HammerIcon />,
+  payment: <BanknoteIcon />,
 };
 export const TaskKindIcon = ({ kind }: { kind: string }) => (
   <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
@@ -88,7 +91,7 @@ function TaskDeadline({ date }: { date: string }) {
 /** Who picks up or where it is: what decides whether it can be done from here. */
 function TaskWhere({ task }: { task: ForkTaskEntry }) {
   const gt = useGT();
-  const who = task.contact?.name ?? task.person;
+  const who = task.payment?.payee ?? task.contact?.name ?? task.person;
   const where = task.place?.name;
   if (task.state === "preparing")
     return (
@@ -179,6 +182,7 @@ function TaskCheck(props: {
 /** What a task is, how long, where, whose and by when. */
 function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
   const m = useMessages();
+  const locale = useLocale();
   return (
     <>
       <span className="flex items-start gap-3">
@@ -192,7 +196,9 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
           {task.title}
         </span>
         <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
-          {forkTaskMinutesLabel(task.minutes, m)}
+          {task.payment
+            ? forkTaskAmountLabel(task.payment, locale)
+            : forkTaskMinutesLabel(task.minutes, m)}
         </span>
       </span>
       <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">

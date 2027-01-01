@@ -360,3 +360,97 @@ it.effect("a task saved with its own questions still reads, and takes answers ei
     assert.include(sent[0]!, "Not answered: When does it arrive?");
   }).pipe(Effect.provide(layer));
 });
+
+const invoice: ForkTaskContent = {
+  title: "Pay Mara Lind",
+  kind: "payment",
+  part: "Send it.",
+  doneWhen: "It is sent.",
+  minutes: 5,
+  did: ["Checked the invoice against the hours"],
+  why: "identity",
+  stopped: "Only you can send money.",
+  payment: {
+    payee: "Mara Lind",
+    amount: "750",
+    currency: "USD",
+    for: "Invoice 2027010442",
+    method: "Zelle",
+    to: "(619) 555-0100",
+    payeeDetails: "known",
+  },
+};
+it.effect("takes a payment without the numbers that could take money", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const refusal = (more: Partial<ForkTaskContent>) =>
+      tasks.give(giver, { content: { ...invoice, ...more }, ready: true }).pipe(
+        Effect.flip,
+        Effect.map(({ message }) => message),
+      );
+    const by = (to: string) => refusal({ payment: { ...invoice.payment!, to } });
+    for (const to of [
+      "Card 4242 4242 4242 4242",
+      "Chase account 000123456789",
+      "Wire to 6195550100",
+      "DE89 3704 0044 0532 0130 00",
+    ])
+      assert.include(yield* by(to), "Leave out the full card", to);
+    assert.include(
+      yield* refusal({ facts: [{ label: "Routing number", value: "322271627" }] }),
+      "Leave out the full card",
+    );
+    assert.include(yield* refusal({ did: ["Saved card 4242-4242-4242-4242"] }), "Leave out");
+    assert.include(yield* refusal({ payment: undefined }), "needs payment");
+    assert.include(yield* refusal({ kind: "computer" }), "only for the kind payment");
+    const asks = [{ id: "when", label: "Sent on", question: "When did you send it?" }];
+    assert.include(
+      yield* refusal({ outcomes: [{ label: "Paid", questions: asks }, { label: "Not paid" }] }),
+      "asks nothing more",
+    );
+    for (const to of ["+1 619 555 0100", "@mara", "Chase card ending 4721"]) {
+      const payment = { ...invoice.payment!, to, for: `To ${to}` };
+      yield* tasks.give(giver, {
+        content: { ...invoice, title: `Pay Mara at ${to}`, payment },
+        ready: true,
+      });
+    }
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("does not ask for the same payment twice, from any bot", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const outcomes = [{ label: "Paid" }, { label: "They want it another way" }];
+    const pay = (botId: string, more: Partial<NonNullable<ForkTaskContent["payment"]>> = {}) =>
+      tasks.give(
+        { ...giver, botId },
+        {
+          content: {
+            ...invoice,
+            title: `Pay Mara, says ${botId}`,
+            outcomes,
+            payment: { ...invoice.payment!, ...more },
+          },
+          ready: true,
+        },
+      );
+    const { task } = yield* pay("books");
+    const again = { payee: "mara lind", amount: "750.00" };
+    assert.include((yield* pay("shop", again).pipe(Effect.flip)).message, "already has");
+    yield* pay("shop", { for: "Invoice 2027010443" });
+    yield* tasks.act({ taskId: task.id, version: 1, action: { type: "done", outcome: "Paid" } });
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, "already finished");
+    // Also when it ended otherwise, as it may have been paid before. The bot has to say why.
+    yield* tasks.act({ taskId: task.id, version: 2, action: { type: "undo" } });
+    yield* tasks.act({
+      taskId: task.id,
+      version: 3,
+      action: { type: "done", outcome: outcomes[1]!.label },
+    });
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
+    yield* pay("club", { ...again, method: "Venmo", for: "Invoice 2027010442, by Venmo" });
+  }).pipe(Effect.provide(layer));
+});

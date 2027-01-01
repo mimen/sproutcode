@@ -99,6 +99,7 @@ it("lists every machine's tasks by kind, what can be done soonest first", () => 
     ["computer", []],
     ["errand", ["tiles"]],
     ["hands", ["wifi"]],
+    ["payment", []],
   ]);
   expect(list.open.filter(({ offline }) => offline).map(({ id }) => id)).toEqual(["wifi"]);
   expect(list.reach.unreached.map(({ label }) => label)).toEqual(["Laptop"]);

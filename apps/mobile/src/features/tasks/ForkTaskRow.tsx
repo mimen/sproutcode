@@ -1,5 +1,6 @@
 import { type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import {
+  forkTaskAmountLabel,
   forkTaskDayLabel,
   forkTaskEndedLabel,
   forkTaskMinutesLabel,
@@ -26,6 +27,7 @@ export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
   computer: "laptopcomputer",
   errand: "figure.walk",
   hands: "hammer",
+  payment: "creditcard",
 };
 
 /** "Jan 22", or "Was due Jan 22" once that day is over. */
@@ -111,8 +113,11 @@ export function useForkTaskFacts({ task, bots, nowMs }: About) {
       ? gt`Waiting on its bot`
       : null;
   const bot = bots.name(forkInboxBotKey(task));
-  const minutes = forkTaskMinutesLabel(task.minutes, m);
-  const who = task.person ?? task.contact?.name;
+  const locale = useLocale();
+  const minutes = task.payment
+    ? forkTaskAmountLabel(task.payment, locale)
+    : forkTaskMinutesLabel(task.minutes, m);
+  const who = task.payment?.payee ?? task.person ?? task.contact?.name;
   const where = who === undefined ? task.place?.name : undefined;
   const label = [
     task.title,
