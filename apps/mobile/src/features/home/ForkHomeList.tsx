@@ -51,7 +51,7 @@ export function useForkHomeList(
   const { needsYou, threadListItems, spaced } = list;
   const inboxCount = useForkInboxCounts();
   const pane = rows.sidebarSurface ? "sidebar" : "screen";
-  const { items, inlineItems, header, renderItem, frame, extraData } = useForkBotsTab({
+  const { items, inlineItems, header, renderItem, frame } = useForkBotsTab({
     routeThreadKey: shown.selectedThreadKey,
     waitingElsewhere: needsYou.waiting,
     projectFiltered: shown.scopedProjectGroup !== null,
@@ -79,7 +79,6 @@ export function useForkHomeList(
     inboxCount,
     header,
     frame,
-    extraData,
     renderItem: (item: ForkHomeItem) =>
       isNeedsYou(item) ? (
         <ForkNeedsYouHeader item={item} pane={pane} onToggle={needsYou.toggle} />

@@ -147,7 +147,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
                   HostResources.HostResources.of({
                     read: Effect.die("stories read no host resources"),
                     pressure: Stream.make(CALM_HOST_PRESSURE),
-                    readPressure: Effect.succeed(CALM_HOST_PRESSURE),
+                    readPressure: Effect.succeed({ ...CALM_HOST_PRESSURE, unmeasured: [] }),
                   }),
                 ),
               ),

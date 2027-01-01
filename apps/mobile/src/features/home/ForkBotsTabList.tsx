@@ -305,8 +305,6 @@ export function useForkBotsTab(input: {
     header,
     renderItem,
     frame,
-    /** Rows read these through closures, so a change must reach recycled cells. */
-    extraData: active ? { files, searching: input.searching } : null,
   };
 }
 
