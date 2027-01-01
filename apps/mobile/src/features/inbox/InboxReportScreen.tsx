@@ -15,7 +15,6 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
 import { forkInboxBotKey, forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
@@ -36,13 +35,12 @@ import {
   useForkPastReports,
   useForkReportRequests,
   useInboxBots,
-  usePlacedInbox,
 } from "../../state/fork-inbox-list";
+import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
 import { useInboxRequestCount } from "./InboxFacts";
 import { InboxItemError, InboxJumpButton, useInboxStamp } from "./InboxItemParts";
-import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxMessageReply } from "./InboxReplyBox";
 import { InboxReportRequests, InboxRequestReply } from "./InboxReportRequests";
@@ -65,13 +63,12 @@ const toast = (bottom: number) => <InboxToast bottom={bottom} />;
 export function InboxReportItem({ id }: { readonly id: string }) {
   const gt = useGT();
   const inbox = useForkInbox();
-  const grouping = useAtomValue(inboxGroupingAtom);
   const turnTo = useInboxTurn();
   const { navigation, openPastReports } = useInboxNavigation();
   // One finished elsewhere, or followed by a newer issue, stays open to read.
   const [seen, setSeen] = useState<ForkInboxBriefingEntry | null>(null);
   const { briefings } = inbox;
-  const placed = usePlacedInbox(inbox);
+  const list = useArrangedInbox(inbox);
   useInboxReading(id);
   const live = briefings.find((briefing) => forkInboxBriefingId(briefing) === id);
   if (live && live !== seen) setSeen(live);
@@ -95,7 +92,7 @@ export function InboxReportItem({ id }: { readonly id: string }) {
       </InboxPageFrame>
     );
   // One finished elsewhere has no place any more, and leads back to the unread ones.
-  const around = forkInboxPagesAround(inbox, placed, grouping, id);
+  const around = forkInboxPagesAround(list.inbox, list.placed, list.arranged, id);
   const first = briefings[0];
   const { previous, next } = live
     ? around

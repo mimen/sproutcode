@@ -4,8 +4,11 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { forkInboxNewsLabel } from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import { useGT, useMessages } from "gt-react-native";
+import {
+  forkInboxAgo,
+  forkInboxNewsLabel,
+} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -126,6 +129,8 @@ export function InboxEntryRow(props: {
   readonly nowMs: number;
   /** Its bot has it, or is about to. */
   readonly working?: boolean;
+  /** Its heading names the source already, so the row says how old it is. */
+  readonly aged?: boolean;
   /** It is open beside the list. */
   readonly selected?: boolean;
   readonly width: number;
@@ -138,6 +143,7 @@ export function InboxEntryRow(props: {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const isWorking = props.working === true || entry.talk?.waitingSince !== undefined;
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
@@ -186,7 +192,15 @@ export function InboxEntryRow(props: {
         <InboxLine
           icon={<InboxKindIcon category={entry.category} via={entry.via} />}
           title={entry.title}
-          source={<InboxSource source={forkInboxBotKey(entry)} bots={bots} />}
+          source={
+            props.aged ? (
+              <AppText textRole="footnote" className="text-foreground-muted">
+                {forkInboxAgo(entry.createdAt, { nowMs, locale, m })}
+              </AppText>
+            ) : (
+              <InboxSource source={forkInboxBotKey(entry)} bots={bots} />
+            )
+          }
           end={
             mark ? (
               <AppText textRole="footnote" className="text-danger-foreground">
@@ -282,14 +296,22 @@ export function InboxReportRow(props: {
   );
 }
 
-export function InboxHeading(props: { readonly label: string; readonly count: number }) {
+export function InboxHeading(props: {
+  readonly label: string;
+  readonly count: number;
+  readonly icon?: ReactNode;
+  /** Under the heading before it. */
+  readonly nested?: boolean;
+}) {
   return (
-    <View className="min-h-[34px] flex-row items-end justify-between gap-3 bg-screen px-5 pb-1.5 pt-1">
+    <View className="min-h-[34px] flex-row items-end gap-2 bg-screen px-5 pb-1.5 pt-1">
+      {props.nested ? <View className="w-4" /> : null}
+      {props.icon}
       <AppText
         accessibilityRole="header"
         textRole="footnote"
         numberOfLines={1}
-        className="shrink font-t3-medium text-foreground-muted"
+        className="min-w-0 flex-1 font-t3-medium text-foreground-muted"
       >
         {props.label}
       </AppText>

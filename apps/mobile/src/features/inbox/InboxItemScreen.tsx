@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
@@ -60,8 +59,8 @@ import {
   useForkInboxHistory,
   useForkInboxItem,
   useInboxBots,
-  usePlacedInbox,
 } from "../../state/fork-inbox-list";
+import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
@@ -82,7 +81,6 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
-import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxUpdateItem, useInboxReading } from "./InboxUpdateItem";
 import {
@@ -168,7 +166,6 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
   const gt = useGT();
   const inbox = useForkInbox();
   const page = usePage(inbox.nowMs);
-  const grouping = useAtomValue(inboxGroupingAtom);
   const [snoozing, setSnoozing] = useState(false);
   // The entry stays readable once it left the list by someone else's hand.
   const [seen, setSeen] = useState<{
@@ -183,10 +180,11 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
   if (remember && remember !== known) setSeen({ id, entry: remember });
   const { data: detail, failed } = useForkInboxItem(entry);
   const { bots } = page;
+  const list = useArrangedInbox(inbox);
   const around = forkInboxPagesAround(
-    inbox,
-    usePlacedInbox(inbox),
-    grouping,
+    list.inbox,
+    list.placed,
+    list.arranged,
     entry ? forkInboxEntryId(entry) : id,
     was,
   );

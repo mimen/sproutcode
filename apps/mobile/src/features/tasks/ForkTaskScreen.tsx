@@ -25,13 +25,13 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
 import { type InboxBots, useInboxBots } from "../../state/fork-inbox-list";
+import { useForkInboxPlaces } from "../../state/fork-inbox-view";
 import {
   endForkTask,
   type ForkTaskFailure,
   forkTaskDrafts,
   forkTaskFiltersAtom,
   useCanActOnForkTasks,
-  useForkTaskPlaces,
   useForkTasks,
 } from "../../state/fork-tasks";
 import { useForkFieldInView } from "../../state/use-fork-field-in-view";
@@ -60,7 +60,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const { navigation } = useInboxNavigation();
   const nowMs = useNowMinuteMs();
   const bots = useInboxBots();
-  const places = useForkTaskPlaces();
+  const places = useForkInboxPlaces();
   const filters = useAtomValue(forkTaskFiltersAtom);
   const { open, recent, reach, loading } = useForkTasks();
   const canAct = useCanActOnForkTasks(environmentId);

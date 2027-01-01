@@ -3,10 +3,9 @@ import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBri
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxGrouping,
+  type ForkInboxGroup,
   forkInboxLines,
   type ForkInboxUpdateEntry,
-  groupForkInbox,
 } from "./forkInboxList.ts";
 import { type ForkInboxPhoneLine, forkInboxUnreachedLine } from "./forkInboxPhone.ts";
 import { forkInboxStream, type ForkInboxStreamLine } from "./forkInboxStream.ts";
@@ -63,6 +62,15 @@ const reportRow = (briefing: ForkInboxBriefingEntry): ForkInboxPhoneRow => ({
   briefing,
 });
 
+/** The open requests under their headings, as the user arranged them. */
+export interface ForkInboxArrangement {
+  readonly groups: readonly ForkInboxGroup<ForkInboxEntry>[];
+  /** What is due today leads, and updates come after it. In any other order updates lead. */
+  readonly byDue: boolean;
+  /** One bot's many requests fold. Not where the user narrowed or ordered the list. */
+  readonly fold: boolean;
+}
+
 /**
  * Every row of the list. `placed` is made of what the search leaves, and a search opens what it
  * finds, since a count says nothing of a match.
@@ -70,23 +78,19 @@ const reportRow = (briefing: ForkInboxBriefingEntry): ForkInboxPhoneRow => ({
 export function forkInboxPhoneRows(
   inbox: ForkInboxView,
   options: {
-    readonly visible: readonly ForkInboxEntry[];
+    readonly arranged: ForkInboxArrangement;
     readonly reports: readonly ForkInboxBriefingEntry[];
     readonly placed: ForkInboxPlaced;
-    readonly grouping: ForkInboxGrouping;
     readonly searching: boolean;
     readonly unfolded: ReadonlySet<string>;
     readonly open: ReadonlySet<ForkInboxFoot>;
-    /** The filter the user chose. Neither has anything to fold away. */
-    readonly only?: "quick" | "reports" | undefined;
   },
 ): readonly ForkInboxPhoneRow[] {
-  const { placed, searching, reports } = options;
-  if (options.only === "reports") return reports.map(reportRow);
-  const requests = forkInboxLines(groupForkInbox(options.visible, options.grouping, inbox.nowMs), {
+  const { arranged, placed, searching, reports } = options;
+  const requests = forkInboxLines(arranged.groups, {
     nowMs: inbox.nowMs,
     unfolded: options.unfolded,
-    fold: !searching,
+    fold: arranged.fold,
   });
   const foot = (
     id: ForkInboxFoot,
@@ -99,32 +103,30 @@ export function forkInboxPhoneRows(
     return [{ type: "foot", id, count, open, nested }, ...(open ? rows() : [])];
   };
   const quiet = placed.quiet.map(updateRow);
-  const end: readonly ForkInboxPhoneRow[] = options.only
-    ? []
-    : searching
-      ? [...quiet, ...reports.map(reportRow)]
-      : [
-          ...foot("quiet", quiet.length, () => {
-            const rest = quiet.length - QUIET_SHOWN;
-            return [
-              ...quiet.slice(0, options.open.has("allQuiet") ? undefined : QUIET_SHOWN),
-              ...foot("allQuiet", Math.max(0, rest), () => []),
-            ];
-          }),
-          ...foot("agents", placed.waiting.length + inbox.bots.length, () => [
-            ...placed.waiting.map(updateRow),
-            ...inbox.bots.map(entryRow),
-          ]),
-          ...foot("more", undefined, () => [
-            ...foot("reports", reports.length, () => reports.map(reportRow), true),
-            ...foot("snoozed", inbox.snoozed.length, () => inbox.snoozed.map(entryRow), true),
-            ...foot("others", inbox.waiting.length, () => inbox.waiting.map(entryRow), true),
-            ...foot("history", undefined, () => [], true),
-          ]),
-        ];
+  const end: readonly ForkInboxPhoneRow[] = searching
+    ? [...quiet, ...reports.map(reportRow)]
+    : [
+        ...foot("quiet", quiet.length, () => {
+          const rest = quiet.length - QUIET_SHOWN;
+          return [
+            ...quiet.slice(0, options.open.has("allQuiet") ? undefined : QUIET_SHOWN),
+            ...foot("allQuiet", Math.max(0, rest), () => []),
+          ];
+        }),
+        ...foot("agents", placed.waiting.length + inbox.bots.length, () => [
+          ...placed.waiting.map(updateRow),
+          ...inbox.bots.map(entryRow),
+        ]),
+        ...foot("more", undefined, () => [
+          ...foot("reports", reports.length, () => reports.map(reportRow), true),
+          ...foot("snoozed", inbox.snoozed.length, () => inbox.snoozed.map(entryRow), true),
+          ...foot("others", inbox.waiting.length, () => inbox.waiting.map(entryRow), true),
+          ...foot("history", undefined, () => [], true),
+        ]),
+      ];
   return [
     ...forkInboxUnreachedLine(inbox.reach.unreached),
-    ...forkInboxStream(requests, placed, { byDue: options.grouping === "priority" }),
+    ...forkInboxStream(requests, placed, { byDue: arranged.byDue }),
     ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
     ...end.map((row, index) =>
       index === 0 && row.type === "foot" ? { ...row, first: true as const } : row,
@@ -150,9 +152,9 @@ export interface ForkInboxPagePlace {
  * as it reads, with the reports after it. A quiet update leads to the next quiet one.
  */
 export function forkInboxPagesAround(
-  inbox: Pick<ForkInboxView, "open" | "briefings" | "nowMs">,
+  inbox: Pick<ForkInboxView, "briefings" | "nowMs">,
   placed: ForkInboxPlaced,
-  grouping: ForkInboxGrouping,
+  arranged: ForkInboxArrangement,
   id: string,
   was: ForkInboxPagePlace = { order: 0, at: 0 },
 ): {
@@ -164,14 +166,14 @@ export function forkInboxPagesAround(
     id: forkInboxUpdateTalkId(update),
     item: forkInboxUpdateItem(update),
   });
-  const requests = forkInboxLines(groupForkInbox(inbox.open, grouping, inbox.nowMs), {
+  const requests = forkInboxLines(arranged.groups, {
     nowMs: inbox.nowMs,
     unfolded: new Set(),
     fold: false,
   });
   const orders: readonly (readonly ForkInboxPage[])[] = [
     [
-      ...forkInboxStream(requests, placed, { byDue: grouping === "priority" }).flatMap(
+      ...forkInboxStream(requests, placed, { byDue: arranged.byDue }).flatMap(
         (line): readonly ForkInboxPage[] =>
           line.type === "entry"
             ? [{ id: line.id, item: line.entry }]
