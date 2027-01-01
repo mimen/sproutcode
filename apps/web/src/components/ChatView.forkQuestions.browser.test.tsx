@@ -1209,3 +1209,58 @@ it("an answered update is read once it opens, and keeps its place until somethin
     expect(titles()).toEqual(["The doors open late", "The rig is up", "The recap is cut"]),
   );
 });
+
+const words = (what: string) => `${what} has more to say about it. `.repeat(160);
+it.each([
+  ["long context and short options", words("The context"), undefined],
+  ["short context and tall options", "Look at both.", words("The option")],
+  ["long context and tall options", words("The context"), words("The option")],
+])("scrolls the question, %s as one, and shows what a key picked", async (_, context, preview) => {
+  const name = `one-scroll-${context.length}-${preview?.length ?? 0}`;
+  const thread = threadAsking(name, 1);
+  const asked = thread.items.at(-1) as Extract<
+    (typeof thread.items)[number],
+    { type: "user_input_request" }
+  >;
+  const options = ["Cards", "List"].map((label) => ({ label, description: "One way", preview }));
+  const questions = [{ ...asked.questions[0]!, forkContext: context, options }];
+  using _environment = installFakeEnvironment(
+    [{ ...thread, items: [...thread.items.slice(0, -1), { ...asked, questions }] } as never],
+    { acceptCommands: true },
+  );
+  for (const width of [1440, 560]) {
+    await page.viewport(width, 900);
+    await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+    await expect.element(openRequest("Fee")).toBeVisible();
+    await settled();
+    const card = document.querySelector<HTMLElement>("[data-fork-answer-panel]")!;
+    const scrolls = Array.from(card.querySelectorAll<HTMLElement>("*")).filter(
+      (one) =>
+        one.scrollHeight > one.clientHeight + 1 &&
+        ["auto", "scroll"].includes(getComputedStyle(one).overflowY),
+    );
+    expect(scrolls).toHaveLength(1);
+    const [area] = scrolls;
+    // Its header and the reply box are around it, and everything else is in it.
+    expect(area!.contains(openRequest("Fee").element())).toBe(false);
+    expect(area!.textContent).toContain("Fee, version 1?");
+    expect(area!.textContent).toContain(context.slice(0, 20));
+    const inView = (label: string) => {
+      const { top, bottom } = page
+        .getByRole("button", { name: new RegExp(`^${label} One way`) })
+        .element()
+        .getBoundingClientRect();
+      const box = area!.getBoundingClientRect();
+      return top >= box.top && bottom <= box.bottom;
+    };
+    expect(inView("List")).toBe(false);
+    await userEvent.click(editor);
+    await userEvent.keyboard("{Alt>}2{/Alt}");
+    await vi.waitFor(() => expect(inView("List")).toBe(true));
+    await userEvent.keyboard("{Alt>}1{/Alt}");
+    await vi.waitFor(() => expect(inView("Cards")).toBe(true));
+    // Nothing was sent, and the next width starts with nothing picked.
+    await userEvent.keyboard("{Alt>}1{/Alt}");
+    expect(sent()).toEqual([]);
+  }
+});

@@ -42,6 +42,9 @@ interface ForkQuestion {
   readonly bare: boolean;
   /** What the composer shows under the question itself. The Inbox page has it around the card. */
   readonly about: ReactNode;
+  /** All that scrolls of a bare card, once it is there. */
+  readonly scrolled: HTMLDivElement | null;
+  readonly setScrolled: (element: HTMLDivElement | null) => void;
   readonly phone: boolean;
 }
 
@@ -75,6 +78,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
 }) {
   const { forkInline = false, forkReadingContext = false, forkBare = false } = props;
   const phone = useMediaQuery("(max-width: 767px)");
+  const [scrolled, setScrolled] = useState<HTMLDivElement | null>(null);
   const prompt = props.pendingUserInputs[0];
   const question =
     prompt &&
@@ -88,6 +92,16 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
   const selectOnly = (questionId: string, optionValue: string) => {
     onToggleOption(questionId, optionValue);
     return false;
+  };
+  /** A number key picks one that is out of view as well, which then has to be seen. */
+  const selectAndShow = (questionId: string, optionValue: string) => {
+    const moves = onToggleOption(questionId, optionValue);
+    const at = question.options.findIndex(({ label, value }) => (value ?? label) === optionValue);
+    const option = scrolled?.querySelectorAll("[role=group] > div")[at];
+    option?.scrollIntoView({ block: "nearest" });
+    // Its words, where its picture is taller than the card.
+    option?.querySelector("button")?.scrollIntoView({ block: "nearest" });
+    return moves;
   };
   return (
     <ForkQuestionContext
@@ -104,12 +118,16 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         readingContext: forkReadingContext,
         bare: forkBare,
         about: props.forkAbout,
+        scrolled,
+        setScrolled,
         phone,
       }}
     >
       <Panel
         {...props}
-        onToggleOption={forkInline || (isLast && !forkBare) ? selectOnly : onToggleOption}
+        onToggleOption={
+          forkBare ? selectAndShow : forkInline || isLast ? selectOnly : onToggleOption
+        }
       />
     </ForkQuestionContext>
   );
@@ -190,22 +208,23 @@ function ForkQuestionDismiss(props: ComponentProps<typeof ComposerBanner.Dismiss
 }
 
 /**
- * A card in the conversation shows all its options at once. So does the composer, where the group
- * around them has the limit and what is above the options gives way first.
+ * A card in the conversation shows all its options at once. On the composer and in the Inbox the
+ * group around them scrolls, with everything in it.
  */
 function ForkQuestionScroll(props: ComponentProps<typeof ComposerBanner.Scroll>) {
   const fork = use(ForkQuestionContext);
+  if (fork?.bare) return <div>{props.children}</div>;
   return (
     <ComposerBanner.Scroll
       {...props}
-      className={cn(props.className, (fork?.inline || fork?.about) && "max-h-none")}
+      className={cn(props.className, fork?.inline && "max-h-none")}
     />
   );
 }
 
 function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
   const fork = use(ForkQuestionContext);
-  if (fork?.about) return <ComposerScrollGroup {...props} />;
+  if (fork?.bare) return <BareScroll {...fork}>{props.children}</BareScroll>;
   return (
     <ComposerBanner.ScrollGroup
       {...props}
@@ -217,31 +236,52 @@ function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.Scr
 /** What stays free above the card, so that its header is never cut off. */
 const GAP_ABOVE = 24;
 
-/** As tall as the chat leaves it: a long reply, a terminal or a low window all take from it. */
-function ComposerScrollGroup(props: ComponentProps<typeof ComposerBanner.ScrollGroup>) {
-  const [group, setGroup] = useState<HTMLDivElement | null>(null);
+/**
+ * The question, what it is about and its options in one scroll, between a header and a reply box that
+ * stay. On the composer it is as tall as the chat leaves it: a long reply, a terminal or a low window
+ * all take from it.
+ */
+function BareScroll({
+  about,
+  scrolled,
+  setScrolled,
+  children,
+}: Pick<ForkQuestion, "about" | "scrolled" | "setScrolled"> & { readonly children: ReactNode }) {
   const [room, setRoom] = useState<number | null>(null);
+  const isOnComposer = Boolean(about);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the room above the composer is known only to the laid-out DOM
   useLayoutEffect(() => {
-    const overlay = group?.closest<HTMLElement>("[data-chat-composer-overlay]");
+    const area = scrolled?.closest<HTMLElement>("[data-fork-card-scroll]");
+    const overlay = area?.closest<HTMLElement>("[data-chat-composer-overlay]");
     const chat = overlay?.parentElement;
-    if (!group || !overlay || !chat) return;
+    if (!isOnComposer || !area || !overlay || !chat) return;
     const measure = () =>
-      setRoom(chat.clientHeight - (overlay.offsetHeight - group.offsetHeight) - GAP_ABOVE);
+      setRoom(chat.clientHeight - (overlay.offsetHeight - area.offsetHeight) - GAP_ABOVE);
     measure();
     return observeResize([chat, overlay], measure);
-  }, [group]);
+  }, [scrolled, isOnComposer]);
   return (
-    <ComposerBanner.ScrollGroup
-      {...props}
-      ref={setGroup}
-      className={cn(props.className, "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]")}
+    <ComposerBanner.Scroll
+      data-fork-card-scroll
+      className={cn(
+        "flex flex-col",
+        isOnComposer && "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]",
+      )}
       style={
         room === null
           ? undefined
           : ({ "--fork-card-room": `${Math.max(room, 0)}px` } as CSSProperties)
       }
-    />
+    >
+      {/* Upstream holds the question to a height of its own, which nothing here needs. What is brought
+          into view stays clear of the faded edges. */}
+      <div
+        ref={setScrolled}
+        className="*:first:h-auto [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
+      >
+        {children}
+      </div>
+    </ComposerBanner.Scroll>
   );
 }
 
