@@ -15,7 +15,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 
 export function ForkQuestionsButton(props: {
-  /** The way to what the thread asks. It stays beside a draft, and the shortcuts do not. */
+  /** The way to what the thread asks. It stays beside a draft, and one row has no room for more. */
   readonly asks: ReactNode;
   readonly isHidden: boolean;
   readonly showSqueeze: boolean;
@@ -26,6 +26,7 @@ export function ForkQuestionsButton(props: {
   readonly send: () => void;
 }) {
   const gt = useGT();
+  const isHidden = props.isHidden || props.asks != null;
   const { scale } = useAndroidControlSizing();
   const shortcut = (command: string, squeeze: boolean) => (
     <Pressable
@@ -59,8 +60,8 @@ export function ForkQuestionsButton(props: {
   return (
     <>
       {props.asks}
-      {props.isHidden ? null : shortcut(forkQuestionsPrompt(props.botId), false)}
-      {props.showSqueeze && !props.isHidden ? shortcut(forkSqueezePrompt, true) : null}
+      {isHidden ? null : shortcut(forkQuestionsPrompt(props.botId), false)}
+      {props.showSqueeze && !isHidden ? shortcut(forkSqueezePrompt, true) : null}
     </>
   );
 }

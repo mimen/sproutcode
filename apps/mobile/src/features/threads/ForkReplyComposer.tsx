@@ -86,7 +86,9 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
                 />
               ) : null,
             button:
-              questions.current || questions.request ? null : (
+              questions.current ||
+              questions.request ||
+              questions.items.length + questions.snoozed.length === 0 ? null : (
                 <ForkRequestsButton questions={questions} size={18} />
               ),
           },

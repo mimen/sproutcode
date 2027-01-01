@@ -513,7 +513,6 @@ export function ForkRequestsButton(props: {
   const gt = useGT();
   const { items, snoozed, setListing } = props.questions;
   const count = items.length;
-  if (count + snoozed.length === 0) return null;
   const tint = count > 0 ? "accent-adaptive-indigo-600-300" : "accent-icon-muted";
   return (
     <Pressable
