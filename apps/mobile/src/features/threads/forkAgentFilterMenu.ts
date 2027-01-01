@@ -98,7 +98,7 @@ export function useForkAgentFilterMenu(
       },
     ],
     bar: label
-      ? { subtitle: [label, subtitle].filter(Boolean).join(" · "), subtitleAccent: true }
+      ? { subtitle: [label, subtitle].filter(Boolean).join(", "), subtitleAccent: true }
       : {},
   };
 }

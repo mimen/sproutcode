@@ -192,7 +192,7 @@ export function forkAgentFeedCases(Feed: typeof ThreadFeed, navigate: Mock) {
         });
 
         await pick("Just me");
-        expect(line()).toBe("Just me · Bakery");
+        expect(line()).toBe("Just me, Bakery");
         expect(text()).toContain("Honey, please");
         expect(text()).toContain("2 messages");
         expect(text()).not.toContain("Trays are going in");
@@ -202,7 +202,7 @@ export function forkAgentFeedCases(Feed: typeof ThreadFeed, navigate: Mock) {
         expect(text()).toContain("Hide 2 messages");
 
         await pick("Oven");
-        expect(line()).toBe("Oven · Bakery");
+        expect(line()).toBe("Oven, Bakery");
         expect(text()).not.toContain("Honey, please");
         expect(text()).toContain("All three trays fit.");
 

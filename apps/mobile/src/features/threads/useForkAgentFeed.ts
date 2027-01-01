@@ -91,9 +91,13 @@ export function useForkAgentFeed<Props extends FeedProps>(
 /** How long a page's rows get to take their real height before the next one is asked for. */
 const SETTLE_MS = 200;
 
+/** A long bot thread can hold little of the user's own, and opening it must not read all of it. */
+const MAX_FILL_PAGES = 3;
+
 /**
  * T3 loads earlier history when the user scrolls up, which a filter can leave too few rows for.
- * Each page is asked for once, from where the thread starts now, so this ends with the history.
+ * Each page is asked for once, from where the thread starts now. After a few, the list's own
+ * control for earlier history takes over.
  */
 function useForkHistoryFill(
   props: FeedProps,
@@ -103,6 +107,7 @@ function useForkHistoryFill(
 ) {
   const { listRef, historyControls } = props;
   const askedFrom = useRef<string | null>(null);
+  const filled = useRef({ threadKey, pages: 0 });
   const fill = useStableCallback(() => {
     const state = listRef.current?.getState();
     if (!filtered || props.jumpToMessageId || startsAt === null) return;
@@ -111,6 +116,9 @@ function useForkHistoryFill(
     if (!state || state.dataKey !== threadKey || state.scrollLength <= 0) return;
     // A little more than the screen, or there would be nothing to scroll.
     if (state.contentLength > state.scrollLength * 1.25 || askedFrom.current === startsAt) return;
+    if (filled.current.threadKey !== threadKey) filled.current = { threadKey, pages: 0 };
+    if (filled.current.pages >= MAX_FILL_PAGES) return;
+    filled.current.pages += 1;
     askedFrom.current = startsAt;
     historyControls.onLoadEarlier();
   });
@@ -118,7 +126,10 @@ function useForkHistoryFill(
   const more = historyControls?.hasMoreHistory ?? false;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only the native list knows whether the rows a filter left fill the screen
   useEffect(() => {
-    if (!filtered) askedFrom.current = null;
+    if (!filtered) {
+      askedFrom.current = null;
+      filled.current.pages = 0;
+    }
     if (!filtered || !more || loading) return;
     let timer = setTimeout(fill, SETTLE_MS);
     const stop = listRef.current?.getState().listen("totalSize", () => {
