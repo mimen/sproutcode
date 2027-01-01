@@ -1,5 +1,6 @@
 import { ForkBotPaletteFilter } from "./CommandPalette.forkBots"; // fork: bots
 import { filterPaletteWithBots as filterCommandPaletteGroups } from "./CommandPalette.forkSearch"; // fork: bots
+import { inboxPaletteItems } from "./inbox/inboxPaletteItems"; // fork: inbox
 import { tasksPaletteItem } from "./tasks/tasksPaletteItem"; // fork: tasks
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -1565,6 +1566,7 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/bots/questions" });
     },
   });
+  actionItems.push(...inboxPaletteItems(messages, navigate));
 
   if (projects.length > 0) {
     const activeProjectTitle =

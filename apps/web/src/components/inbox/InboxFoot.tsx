@@ -66,6 +66,8 @@ type Opens =
 
 /** What is not in the list now: with an agent, put off, to read, or over. */
 export function InboxFoot(props: {
+  /** The page is about what there is to read, so all of it starts unfolded. */
+  news: boolean;
   /** Already narrowed by the filter. */
   inbox: ReturnType<typeof useForkInbox>;
   bots: ReturnType<typeof useInboxBots>;
@@ -93,7 +95,9 @@ export function InboxFoot(props: {
 }) {
   const { inbox } = props;
   const gt = useGT();
-  const [open, setOpen] = useState<ReadonlySet<Opens>>(new Set());
+  const [open, setOpen] = useState<ReadonlySet<Opens>>(
+    new Set(props.news ? ["quiet", "more", "reports"] : []),
+  );
   const toggle = (id: Opens) => {
     const next = new Set(open);
     if (!next.delete(id)) next.add(id);

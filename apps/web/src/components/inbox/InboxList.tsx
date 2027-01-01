@@ -339,6 +339,8 @@ export function InboxList(props: {
   search: string;
   grouping: ForkInboxGroupBy;
   sort: ForkInboxSort;
+  /** It holds every kind of request, and not those of one place. */
+  mixed: boolean;
   selected: string | null;
   /** The item on screen, when its bot settled it there. */
   settled: ForkInboxEntry | null;
@@ -378,7 +380,12 @@ export function InboxList(props: {
       unfolded,
       // A fold keeps one bot from filling a mixed list. It must not hide what the user asked to
       // see, break an order by age, or fold a bot under its own heading.
-      fold: search === "" && props.filters.length === 0 && grouping !== "bot" && sort === "due",
+      fold:
+        props.mixed &&
+        search === "" &&
+        props.filters.length === 0 &&
+        grouping !== "bot" &&
+        sort === "due",
     },
   );
   const { placed } = props;

@@ -8,10 +8,12 @@ import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
+  BanknoteIcon,
   CalendarDaysIcon,
   EyeIcon,
   HourglassIcon,
   SendIcon,
+  ShieldIcon,
   SquareTerminalIcon,
   UserIcon,
   ZapIcon,
@@ -33,6 +35,8 @@ const ICONS: Record<string, { readonly icon: KindIcon; readonly tone: string }> 
   code: { icon: PullRequestGlyph.pullRequest, tone: "text-success" },
   command: { icon: SquareTerminalIcon, tone: "text-muted-foreground" },
   review: { icon: EyeIcon, tone: "text-fuchsia-500" },
+  money: { icon: BanknoteIcon, tone: "text-teal-500" },
+  security: { icon: ShieldIcon, tone: "text-amber-500" },
 };
 const REQUESTS: Record<string, RequestKind> = { access: "auth", task: "task" };
 
