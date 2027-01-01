@@ -368,11 +368,12 @@ it("an answer is a line where it was given, from the press on, and Undo takes it
   inboxSession.flush();
   await vi.waitFor(() => expect(sent()).toHaveLength(1));
   const { at } = [...appAtomRegistry.get(inboxSession.stateAtom).submitted.values()].at(-1)!;
-  updateFakeThread(
-    chat({
+  const completedAt = DateTime.add(DateTime.makeUnsafe(at), { seconds: 5 });
+  updateFakeThread({
+    ...chat({
       ...asked,
       status: "completed",
-      completedAt: DateTime.add(DateTime.makeUnsafe(at), { seconds: 5 }),
+      completedAt,
       questionAnswer: {
         requestId: asked.requestId,
         answers: { Fee: "Fifteen" },
@@ -380,7 +381,8 @@ it("an answer is a line where it was given, from the press on, and Undo takes it
         questionTextById: { Fee: "Fee?" },
       },
     }),
-  );
+    runtimeRequests: [{ ...asks[0]!.request, status: "resolved", resolvedAt: completedAt }],
+  });
   await vi.waitFor(() => expect(line()?.textContent).toContain("Answered ·"));
   expect(isUnderReply()).toBe(true);
   await settled();
