@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { useQuietThreadShell } from "~/state/entities";
 import { botReplied } from "@t3tools/client-runtime/state/fork-bots-section";
+import { revealForkAgentRow } from "./forkAgentView";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** Where the reply sits once it scrolls into view: below the top fade, like a minimap jump. */
@@ -43,6 +44,11 @@ export function useForkBotReplyReveal(input: {
     messageId === null
       ? -1
       : input.rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the filter is shared with the header, and a reply it leaves out would pull the view to it whenever it came back
+  useEffect(() => {
+    if (input.ready && index < 0 && messageId !== null && key !== null)
+      revealForkAgentRow(key, messageId);
+  }, [input.ready, index, messageId, key]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the external virtual list once its rows include the reply
   useEffect(() => {
     if (!input.ready || index < 0 || messageId === null) return;

@@ -2,10 +2,11 @@ import { useNavigation } from "@react-navigation/native";
 import { useForkBots } from "../../state/forkBots";
 import { forkPaletteBotIdentity } from "@t3tools/client-runtime/state/fork-bot-search";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { useGT } from "gt-react-native";
 import { useMemo } from "react";
+import { useForkAgentPaletteItems } from "../threads/forkAgentFilterMenu";
 import type { CommandPaletteItem } from "./commandPaletteItems";
 
 /** The thread rows, with each bot's icon and its parent or group in place of a project. */
@@ -40,12 +41,14 @@ function withPaletteBots(
   });
 }
 
-/** Upstream's rows with the bots marked, and Today and Tasks after the commands that start something. */
+/** Upstream's rows with the bots marked, and Today, Tasks and the open thread's filters after the commands that start something. */
 export function useForkPaletteItems(
   listed: ReadonlyArray<CommandPaletteItem>,
   threads: ReadonlyArray<EnvironmentThreadShell>,
   environments: Readonly<Record<string, { readonly environmentLabel: string } | undefined>>,
+  activeThread: { readonly environmentId: EnvironmentId; readonly id: ThreadId } | null | undefined,
 ): ReadonlyArray<CommandPaletteItem> {
+  const filters = useForkAgentPaletteItems(activeThread);
   const gt = useGT();
   const navigation = useNavigation();
   const files = useForkBots(threads);
@@ -71,6 +74,6 @@ export function useForkPaletteItems(
       searchTerms: ["to do", "errands", "calls", "conversations"],
       run: () => navigation.navigate("ForkTasks"),
     };
-    return [...rows.slice(0, at), today, tasks, ...rows.slice(at)];
-  }, [listed, threads, files, environments, gt, navigation]);
+    return [...rows.slice(0, at), today, tasks, ...filters, ...rows.slice(at)];
+  }, [listed, threads, files, environments, gt, navigation, filters]);
 }
