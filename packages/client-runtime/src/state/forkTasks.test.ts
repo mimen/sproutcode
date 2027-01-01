@@ -152,12 +152,15 @@ it("keeps an answer with its question, and brings back what was sent after an un
   const reordered = { ...asked, questions: ["Which?", "When?"] };
   expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
 
-  const sent = { ...asked, result: { answers: ["Friday", ""], note: "Done" } };
-  expect(drafts.of(drafts.restore(new Map(), sent), key)).toEqual({
-    answers: { "When?": "Friday", "Which?": "" },
-    note: "Done",
-  });
-  expect(drafts.restore(typed, sent)).toBe(typed);
+  const after = (action: "done" | "hand-back" | "drop", result: ForkTask["result"]) => {
+    const written = drafts.note(typed, key, "Dana was kind");
+    const left = drafts.sent(written, key, action);
+    return drafts.of(drafts.restore(left, { ...asked, ...(result ? { result } : {}) }), key);
+  };
+  const whole = { answers: { "When?": "Friday" }, note: "Dana was kind" };
+  expect(after("done", { answers: ["Friday", ""], note: "Dana was kind" })).toEqual(whole);
+  expect(after("hand-back", { note: "Dana was kind" })).toEqual(whole);
+  expect(after("drop", undefined)).toEqual(whole);
 });
 
 it("dials an extension apart from the number", () => {

@@ -117,7 +117,6 @@ function TaskCheck(props: {
   const check = async () => {
     setChecked(true);
     if (!(await action.act(forkTaskDone(task, draft)))) return setChecked(false);
-    draft.clear();
     if (selected) void navigate({ to: "/bots/tasks", search: {} });
   };
   return (

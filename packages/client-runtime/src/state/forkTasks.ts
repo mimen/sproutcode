@@ -239,21 +239,26 @@ export function createForkTaskDrafts() {
         answers: { ...before.answers, [question]: answer },
       });
     },
-    clear(drafts: Drafts, key: string): Drafts {
+    /** Forgets what an action sent. The rest stays, for an undo to find. */
+    sent(drafts: Drafts, key: string, action: ForkTaskAction["type"]): Drafts {
+      const draft = drafts.get(key);
+      if (!draft || action === "drop" || action === "undo") return drafts;
       const next = new Map(drafts);
-      next.delete(key);
+      if (action === "done") next.delete(key);
+      else next.set(key, { ...draft, note: "" });
       return next;
     },
-    /** After an undo, what was sent is there to change. Anything typed since wins. */
+    /** After an undo, what was sent is there to change. Anything still here wins. */
     restore(drafts: Drafts, task: ForkTaskEntry): Drafts {
       const key = forkTaskKey(task);
-      if (drafts.has(key) || !task.result) return drafts;
-      const { answers = [], note = "" } = task.result;
+      const { answers: kept, note } = of(drafts, key);
+      const sent = (task.questions ?? []).flatMap((question, index) => {
+        const answer = task.result?.answers?.[index];
+        return answer ? [[question, answer] as const] : [];
+      });
       return new Map(drafts).set(key, {
-        answers: Object.fromEntries(
-          (task.questions ?? []).map((question, index) => [question, answers[index] ?? ""]),
-        ),
-        note,
+        answers: { ...Object.fromEntries(sent), ...kept },
+        note: note || (task.result?.note ?? ""),
       });
     },
   };

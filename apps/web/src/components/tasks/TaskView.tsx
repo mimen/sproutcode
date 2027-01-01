@@ -254,7 +254,6 @@ function TaskFoot({
   const [reason, setReason] = useState<ForkTaskHandBackReason | undefined>();
   const end = async (action: Parameters<typeof act>[0]) => {
     if (!(await act(action))) return;
-    draft.clear();
     onEnded();
   };
   const note = draft.note.trim() || undefined;
