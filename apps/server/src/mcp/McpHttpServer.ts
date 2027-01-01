@@ -102,6 +102,8 @@ import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import * as CommaDraftHandlers from "./toolkits/forkCommaDrafts/handlers.ts"; // fork: comma-drafts
 import { CommaDraftToolkit } from "./toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
+import * as ForkTaskHandlers from "./toolkits/forkTasks/handlers.ts"; // fork: tasks
+import { ForkTaskToolkit } from "./toolkits/forkTasks/tools.ts"; // fork: tasks
 import { withStrictTargets } from "./forkStrictTools.ts"; // fork: strict-thread-target
 import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
@@ -1932,6 +1934,7 @@ export const layerTools = Layer.mergeAll(
   layerProjectRegistration,
   layerFeedbackToolkit,
   toolkitRegistration(CommaDraftToolkit, CommaDraftHandlers.layer), // fork: comma-drafts
+  toolkitRegistration(ForkTaskToolkit, ForkTaskHandlers.layer), // fork: tasks
   layerEnvironmentToolkit,
   layerThemeToolkit,
   layerHomeWidgetToolkit,

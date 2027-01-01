@@ -7,6 +7,7 @@ import { InboxIcon, SunIcon } from "lucide-react";
 import { useForkInbox } from "../state/forkInbox";
 import { BotsSidebarItem } from "./bots/BotsSidebarItem";
 import { useInboxDelivery } from "./inbox/inboxDelivery";
+import { TasksSidebarItem } from "./tasks/TasksSidebarItem";
 import { Badge } from "./ui/badge";
 import { SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
 
@@ -40,6 +41,7 @@ export function SidebarInbox({ count }: { count: number }) {
         <SunIcon aria-hidden />
         <span className="min-w-0 flex-1 truncate">{gt`Today`}</span>
       </SidebarMenuButton>
+      <TasksSidebarItem onNavigate={closeMobile} />
       <SidebarMenuButton
         isActive={path === "/bots/questions"}
         render={<Link to="/bots/questions" onClick={closeMobile} />}

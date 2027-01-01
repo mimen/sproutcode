@@ -1,0 +1,22 @@
+import { Link, useLocation } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { SquareCheckIcon } from "lucide-react";
+
+import { useForkTasks } from "../../state/forkTasks";
+import { SidebarMenuButton } from "../ui/sidebar";
+
+export function TasksSidebarItem({ onNavigate }: { onNavigate: () => void }) {
+  const gt = useGT();
+  const active = useLocation({ select: ({ pathname }) => pathname === "/bots/tasks" });
+  const count = useForkTasks().open.length;
+  return (
+    <SidebarMenuButton
+      isActive={active}
+      render={<Link to="/bots/tasks" search={{}} onClick={onNavigate} />}
+    >
+      <SquareCheckIcon aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{gt`Tasks`}</span>
+      {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
+    </SidebarMenuButton>
+  );
+}

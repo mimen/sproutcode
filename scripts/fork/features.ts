@@ -388,6 +388,18 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "tasks",
+    does: "Bots the user allowed hand over the part only a person can do, and hear what came of it.",
+    labels: ["tasks"],
+    jobs: ["ForkTasks"],
+    tests: [
+      `${server}/provider/AgentContextBudget.test.ts`,
+      realServer,
+      `${server}/forkTasks/ForkTasks.test.ts`,
+      `${runtime}/state/forkTasks.test.ts`,
+    ],
+  },
+  {
     id: "pr-repository",
     does: "An agent in a scratch thread can open a pull request from the checkout it names.",
     labels: ["pr-repository"],

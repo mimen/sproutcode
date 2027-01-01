@@ -1,0 +1,303 @@
+import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  arrangeForkTasks,
+  filterForkTasks,
+  type ForkTaskEntry,
+  forkTaskKey,
+  forkTaskNeighbors,
+  isForkTaskFiltered,
+  NO_FORK_TASK_FILTERS,
+} from "@t3tools/client-runtime/state/fork-tasks";
+import {
+  forkTaskEndedLabel,
+  forkTaskKindLabel,
+} from "@t3tools/client-runtime/state/fork-task-text";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useGT, useMessages } from "gt-react";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ServerOffIcon,
+  SquareCheckIcon,
+  Undo2Icon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+
+import { useInboxBots, useInboxPlaces } from "../../state/forkInbox";
+import {
+  useForkTaskAct,
+  useForkTaskEnded,
+  useForkTaskFilters,
+  useForkTasks,
+} from "../../state/forkTasks";
+import { InboxSource } from "../inbox/InboxSource";
+import { Button } from "../ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { SidebarInset } from "../ui/sidebar";
+import { Spinner } from "../ui/spinner";
+import { WorkspacePageHeader } from "../WorkspacePageHeader";
+import { TaskFilters } from "./TaskFilters";
+import { type Bots, TASK_CARD, TASK_ICONS, TaskRow } from "./TaskParts";
+import { TaskView } from "./TaskView";
+
+type Column = ReturnType<typeof arrangeForkTasks>[number];
+
+function TaskColumn(props: { column: Column; bots: Bots; selected?: string | undefined }) {
+  const m = useMessages();
+  const { kind, tasks } = props.column;
+  const label = forkTaskKindLabel(kind, m);
+  const Icon = TASK_ICONS[kind];
+  return (
+    <section aria-label={label} className={tasks.length ? "min-w-0" : "min-w-0 max-sm:hidden"}>
+      <h2 className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium">
+        <Icon aria-hidden className="size-4 text-muted-foreground" />
+        <span className="flex-1">{label}</span>
+        <span className="text-xs font-normal text-muted-foreground tabular-nums">
+          {tasks.length}
+        </span>
+      </h2>
+      {tasks.length > 0 && (
+        <div className={`${TASK_CARD} divide-y divide-border/60`}>
+          {tasks.map((task) => (
+            <TaskRow
+              key={forkTaskKey(task)}
+              task={task}
+              bots={props.bots}
+              selected={forkTaskKey(task) === props.selected}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** What was just done, for as long as the page offers to take it back. */
+function JustEnded({ task }: { task: ForkTaskEntry }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { act, error, disabled } = useForkTaskAct(task);
+  return (
+    <span role="status" className="flex min-w-0 items-center gap-2 text-xs">
+      <span className="shrink-0 font-medium">{forkTaskEndedLabel(task.state, m)}</span>
+      <span dir="auto" className="min-w-0 truncate text-muted-foreground">
+        {error ?? task.title}
+      </span>
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={disabled}
+        onClick={() => void act({ type: "undo" })}
+      >
+        <Undo2Icon />
+        {gt`Undo`}
+      </Button>
+    </span>
+  );
+}
+
+function RecentRow({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { act, error, disabled } = useForkTaskAct(task);
+  return (
+    <li className="flex items-center gap-3 px-3 py-2 text-sm">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span dir="auto" className="truncate">
+          {task.title}
+        </span>
+        <span className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
+          {error ? (
+            <span role="alert" className="text-destructive-foreground">
+              {error}
+            </span>
+          ) : (
+            <>
+              <span className="shrink-0">{forkTaskEndedLabel(task.state, m)}</span>
+              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            </>
+          )}
+        </span>
+      </span>
+      <Button
+        size="xs"
+        variant="ghost-muted"
+        disabled={disabled}
+        aria-label={gt`Undo ${{ title: task.title }}`}
+        onClick={() => void act({ type: "undo" })}
+      >
+        <Undo2Icon />
+        {gt`Undo`}
+      </Button>
+    </li>
+  );
+}
+
+const Page = ({ children }: { children: ReactNode }) => (
+  <SidebarInset className="relative h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none">
+    {children}
+  </SidebarInset>
+);
+
+/** fork: tasks. The part of the bots' work that only the user can do. */
+export function TasksPage({ task: selected }: { task?: string | undefined }) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const { open, recent, reach, loading } = useForkTasks();
+  const bots = useInboxBots();
+  const places = useInboxPlaces();
+  const [filters, setFilters] = useForkTaskFilters();
+  const ended = useForkTaskEnded();
+  const shown = filterForkTasks(open, places, filters);
+  const columns = arrangeForkTasks(shown);
+  const toList = () => void navigate({ to: "/bots/tasks", search: {} });
+  const unreached = reach.unreached.map(({ label }) => label).join(", ");
+  const notice = unreached && (
+    <p className="flex shrink-0 items-center gap-2 border-t px-4 py-2 text-xs text-muted-foreground sm:px-6">
+      <ServerOffIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{gt`Could not reach ${{ machines: unreached }}`}</span>
+    </p>
+  );
+
+  if (selected !== undefined) {
+    const task = open.find((entry) => forkTaskKey(entry) === selected);
+    const { previous, next } = forkTaskNeighbors(shown, selected);
+    const step = (label: string, icon: ReactNode, to: ForkTaskEntry | null) => (
+      <Button
+        size="icon-sm"
+        variant="ghost-muted"
+        aria-label={label}
+        disabled={to === null}
+        onClick={() =>
+          to &&
+          void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(to) }, replace: true })
+        }
+      >
+        {icon}
+      </Button>
+    );
+    const column = columns.find(({ kind }) => kind === task?.kind);
+    return (
+      <Page>
+        <WorkspacePageHeader className="border-b">
+          <Button
+            size="sm"
+            variant="ghost-muted"
+            className="-ms-2"
+            render={<Link to="/bots/tasks" search={{}} />}
+          >
+            <ArrowLeftIcon className="rtl:rotate-180" />
+            {gt`Tasks`}
+          </Button>
+          <span className="flex-1" />
+          {step(gt`Previous task`, <ChevronLeftIcon className="rtl:rotate-180" />, previous)}
+          {step(gt`Next task`, <ChevronRightIcon className="rtl:rotate-180" />, next)}
+        </WorkspacePageHeader>
+        <div className="flex min-h-0 flex-1">
+          {column && column.tasks.length > 0 && (
+            <aside className="w-[19.5rem] shrink-0 overflow-y-auto border-e px-5 pb-8 max-lg:hidden">
+              <TaskColumn column={column} bots={bots} selected={selected} />
+            </aside>
+          )}
+          {task ? (
+            <TaskView key={selected} task={task} bots={bots} onEnded={toList} />
+          ) : loading ? (
+            <div className="flex flex-1 items-center justify-center">
+              <Spinner />
+            </div>
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{gt`This task is no longer open`}</EmptyTitle>
+                <EmptyDescription>
+                  {gt`It was finished on another device, or its bot took it back.`}
+                </EmptyDescription>
+              </EmptyHeader>
+              <Button variant="outline" onClick={toList}>
+                {gt`Back to Tasks`}
+              </Button>
+            </Empty>
+          )}
+        </div>
+        {notice}
+      </Page>
+    );
+  }
+
+  const filterable = open.length > 0 || isForkTaskFiltered(filters);
+  const filterRow = { tasks: open, places, bots, filters, onChange: setFilters };
+  return (
+    <Page>
+      <WorkspacePageHeader className="border-b">
+        <span className="flex items-center gap-2">
+          <SquareCheckIcon aria-hidden className="size-4" />
+          <h1 className="text-sm font-medium">{gt`Tasks`}</h1>
+          {open.length > 0 && (
+            <span className="text-sm text-muted-foreground tabular-nums">{shown.length}</span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-1 justify-end px-3">
+          {ended && <JustEnded key={forkTaskKey(ended)} task={ended} />}
+        </span>
+        {filterable && <TaskFilters {...filterRow} className="max-sm:hidden" />}
+      </WorkspacePageHeader>
+      {filterable && (
+        <TaskFilters
+          {...filterRow}
+          className="h-11 shrink-0 overflow-x-auto border-b px-2 sm:hidden"
+        />
+      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {shown.length > 0 ? (
+          <div className="grid items-start gap-x-5 gap-y-4 px-4 pb-8 sm:grid-cols-2 sm:px-6 xl:grid-cols-4">
+            {columns.map((column) => (
+              <TaskColumn key={column.kind} column={column} bots={bots} />
+            ))}
+          </div>
+        ) : loading ? (
+          <div className="flex min-h-48 flex-1 items-center justify-center">
+            <Spinner />
+          </div>
+        ) : (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                {open.length > 0 ? <SquareCheckIcon /> : <CheckIcon />}
+              </EmptyMedia>
+              <EmptyTitle>
+                {open.length > 0
+                  ? gt`No tasks match`
+                  : unreached
+                    ? gt`Could not reach ${{ machines: unreached }}`
+                    : gt`No tasks`}
+              </EmptyTitle>
+              {open.length === 0 && !unreached && (
+                <EmptyDescription>
+                  {gt`Bots you allow in Settings put work here that only you can do.`}
+                </EmptyDescription>
+              )}
+            </EmptyHeader>
+            {open.length > 0 && (
+              <Button variant="outline" onClick={() => setFilters(NO_FORK_TASK_FILTERS)}>
+                {gt`Show all tasks`}
+              </Button>
+            )}
+          </Empty>
+        )}
+        {recent.length > 0 && (
+          <section aria-label={gt`Recently finished`} className="px-4 pb-10 sm:px-6">
+            <h2 className="flex h-12 items-center px-1 text-sm font-medium">{gt`Recently finished`}</h2>
+            <ul className={`${TASK_CARD} max-w-160 divide-y divide-border/60`}>
+              {recent.map((task) => (
+                <RecentRow key={forkTaskKey(task)} task={task} bots={bots} />
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      {notice}
+    </Page>
+  );
+}

@@ -236,6 +236,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Cancel", "Canceling", "Requested cancellation of", "a delegated task"],
     "task-cancel",
   ),
+  // fork: tasks
+  t3_user_task_give: tool(["Hand", "Handing", "Handed", "you a task"], "question-list"),
+  t3_user_task_withdraw: tool(["Take back", "Taking back", "Took back", "a task"], "question-read"),
+  t3_user_task_list: tool(["List", "Listing", "Listed", "your tasks"], "question-list"),
   schedule_task: tool(["Schedule", "Scheduling", "Scheduled", "a task"], "schedule-create"),
   list_scheduled_tasks: tool(["List", "Listing", "Listed", "scheduled tasks"], "schedule-list"),
   update_scheduled_task: tool(
