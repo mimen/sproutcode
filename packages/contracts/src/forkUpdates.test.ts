@@ -205,6 +205,16 @@ it("takes every choice back", () => {
   expect(unrated).not.toHaveProperty("ratedUpdates");
 });
 
+it("keeps a review one until it is read, whatever its bot adds to it", () => {
+  const first = sends(1, [{ text: "Evening orders are right", story: "orders", review: true }]);
+  const more = sends(2, [{ text: "The export is right too", story: "orders" }], first);
+  expect(more.updates).toMatchObject([{ text: "The export is right too", review: true }]);
+  const read = acknowledgeForkBotUpdates(more, ids(more), at(3));
+  const news = sends(4, [{ text: "A record evening", story: "orders" }], read);
+  expect(texts(news)).toEqual(["A record evening"]);
+  expect(news.updates?.[0]).not.toHaveProperty("review");
+});
+
 it("brings a read update back for its bot's answer, and not for opening it", () => {
   const sent = sends(1, [{ text: "Half are gone", story: "rooftop" }]);
   const key = forkUpdateKey(sent.updates![0]!);

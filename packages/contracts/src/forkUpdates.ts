@@ -59,6 +59,7 @@ export const ForkBotUpdateInput = Schema.Struct({
   /** The open `decide` id or requestId it belongs beside. */
   request: Schema.optional(text(256)),
   detail: Schema.optional(ForkUpdateDetailInput),
+  review: Schema.optional(Schema.Boolean),
   /** Shown in this order, as one set. */
   media: Schema.optional(
     Schema.Array(Schema.Struct({ path: text(4096), alt: text(300) })).check(
@@ -377,6 +378,8 @@ export function addForkUpdates(
             .slice(0, MAX_EARLIER),
         talk: prior?.talk && forkInboxHandled(prior.talk, "changed"),
         lowered: current?.lowered,
+        // Until it is read, what comes after it or answers it is part of it.
+        review: said.review ?? current?.review,
       }),
       ...holds,
       id,

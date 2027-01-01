@@ -676,6 +676,23 @@ it.effect("takes only a review from a thread with no bot, marked as one", () => 
   }).pipe(Effect.provide(withServer(dispatched)));
 });
 
+it.effect("marks only what a bot calls a review", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const updates = [
+    { text: "Evening orders show under the right day", review: true },
+    { text: "Dana confirmed March 20", review: false },
+  ];
+  return Effect.gen(function* () {
+    yield* reportStatus({ status: "All fine", updates });
+    const [report] = dispatched;
+    expect(report?.type === "thread.bot.report" && report.updates).toMatchObject([
+      { text: updates[0]!.text, review: true },
+      { text: updates[1]!.text },
+    ]);
+    expect(JSON.stringify(report)).not.toContain('"review":false');
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
+
 it.effect("set_owner hands a thread to a live bot thread, and clear_owner takes it back", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   return Effect.gen(function* () {
