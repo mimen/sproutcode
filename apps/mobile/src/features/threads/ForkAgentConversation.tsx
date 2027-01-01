@@ -45,7 +45,7 @@ type Params = {
   readonly at?: string;
 };
 
-export function ForkAgentConversation({ route }: StaticScreenProps<Params>) {
+function ForkAgentConversation({ route }: StaticScreenProps<Params>) {
   const gt = useGT();
   const navigation = useNavigation();
   const returnToThread = useReturnToThread();
@@ -185,6 +185,9 @@ export function ForkAgentConversation({ route }: StaticScreenProps<Params>) {
     </>
   );
 }
+
+/** What the app's stack opens. */
+export const forkAgentScreen = { screen: ForkAgentConversation };
 
 /** The user is never in this exchange, so the right side is this thread's own agent. */
 function ConversationMessage(props: {
