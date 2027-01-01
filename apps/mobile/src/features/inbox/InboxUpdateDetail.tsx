@@ -4,9 +4,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ForkUpdateDetail } from "@t3tools/contracts/forkUpdates";
 import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
+import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -15,10 +16,11 @@ import { PresentationSource } from "../../components/ui/NativePresentation";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
-import { useImageAssetUrlState } from "../../state/assets";
+import { mediaVideoThumbnailKey, type MediaVideoPreviewSource } from "../../lib/videoPreviewSource";
+import { cachedVideoThumbnail, loadVideoThumbnail } from "../../lib/videoThumbnails";
+import { useAssetUrlState, useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
 import { ThreadInlineFilePreview } from "../threads/ThreadInlineFilePreview";
-import { ThreadMarkdownVideo } from "../threads/ThreadMarkdownVideo";
 import { InboxServiceMark } from "./InboxServiceMark";
 
 const CARD = "overflow-hidden rounded-[20px] border border-border bg-card";
@@ -87,6 +89,56 @@ function Picture({ environmentId, resource, name, width }: FileProps) {
       </PresentationSource>
       <FilePreviewModal source={opened} onRequestClose={() => setOpened(null)} />
     </>
+  );
+}
+
+/** As wide as a picture, with the phone's own controls. */
+function Video({ detail, environmentId, resource, name, width }: FileProps) {
+  const tallest = useWindowDimensions().height * 0.6;
+  const source: MediaVideoPreviewSource = {
+    type: "media",
+    name,
+    mimeType: detail.mimeType ?? "",
+    environmentId,
+    resource,
+  };
+  const key = mediaVideoThumbnailKey(source);
+  const asset = useAssetUrlState(environmentId, resource);
+  const refresh = useRefreshAssetUrl(environmentId, resource);
+  const uri = asset._tag === "Success" ? asset.url : null;
+  const [aspect, setAspect] = useState(() => {
+    const known = cachedVideoThumbnail(key);
+    return known ? known.width / known.height : null;
+  });
+  const sizeFrom = aspect === null ? uri : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a frame of the video is the one thing that says its shape before it plays
+  useEffect(() => {
+    if (sizeFrom === null) return;
+    const controller = new AbortController();
+    void loadVideoThumbnail(
+      key,
+      async () => ({ uri: sizeFrom, dispose: () => undefined }),
+      controller.signal,
+    ).then((frame) => {
+      if (frame && !controller.signal.aborted) setAspect(frame.width / frame.height);
+    });
+    return () => controller.abort();
+  }, [key, sizeFrom]);
+  if (asset._tag === "Failure") return <Missing name={name} />;
+  return (
+    <View
+      className="overflow-hidden rounded-2xl bg-black"
+      style={{ width, height: Math.min(width / (aspect ?? 16 / 9), tallest) }}
+    >
+      <MediaVideoPlayer
+        expanded
+        uri={uri}
+        resolvePlaybackUri={refresh}
+        name={name}
+        thumbnailKey={key}
+        borderRadius={0}
+      />
+    </View>
   );
 }
 
@@ -221,28 +273,7 @@ export function InboxUpdateDetail(props: {
   const name = detail.alt ?? detail.name ?? "";
   const file = { detail, environmentId, resource, name, width };
   if (mimeType.startsWith("image/")) return <Picture {...file} />;
-  if (mimeType.startsWith("video/"))
-    return (
-      <ThreadMarkdownVideo
-        source={{
-          type: "media",
-          name,
-          mimeType,
-          environmentId,
-          resource,
-          actionsSource: {
-            name: detail.name ?? name,
-            mimeType,
-            environmentId,
-            threadId,
-            resource,
-          },
-        }}
-        thumbnailVisible
-        borderRadius={16}
-        loneMaxWidth={width}
-      />
-    );
+  if (mimeType.startsWith("video/")) return <Video {...file} />;
   if (mimeType.startsWith("audio/"))
     return (
       <View className={CARD}>

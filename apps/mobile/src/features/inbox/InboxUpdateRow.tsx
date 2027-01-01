@@ -9,7 +9,8 @@ import {
   forkInboxUpdateTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { useGT } from "gt-react-native";
+import { forkInboxNewsLabel } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { useGT, useMessages } from "gt-react-native";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import ReanimatedSwipeable, {
@@ -59,6 +60,7 @@ export function InboxUpdateRow(props: {
 }) {
   const { update, bots, working = false } = props;
   const gt = useGT();
+  const m = useMessages();
   const swipes = use(InboxRowsSwipe);
   const { fontScale } = useWindowDimensions();
   const choices = useInboxUpdateChoices();
@@ -104,7 +106,12 @@ export function InboxUpdateRow(props: {
       <RowPressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected === true }}
-        accessibilityLabel={[update.text, mark, bots.name(key), props.when]
+        accessibilityLabel={[
+          update.text,
+          mark ?? (working ? gt`Waiting on agent` : forkInboxNewsLabel(news, m)),
+          bots.name(key),
+          props.when,
+        ]
           .filter(Boolean)
           .join(", ")}
         accessibilityActions={offered.map(({ id, label }) => ({ name: id, label }))}
@@ -147,6 +154,7 @@ export function InboxUpdateRow(props: {
   );
   if (offered.length === 0) return line;
   const [gotIt, lower, ...rest] = choices;
+  const more = gt({ context: "button that opens the rest of the actions" })`More`;
   return (
     <ReanimatedSwipeable
       ref={swipeable}
@@ -180,22 +188,24 @@ export function InboxUpdateRow(props: {
         <View className="h-full flex-row">
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={lower.label}
             className="h-full items-center justify-center bg-secondary active:opacity-70"
             style={{ width: ACTION_WIDTH }}
             onPress={() => run(lower.id)}
           >
-            <SwipeLabel icon={lower.icon} label={lower.label} />
+            <SwipeLabel
+              icon={lower.icon}
+              label={gt({ context: "lower the priority, on a small button" })`Lower`}
+            />
           </Pressable>
           <Menu actions={menu(rest)} onPressAction={({ nativeEvent }) => run(nativeEvent.event)}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={more}
               className="h-full items-center justify-center border-l border-border bg-secondary active:opacity-70"
               style={{ width: ACTION_WIDTH }}
             >
-              <SwipeLabel
-                icon="ellipsis"
-                label={gt({ context: "button that opens the rest of the actions" })`More`}
-              />
+              <SwipeLabel icon="ellipsis" label={more} />
             </Pressable>
           </Menu>
         </View>
@@ -212,10 +222,11 @@ function SwipeLabel(props: {
   readonly primary?: boolean;
 }): ReactNode {
   return (
-    <View className="items-center gap-1 px-1">
+    // As tall as a row of one line has room for.
+    <View className="items-center px-1">
       <SymbolView
         name={props.icon}
-        size={17}
+        size={15}
         weight="medium"
         tintColorClassName={
           props.primary ? "accent-primary-foreground" : "accent-secondary-foreground"
@@ -223,8 +234,8 @@ function SwipeLabel(props: {
       />
       <AppText
         textRole="caption"
-        numberOfLines={2}
-        maxFontSizeMultiplier={1.2}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.1}
         className={cn(
           "text-center",
           props.primary ? "text-primary-foreground" : "text-secondary-foreground",

@@ -4,7 +4,8 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react-native";
+import { forkInboxNewsLabel } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -136,6 +137,8 @@ export function InboxEntryRow(props: {
 }) {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
+  const isWorking = props.working === true || entry.talk?.waitingSince !== undefined;
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
   const menu = useInboxEntryMenu({
@@ -169,7 +172,13 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={[entry.title, mark, bot].filter(Boolean).join(", ")}
+        accessibilityLabel={[
+          entry.title,
+          mark ?? (isWorking ? gt`Waiting on agent` : forkInboxNewsLabel(entry.talk?.news, m)),
+          bot,
+        ]
+          .filter(Boolean)
+          .join(", ")}
         accessibilityState={{ selected: props.selected === true }}
         className={cn("active:bg-subtle", props.selected && "bg-primary/10")}
         onPress={() => props.onOpen(entry)}
@@ -183,7 +192,7 @@ export function InboxEntryRow(props: {
               <AppText textRole="footnote" className="text-danger-foreground">
                 {mark}
               </AppText>
-            ) : props.working || entry.talk?.waitingSince ? (
+            ) : isWorking ? (
               <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
             ) : entry.talk?.news ? (
               <InboxNews news={entry.talk.news} />

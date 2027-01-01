@@ -402,6 +402,19 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "agent-messages",
+    does: "Messages between agents look different from your own, and a thread can show only one or the other.",
+    labels: ["agent-messages"],
+    tests: [
+      `${web}/ChatView.forkQuestions.browser.test.tsx`,
+      `${web}/chat/ForkAgentMessages.browser.test.tsx`,
+      `${v2}/forkAgentSends.test.ts`,
+      `${runtime}/work-log/forkAgentMessages.test.ts`,
+      "apps/mobile/src/lib/filePreview.test.ts",
+    ],
+    also: ["apps/mobile/src/features/threads/forkAgentFeedRows.test.ts"],
+  },
+  {
     id: "pr-repository",
     does: "An agent in a scratch thread can open a pull request from the checkout it names.",
     labels: ["pr-repository"],

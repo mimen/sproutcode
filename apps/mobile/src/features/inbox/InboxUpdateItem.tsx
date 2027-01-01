@@ -381,6 +381,7 @@ function UpdateLink({ url }: { readonly url: string }) {
   return (
     <Pressable
       accessibilityRole="link"
+      accessibilityLabel={gt`Open ${{ host }}`}
       className="min-h-[44px] max-w-full flex-row items-center gap-1.5 self-start rounded-full border border-border bg-card px-4 active:opacity-60"
       onPress={() => void tryOpenExternalUrl(url, "external-link")}
     >
@@ -419,6 +420,8 @@ function UpdateTray(props: {
         <Pressable
           key={id}
           accessibilityRole="button"
+          // Left to itself, iOS reads the name of the symbol first.
+          accessibilityLabel={label}
           disabled={props.disabled}
           className={cn(
             "min-h-[46px] w-1/2 flex-row items-center gap-2.5 rounded-xl px-3 active:bg-subtle",

@@ -1,6 +1,7 @@
 import type { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useRef } from "react";
 import type { TimelineEntry } from "../../session-logic";
+import { revealForkAgentRow } from "./forkAgentView";
 import type { MessagesTimelineHistoryControls } from "./MessagesTimeline";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
@@ -21,6 +22,7 @@ export function useForkInboxTargets(
 ) {
   const targets = new Map<string, number>();
   rows.forEach((row, index) => {
+    if (row.kind === "fork-agent-message") targets.set(row.message.itemId, index);
     if (row.kind === "work")
       for (const entry of row.groupedEntries) {
         const item = entry.projectedItem?.item;
@@ -79,7 +81,8 @@ export function useForkInboxTargets(
     ? (itemId: TurnItemId) => {
         const pending = { thread, itemId, tried: new Set<string>(), loading: false };
         request.current = pending;
-        loadPage(pending);
+        // A filter can leave out one that is loaded. The effect above finds it then.
+        if (revealForkAgentRow(thread, itemId) !== "revealed") loadPage(pending);
       }
     : undefined;
   return {

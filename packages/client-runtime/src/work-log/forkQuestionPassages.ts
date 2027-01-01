@@ -15,6 +15,8 @@ interface PassageEntry {
   readonly type: string;
   readonly id: string;
   readonly message?: { readonly role?: string; readonly text: string };
+  /** Set on a row of its own for what this agent sent to another. */
+  readonly forkAgent?: unknown;
   readonly activities?: ReadonlyArray<{
     readonly projectedItem: { readonly item: OrchestrationV2TurnItem };
   }>;
@@ -59,7 +61,9 @@ export function forkFeedPassages(feed: readonly PassageEntry[]): ForkFeedPassage
       const passes =
         before.type === "activity-group"
           ? !questionItem(before)
-          : before.type === "work-toggle" || before.type === "thinking";
+          : before.type === "work-toggle" ||
+            before.type === "thinking" ||
+            before.forkAgent !== undefined;
       if (!passes) break;
       between.push(before.id);
     }

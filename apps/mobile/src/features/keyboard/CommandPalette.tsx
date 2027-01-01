@@ -1,4 +1,5 @@
-import { useForkPaletteItems } from "./forkPaletteBots"; // fork: bots, today
+import { useForkPaletteItems } from "./forkPaletteBots"; // fork: bots, today, agent-messages
+import { FORK_AGENT_FILTER_ICONS } from "../threads/forkAgentFilterMenu"; // fork: agent-messages
 import { ForkBotIcon } from "../threads/forkBotIcon"; // fork: bots
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
@@ -114,6 +115,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   usage: "chart.bar.xaxis",
   today: "sun.max", // fork: today
   tasks: "checkmark.square", // fork: tasks
+  ...FORK_AGENT_FILTER_ICONS, // fork: agent-messages
   wrapped: "star",
   archive: "archivebox",
   files: "doc.text",
@@ -639,7 +641,7 @@ export function CommandPalette(props: {
     triageEnvironmentId,
     gt,
   ]);
-  const items = useForkPaletteItems(listed, threads, savedConnectionsById); // fork: bots, today
+  const items = useForkPaletteItems(listed, threads, savedConnectionsById, activeThread); // fork: bots, today, agent-messages
   const rankedMessageKeys = useMemo(() => {
     const subjectByKey = new Map(
       items.flatMap((item) => (item.threadSearch ? [[item.key, item.threadSearch] as const] : [])),

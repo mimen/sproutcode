@@ -39,6 +39,9 @@ const fromEdge = Platform.OS === "ios";
 export const InboxCovered = createContext(0);
 
 const TOP = 8;
+const WIDEST = 720;
+/** The box has less room at its sides than the page, and has to end where the text does. */
+const BOX_WIDEST = WIDEST - 16;
 /** Longer than most reads take, so a page is drawn once instead of in two steps. */
 const LOADING_MS = 400;
 /** Longer than the keyboard takes to leave. */
@@ -105,6 +108,8 @@ export function InboxPageFrame({
   const [contentHeight, setContentHeight] = useState(0);
   const [pageHeight, setPageHeight] = useState(useWindowDimensions().height);
   const columnWidth = usePageColumnWidth();
+  /** What keeps the reply box over the column of the page, where the page is wider than that. */
+  const side = Math.max(0, (columnWidth - BOX_WIDEST) / 2);
   const settling = useAtomValue(inboxSettlingAtom);
   const typing = useKeyboardState((state) => state.isVisible);
   const [fieldFocused, setFieldFocused] = useState(false);
@@ -222,7 +227,7 @@ export function InboxPageFrame({
                 // A page that is not about one item, such as Today, reads from the top.
                 ...(source ? { minHeight: pageHeight, justifyContent: "flex-end" } : {}),
                 width: "100%",
-                maxWidth: 720,
+                maxWidth: WIDEST,
                 alignSelf: "center",
                 paddingHorizontal: 16,
                 paddingTop: bar,
@@ -267,20 +272,20 @@ export function InboxPageFrame({
                     ? "bg-screen"
                     : undefined
               }
+              // Centered by its sides: an absolute view with both of them set ignores its alignment.
               style={{
                 // Hidden and not taken out, so its height and the words in it stay.
                 opacity: inField ? 0 : 1,
                 position: "absolute",
                 bottom: 0,
-                left: 0,
-                right: 0,
-                maxWidth: 720,
-                alignSelf: "center",
+                left: side,
+                right: side,
               }}
             >
               {props.pinned && !props.raised ? (
                 <View
-                  style={{ paddingHorizontal: 16 }}
+                  // It is the foot of a card on the page, so it keeps the card's width.
+                  style={{ paddingHorizontal: side > 0 ? 8 : 16 }}
                   onLayout={({ nativeEvent }: LayoutChangeEvent) =>
                     setPinnedHeight(nativeEvent.layout.height)
                   }

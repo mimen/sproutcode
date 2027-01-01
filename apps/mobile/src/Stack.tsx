@@ -1,4 +1,5 @@
 import { isDraftThreadRoute } from "./features/threads/thread-route-state";
+import { forkAgentScreen } from "./features/threads/ForkAgentConversation"; // fork: agent-messages
 import { ComponentCatalogScreen } from "./features/development/ComponentCatalogScreen";
 import { PullRequestGuideStopScreen } from "./features/pull-requests/guide/PullRequestGuideScreen";
 import { PullRequestInlineCommentScreen } from "./features/pull-requests/PullRequestInlineCommentScreen";
@@ -822,6 +823,8 @@ const RootStackConfig = createWorkspaceStackNavigator({
     // fork: tasks. Reached from Chats, the command palette or a link.
     ForkTasks: createNativeStackScreen({ ...forkTaskScreens.list, options: pageRoute() }),
     ForkTask: createNativeStackScreen({ ...forkTaskScreens.task, options: pageRoute() }),
+    // fork: agent-messages
+    ForkAgentConversation: createNativeStackScreen({ ...forkAgentScreen, options: pageRoute() }),
     IssueLabels: createNativeStackScreen({
       screen: IssueLabelsScreen,
       options: SEARCH_SHEET_ROUTE,
