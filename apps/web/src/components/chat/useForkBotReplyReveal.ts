@@ -20,6 +20,8 @@ export function useForkBotReplyReveal(input: {
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
   readonly listRef: RefObject<LegendListRef | null>;
   readonly ready: boolean;
+  /** Shows a row that a filter leaves out. */
+  readonly reveal: (id: string) => unknown;
 }) {
   const shell = useQuietThreadShell(input.threadRef);
   const key = input.threadRef === null ? null : scopedThreadKey(input.threadRef);
@@ -43,6 +45,11 @@ export function useForkBotReplyReveal(input: {
     messageId === null
       ? -1
       : input.rows.findIndex((row) => row.kind === "message" && row.message.id === messageId);
+  const { reveal } = input;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the filter is shared with the header, and a reply it leaves out would pull the view to it whenever it came back
+  useEffect(() => {
+    if (input.ready && index < 0 && messageId !== null) reveal(messageId);
+  }, [input.ready, index, messageId, reveal]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the external virtual list once its rows include the reply
   useEffect(() => {
     if (!input.ready || index < 0 || messageId === null) return;

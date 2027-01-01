@@ -21,9 +21,13 @@ export function useForkInboxTargets(
   thread: string,
   entries: readonly TimelineEntry[],
   history: MessagesTimelineHistoryControls | undefined,
+  /** Shows a row that a filter leaves out. */
+  reveal: (itemId: string) => unknown,
 ) {
   const targets = new Map<string, Target>();
   rows.forEach((row, index) => {
+    if (row.kind === "fork-agent-message")
+      targets.set(row.message.itemId, { index, time: row.createdAt });
     if (row.kind === "work")
       for (const entry of row.groupedEntries) {
         const item = entry.projectedItem?.item;
@@ -97,6 +101,7 @@ export function useForkInboxTargets(
       request.current = null;
       jump(index);
     },
+    reveal,
     loading: history?.loading,
     failed: history?.error,
     load,

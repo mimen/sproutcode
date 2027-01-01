@@ -31,6 +31,8 @@ export function ForkQuestionJump({
   const approach = useStableCallback((itemId: string) => {
     const target = jumps.targets.get("work:" + itemId) ?? jumps.targets.get(itemId);
     if (!target) {
+      // The next step finds it.
+      if (jumps.reveal(itemId) === "revealed") return Number.NaN;
       jumps.load?.({ itemId: itemId as TurnItemId });
       return null;
     }

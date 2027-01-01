@@ -1,5 +1,6 @@
 import { isForkInboxEntry, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
 import { selectOpenQuestionReplyIds } from "@t3tools/client-runtime/turn-fold-replies"; // fork: inbox
+import { type ForkAgentRow, isForkAgentRow, sameForkAgentRow } from "./forkAgentTimeline"; // fork: agent-messages
 import * as DateTime from "effect/DateTime";
 import { type M, mSource, msg, plural, part } from "gt-react";
 import {
@@ -609,6 +610,7 @@ function timelineEntryHistoryOrdinal(entry: TimelineEntry | undefined): number |
 }
 
 type MessagesTimelineRowContent =
+  | ForkAgentRow // fork: agent-messages
   | {
       kind: "worktree-setup";
       id: string;
@@ -3530,6 +3532,7 @@ function sameWorkEntries(a: ReadonlyArray<WorkLogEntry>, b: ReadonlyArray<WorkLo
 
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
   if (a.kind !== b.kind || a.id !== b.id || a.continuesWorkLog !== b.continuesWorkLog) return false;
+  if (isForkAgentRow(a)) return sameForkAgentRow(a, b); // fork: agent-messages
 
   switch (a.kind) {
     case "working":
