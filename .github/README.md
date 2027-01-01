@@ -98,6 +98,8 @@ In a well-configured system, you might go weeks without opening a particular bot
 
 ## The right information, in the right hands
 
+My phone picks up new machines from my Mac mini. If the Mini goes offline, my M5 can finish pairing machines the Mini already listed. Removing a machine from the phone keeps it off the phone while it stays on the same list. <!-- features: environment-mirror -->
+
 An agent responsible for an event is only as useful as its understanding of what's happening with that event.
 
 A venue changes its production schedule over email. A teammate makes a commitment during a meeting. A vendor confirms a delivery over text. Each of those conversations changes what the agent needs to know.

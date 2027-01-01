@@ -2,6 +2,7 @@ import { installPermissionUpdateNotice } from "./features/connection/permissionU
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installForkInboxDelivery } from "./state/fork-inbox-list"; // fork: inbox
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
+import { installEnvironmentMirror } from "./state/forkEnvironmentMirror"; // fork: environment-mirror
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
@@ -297,6 +298,7 @@ const appServiceDisposers = [
   installAgentThreadRowLayout(),
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
+  installEnvironmentMirror(), // fork: environment-mirror
   installThreadOutboxDelivery(),
   installIdleThreadPages(),
   installComposerAttachmentUploads(),
