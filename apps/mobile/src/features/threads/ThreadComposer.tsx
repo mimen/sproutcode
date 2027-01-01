@@ -194,6 +194,7 @@ export interface ThreadComposerProps {
   /** The editor row, and its height on the UI thread, which leads the row's layout while it animates. */
   readonly rowRef?: AnimatedRef<Animated.View>;
   readonly rowHeight?: SharedValue<number | null>;
+  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode }; // fork: inbox
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
@@ -758,6 +759,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
+  const forkButtons = {
+    asks: props.forkAsks?.button,
+    isHidden: hasContent || queuedEdit !== null || props.forkReply !== undefined,
+    botId: props.selectedThread.botId,
+    showSqueeze: !(props.isDraft || pendingNativeImageCount > 0 || voiceInput.sendPending),
+    disabled: isSubmissionLocked || !canSendAfterDictation,
+  }; // fork: questions-button, inbox
 
   // A pending sheet presentation or focus restore has no composer left to act on.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- disposes the pending settings sheet presentation and focus restore on unmount
@@ -1141,7 +1149,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             paddingVertical: surfacePaddingVertical,
           }}
         >
-          {props.forkReply?.bar /* fork: inbox */}
+          {props.forkAsks?.card ?? props.forkReply?.bar /* fork: inbox */}
           {showsCommandMenu ? dictationError : null}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
@@ -1183,18 +1191,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   : {})}
               />
               {/* fork: questions-button */}
-              {hasContent || queuedEdit !== null || props.forkReply ? null : (
-                <ForkQuestionsButton
-                  botId={props.selectedThread.botId}
-                  showSqueeze={
-                    !props.isDraft && pendingNativeImageCount === 0 && !voiceInput.sendPending
-                  }
-                  draftKey={composerDraftKey}
-                  size={usesLargeControls ? "large" : "regular"}
-                  disabled={isSubmissionLocked || !canSendAfterDictation}
-                  send={() => void handleSend()}
-                />
-              )}
+              <ForkQuestionsButton
+                {...forkButtons}
+                draftKey={composerDraftKey}
+                size={usesLargeControls ? "large" : "regular"}
+                send={() => void handleSend()}
+              />
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}

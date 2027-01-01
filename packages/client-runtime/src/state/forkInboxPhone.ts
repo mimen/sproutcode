@@ -21,6 +21,7 @@ import {
   forkInboxSends,
   type ForkInboxNotice,
   type ForkInboxPreparedAnswer,
+  type ForkInboxPreparedReply,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import {
@@ -52,6 +53,7 @@ import {
   type ForkInboxSavedSubmission,
   type ForkInboxSessionState,
 } from "./forkInboxSession.ts";
+import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
@@ -178,6 +180,13 @@ export function createForkInboxPhone(input: {
     ) => actions.answer(entryInThread(ref, request), request.requestId, prepared),
     dismissInThread: (ref: ScopedThreadRef, request: ThreadPendingUserInput) =>
       actions.dismiss(entryInThread(ref, request), forkThreadQuestionItem(ref, request)),
+    /** Sends the user's words about it to its agent, which leaves it open. */
+    sayInThread: (
+      ref: ScopedThreadRef,
+      request: ThreadPendingUserInput,
+      item: ForkInboxQuestionItem,
+      prepared: ForkInboxPreparedReply,
+    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */

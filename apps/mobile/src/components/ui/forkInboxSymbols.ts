@@ -11,6 +11,7 @@ import IconLayoutList from "@tabler/icons-react-native/IconLayoutList";
 import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import IconHourglass from "@tabler/icons-react-native/IconHourglass";
 import IconInbox from "@tabler/icons-react-native/IconInbox";
+import IconList from "@tabler/icons-react-native/IconList";
 import IconMapPin from "@tabler/icons-react-native/IconMapPin";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconNews from "@tabler/icons-react-native/IconNews";
@@ -39,6 +40,7 @@ export const FORK_INBOX_SYMBOLS = {
   "hand.thumbsdown": IconThumbDown,
   "hand.thumbsup": IconThumbUp,
   hourglass: IconHourglass,
+  "list.bullet": IconList,
   mappin: IconMapPin,
   "minus.circle": IconCircleMinus,
   newspaper: IconNews,

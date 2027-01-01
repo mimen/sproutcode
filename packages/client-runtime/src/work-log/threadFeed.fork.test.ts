@@ -21,6 +21,8 @@ import {
   formatItemCopyText,
   createThreadFeedCache,
   deriveThreadFeedPresentation,
+  hideForkRequests,
+  placeForkFeed,
   threadFeedActivityId,
   threadFeedEntryMatchesSource,
   type ThreadFeedEntry,
@@ -171,31 +173,9 @@ describe("buildThreadFeed", () => {
     const intervening = projected(assistantMessage(), 3);
     expect(buildThreadFeed([delivery], { cache })[0]?.type).toBe("message");
     expect(buildThreadFeed([answered, delivery], { cache })).toHaveLength(1);
-    const linked = deriveThreadFeedPresentation(
-      buildThreadFeed([answered, intervening, delivery], { cache }),
-      null,
-      new Set(),
-      new Set(),
-      null,
-      false,
-      undefined,
-      { toolCallVisibility: "zen", revealedMessageId: null },
-    );
-    for (const [from, to] of [
-      [answered, delivery],
-      [delivery, answered],
-    ] as const) {
-      const hit = linked.find((entry) => threadFeedEntryMatchesSource(entry, from.item.id));
-      expect(hit?.type === "activity-group" && hit.activities[0]?.forkLink).toMatchObject({
-        delivery: from === delivery,
-        topic: "Artwork",
-        target: to.item.id,
-        answeredAt: "2026-06-20T00:00:04.000Z",
-      });
-    }
-    expect(
-      linked.some((entry) => entry.type === "message" && entry.id.startsWith("async-answer:")),
-    ).toBe(false);
+    // Its question says what was answered, so nothing else in the chat repeats it.
+    const answeredFeed = buildThreadFeed([answered, intervening, delivery], { cache });
+    expect(answeredFeed.map(({ type }) => type)).toEqual(["activity-group", "message"]);
     if (answered.item.type !== "user_input_request") throw new Error("Missing answer");
     const at = "2026-06-20T00:00:05.000Z";
     const work = projected({ ...command(at), runId: delivery.item.runId }, 5);
@@ -234,16 +214,93 @@ describe("buildThreadFeed", () => {
     expect(withWork(answered).some(matchesWork)).toBe(false);
     expect(withWork(recorded, true).find(matchesWork)?.id).toBe(threadFeedActivityId(work));
     const updated = withWork(recorded);
-    const source = updated.find(matchesWork);
-    expect(source?.id).toBe(threadFeedActivityId(work));
-    expect(source?.type === "activity-group" && source.activities[0]?.forkLink).toBeUndefined();
-    const origin = updated.find((entry) => threadFeedEntryMatchesSource(entry, recorded.item.id));
-    expect(origin?.type === "activity-group" && origin.activities[0]?.forkLink?.target).toBe(
-      delivery.item.id,
-    );
+    expect(updated.find(matchesWork)?.id).toBe(threadFeedActivityId(work));
     expect(withWork(answered).some(matchesWork)).toBe(false);
-    expect(buildThreadFeed([answered, intervening], { cache })[0]).toMatchObject({
-      activities: [expect.not.objectContaining({ forkLink: expect.anything() })],
+  });
+
+  describe("a question and its turn", () => {
+    const requestId = RuntimeRequestId.make("fork:inbox:hall:0");
+    const id = "item:" + requestId;
+    const at = (second: number) => `2026-06-20T00:00:${String(second).padStart(2, "0")}.000Z`;
+    const question = (closedAt: string | null) =>
+      projected(
+        {
+          ...base(id, at(4), 3),
+          type: "user_input_request",
+          requestId,
+          responseMode: "message",
+          questions: [
+            { id: "q-1", header: "Hall", question: "Which hall?", options: [], forkRevision: 1 },
+          ],
+          status: closedAt ? "completed" : "waiting",
+          completedAt: closedAt ? DateTime.makeUnsafe(closedAt) : null,
+        },
+        3,
+      );
+    const next = RunId.make("run-2");
+    const rows = (closedAt: string | null) => [
+      projected(userMessage(at(1)), 0),
+      projected(command(at(2)), 1),
+      projected(assistantMessage(at(3)), 2),
+      question(closedAt),
+      projected(
+        {
+          ...userMessage(at(20)),
+          id: TurnItemId.make("item-later"),
+          messageId: MessageId.make("message-later"),
+          runId: next,
+        },
+        4,
+      ),
+    ];
+    const show = (feed: readonly ThreadFeedEntry[], open = "") =>
+      hideForkRequests(
+        deriveThreadFeedPresentation(
+          feed,
+          {
+            runId,
+            status: "completed",
+            startedAt: at(1),
+            completedAt: at(5),
+          },
+          new Set(),
+        ),
+        open,
+      );
+    const names = (shown: readonly ThreadFeedEntry[]) =>
+      shown.map((entry) =>
+        threadFeedEntryMatchesSource(entry, id)
+          ? "question"
+          : entry.type === "message"
+            ? entry.message.text
+            : entry.type === "run-fold"
+              ? entry.label
+              : entry.type,
+      );
+
+    it("is one line where it was over, outside the turn that asked it", () => {
+      const open = names(show(placeForkFeed(buildThreadFeed(rows(null))), requestId));
+      expect(open).not.toContain("question");
+      const answered = names(show(placeForkFeed(buildThreadFeed(rows(at(50))))));
+      expect(answered).toEqual([...open, "question"]);
+      const early = names(show(placeForkFeed(buildThreadFeed(rows(at(10))))));
+      // The turn still counts its own time, and the message before the question stays in view.
+      expect(early).toEqual([...open.slice(0, -1), "question", ...open.slice(-1)]);
+    });
+
+    it("moves with the press, and not again when the server has it", () => {
+      const cache = createThreadFeedCache();
+      const pressed = `${requestId}\t${at(30)}`;
+      const waiting = rows(null);
+      const sent = names(show(placeForkFeed(buildThreadFeed(waiting, { cache }), pressed)));
+      expect(sent.at(-1)).toBe("question");
+      const arrived = [...waiting.slice(0, 3), question(at(34)), ...waiting.slice(4)];
+      const feed = placeForkFeed(buildThreadFeed(arrived, { cache }), pressed);
+      expect(names(show(feed))).toEqual(sent);
+      expect(feed.at(-1)?.createdAt).toBe(at(30));
+      // Undo.
+      const back = buildThreadFeed(waiting, { cache });
+      expect(placeForkFeed(back)).toBe(back);
     });
   });
 

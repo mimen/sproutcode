@@ -28,7 +28,10 @@ const NOTICE_MS = 8_000;
 const inThreadAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 /** Shows the line above a conversation's composer, and in the list beside it no more. */
-export function InboxThreadToast() {
+export function InboxThreadToast(props: {
+  /** The entry open on the composer, by its id. It says itself what became of it. */
+  readonly open: string | null;
+}) {
   const isFocused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the list beside a conversation is another screen, which only learns from here that this one is in front
   useEffect(() => {
@@ -36,7 +39,7 @@ export function InboxThreadToast() {
     appAtomRegistry.update(inThreadAtom, (count) => count + 1);
     return () => appAtomRegistry.update(inThreadAtom, (count) => count - 1);
   }, [isFocused]);
-  return <InboxToast />;
+  return <InboxToast open={props.open} />;
 }
 
 /** The list's own line, for as long as no conversation or item beside it shows one. */
@@ -55,6 +58,8 @@ export function InboxToast(props: {
   readonly inList?: boolean;
   /** The report that is open. A question answered in it comes back in it. */
   readonly reading?: ForkInboxBriefingEntry | undefined;
+  /** What is in front of the user by its id, which leaves nothing to say about it. */
+  readonly open?: string | null;
   /** Sits over it, wherever it ends. */
   readonly above?: ReactNode;
 }) {
@@ -62,7 +67,8 @@ export function InboxToast(props: {
   const { openEntry, openReport, openThread } = useInboxNavigation();
   const pending = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
   const notice = useAtomValue(inboxNoticeAtom);
-  const shown = pending ? null : notice;
+  const isSaid = notice?.type === "success" && !!notice.about && notice.about === props.open;
+  const shown = pending || isSaid ? null : notice;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a notice leaves after a while on screen, not after a while of existing
   useEffect(() => {
     if (!shown) return;

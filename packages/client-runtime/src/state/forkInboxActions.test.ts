@@ -32,7 +32,12 @@ import {
 } from "./forkInboxBriefings.ts";
 import { commaDraftEdits } from "./forkBots.ts";
 import { forkInboxHeld, forkInboxReturned, forkInboxUnsent } from "./forkInboxAtoms.ts";
-import { type ForkInboxEntry, forkInboxVersionId, splitForkInbox } from "./forkInboxList.ts";
+import {
+  type ForkInboxEntry,
+  forkInboxVersionId,
+  splitForkInbox,
+  forkInboxEntryId,
+} from "./forkInboxList.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { forkInboxPullRequestTarget, forkPullRequestCard } from "./forkInboxPullRequest.ts";
 import { createForkInboxSession, type ForkInboxSavedSubmission } from "./forkInboxSession.ts";
@@ -734,6 +739,7 @@ it("notifies that a replied item is with the agent and moves it out of open", as
     type: "success",
     title: "With the agent",
     description: entry.title,
+    about: forkInboxEntryId(entry),
   });
   expect(state().outgoing).toMatchObject([{ text: "Let Mateo handle this.", phase: "sending" }]);
 });

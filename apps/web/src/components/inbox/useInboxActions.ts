@@ -46,7 +46,7 @@ export function useInboxActions(): InboxActions {
   const navigate = useNavigate();
   const openRef = (ref: ReturnType<typeof inboxThreadRef>) =>
     void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
-  const notify = ({ thread, ...notice }: ForkInboxNotice) =>
+  const notify = ({ thread, about: _about, ...notice }: ForkInboxNotice) =>
     toastManager.add({
       ...notice,
       ...(thread

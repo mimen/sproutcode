@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
+import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxEntryId,
@@ -13,8 +13,10 @@ import {
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
+  forkPressedRequests,
   forkThreadEntry,
   forkThreadQuestionItem,
+  isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
   questionAnswerModel,
@@ -49,13 +51,6 @@ function selectForkOpenQuestions(projection: ThreadStructure | null) {
       : [],
   );
 }
-
-/**
- * Whether a choice goes out with the words typed beside it. "Ship it" approves only as it stands, so
- * words about a pull request go to the agent on their own and approve nothing.
- */
-export const sendsChoice = (question: PendingUserInput["questions"][number]) =>
-  question.forkFacts?.pullRequest === undefined;
 
 /** A thread's question as its Inbox entry, whether or not the list has been read yet. */
 const entryOf = (threadRef: ScopedThreadRef, request: PendingUserInput) =>
@@ -110,20 +105,8 @@ export function useForkThreadAnswers(input: {
         true || [...session.closed].some((closed) => closed.startsWith(id))
     );
   };
-  /** From the press until the agent is done. The thread can show it arrived before the list does. */
-  const isWithAgent = (request: PendingUserInput) => {
-    const talk = loadedItem(request.requestId)?.forkTalk;
-    const about = talkIdOf(request);
-    return (
-      talk?.waitingSince !== undefined ||
-      session.outgoing.some(
-        (message) =>
-          message.about === about &&
-          (message.phase === "sending" || message.phase === "held") &&
-          !talk?.messages.some(({ id }) => id === message.messageId),
-      )
-    );
-  };
+  const isWithAgent = (request: PendingUserInput) =>
+    isForkQuestionWithAgent(loadedItem(request.requestId), talkIdOf(request), session.outgoing);
 
   const entry = threadRef && attached && loaded ? entryOf(threadRef, attached) : null;
   // Only this read says whether the server is too old to take words that leave a question open.
@@ -158,18 +141,7 @@ export function useForkThreadAnswers(input: {
     isHeld: (request: PendingUserInput) =>
       session.pending.some(({ closes, held }) => held && closes.includes(versionOf(request))),
     /** When the user answered or dismissed each request on this device: its id, a tab and the time. */
-    pressed: [...session.submitted.values()]
-      .filter(({ about }) => {
-        const open = inline.find(({ requestId }) => requestId === about.key);
-        return (
-          about.threadId === threadRef?.threadId &&
-          about.environmentId === threadRef.environmentId &&
-          // One that is open again, or in another version, is not over.
-          (!open || session.submitted.has(versionOf(open)))
-        );
-      })
-      .map(({ about, at }) => `${about.key}\t${at}`)
-      .join("\n"),
+    pressed: threadRef ? forkPressedRequests(session.submitted, threadRef, inline, versionOf) : "",
     /** The answer as it was given here, before the server shows it. */
     answerOf: (request: PendingUserInput) =>
       Object.values(session.submitted.get(versionOf(request))?.answers ?? {})

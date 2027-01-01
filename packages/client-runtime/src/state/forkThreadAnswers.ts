@@ -57,6 +57,44 @@ export const forkThreadQuestionItem = (
     questions: request.questions,
   }) as unknown as ForkInboxQuestionItem;
 
+/** From the press until the agent is done. The thread can show it arrived before the list does. */
+export function isForkQuestionWithAgent(
+  item: Pick<ForkInboxQuestionItem, "forkTalk"> | undefined,
+  about: string | null,
+  outgoing: ForkInboxSessionState["outgoing"],
+): boolean {
+  const talk = item?.forkTalk;
+  return (
+    talk?.waitingSince !== undefined ||
+    outgoing.some(
+      (message) =>
+        message.about === about &&
+        (message.phase === "sending" || message.phase === "held") &&
+        !talk?.messages.some(({ id }) => id === message.messageId),
+    )
+  );
+}
+
+/** When the user answered or dismissed each request of a thread on this device: its id, a tab, the time. */
+export const forkPressedRequests = (
+  submitted: ForkInboxSessionState["submitted"],
+  ref: ScopedThreadRef,
+  open: readonly ThreadPendingUserInput[],
+  versionOf: (request: ThreadPendingUserInput) => string,
+): string =>
+  [...submitted.values()]
+    .filter(({ about }) => {
+      const request = open.find(({ requestId }) => requestId === about.key);
+      return (
+        about.threadId === ref.threadId &&
+        about.environmentId === ref.environmentId &&
+        // One that is open again, or in another version, is not over.
+        (!request || submitted.has(versionOf(request)))
+      );
+    })
+    .map(({ about, at }) => `${about.key}\t${at}`)
+    .join("\n");
+
 /** What this client did with a thread's questions, as far as its server does not show it yet. */
 export function forkThreadAnswers(
   state: Pick<ForkInboxSessionState, "closed" | "errors" | "pending" | "returned">,
@@ -68,6 +106,7 @@ export function forkThreadAnswers(
   const versionOf = (request: ThreadPendingUserInput) =>
     forkInboxVersionId(forkThreadEntry(ref, request, listedOf(request.requestId)));
   return {
+    versionOf,
     /** Answered or dismissed, whichever version it was. */
     isDone: (requestId: string) =>
       [...state.closed].some((closed) => closed.startsWith(idOf(requestId))),

@@ -15,7 +15,12 @@ import {
 import type { InboxQuestion } from "./useInboxQuestion";
 
 /** An option that is one picture shows it as wide as the card, and the pictures open as a set. */
-export function useInboxPictures({ single, draft, select, place }: InboxQuestion) {
+export function useInboxPictures({
+  single,
+  draft,
+  select,
+  place,
+}: Pick<InboxQuestion, "single" | "draft" | "select" | "place">) {
   const images = useQuestionImages(place);
   const pictures = new Map(
     (single && !single.forkTask ? single.options : []).flatMap((option) => {

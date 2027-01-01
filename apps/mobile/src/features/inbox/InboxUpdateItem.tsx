@@ -44,6 +44,7 @@ import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
+import { LARGE_TEXT } from "../threads/forkQuestionPlaces";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
 import { InboxPageFrame } from "./InboxPageFrame";
@@ -365,7 +366,7 @@ function Answered(props: {
         ) : (
           <QuestionMarkdown
             key={said.id}
-            large
+            scale={LARGE_TEXT}
             value={said.text}
             {...props.threadRef}
             workspaceRoot={props.workspaceRoot}

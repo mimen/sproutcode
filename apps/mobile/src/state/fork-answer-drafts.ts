@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { letGoOfChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { letGoOfChoice, pickChoice, typeWords } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import {
   buildPendingUserInputAnswers,
@@ -31,7 +31,10 @@ export const userInputDraftsByRequestKeyAtom = Atom.make<Record<string, ForkDraf
   Atom.withLabel("mobile:user-input-drafts"),
 );
 
-/** Writes start from the suggested answer the user was looking at. */
+/**
+ * Writes start from the suggested answer the user was looking at. The first words let go of a pick,
+ * and one made after them stays beside them.
+ */
 export function setUserInputDraftCustomAnswer(
   requestKey: string,
   question: ThreadUserInputQuestion,
@@ -39,8 +42,29 @@ export function setUserInputDraftCustomAnswer(
 ): void {
   appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (all) => {
     const seeded = seedUserInputDraftAnswers([question], all[requestKey] ?? {})[question.id];
-    const answer = setPendingUserInputCustomAnswer(question, seeded, customAnswer);
+    const answer =
+      question.allowCustomAnswer === false
+        ? setPendingUserInputCustomAnswer(question, seeded, customAnswer)
+        : typeWords(question, seeded ?? {}, customAnswer);
     return { ...all, [requestKey]: { ...all[requestKey], [question.id]: answer } };
+  });
+}
+
+/** Picks an option beside the words already typed, or lets go of it. Nothing goes out. */
+export function pickBesideWords(
+  requestKey: string,
+  question: ThreadUserInputQuestion,
+  value: string,
+): void {
+  appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (all) => {
+    const seeded = seedUserInputDraftAnswers([question], all[requestKey] ?? {})[question.id];
+    return {
+      ...all,
+      [requestKey]: {
+        ...all[requestKey],
+        [question.id]: pickChoice(question, seeded ?? {}, value),
+      },
+    };
   });
 }
 

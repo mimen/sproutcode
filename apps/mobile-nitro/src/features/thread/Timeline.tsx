@@ -1,4 +1,4 @@
-import { ForkDecisionDetail, ForkDecisionLink } from "./ForkDecisionLink.tsx"; // fork: inbox
+import { ForkDecisionDetail } from "./ForkDecisionLink.tsx"; // fork: inbox
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink.tsx"; // fork: inbox
 import { ForkQuestionRow, type ForkRowQuestion } from "./ForkQuestionCard.tsx"; // fork: inbox
 import { forkInboxDetail } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
@@ -1734,7 +1734,6 @@ const WorkRow = memo(function WorkRow(props: {
   );
   const toolImage = sourceIcon ?? serverIcon;
   const openAgentThread = useOpenAgentThread();
-  if (row.forkLink?.delivery) return <ForkDecisionLink link={row.forkLink} />; // fork: inbox
   if (item.type === "error" && item.status === "failed") return <ErrorRow row={row} />;
   const workEntry =
     liveReasoningText !== null && liveReasoningText !== row.workEntry.detail
