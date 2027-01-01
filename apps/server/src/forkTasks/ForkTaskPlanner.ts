@@ -318,7 +318,8 @@ const make = Effect.gen(function* () {
     for (const block of next) {
       const over = held.filter(
         (other) =>
-          (other.block.state === "failed" || (isPicked(other.block) && endsAt(other.block) <= nowMs)) &&
+          (other.block.state === "failed" ||
+            (isPicked(other.block) && endsAt(other.block) <= nowMs)) &&
           other.block.taskIds.some((id) => block.taskIds.includes(id)),
       );
       for (const other of over) yield* save(other, { ...other.block, state: "cleared" });

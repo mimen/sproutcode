@@ -28,7 +28,7 @@ export const ForkTaskBlockState = Schema.Literals([
 ]);
 export type ForkTaskBlockState = typeof ForkTaskBlockState.Type;
 
-export const FORK_TASK_BLOCK_TASKS = 12;
+const FORK_TASK_BLOCK_TASKS = 12;
 const TaskIds = Schema.Array(ForkTaskId).check(
   Schema.isMinLength(1),
   Schema.isMaxLength(FORK_TASK_BLOCK_TASKS),

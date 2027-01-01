@@ -260,7 +260,7 @@ export type ForkTaskChoosing = ReturnType<typeof forkTaskChoosing>;
 /** The hours T3 offers by itself. The user can put a time anywhere. */
 const [FIRST, LAST] = [8 * 60, 21 * 60];
 /** Where all of it fits between what is on the calendar, on days the tasks allow. */
-export function forkTaskFits(
+function forkTaskFits(
   calendar: ForkCalendar,
   tasks: readonly ForkTaskEntry[],
   now: ReturnType<typeof forkCalendarNow>,
