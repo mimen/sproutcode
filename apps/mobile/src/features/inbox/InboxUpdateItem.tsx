@@ -1,11 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused } from "@react-navigation/native";
-import {
-  type ForkInboxExchange,
-  forkInboxExchange,
-  forkInboxLastExchange,
-  forkInboxNoteLabel,
-} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxBotKey,
   type ForkInboxUpdateEntry,
@@ -19,8 +14,7 @@ import {
   forkInboxUpdateTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { useGT, useMessages } from "gt-react-native";
+import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Keyboard, Pressable, useWindowDimensions, View } from "react-native";
 
@@ -44,14 +38,13 @@ import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
-import { LARGE_TEXT } from "../threads/forkQuestionPlaces";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { usePageColumnWidth } from "./InboxPageHeader";
 import { InboxMessageReply } from "./InboxReplyBox";
 import { InboxSwipe } from "./InboxSwipe";
-import { InboxTalk } from "./InboxTalk";
+import { InboxTalk, showsInboxTalk } from "./InboxTalk";
 import { InboxToast } from "./InboxToast";
 import { InboxUpdateDetail } from "./InboxUpdateDetail";
 import { useInboxNavigation } from "./useInboxNavigation";
@@ -185,7 +178,6 @@ function OpenUpdate(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const width = Math.min(usePageColumnWidth(), WIDEST) - SIDES;
   const { data, loading } = useForkInboxUpdate(update);
-  const [talkOpen, setTalkOpen] = useState(false);
   const about = forkInboxUpdateTalkId(update);
   const item = forkInboxUpdateItem(update);
   const entry = { ...item, botId: update.botId };
@@ -200,11 +192,6 @@ function OpenUpdate(props: {
     outgoing.filter((message) => message.about === about),
   );
   const working = exchange.workingSince !== null;
-  const isAnswered =
-    !working &&
-    exchange.latest.some(({ from }) => from !== "user") &&
-    exchange.latest.every((said) => said.outgoing === undefined);
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, however it got there
   useEffect(() => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new object for it
@@ -219,7 +206,6 @@ function OpenUpdate(props: {
     onClosed();
   };
   const run = data?.talkRun;
-  const talks = !isAnswered && forkInboxLastExchange(talked, exchange).length > 0;
   const markdown = (value: string) => (
     <QuestionMarkdown value={value} {...threadRef} workspaceRoot={workspaceRoot} />
   );
@@ -267,28 +253,23 @@ function OpenUpdate(props: {
         },
       ]}
       talk={
-        talks ? (
+        showsInboxTalk(exchange) ? (
           <InboxTalk
             entry={entry}
-            item={talked}
             exchange={exchange}
             run={run}
             bots={bots}
-            nowMs={nowMs}
-            open={talkOpen}
-            onOpen={setTalkOpen}
             onEdit={(words) => setComposerDraftText(draftKey, words)}
           />
         ) : undefined
       }
-      raised={talks && talkOpen}
       // Its bot has it, so there is nothing to do with it but wait or add to the question.
       tray={working ? undefined : <UpdateTray disabled={!canOperate} onChoose={choose} />}
       renderReply={(onHeight) => (
         <InboxMessageReply
           entry={item}
           bot={bot}
-          placeholder={opened?.talk ? gt`Ask another question` : gt`Ask ${{ bot }} about this`}
+          placeholder={gt`Ask ${{ bot }} about this`}
           draftKey={draftKey}
           onHeight={onHeight}
           onSent={onClosed}
@@ -304,9 +285,6 @@ function OpenUpdate(props: {
       renderFloating={(bottom) => <InboxToast bottom={bottom} />}
     >
       <View className="gap-4 px-1">
-        {isAnswered ? (
-          <Answered exchange={exchange} threadRef={threadRef} workspaceRoot={workspaceRoot} />
-        ) : null}
         <InboxItemError entry={{ ...item, key: update.id }} />
         {content?.body ? markdown(content.body) : null}
         {content?.detail ? (
@@ -342,38 +320,6 @@ function OpenUpdate(props: {
         ) : null}
       </View>
     </InboxPageFrame>
-  );
-}
-
-/** What the user asked and what came of it, over the update it is about. */
-function Answered(props: {
-  readonly exchange: ForkInboxExchange;
-  readonly threadRef: ScopedThreadRef;
-  readonly workspaceRoot: string | null;
-}) {
-  const m = useMessages();
-  return (
-    <View className="gap-1.5 border-b border-border pb-4">
-      {props.exchange.latest.map((said) =>
-        said.from === "user" ? (
-          <AppText key={said.id} selectable textRole="body" className="text-foreground-muted">
-            {said.text}
-          </AppText>
-        ) : said.from === "t3" ? (
-          <AppText key={said.id} textRole="body">
-            {forkInboxNoteLabel(said.note, m)}
-          </AppText>
-        ) : (
-          <QuestionMarkdown
-            key={said.id}
-            scale={LARGE_TEXT}
-            value={said.text}
-            {...props.threadRef}
-            workspaceRoot={props.workspaceRoot}
-          />
-        ),
-      )}
-    </View>
   );
 }
 

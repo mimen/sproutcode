@@ -587,7 +587,6 @@ function QuestionItem(
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={detail.talkRun}
           bots={bots}
@@ -854,7 +853,6 @@ function OtherItem(
         draft && (
           <InboxTalk
             entry={entry}
-            item={draft}
             exchange={exchange}
             run={detail?.talkRun}
             bots={bots}
@@ -1075,7 +1073,6 @@ export function SettledDraft(props: {
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={undefined}
           bots={bots}
@@ -1258,7 +1255,6 @@ export function ClosedItem(props: {
       talk={
         <InboxTalk
           entry={entry}
-          item={item}
           exchange={exchange}
           run={undefined}
           bots={bots}

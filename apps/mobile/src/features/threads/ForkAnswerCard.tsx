@@ -479,7 +479,7 @@ function Preview(props: {
   );
 }
 
-/** What was said about it: the user's words and what the agent made of them. */
+/** Where it stands with its agent once the user wrote about it. */
 export function Talk(props: {
   readonly questions: ForkQuestions;
   readonly request: ThreadPendingUserInput;
@@ -488,16 +488,13 @@ export function Talk(props: {
   const bots = useInboxBots();
   const entry = questions.entryOf(request);
   const exchange = questions.exchangeOf(request);
-  if (exchange.latest.length === 0) return null;
   return (
     <InboxTalk
       inline
       entry={entry}
-      item={questions.itemOf(request)}
       exchange={exchange}
       run={undefined}
       bots={bots}
-      nowMs={questions.nowMs}
       onEdit={(text) => {
         if (questions.draftKey) setComposerDraftText(questions.draftKey, text);
       }}

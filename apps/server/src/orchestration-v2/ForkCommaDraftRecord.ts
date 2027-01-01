@@ -81,7 +81,7 @@ export const recordCommaDraft = Effect.fn("orchestrationV2.dispatch.commaDraftRe
       updatedAt: now,
       type: "comma_draft",
       ...fields,
-      ...(yield* carriedInboxTalk(fields, existing, projection.turnItems, now, {
+      ...(yield* carriedInboxTalk(fields, existing, projection.turnItems, {
         threadId: command.threadId,
         store,
       })),

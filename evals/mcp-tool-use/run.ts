@@ -100,6 +100,7 @@ import {
   scheduledResponseContext,
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
+import { withWrittenDraft } from "./forkDrafts.ts"; // fork: inbox
 import { CommaDraftToolkit } from "../../apps/server/src/mcp/toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
 import { ForkTaskToolkit } from "../../apps/server/src/mcp/toolkits/forkTasks/tools.ts"; // fork: tasks
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
@@ -2879,7 +2880,9 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
   ) {
     return failed("Give `themeId`, `appearance`, or both. `theme` needs a `themeId`.");
   }
-  const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
+  // fork: inbox
+  const given = nextMock(sample, name, testCase.setup.mocks?.[name], input);
+  const mock = withWrittenDraft(sample, name, given, input);
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)
       return failed(

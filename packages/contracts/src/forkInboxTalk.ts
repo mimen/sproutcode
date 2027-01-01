@@ -15,8 +15,8 @@ import { ForkCommaDraftFields } from "./forkCommaDrafts.ts";
 import { ForkBotItemId } from "./forkInboxFacts.ts";
 
 /**
- * Fork: the back and forth about one Inbox item, kept on the item. Typing never settles an item. The
- * bot settles it, rewrites it or answers, and until then the item is with the bot.
+ * Fork: where an Inbox item stands with its bot once the user typed about it. Typing never settles an
+ * item. The bot settles or rewrites it, and until then the item is with the bot.
  */
 
 /** A message draft exactly as it was on the user's screen, with edits only that device had. */
@@ -30,15 +30,13 @@ export type ForkInboxShownDraft = typeof ForkInboxShownDraft.Type;
 
 export const ForkInboxTalkMessage = Schema.Struct({
   id: TrimmedNonEmptyString,
-  /** `user`, `bot` or `t3`. Open, like every field a later version may add a value to. */
+  /** `user`. Items from before also hold what `bot` and `t3` said. */
   from: TrimmedNonEmptyString,
   text: Schema.String,
   at: IsoDateTime,
-  /** The version of the item this was written about, or for a bot, the one it left. */
+  /** The version of the item this was written about. */
   revision: PositiveInt,
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
-  /** From T3, why the bot did not finish: `stopped`, `failed` or `limited`. */
-  note: Schema.optional(TrimmedNonEmptyString),
   /** The draft these words were typed under, if it was still the current one when they arrived. */
   draft: Schema.optional(ForkInboxShownDraft),
 });
@@ -58,16 +56,27 @@ export type ForkInboxDraftVersion = typeof ForkInboxDraftVersion.Type;
 export const ForkInboxTalk = Schema.Struct({
   /** The same for the life of the item. A replaced draft is a new card with the same talk. */
   id: TrimmedNonEmptyString,
+  /** Only the user's last one, which says what a go-ahead may send. A list, as older apps read it. */
   messages: Schema.Array(ForkInboxTalkMessage),
   /** The user's message the bot has said nothing about yet. */
   awaiting: Schema.optional(MessageId),
   /** The item is with the bot since then, out of the list. */
   waitingSince: Schema.optional(IsoDateTime),
-  /** What it came back with, until the user opens it: `changed`, `replied` or `unfinished`. */
+  /** Until the user opens it: `changed`, or `unfinished` when the bot did nothing with it. */
   news: Schema.optional(TrimmedNonEmptyString),
+  /** It came back without the bot having dealt with it, and a retry of the run still can. */
+  unfinished: Schema.optional(Schema.Literal(true)),
   drafts: Schema.optional(Schema.Array(ForkInboxDraftVersion)),
 });
 export type ForkInboxTalk = typeof ForkInboxTalk.Type;
+
+/** Once the bot did something with the item. `awaiting` stays until its run is over. */
+export function forkInboxHandled(talk: ForkInboxTalk, news: "changed" | null): ForkInboxTalk {
+  const { waitingSince: _since, unfinished: _unfinished, news: before, ...rest } = talk;
+  // Only what the user asked for comes back as news. A bot tidying its own item stays quiet.
+  const fresh = talk.awaiting ? news : before;
+  return { ...rest, ...(fresh ? { news: fresh } : {}) };
+}
 
 /** What any item that can be talked about carries. */
 export const ForkInboxTalkFields = {

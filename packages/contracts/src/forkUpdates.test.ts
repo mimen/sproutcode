@@ -11,7 +11,6 @@ import {
 import { ForkInboxListResult } from "./forkInboxList.ts";
 import {
   FORK_UPDATE_BYTES,
-  FORK_UPDATE_TALK_BYTES,
   type ForkBotUpdateSent,
   forkUpdateBody,
   forkUpdateKey,
@@ -205,39 +204,12 @@ it("takes every choice back", () => {
   expect(unrated).not.toHaveProperty("ratedUpdates");
 });
 
-it("keeps questions and answers within their limit by dropping the oldest", () => {
-  let report = sends(1, [
-    { text: "One", story: "one" },
-    { text: "Two", story: "two" },
-  ]);
-  const said = (id: string, minute: number) => ({
-    id,
-    from: "user",
-    text: "é".repeat(3_900),
-    at: DateTime.formatIso(at(minute)),
-    revision: 1,
-  });
-  const [one, two] = report.updates!.map(forkUpdateKey) as [string, string];
-  report = talkedForkUpdate(report, one, {
-    id: one,
-    messages: [2, 3, 4].map((minute) => said(`one-${minute}`, minute)),
-  });
-  report = talkedForkUpdate(report, two, {
-    id: two,
-    messages: [5, 6, 7].map((minute) => said(`two-${minute}`, minute)),
-  });
-  const kept = report.updates!.flatMap(({ talk }) => talk!.messages);
-  const bytes = new TextEncoder().encode(kept.map(({ text }) => text).join("")).length;
-  expect(bytes).toBeLessThanOrEqual(FORK_UPDATE_TALK_BYTES);
-  expect(kept.map(({ id }) => id)).toEqual(["one-4", "two-5", "two-6", "two-7"]);
-});
-
 it("brings a read update back for its bot's answer, and not for opening it", () => {
   const sent = sends(1, [{ text: "Half are gone", story: "rooftop" }]);
   const key = forkUpdateKey(sent.updates![0]!);
   const read = acknowledgeForkBotUpdates(sent, ids(sent), at(2));
   const talk = { id: key, messages: [] };
-  const answered = talkedForkUpdate(read, key, { ...talk, news: "replied" });
+  const answered = talkedForkUpdate(read, key, { ...talk, news: "changed" });
   expect(texts(answered)).toEqual(["Half are gone"]);
   // Got it on one device, then the answer opened on another.
   const cleared = acknowledgeForkBotUpdates(answered, ids(answered), at(3));
