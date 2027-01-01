@@ -63,7 +63,7 @@ export function InboxQuestionPanel({ entry, ...props }: QuestionReplyProps) {
   return (
     <AnswerPanel
       {...props}
-      icon={<InboxKindIcon category={category} via={entry.via} className="size-3.5" />}
+      icon={<InboxKindIcon of={entry} className="size-3.5" />}
       topic={props.question.shown.header || kinds(category).one}
     />
   );

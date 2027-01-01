@@ -87,7 +87,7 @@ export function InboxTaskCard(props: {
     <View className={QUESTION_CARD}>
       <View className="flex-row items-start gap-2 px-4 pb-1 pt-3.5">
         <View className="h-[23px] justify-center">
-          <InboxKindIcon category="task" />
+          <InboxKindIcon of={{ category: "task" }} />
         </View>
         <AppText selectable textRole="body" className="min-w-0 flex-1 font-t3-medium">
           {props.question.question}

@@ -28,7 +28,7 @@ export function forkInboxKindLabels(m: M) {
   const kinds: Record<string, { readonly one: string; readonly many: string }> = {
     decision: { one: m(msg("Question")), many: m(msg("Questions")) },
     message: { one: m(msg("Message to send")), many: m(msg("Messages to send")) },
-    date: { one: m(msg("Schedule")), many: m(msg("Schedule")) },
+    date: { one: m(msg("Scheduling")), many: m(msg("Scheduling")) },
     code: { one: m(msg("PR review")), many: m(msg("PR reviews")) },
     command: { one: m(msg("Command")), many: m(msg("Commands")) },
     access: { one: m(msg("Credential")), many: m(msg("Credentials")) },

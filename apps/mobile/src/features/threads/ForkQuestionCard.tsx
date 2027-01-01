@@ -33,6 +33,7 @@ import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxKindIcon } from "../inbox/InboxFacts";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { Talk } from "./ForkAnswerCard";
@@ -456,14 +457,7 @@ export function QuestionBody(props: {
     <View className="gap-1 px-4 pt-3">
       <View className="flex-row items-start gap-2">
         <View className="h-7 justify-center">
-          <SymbolView
-            name={question.forkTask ? "checkmark.square" : "questionmark.circle"}
-            size={18}
-            weight="medium"
-            tintColorClassName={
-              question.forkTask ? "accent-adaptive-rose-600-400" : "accent-adaptive-indigo-600-300"
-            }
-          />
+          <InboxKindIcon of={{ category: question.forkTask ? "task" : "decision" }} />
         </View>
         <View className="min-w-0 flex-1 pt-0.5">
           <AppText selectable textRole="body" className="font-t3-medium text-foreground">

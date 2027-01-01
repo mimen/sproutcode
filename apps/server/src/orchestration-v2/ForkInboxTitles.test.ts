@@ -93,12 +93,28 @@ it("trusts the kinds bots use now, and not the word they once had for everything
     // Never `access`: that is a credential, which its own thread alone shows.
     kind("Change the forum password", yes, { category: "access" }),
     kind("Approve the poster", yes, { category: "content" }),
+    kind("Accept the walkthrough on Tuesday", yes, { category: "scheduling" }),
+    // A message comes out of it, and it still is about the time.
+    kind("Tell Noor which times work", ["Send it", "Wait"], { category: "date" }),
     kind("Replace the leaked token poster", yes, { category: "choice" }),
     kind("Replace the leaked token", yes, { category: "decision" }),
     kind("Pick a gift under $30", yes, { category: "decision" }),
     kind("Decide when to open doors", yes),
+    kind("Pick a new announce date", yes, { category: "decision" }),
     kind("Look at the poster", yes, { category: "review" }),
-  ]).toEqual(["money", "security", "review", "decision", "security", "decision", "date", "review"]);
+  ]).toEqual([
+    "money",
+    "security",
+    "review",
+    "date",
+    "date",
+    "decision",
+    "security",
+    "decision",
+    "date",
+    "date",
+    "review",
+  ]);
 });
 
 it("files a question that carries a message as one, under the app it names", () => {

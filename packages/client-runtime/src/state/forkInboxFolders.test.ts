@@ -5,6 +5,7 @@ import type { ForkInboxView } from "./forkInboxAtoms.ts";
 import {
   FORK_INBOX_FOLDERS,
   forkInboxAt,
+  forkInboxFiledIn,
   forkInboxFolders,
   forkInboxPlace,
 } from "./forkInboxFolders.ts";
@@ -51,9 +52,10 @@ const keys = (place: string) => forkInboxAt(inbox, forkInboxPlace(place)).open.m
 it("files every open item in one part, except a message whose app is not known", () => {
   const parts = FORK_INBOX_FOLDERS.flatMap((folder) => [...folder.parts] as string[]);
   expect(Object.fromEntries(parts.map((part) => [part, keys(part)]))).toEqual({
-    decisions: ["pick", "when", "made-up"],
+    decisions: ["pick", "made-up"],
     money: ["pay"],
     access: ["password", "login"],
+    scheduling: ["when"],
     updates: [],
     imessage: ["text"],
     gmail: ["held-mail"],
@@ -83,9 +85,28 @@ it("counts what is due today, and lists an empty part only while it is open", ()
       ({ id, today, parts }) => `${id} ${today}: ${parts.map((part) => part.id).join(" ")}`,
     );
   expect(shown(null)).toEqual([
-    "inbox 2: decisions money access updates",
+    "inbox 2: decisions money access scheduling updates",
     "drafts 1: imessage gmail mass",
     "reviews 0: pull-requests content",
   ]);
   expect(shown("slack")[1]).toBe("drafts 1: imessage gmail slack mass");
+});
+
+it("gives a row the icon of the folder it is in, and of the app a message names", () => {
+  expect(inbox.open.map((entry) => forkInboxFiledIn(entry))).toEqual([
+    "decisions",
+    "scheduling",
+    "decisions",
+    "money",
+    "access",
+    "access",
+    "imessage",
+    "gmail",
+    "mass",
+    "drafts",
+    "pull-requests",
+    "content",
+  ]);
+  // A heading and a card that is not in the list yet know the category alone.
+  expect(forkInboxFiledIn({ category: "message" })).toBe("drafts");
 });

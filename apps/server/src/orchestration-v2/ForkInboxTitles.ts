@@ -197,7 +197,7 @@ const OLDER_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
   ["review", /^review\b/i],
   [
     "date",
-    /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|book|schedule|reschedule)\b/i,
+    /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|schedule|reschedule)\b|^pick (?!how|whether|where)(?:\S+ ){1,6}(?:day|date|weekend)$/i,
   ],
 ];
 
@@ -217,11 +217,13 @@ export function inboxCategory(input: {
   if (input.access) return "access";
   if (input.task) return "task";
   if (input.pullRequest) return "code";
+  // Times to pick stay together, also when a message comes out of them.
+  if (category === "date" || category === "scheduling") return "date";
   if (input.message) return "message";
   const said = category && SAID[category];
   if (said) return said;
   // Money and security had to be called a decision, so that word says nothing.
-  const known = category === "date" || category === "review" ? category : "decision";
+  const known = category === "review" ? category : "decision";
   const older = OLDER_WORDS.find(([, words]) => words.test(title))?.[0];
   return older === "code" || older === "security" || known === "decision"
     ? (older ?? known)

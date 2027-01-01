@@ -64,7 +64,7 @@ export function InboxTaskCard(props: {
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
       <header className="flex min-h-11 items-center gap-2 px-4 pt-1">
-        <InboxKindIcon category="task" />
+        <InboxKindIcon of={{ category: "task" }} />
         <h3 dir="auto" className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
           {props.question.question}
         </h3>
