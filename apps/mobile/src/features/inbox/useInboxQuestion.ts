@@ -37,6 +37,8 @@ export function useInboxQuestion(input: {
   readonly detail: ForkInboxItemResult;
   /** False while the list already has another version of it. */
   readonly current?: boolean;
+  /** See `useInboxAnswer`. */
+  readonly shipsApart?: boolean;
   /** It left the list by the user's hand. */
   readonly onClosed: () => void;
   /** The user wrote about it, which leaves it open. */
@@ -58,6 +60,7 @@ export function useInboxQuestion(input: {
     threadRef,
     thread,
     createdAt: entry.createdAt,
+    shipsApart: input.shipsApart,
     canOperate: canOperate && input.current !== false && !working,
   });
   const { single, answers, answerable, blocked, typed, outcomeKey } = answer;
@@ -87,6 +90,10 @@ export function useInboxQuestion(input: {
       [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
     });
   };
+  /** Approves the version there is now, as its option says. Nothing typed goes along. */
+  const ship = (label: string) => {
+    if (single && answerable && answer.lead !== "off") send({ [single.id]: label });
+  };
   const say = (draftKey: string) => {
     const attachments = uploadedFiles(draftKey, environmentId);
     if (attachments === null)
@@ -110,6 +117,7 @@ export function useInboxQuestion(input: {
     talks,
     submit,
     finish,
+    ship,
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
       if (talks && answer.draftKey && !both) say(answer.draftKey);

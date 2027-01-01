@@ -29,6 +29,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
@@ -69,6 +70,8 @@ import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { ForkAccessCard } from "../threads/ForkAccessCard";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { useComposerDraft } from "../../state/use-composer-drafts";
+import { InboxItemAction } from "./InboxItemAction";
 import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
@@ -508,7 +511,13 @@ function QuestionItem(
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
   const bot = bots.name(forkInboxBotKey(entry));
-  const question = useInboxQuestion({ entry, item, detail, onClosed: props.onClosed });
+  const question = useInboxQuestion({
+    entry,
+    item,
+    detail,
+    shipsApart: true,
+    onClosed: props.onClosed,
+  });
   const { request, single, answerable, blocked, typed, files, thread, stopped } = question;
   const { talks, canOperate } = question;
   const talk = useTalk(props, item, detail, question.draftKey ?? messageDraftKey(entry, item));
@@ -520,6 +529,7 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
+  const [toShip, ...otherShips] = question.ships;
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
@@ -617,6 +627,22 @@ function QuestionItem(
         item={item}
         className="mb-3.5"
         onClosed={props.onClosed}
+        action={
+          toShip ? (
+            <InboxItemAction
+              lead={question.lead}
+              icon="arrow.up"
+              label={recommendedOption(toShip).label}
+              disabled={!answerable}
+              onPress={() => question.ship(toShip.label)}
+              more={otherShips.map(({ label, description }) => ({
+                label,
+                description,
+                onPress: () => question.ship(label),
+              }))}
+            />
+          ) : null
+        }
       />
       <InboxItemError entry={entry} />
       {calendar ? (
@@ -627,6 +653,7 @@ function QuestionItem(
           times={times}
           nowMs={nowMs}
           disabled={!answerable}
+          lead={question.lead}
           selected={openTime}
           onSelect={setOpenTime}
           onWrite={(windows, labels) => {
@@ -744,6 +771,11 @@ function OtherItem(
   const secret = item?.type === "secret_request" ? item : null;
   const about = detail?.talks === true ? draft : null;
   const talk = useTalk(props, draft, detail, messageDraftKey(entry, about));
+  const box = useComposerDraft(messageDraftKey(entry, about));
+  const lead = forkItemLead({
+    isPicked: false,
+    holdsUnsent: box.text.trim() !== "" || box.attachments.length > 0,
+  });
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
   const context = asks?.forkContext ?? draft?.forkContext;
   return (
@@ -792,6 +824,7 @@ function OtherItem(
           projectedItem={projected(draft)}
           page={{
             held: talk.working,
+            lead,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
               props.onClosed();

@@ -1,3 +1,5 @@
+import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
+import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   takesReply,
@@ -32,17 +34,20 @@ export function useInboxAnswer(input: {
   readonly thread: EnvironmentThreadShell | null;
   readonly createdAt: string;
   readonly canOperate: boolean;
+  /** The card has a button that ships it, so the ways to ship are none of the answers. */
+  readonly shipsApart?: boolean | undefined;
 }) {
   const { item, detail, threadRef, thread } = input;
   const { environmentId, threadId } = threadRef;
   const gt = useGT();
+  const asked = item.questions.map((raw) => {
+    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
+    return input.shipsApart ? splitForkShips(question) : { ships: [], question };
+  });
   const request: ThreadPendingUserInput = {
     requestId: item.requestId,
     createdAt: input.createdAt,
-    questions: item.questions.map((question) => ({
-      ...question,
-      multiSelect: question.multiSelect ?? false,
-    })),
+    questions: asked.map(({ question }) => question),
     ...(item.responseMode ? { responseMode: item.responseMode } : {}),
     responseCapability: detail.responseCapability ?? "message",
     // Dismissing sits with the page's own actions.
@@ -74,8 +79,20 @@ export function useInboxAnswer(input: {
   const draft = single ? drafts[single.id] : undefined;
   const blocked = request.questions.some(({ id }) => drafts[id]?.attachmentsBlocked);
   const answerable = input.canOperate && request.responseCapability !== "not_resumable";
+  const lead = forkItemLead({
+    isPicked: request.questions.some(
+      (question) =>
+        normalizeSelectedOptionValues(question, drafts[question.id]?.selectedOptionValues).length >
+        0,
+    ),
+    holdsUnsent: Object.values(drafts).some(
+      (one) => !!one.customAnswer?.trim() || !!one.attachmentCount,
+    ),
+  });
   return {
     request,
+    lead,
+    ships: single ? asked[0]!.ships : [],
     single,
     draftKey,
     drafts,

@@ -1,4 +1,7 @@
 // fork: comma-drafts. The parts of the small compose window a draft is written in. They only draw.
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import { Button } from "../../components/ui/Button";
+import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -167,6 +170,7 @@ export function DraftActions({
   readonly onUndo: (() => void) | undefined;
   readonly onDiscard?: () => void;
   readonly sendLabel: string;
+  readonly lead: ForkItemLead;
   readonly canSend: boolean;
   readonly onSend: () => void;
 }) {
@@ -215,31 +219,17 @@ export function DraftActions({
           quiet
         )
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={props.sendLabel}
-        accessibilityState={{ disabled: !props.canSend }}
-        disabled={!props.canSend}
-        onPress={props.onSend}
-        className={cn(
-          "min-h-[44px] flex-row items-center justify-center gap-2 rounded-[13px] bg-foreground px-4 active:opacity-80",
-          !stacked && "shrink",
-          !props.canSend && "opacity-60",
-        )}
-      >
-        <AppText
-          numberOfLines={stacked ? 2 : 1}
-          className="shrink font-t3-medium text-base text-screen"
-        >
-          {props.sendLabel}
-        </AppText>
-        <SymbolView
-          name="paperplane"
-          size={15}
-          weight="medium"
-          tintColorClassName="accent-screen"
+      <View className={cn("gap-1.5", !stacked && "min-w-0 shrink items-end")}>
+        <Button
+          fullWidth={stacked}
+          tone={props.lead === "quiet" ? "secondary" : "primary"}
+          icon="paperplane"
+          label={props.sendLabel}
+          disabled={!props.canSend}
+          onPress={props.onSend}
         />
-      </Pressable>
+        <InboxItemActionHint lead={props.lead} />
+      </View>
     </View>
   );
 }

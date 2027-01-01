@@ -109,7 +109,6 @@ function Needs({ task, nowMs }: About) {
           </View>
           {phone ? (
             <Button
-              tone="primary"
               icon="phone"
               label={gt({ context: "verb, phone" })`Call`}
               accessibilityLabel={gt`Call ${{ name: contact.name }}`}
@@ -117,7 +116,6 @@ function Needs({ task, nowMs }: About) {
             />
           ) : email ? (
             <Button
-              tone="primary"
               icon="envelope"
               label={gt({ context: "verb, write an email" })`Email`}
               accessibilityLabel={gt`Write to ${{ name: contact.name }}`}

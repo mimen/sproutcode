@@ -1,0 +1,95 @@
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import { useGT } from "gt-react-native";
+import { Pressable, View } from "react-native";
+
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { AppText } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { Menu } from "../../components/ui/Menu";
+import { cn } from "../../lib/cn";
+
+/** Why the action is off, under its button. */
+export function InboxItemActionHint({ lead }: { readonly lead: ForkItemLead }) {
+  const gt = useGT();
+  return lead === "off" ? (
+    <AppText
+      textRole="caption"
+      accessibilityLiveRegion="polite"
+      className="text-center text-foreground-muted"
+    >
+      {gt`Send or clear your message first`}
+    </AppText>
+  ) : null;
+}
+
+/** The button that does what an item is for. Other ways to do the same open from the arrow beside it. */
+export function InboxItemAction(props: {
+  readonly lead: ForkItemLead;
+  readonly label: string;
+  readonly icon: AppSymbolName;
+  readonly disabled: boolean;
+  readonly onPress: () => void;
+  readonly more?: readonly {
+    readonly label: string;
+    readonly description?: string | undefined;
+    readonly onPress: () => void;
+  }[];
+}) {
+  const { lead, more = [] } = props;
+  const gt = useGT();
+  const disabled = props.disabled || lead === "off";
+  const isQuiet = lead === "quiet";
+  return (
+    <View className="gap-1.5">
+      <View className="flex-row gap-2">
+        <View className="min-w-0 flex-1">
+          <Button
+            fullWidth
+            tone={isQuiet ? "secondary" : "primary"}
+            icon={props.icon}
+            label={props.label}
+            disabled={disabled}
+            onPress={props.onPress}
+          />
+        </View>
+        {more.length > 0 ? (
+          <Menu
+            actions={more.map(({ label, description }) => ({
+              id: label,
+              title: label,
+              ...(description && description !== label ? { subtitle: description } : {}),
+            }))}
+            onPressAction={({ nativeEvent }) =>
+              more.find(({ label }) => label === nativeEvent.event)?.onPress()
+            }
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Other ways`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              className={cn(
+                "h-[44px] w-[44px] items-center justify-center rounded-full active:opacity-70 android:h-[48px] android:w-[48px]",
+                disabled ? "bg-subtle-strong opacity-50" : isQuiet ? "bg-secondary" : "bg-primary",
+              )}
+            >
+              <SymbolView
+                name="chevron.down"
+                size={15}
+                weight="semibold"
+                tintColorClassName={
+                  disabled
+                    ? "accent-foreground-muted"
+                    : isQuiet
+                      ? "accent-secondary-foreground"
+                      : "accent-primary-foreground"
+                }
+              />
+            </Pressable>
+          </Menu>
+        ) : null}
+      </View>
+      <InboxItemActionHint lead={lead} />
+    </View>
+  );
+}
