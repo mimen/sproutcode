@@ -1,4 +1,4 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import type { PendingUserInput } from "../../session-logic";
 import { useInboxBots } from "../../state/forkInbox";
 import { InboxTalk } from "../inbox/InboxTalk";
@@ -7,7 +7,7 @@ import type { ForkQuestions } from "./useForkQuestions";
 interface Props {
   readonly questions: Pick<ForkQuestions, "answers" | "onEditReply">;
   readonly request: PendingUserInput;
-  readonly item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
+  readonly item: ForkInboxTalkItem;
 }
 
 /** The user's words about a request and what came of them, as the Inbox shows them. */

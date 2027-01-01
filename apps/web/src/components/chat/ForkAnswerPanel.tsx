@@ -9,6 +9,7 @@ import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { InboxNews } from "../inbox/InboxTalk";
 import { Button } from "../ui/button";
@@ -19,14 +20,20 @@ import { useForkInputColor } from "./forkInputColor";
 import { ForkPriorDrafts } from "./ForkPriorDrafts";
 import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestActions } from "./ForkRequestRow";
+import { ForkShownFrom } from "./ForkShownFrom";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
 
 /** The request the composer has open, on top of it: all there is to it, and the way around. */
-export function ForkAnswerPanel({ questions }: { questions: Questions }) {
-  const { current, request, isBlocked } = questions;
+export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
+  const { current, request, isBlocked } = here;
+  const { ownerOf, isShown, itemOf } = here.answers;
+  // What another thread wrote names files of its own checkout.
+  const other = request && isShown(request.requestId) ? ownerOf(request.requestId) : null;
+  const cwd = useThreadCwd(other);
+  const questions = other ? { ...here, cwd } : here;
   const undo = <ForkAnswerUndo />;
   // One that closed elsewhere stays while the composer holds words for it.
   if (isBlocked || (!current && !request)) return <Bar>{undo}</Bar>;
@@ -36,7 +43,9 @@ export function ForkAnswerPanel({ questions }: { questions: Questions }) {
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer ? (
+          {request && current?.onComposer && itemOf(request).type === "comma_draft" ? (
+            <ForkDraftReply questions={questions} request={request} />
+          ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
               questions={questions}
@@ -69,6 +78,11 @@ function Header({ questions }: { questions: Questions }) {
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
   const topic = current?.topic || question?.header || kinds(category).one;
+  const owner = current?.entry.answeredIn
+    ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
+    : request && questions.answers.isShown(request.requestId)
+      ? questions.answers.ownerOf(request.requestId)
+      : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
   const heading = (
     <>
@@ -94,6 +108,7 @@ function Header({ questions }: { questions: Questions }) {
           heading
         )}
       </h3>
+      {owner && <ForkShownFrom threadRef={owner} />}
       {isShelved && (
         <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
           {question?.question ?? current?.entry.title}
@@ -195,9 +210,22 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
+/** A draft of another thread. Its card with the buttons is in the chat, and words go to its agent. */
+function ForkDraftReply(props: { questions: Questions; request: PendingUserInput }) {
+  const gt = useGT();
+  return (
+    <div className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-4 pb-2 text-sm">
+      <ForkRequestExchange {...props} item={props.questions.answers.itemOf(props.request)} />
+      <p className="text-xs text-muted-foreground">
+        {gt`Send it from its card in the chat, or say here what to change.`}
+      </p>
+    </div>
+  );
+}
+
 /** What was said about the question, what it is about, and the pull request it would ship. */
 function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  const threadRef = questions.threadRef!;
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
   const context = request.questions[0]!.forkContext;
   return (
@@ -212,7 +240,9 @@ function About({ questions, request }: { questions: Questions; request: PendingU
           className="text-sm text-foreground/85 tabular-nums"
         />
       )}
-      <ForkPullRequestCard threadRef={threadRef} item={item} />
+      {item.type === "user_input_request" && (
+        <ForkPullRequestCard threadRef={threadRef} item={item} />
+      )}
     </div>
   );
 }

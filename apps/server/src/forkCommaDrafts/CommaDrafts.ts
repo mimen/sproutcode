@@ -41,7 +41,12 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 
-import { isUnread, readTalkRun, settlingWords } from "../orchestration-v2/ForkInboxTalk.ts";
+import {
+  answeredIn,
+  isUnread,
+  readTalkRun,
+  settlingWords,
+} from "../orchestration-v2/ForkInboxTalk.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { forkParked, withoutParentSpan } from "../serverActivation.ts";
@@ -1179,11 +1184,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     return yield* acting.withPermit(
       Effect.gen(function* () {
         const cards = yield* loadCards(input.threadId);
-        const item = cards.find((candidate) => candidate.id === input.turnItemId);
-        const target = item === undefined ? undefined : targetOf(item);
-        if (item === undefined || target === undefined) {
+        const card = cards.find((candidate) => candidate.id === input.turnItemId);
+        const target = card === undefined ? undefined : targetOf(card);
+        if (card === undefined || target === undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_found" });
         }
+        const item = { ...card, ...answeredIn(card.threadId, input.forkAnsweredIn) };
         const { action, expected } = input;
         // A restore reuses the turn item. Recheck the displayed draft under the action lock.
         if (expected?.draftId !== item.draftId || expected.draftUpdatedAt !== item.draftUpdatedAt) {
@@ -1414,6 +1420,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.refusedAt === undefined ? {} : { refusedAt: item.refusedAt }),
     ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
     ...(item.goAhead === undefined ? {} : { goAhead: item.goAhead }),
+    ...(item.forkAnsweredIn === undefined ? {} : { forkAnsweredIn: item.forkAnsweredIn }),
   };
 }
 

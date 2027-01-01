@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 import { ChatComposer } from "./ChatComposer";
 import { ForkAnswerPanel } from "./ForkAnswerPanel";
 import { ForkRequestsButton } from "./ForkRequestsButton";
+import { useForkThreadName } from "./ForkShownFrom";
 import type { useForkQuestions } from "./useForkQuestions";
 
 const NO_APPROVALS: ComponentProps<typeof ChatComposer>["pendingApprovals"] = [];
@@ -23,7 +24,10 @@ export function ForkChatComposer({
   readonly isServerThread: boolean;
 }) {
   const gt = useGT();
-  const { attached, conflict, guard } = forkQuestions;
+  const { attached, conflict, guard, answers } = forkQuestions;
+  const other =
+    attached && answers.isShown(attached.requestId) ? answers.ownerOf(attached.requestId) : null;
+  const thread = useForkThreadName(other);
   return (
     // Its own box would take the composer out of the layout around it.
     <div
@@ -42,7 +46,7 @@ export function ForkChatComposer({
         // One that waits for the user to finish typing a reply has not come up yet.
         pendingApprovals={attached ? NO_APPROVALS : props.pendingApprovals}
         forkReply={attached ? (conflict ? "held" : "open") : null}
-        forkReplyPlaceholder={gt`Reply to the agent`}
+        forkReplyPlaceholder={other ? gt`Reply to ${{ thread }}` : gt`Reply to the agent`}
         forkReplyBar={
           isServerThread && (
             <ForkAnswerPanel

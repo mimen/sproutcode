@@ -19,7 +19,9 @@ const placeEntries = createForkRequestPlaces<TimelineEntry>({
         ? entry.message.runId
         : undefined,
   moved: (row, createdAt, runId) => {
-    const { attempt: _attempt, ...rest } = row as WorkEntry;
+    // A draft of another thread is a card where it was shown, and stays there.
+    if (row.kind !== "work") return row;
+    const { attempt: _attempt, ...rest } = row;
     return { ...rest, createdAt, entry: { ...rest.entry, createdAt, runId: runId as RunId } };
   },
   marker: (row, createdAt) => {
@@ -35,7 +37,7 @@ const placeEntries = createForkRequestPlaces<TimelineEntry>({
 
 const localByRead = new WeakMap<ForkReadItem, ForkReportedRow<TimelineEntry>>();
 
-/** A bot's reported item, which only this device draws until it is answered. */
+/** One that only this device draws: what a bot reported, or a request of another thread. */
 function reportedRow(read: ForkReadItem, createdAt: string): ForkReportedRow<TimelineEntry> {
   const known = localByRead.get(read);
   if (known) return known;
@@ -47,19 +49,22 @@ function reportedRow(read: ForkReadItem, createdAt: string): ForkReportedRow<Tim
     sourceItemId: item.id,
     item,
   };
-  const row: WorkEntry = {
-    id: item.id,
-    kind: "work",
-    createdAt,
-    entry: {
-      id: item.id,
-      createdAt,
-      tone: "info",
-      label: item.questions[0]?.question ?? "",
-      projectedItem,
-    },
-  };
-  const reported = { requestId: item.requestId, row };
+  const row: TimelineEntry =
+    item.type === "comma_draft"
+      ? { id: item.id, kind: "event", createdAt, projectedItem }
+      : {
+          id: item.id,
+          kind: "work",
+          createdAt,
+          entry: {
+            id: item.id,
+            createdAt,
+            tone: "info",
+            label: item.questions[0]?.question ?? "",
+            projectedItem,
+          },
+        };
+  const reported = { requestId: read.request.requestId, row };
   localByRead.set(read, reported);
   return reported;
 }

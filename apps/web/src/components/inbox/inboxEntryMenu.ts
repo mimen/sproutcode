@@ -11,6 +11,7 @@ export type InboxEntryMenuActionId =
   | `snooze:${string}`
   | "take-back"
   | "start-thread"
+  | "show-in"
   | "dismiss"
   | "open-thread"
   | "popout"
@@ -39,6 +40,7 @@ export interface InboxEntryMenuState {
     readonly snoozePresets: ReadonlyArray<SnoozePreset>;
     readonly canTakeBack: boolean;
     readonly canStartThread: boolean;
+    readonly canShowIn: boolean;
     readonly canDismiss: boolean;
   };
   readonly thread: {
@@ -113,6 +115,13 @@ export function buildInboxEntryMenuItems(
       triage.push({
         id: "start-thread",
         label: resolve(msg("Start thread")),
+        disabled: !canOperate,
+      });
+    }
+    if (item.canShowIn) {
+      triage.push({
+        id: "show-in",
+        label: resolve(msg("Bring into a thread…")),
         disabled: !canOperate,
       });
     }

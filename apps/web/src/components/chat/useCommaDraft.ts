@@ -5,7 +5,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { msg, useMessages } from "gt-react";
@@ -32,6 +32,10 @@ export interface CommaDraftProps {
   readonly item: CommaDraftItem;
   /** Takes the send, for a page that lets the user undo it and has its own snooze and dismiss. */
   readonly onSend?: ((action: ForkCommaDraftAction) => void) | undefined;
+  /** The other thread that shows it, where this card is. */
+  readonly answeredIn?: ThreadId | undefined;
+  /** Something was done to it, for a page that has to read it again. */
+  readonly onActed?: (() => void) | undefined;
   /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
 }
@@ -83,11 +87,13 @@ export function useCommaDraft(props: CommaDraftProps) {
         turnItemId: item.id,
         expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
         action,
+        ...(props.answeredIn ? { forkAnsweredIn: props.answeredIn } : {}),
       },
     }).finally(() => {
       inFlight.current = false;
       setBusy(false);
     });
+    props.onActed?.();
     if (result._tag === "Success") {
       if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
         const { edits, originals } = useCommaDraftEdits.getState();

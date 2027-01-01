@@ -102,8 +102,11 @@ export function ThreadLinkPicker({
   pending,
   isLinked,
   onSelect,
+  forkWithout, // fork: inbox
 }: {
   environmentId: EnvironmentId;
+  /** Left out of the list. */
+  forkWithout?: ThreadId; // fork: inbox
   pending: boolean;
   isLinked: (thread: EnvironmentThreadShell) => boolean;
   onSelect: (threadId: ThreadId) => void;
@@ -163,6 +166,7 @@ export function ThreadLinkPicker({
           </div>
         ) : (
           candidates.map((thread) => {
+            if (thread.id === forkWithout) return null; // fork: inbox
             const linked = isLinked(thread);
             const projectName = projectNameFor(thread);
             return (

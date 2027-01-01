@@ -185,7 +185,12 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   yield* onlyFromUser(command);
   const { threadId } = command;
   const item = yield* findTalkItem(threadId, send, store);
-  if (!item) return { events: [], text: command.text };
+  if (!item) {
+    // Words about another thread's request are for that thread, never for the one that shows it.
+    if (send.forkAnsweredIn === threadId)
+      return yield* Effect.fail("That request belongs to another thread.");
+    return { events: [], text: command.text };
+  }
   const now = yield* DateTime.now;
   if (send.undo) {
     if (!item.forkSettledAs || !item.forkTalk)
@@ -204,7 +209,9 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
       : undefined;
   const next = yield* askedTalk(command, send, talk, talkRevision(item), now, shown);
   return {
-    events: [updated({ ...item, forkTalk: next }, now)],
+    events: [
+      updated({ ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next }, now),
+    ],
     text: messageText(item, send, open),
   };
 });
@@ -262,6 +269,11 @@ export const isOpen = (item: TalkItem) =>
   item.type === "comma_draft"
     ? item.draftStatus === "open" && !item.forkSettledAs
     : item.status === "waiting";
+
+/** What an item keeps of where the user dealt with it. Dealt with at home, it says nothing. */
+export const answeredIn = (owner: ThreadId, where: ThreadId | undefined) => ({
+  forkAnsweredIn: where === owner ? undefined : where,
+});
 
 /** Puts back a settled item under its own id, with its exchange and its version. */
 const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (

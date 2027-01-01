@@ -42,6 +42,21 @@ export const ForkInboxSnooze = Schema.Struct({
 });
 export type ForkInboxSnooze = typeof ForkInboxSnooze.Type;
 
+/** A request of another thread: its request, or the turn item of its draft. */
+const ForkShownRef = Schema.Struct({ threadId: ThreadId, requestId: RuntimeRequestId });
+
+/**
+ * A request another thread asked that this one shows as well. Only where to find it: what it says is
+ * always read from its owner, and what is done to it goes there.
+ */
+export const ForkShownRequest = Schema.Struct({
+  ...ForkShownRef.fields,
+  /** Finds a bot's item after its wording changed. */
+  itemId: Schema.optional(ForkBotItemId),
+  at: IsoDateTime,
+});
+export type ForkShownRequest = typeof ForkShownRequest.Type;
+
 /** What else happens to an Inbox entry besides an answer. The server checks each against its state. */
 export const ForkInboxAct = Schema.Struct({
   type: Schema.Literal("fork.inbox.act"),
@@ -108,6 +123,12 @@ export const ForkInboxAct = Schema.Struct({
       landedSha: ForkInboxLanding.fields.landedSha,
       changedFiles: ForkInboxLanding.fields.changedFiles,
     }),
+    /** Shows requests of other threads here as well, in this order. This thread may not act on them. */
+    Schema.Struct({
+      type: Schema.Literal("show"),
+      requests: Schema.Array(ForkShownRef).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+    }),
+    Schema.Struct({ type: Schema.Literal("unshow"), requestId: RuntimeRequestId }),
     /** Brings an item back from its bot once the run that had it is over. */
     Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),
   ]),

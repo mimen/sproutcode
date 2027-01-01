@@ -107,6 +107,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-shown",
+    does: "A thread can show another thread's open requests on its card, and the answer goes to the thread that asked.",
+    labels: ["inbox"],
+    paths: /ThreadLinkPicker/,
+    tests: [
+      "apps/server/stories/ForkInboxShown.story.ts",
+      `${web}/ChatView.forkShown.browser.test.tsx`,
+      `${runtime}/state/forkShownRequests.test.ts`,
+    ],
+  },
+  {
     id: "inbox-search",
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],

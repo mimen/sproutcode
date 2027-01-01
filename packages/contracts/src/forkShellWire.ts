@@ -11,4 +11,5 @@ export const FORK_SHELL_WIRE_POLICY = {
   ownerBotThreadId: "keep",
   coOwnerBotThreadIds: "keep",
   titleCheck: "keep",
+  forkShown: "keep",
 } as const;

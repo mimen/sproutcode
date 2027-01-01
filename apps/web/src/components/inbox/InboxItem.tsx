@@ -1,3 +1,4 @@
+import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
   forkInboxBotKey,
@@ -53,6 +54,7 @@ import {
   EllipsisIcon,
   FileTextIcon,
   MessageSquarePlusIcon,
+  MessageSquareShareIcon,
   Undo2Icon,
   XIcon,
 } from "lucide-react";
@@ -83,6 +85,7 @@ import { QuestionBody } from "../chat/ForkQuestionBody";
 import { WorkspaceBreadcrumbItem, WorkspaceBreadcrumbText } from "../WorkspaceBreadcrumb";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { pickForkShowingThread } from "./ForkShowInThread";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
@@ -469,6 +472,15 @@ function ItemActions(props: {
               >
                 <MessageSquarePlusIcon />
                 {gt`Start thread`}
+              </MenuItem>
+            )}
+            {canShowForkInboxEntry(props.entry) && (
+              <MenuItem
+                disabled={props.disabled}
+                onClick={() => pickForkShowingThread(props.entry)}
+              >
+                <MessageSquareShareIcon />
+                {gt`Bring into a thread…`}
               </MenuItem>
             )}
             {onDismiss && (

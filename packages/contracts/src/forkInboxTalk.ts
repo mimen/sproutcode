@@ -6,6 +6,7 @@ import {
   PositiveInt,
   RunId,
   RuntimeRequestId,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
@@ -73,6 +74,8 @@ export const ForkInboxTalkFields = {
   forkTalk: Schema.optional(ForkInboxTalk),
   /** How its bot understood the words that settled it, in one sentence. */
   forkSettledAs: Schema.optional(Schema.String),
+  /** The thread the user last dealt with it in, where that is not its own. It has no say in it. */
+  forkAnsweredIn: Schema.optional(ThreadId),
 };
 
 /** Sent with the message it describes, so the item and the message change in one commit. */
@@ -90,6 +93,7 @@ export const ForkInboxTalkSend = Schema.Struct({
   draft: Schema.optional(ForkInboxShownDraft),
   /** The times as the user has changed them on the calendar, which its bot has not seen. */
   times: Schema.optional(Schema.Array(ForkTimeWindow)),
+  forkAnsweredIn: ForkInboxTalkFields.forkAnsweredIn,
   /** Takes back a settlement the bot read out of the user's words. */
   undo: Schema.optional(Schema.Literal(true)),
 });

@@ -5,9 +5,12 @@ import { create } from "zustand";
 import type { PendingUserInput } from "../../session-logic";
 import { inboxThreadRef, readForkInboxItem } from "../../state/forkInbox";
 
-/** Fork: a bot's reported items that were read for its thread, which has never shown them. */
+/**
+ * Fork: what only this device draws in a thread: a bot's reported items that were read for it, and
+ * the requests of other threads it shows.
+ */
 export interface ForkReadItem {
-  readonly item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
+  readonly item: Extract<OrchestrationV2TurnItem, { type: "user_input_request" | "comma_draft" }>;
   readonly request: PendingUserInput;
   /** When the user opened it here, which puts it in the chat. Null while it is only read ahead. */
   readonly openedAt: string | null;
@@ -21,7 +24,7 @@ export const useForkReadItems = create<Readonly<Record<string, readonly ForkRead
 
 /** Still only in its bot's report, where the thread has no request for it. */
 export const isReportedQuestion = (entry: ForkInboxEntry) =>
-  entry.reported === true && entry.type === "question";
+  entry.reported === true && entry.type === "question" && !entry.answeredIn;
 
 const changeItems = (
   entry: ForkInboxEntry,
@@ -35,7 +38,8 @@ const changeItems = (
 export async function readReportedItem(entry: ForkInboxEntry): Promise<boolean> {
   const thread = scopedThreadKey(inboxThreadRef(entry));
   const isRead = () =>
-    useForkReadItems.getState()[thread]?.some(({ item }) => item.requestId === entry.key) === true;
+    useForkReadItems.getState()[thread]?.some(({ request }) => request.requestId === entry.key) ===
+    true;
   if (isRead()) return true;
   const item = (await readForkInboxItem(entry))?.item;
   if (isRead()) return true;
@@ -58,9 +62,11 @@ export async function readReportedItem(entry: ForkInboxEntry): Promise<boolean> 
 /** Puts one that was read in the chat, at the bottom. */
 export const drawReportedItem = (entry: ForkInboxEntry) =>
   changeItems(entry, (items) =>
-    items.some(({ item, openedAt }) => item.requestId === entry.key && openedAt === null)
+    items.some(({ request, openedAt }) => request.requestId === entry.key && openedAt === null)
       ? items.map((one) =>
-          one.item.requestId === entry.key ? { ...one, openedAt: new Date().toISOString() } : one,
+          one.request.requestId === entry.key
+            ? { ...one, openedAt: new Date().toISOString() }
+            : one,
         )
       : items,
   );

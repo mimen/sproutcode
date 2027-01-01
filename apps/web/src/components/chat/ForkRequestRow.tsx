@@ -4,7 +4,14 @@ import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
-import { BanIcon, CircleCheckIcon, CircleMinusIcon, CopyIcon, EllipsisIcon } from "lucide-react";
+import {
+  BanIcon,
+  CircleCheckIcon,
+  CircleMinusIcon,
+  CopyIcon,
+  EllipsisIcon,
+  UnlinkIcon,
+} from "lucide-react";
 import { use, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
@@ -24,6 +31,7 @@ import { useForkInputColor } from "./forkInputColor";
 import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
+import { ForkShownFrom } from "./ForkShownFrom";
 import { ForkUnsentReply } from "./ForkPriorDrafts";
 import { QuestionBody } from "./ForkQuestionBody";
 import { TimelineRowCtx } from "./timelineRowContext";
@@ -46,6 +54,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   if (questions && request && !left && !wakes)
     return <OpenCard item={item} request={request} questions={questions} />;
   if (!record) return null;
+  const sentTo = (questions && shownFrom(questions, item.requestId)) ?? undefined;
 
   const isOpen = item.status === "waiting" && !left;
   const isClosed = left === "dismiss" || item.status === "cancelled";
@@ -75,10 +84,11 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
       status={status}
       outcome={forkAnswerOutcome(question, answer) || status}
       question={question}
+      sentTo={sentTo}
       whenOpen={
         threadRef && (
           <ForkPullRequestCard
-            threadRef={threadRef}
+            threadRef={sentTo ?? threadRef}
             item={item}
             onToggle={() => onToggleWorkEntry(item.id)}
           />
@@ -116,7 +126,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
           <div className="flex shrink-0 items-center gap-2 pt-1.5 text-xs text-muted-foreground">
             <ForkQuestionSnooze
               environmentId={questions.threadRef.environmentId}
-              threadId={questions.threadRef.threadId}
+              threadId={item.threadId}
               request={request}
               wake={{ now: questions.now, until: wakes }}
             />
@@ -130,8 +140,15 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   );
 }
 
+/** The thread that asked, for a request this one only shows. */
+const shownFrom = ({ answers }: ForkQuestions, requestId: string) =>
+  answers.isShown(requestId) ? answers.ownerOf(requestId) : null;
+
 /** What was typed for a request that closed elsewhere. The composer shows what it still holds. */
-function UnsentReply(props: { item: QuestionItem; questions: ForkQuestions | null }) {
+export function UnsentReply(props: {
+  item: Pick<QuestionItem, "requestId">;
+  questions: ForkQuestions | null;
+}) {
   const { item, questions } = props;
   return (
     questions?.threadRef &&
@@ -162,6 +179,7 @@ function OpenCard({
   const listed = questions.items.find(({ key }) => key === item.requestId);
   const isActive = questions.current?.key === item.requestId;
   const disabled = !questions.canOperate || questions.answers.isLeaving(request);
+  const from = shownFrom(questions, item.requestId);
   return (
     <section
       data-fork-request={item.requestId}
@@ -189,8 +207,9 @@ function OpenCard({
             forkInboxLabel(request) ??
             question.question}
         </span>
+        {from && <ForkShownFrom threadRef={from} />}
       </h3>
-      <ForkRequestProse text={question.forkContext} />
+      <ForkRequestProse text={question.forkContext} from={from ?? undefined} />
       <div className="flex flex-col gap-2 pt-3 empty:hidden">
         <ForkRequestExchange questions={questions} request={request} item={item} />
       </div>
@@ -206,7 +225,7 @@ function OpenCard({
                 <ForkQuestionSnooze
                   size="sm"
                   environmentId={threadRef.environmentId}
-                  threadId={threadRef.threadId}
+                  threadId={item.threadId}
                   request={request}
                 />
               ),
@@ -268,7 +287,7 @@ function Answer(props: { question: QuestionItem["questions"][number]; answer: st
 
 /** What can be done with an open request besides answering it. */
 export function ForkRequestActions(props: {
-  questions: Pick<ForkQuestions, "threadRef" | "dismiss">;
+  questions: Pick<ForkQuestions, "threadRef" | "dismiss" | "answers">;
   request: PendingUserInput;
 }) {
   const gt = useGT();
@@ -280,9 +299,18 @@ export function ForkRequestActions(props: {
   const row = readForkInboxRow({ ...threadRef, key: request.requestId });
   // Its bot's report has it, where it is put off by the bot's own id for it.
   const reported = row && "createdAt" in row && isReportedQuestion(row) ? row : null;
+  const { answers } = questions;
+  const shown = answers.isShown(request.requestId) ? answers.entryOf(request) : null;
   return (
     <span className="-my-1 flex shrink-0 items-center">
-      {reported ? (
+      {shown ? (
+        <SnoozeMenu
+          compact
+          environmentId={shown.environmentId}
+          disabled={false}
+          snooze={(until) => void actions.snooze(shown, answers.itemOf(request), until)}
+        />
+      ) : reported ? (
         <SnoozeMenu
           compact
           environmentId={threadRef.environmentId}
@@ -315,6 +343,12 @@ export function ForkRequestActions(props: {
             <CopyIcon />
             {gt`Copy ID`}
           </MenuItem>
+          {shown && (
+            <MenuItem onClick={() => answers.remove(request)}>
+              <UnlinkIcon />
+              {gt`Remove from this thread`}
+            </MenuItem>
+          )}
           {request.dismissible && (
             <MenuItem onClick={() => questions.dismiss(request.requestId)}>
               <BanIcon />

@@ -185,6 +185,10 @@ export function snoozedQuestionUntil(
   return question?.forkRevision && until && Date.parse(until) > nowMs ? until : null;
 }
 
+/** Requests whose words outlive them here, among them a draft another thread is shown. */
+const isForkTalkKey = (requestId: string) =>
+  requestId.startsWith("fork:inbox:") || requestId.startsWith("comma-draft:");
+
 /** One question version this client holds an answer or files for. */
 export interface HeldReply {
   readonly requestId: RuntimeRequestId;
@@ -214,7 +218,7 @@ export function keepHeldReplies(
   ]) {
     const { requestId } = reply;
     if (pending.has(requestId) || kept.has(requestId)) continue;
-    if (attached?.requestId !== requestId && !requestId.startsWith("fork:inbox:")) continue;
+    if (attached?.requestId !== requestId && !isForkTalkKey(requestId)) continue;
     if (!input.sent(requestId) && input.holds(reply)) kept.add(requestId);
   }
   return {

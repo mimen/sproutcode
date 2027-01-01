@@ -107,7 +107,8 @@ it("places an answer by its press until the server has it, and does not move it 
 
 it("draws a bot's item where it was opened, until the thread has it", () => {
   const item = { id: "bot", threadId: "t", questions: [version(1, "Renew?", 4)] };
-  const read = { item, request: {}, openedAt: at(7) } as unknown as ForkReadItem;
+  const request = { requestId: "bot", questions: item.questions };
+  const read = { item, request, openedAt: at(7) } as unknown as ForkReadItem;
   const entries = chat(message("plain", 2, "one"));
   expect(ids(placeForkRequests(entries, [read]))).toEqual([
     "first",
@@ -118,6 +119,12 @@ it("draws a bot's item where it was opened, until the thread has it", () => {
     "fourth",
   ]);
   expect(placeForkRequests(entries, [{ ...read, openedAt: null }])).toBe(entries);
+  // One of another thread that was answered here is a line where that happened.
+  const closed = { ...item, status: "completed", completedAt: DateTime.makeUnsafe(at(3)) };
+  const over = { ...read, item: closed } as unknown as ForkReadItem;
+  expect(ids(placeForkRequests(entries, [over])).indexOf("bot")).toBeLessThan(
+    ids(placeForkRequests(entries, [read])).indexOf("bot"),
+  );
   const answered = [...entries, { ...entries[0]!, id: "bot" }];
   expect(placeForkRequests(answered, [read])).toBe(answered);
 });

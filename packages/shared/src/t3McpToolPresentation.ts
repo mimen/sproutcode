@@ -1,3 +1,5 @@
+import { forkToolDefinitions } from "./forkT3McpTools.ts"; // fork: inbox
+
 export type T3McpToolLogo = "t3-code";
 
 export interface T3McpToolPresentation {
@@ -384,12 +386,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "schedule-run",
   ),
   t3_queue: tool(["Manage", "Managing", "Managed", "queued messages"], "queue-edit"),
-  // fork: inbox
-  t3_ask_user: tool(["Ask", "Asking", "Asked", "the user"], "question-list"),
-  t3_list_requests: tool(["List", "Listing", "Listed", "open decisions"], "question-list"),
-  t3_update_request: tool(["Update", "Updating", "Updated", "a decision"], "question-read"),
-  // fork: bots
-  t3_bot_status: tool(["Report", "Reporting", "Reported", "bot status"], "thread-update"),
+  ...forkToolDefinitions(tool), // fork: inbox
   // fork: thread-project-move
   t3_thread_move_project: tool(
     ["Move", "Moving", "Moved", "a thread to another project"],

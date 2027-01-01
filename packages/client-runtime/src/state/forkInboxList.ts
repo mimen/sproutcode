@@ -13,7 +13,11 @@ import {
  * so no bot can place itself.
  */
 
-export type ForkInboxEntry = ForkInboxRow & { readonly environmentId: EnvironmentId };
+export type ForkInboxEntry = ForkInboxRow & {
+  readonly environmentId: EnvironmentId;
+  /** The other thread it is shown in, where the user deals with it. Never set in the Inbox. */
+  readonly answeredIn?: ThreadId | undefined;
+};
 export type ForkInboxUpdateEntry = ForkInboxUpdateRow & { readonly environmentId: EnvironmentId };
 export type ForkInboxHistoryEntry = ForkInboxHistoryRow & { readonly environmentId: EnvironmentId };
 

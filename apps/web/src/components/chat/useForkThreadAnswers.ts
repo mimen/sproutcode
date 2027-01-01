@@ -1,11 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import {
+  forkInboxExchange,
+  type ForkInboxTalkItem,
+} from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxEntryId,
   forkInboxTalkId,
   forkInboxVersionId,
+  type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkShown } from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   normalizeSelectedOptionValues,
@@ -31,11 +36,16 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { usePendingUserInputAnswers } from "../../questionAttachments";
 import type { PendingUserInput } from "../../session-logic";
 import { useThreadStructureValue } from "../../state/entities";
-import { readForkInboxRow, useForkInboxItem } from "../../state/forkInbox";
+import { readForkInboxRow, rereadForkInboxItem, useForkInboxItem } from "../../state/forkInbox";
 import { inboxSession } from "../inbox/inboxSession";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { readForkAnswerFiles } from "./forkAnswerFiles";
-import { requestHoldsText, useSentAnswers, writeReply } from "./forkQuestionDrafts";
+import {
+  moveReplyToMessage,
+  requestHoldsText,
+  useSentAnswers,
+  writeReply,
+} from "./forkQuestionDrafts";
 import type { ForkTaskClick } from "./forkThreadTask";
 
 const NO_DRAFTS: Record<string, PendingUserInputDraftAnswer> = {};
@@ -64,26 +74,48 @@ export function useForkThreadAnswers(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly loaded: boolean;
   readonly inline: readonly PendingUserInput[];
+  /** Requests of other threads. Their words wait here, and everything else names their thread. */
+  readonly shown: readonly ForkShown[];
   readonly attached: PendingUserInput | null;
   readonly savedModel: ModelSelection | undefined;
 }) {
-  const { threadRef, loaded, inline, attached } = input;
+  const { threadRef, loaded, inline, shown, attached } = input;
   const actions = useInboxActions();
   const session = useAtomValue(inboxSession.stateAtom);
   const accepted = useSentAnswers();
   const items = useThreadStructureValue(loaded ? threadRef : null, selectForkOpenQuestions);
 
-  const loadedItem = (requestId: RuntimeRequestId) =>
-    items.find((item) => item.requestId === requestId);
+  const shownOf = (requestId: string) =>
+    shown.find(({ request }) => request?.requestId === requestId);
+  /** The thread that asked. */
+  const ownerOf = (requestId: string): ScopedThreadRef | null => {
+    const other = threadRef && shownOf(requestId);
+    return other
+      ? { environmentId: threadRef.environmentId, threadId: other.ref.threadId }
+      : threadRef;
+  };
+  const entryFor = (request: PendingUserInput): ForkInboxEntry | null => {
+    const owner = ownerOf(request.requestId);
+    if (!owner || !threadRef) return null;
+    const other = shownOf(request.requestId);
+    if (!other) return entryOf(owner, request);
+    return other.item?.type === "comma_draft" && other.entry
+      ? other.entry
+      : { ...entryOf(owner, request), answeredIn: threadRef.threadId };
+  };
+  const loadedItem = (requestId: RuntimeRequestId): ForkInboxTalkItem | undefined =>
+    shownOf(requestId)?.item ?? items.find((item) => item.requestId === requestId);
   /** An old question can be open while the page of history it is on is not loaded. */
-  const itemOf = (request: PendingUserInput) =>
+  const itemOf = (request: PendingUserInput): ForkInboxTalkItem =>
     loadedItem(request.requestId) ?? forkThreadQuestionItem(threadRef!, request);
-  const versionOf = (request: PendingUserInput) =>
-    threadRef ? forkInboxVersionId(entryOf(threadRef, request)) : "";
+  const versionOf = (request: PendingUserInput) => {
+    const entry = entryFor(request);
+    return entry ? forkInboxVersionId(entry) : "";
+  };
   const talkIdOf = (request: PendingUserInput) =>
     threadRef &&
     forkInboxTalkId({
-      ...threadRef,
+      ...ownerOf(request.requestId)!,
       key: request.requestId,
       talk: loadedItem(request.requestId)?.forkTalk,
     });
@@ -99,7 +131,7 @@ export function useForkThreadAnswers(input: {
   const isGone = (requestId: string) => {
     if (!threadRef) return false;
     const { environmentId, threadId } = threadRef;
-    const id = `${forkInboxEntryId({ environmentId, threadId, key: requestId })}\n`;
+    const id = `${forkInboxEntryId({ ...ownerOf(requestId)!, key: requestId })}\n`;
     return (
       accepted[userInputDraftKey(environmentId, threadId, requestId as RuntimeRequestId)] ===
         true || [...session.closed].some((closed) => closed.startsWith(id))
@@ -108,7 +140,7 @@ export function useForkThreadAnswers(input: {
   const isWithAgent = (request: PendingUserInput) =>
     isForkQuestionWithAgent(loadedItem(request.requestId), talkIdOf(request), session.outgoing);
 
-  const entry = threadRef && attached && loaded ? entryOf(threadRef, attached) : null;
+  const entry = attached && loaded ? entryFor(attached) : null;
   // Only this read says whether the server is too old to take words that leave a question open.
   const detail = useForkInboxItem(entry).data;
   const answersWords = (request: PendingUserInput) =>
@@ -164,7 +196,7 @@ export function useForkThreadAnswers(input: {
       if (!threadRef || !question || !inline.some((one) => one.requestId === request.requestId))
         return false;
       if (isGone(request.requestId) || isWithAgent(request)) return true;
-      const subject = entryOf(threadRef, request);
+      const subject = entryFor(request)!;
       const draftKey = userInputDraftKey(
         threadRef.environmentId,
         threadRef.threadId,
@@ -180,7 +212,10 @@ export function useForkThreadAnswers(input: {
       const both = sendsChoice(question) && picked.length > 0;
       if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
       if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
-        const model = questionAnswerModel(request, input.savedModel, pick);
+        // The model picked here is for this thread, and another one goes on with its own.
+        const model = shownOf(request.requestId)
+          ? {}
+          : questionAnswerModel(request, input.savedModel, pick);
         actions.answer(
           subject,
           request.requestId,
@@ -218,10 +253,31 @@ export function useForkThreadAnswers(input: {
       const request = inline.find((one) => one.requestId === requestId);
       if (!threadRef || !request) return false;
       if (!isGone(requestId) && !isWithAgent(request))
-        actions.dismiss(entryOf(threadRef, request), itemOf(request));
+        actions.dismiss(entryFor(request)!, itemOf(request));
       return true;
     },
     versionOf,
-    entryOf: (request: PendingUserInput) => threadRef && entryOf(threadRef, request),
+    entryOf: entryFor,
+    ownerOf,
+    /** Whether another thread asked it. */
+    isShown: (requestId: string) => shownOf(requestId) !== undefined,
+    /** The id another thread's request was shown with. Its agent can have replaced a draft since. */
+    shownAs: (requestId: string) => shownOf(requestId)?.ref.requestId ?? null,
+    /** Reads one of another thread again, after something was done to it here. */
+    reread(requestId: string) {
+      const other = shownOf(requestId);
+      if (!threadRef || !other) return;
+      const { environmentId } = threadRef;
+      for (const key of new Set<string>([requestId, other.ref.requestId]))
+        rereadForkInboxItem({ environmentId, threadId: other.ref.threadId, key });
+    },
+    /** Takes one of another thread off this one. */
+    remove(request: PendingUserInput) {
+      const other = shownOf(request.requestId);
+      if (!threadRef || !other) return;
+      // Words typed for it have no other place to be found again.
+      if (requestHoldsText(threadRef, request)) moveReplyToMessage(threadRef, request.requestId);
+      void actions.hideFrom(threadRef, other.ref.requestId);
+    },
   };
 }

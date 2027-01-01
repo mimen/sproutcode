@@ -45,6 +45,11 @@ type Queries = Pick<
   "inboxList" | "inboxItem" | "inboxHistory" | "inboxBriefings"
 >;
 
+/** Items by their thread and their id. */
+type Named = readonly (readonly [ThreadId, string])[];
+const namedIn = ({ threadId, requests }: ForkInboxBriefingEntry): Named =>
+  (requests ?? []).map((id) => [threadId, id]);
+
 const WORK_POLL_MS = 4_000;
 /** As long as a page takes to turn, and then some. */
 const WARM_MS = 5_000;
@@ -175,17 +180,36 @@ export function createForkInboxListAtoms(input: {
     });
   });
 
-  /** The reads of a report's questions, by the ids it names them with. */
-  const briefingItemsAtom = Atom.family((key: string) => {
-    const [environmentId, threadId, ids] = JSON.parse(key) as [
-      EnvironmentId,
-      ThreadId,
-      readonly string[],
-    ];
+  /** The reads of several items at once, each by its thread and its id. */
+  const itemsAtom = Atom.family((named: string) => {
+    const [environmentId, items] = JSON.parse(named) as [EnvironmentId, Named];
     return Atom.make((get) =>
-      ids.map((id) => get(queries.inboxItem({ environmentId, input: { threadId, key: id } }))),
+      items.map(([threadId, key]) =>
+        get(queries.inboxItem({ environmentId, input: { threadId, key } })),
+      ),
     );
   });
+  const namedItemsAtom = (environmentId: EnvironmentId | null, items: Named) =>
+    itemsAtom(JSON.stringify([environmentId, items]));
+  /** Reads them now, every few seconds while an agent `has` one, and once more when that is over. */
+  const watchItems = (
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+    items: Named,
+    has: boolean,
+  ): (() => void) => {
+    const read = () => {
+      for (const [threadId, key] of items)
+        registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key } }));
+    };
+    read();
+    if (!has) return () => undefined;
+    const timer = setInterval(read, WORK_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      read();
+    };
+  };
 
   const settled = <A, E>(
     registry: AtomRegistry.AtomRegistry,
@@ -207,9 +231,9 @@ export function createForkInboxListAtoms(input: {
       readonly threadId: ThreadId;
     }) => pastBriefingsAtom(JSON.stringify([bot.environmentId, bot.threadId])),
     briefingItemsAtom: (briefing: ForkInboxBriefingEntry) =>
-      briefingItemsAtom(
-        JSON.stringify([briefing.environmentId, briefing.threadId, briefing.requests ?? []]),
-      ),
+      namedItemsAtom(briefing.environmentId, namedIn(briefing)),
+    itemsAtom: namedItemsAtom,
+    watchItems,
     /** Reads the list again. Resolves false when it could not be read. */
     async refresh(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
       const list = listAtom(environmentId);
@@ -233,20 +257,10 @@ export function createForkInboxListAtoms(input: {
      */
     watchBriefing(
       registry: AtomRegistry.AtomRegistry,
-      { environmentId, threadId, requests }: ForkInboxBriefingEntry,
+      briefing: ForkInboxBriefingEntry,
       has: boolean,
     ): () => void {
-      const read = () => {
-        for (const id of requests ?? [])
-          registry.refresh(queries.inboxItem({ environmentId, input: { threadId, key: id } }));
-      };
-      read();
-      if (!has) return () => undefined;
-      const timer = setInterval(read, WORK_POLL_MS);
-      return () => {
-        clearInterval(timer);
-        read();
-      };
+      return watchItems(registry, briefing.environmentId, namedIn(briefing), has);
     },
     /** Reads an entry a finger is moving towards, so it is there when the page arrives. */
     warmItem(registry: AtomRegistry.AtomRegistry, entry: ForkInboxReadable): void {

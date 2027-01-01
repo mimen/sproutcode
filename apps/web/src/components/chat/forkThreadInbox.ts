@@ -1,4 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkShownEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextType } from "react";
 import { create } from "zustand";
@@ -33,18 +35,38 @@ export const setForkRequestsBoxShown = (threadRef: ScopedThreadRef, shown: boole
 export const useForkRequestsBoxShown = (threadRef: ScopedThreadRef) =>
   useShownBoxes((shown) => shown[scopedThreadKey(threadRef)] === true);
 
-/** The Inbox of one thread, without what was just answered here and the list still has. */
+/** The Inbox of one thread and what it shows of others, without what was just answered here. */
 export function useForkThreadInbox({
   threadRef,
+  shown,
   isOver,
 }: {
   readonly threadRef: ScopedThreadRef | null;
+  readonly shown: readonly (ForkShownEntry | null)[];
   readonly isOver: (key: string) => boolean;
 }) {
-  const { open, snoozed, nowMs } = useForkInbox();
+  const { open, snoozed, deprioritized, nowMs } = useForkInbox();
   const belongs = (entry: { environmentId: string; threadId: string; key: string }) =>
     entry.environmentId === threadRef?.environmentId &&
     entry.threadId === threadRef.threadId &&
     !isOver(entry.key);
-  return { open: open.filter(belongs), snoozed: snoozed.filter(belongs), nowMs };
+  /**
+   * Its own in the order of the Inbox, and the others in the order they were shown, also those of a
+   * bot the Inbox keeps out of the way.
+   */
+  const all = (entries: typeof open, aside: typeof open): typeof open => [
+    ...entries.filter(belongs),
+    ...shown.flatMap((entry) =>
+      entry &&
+      !isOver(entry.key) &&
+      [...entries, ...aside].some((one) => forkInboxEntryId(one) === forkInboxEntryId(entry))
+        ? [entry]
+        : [],
+    ),
+  ];
+  return {
+    open: all(open, deprioritized.open),
+    snoozed: all(snoozed, deprioritized.snoozed),
+    nowMs,
+  };
 }

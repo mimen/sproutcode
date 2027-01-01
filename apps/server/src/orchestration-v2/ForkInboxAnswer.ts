@@ -9,6 +9,7 @@ import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
 import { readLanding } from "./ForkInboxLanding.ts";
+import { answeredIn } from "./ForkInboxTalk.ts";
 
 type Respond = Extract<OrchestrationV2Command, { type: "runtime-request.respond" }>;
 
@@ -47,6 +48,7 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
     recorded: {
       // Only use the responder stamped at intake.
       ...(question?.forkRevision && command.createdBy ? { forkResolvedBy: command.createdBy } : {}),
+      ...(question?.forkRevision ? answeredIn(command.threadId, command.forkAnsweredIn) : {}),
       ...(landing ? { forkLanding: landing } : {}),
       ...(offer ? { forkOffered: offer.offered } : {}),
     },
