@@ -95,13 +95,11 @@ function OwnQuestion({
   const request = questions?.pending.find((entry) => entry.requestId === item.requestId);
   if (!questions?.ref) return children;
   const left = request && questions.leftAs(request);
-  if (left)
+  const lead = left && forkQuestionLead(item, left.answer, left.isAnswer);
+  if (lead)
     return (
-      <View className="px-0.5">
-        <ForkQuestionLead
-          {...forkQuestionLead(item, left.answer, left.isAnswer)!}
-          expanded={false}
-        />
+      <View accessible accessibilityLabel={lead.label} className="px-0.5">
+        <ForkQuestionLead {...lead} expanded={false} />
       </View>
     );
   if (!request)

@@ -2219,7 +2219,7 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {/* fork: inbox */}
-                    <ForkThreadInbox isShown={props.forkQuestions !== undefined} />
+                    <ForkThreadInbox questions={props.forkQuestions} />
                     <ReadAloudBar
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}

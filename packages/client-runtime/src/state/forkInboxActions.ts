@@ -164,6 +164,8 @@ export interface ForkInboxNotice {
   readonly description?: string;
   /** A thread the notice offers to open. */
   readonly thread?: ScopedThreadRef;
+  /** The entry it says something about, by its id. */
+  readonly about?: string;
 }
 
 type Run<Input, A = unknown> = (value: {
@@ -875,6 +877,7 @@ export function createForkInboxActions(
         type: "success",
         title: bot ? m(msg`With ${{ bot }}`) : m(msg("With the agent")),
         description: entry.title,
+        about: forkInboxEntryId(entry),
       });
     },
 

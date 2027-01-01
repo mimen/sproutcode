@@ -162,7 +162,7 @@ export function useForkQuestions(
   const ref = thread ? { environmentId: thread.environmentId, threadId: thread.id } : null;
   const shownRef = ref ?? { environmentId: "" as EnvironmentId, threadId: "" as ThreadId };
   const threadKey = ref ? scopedThreadKey(ref.environmentId, ref.threadId) : "";
-  const state = useAnswering(threadKey);
+  const stored = useAnswering(threadKey);
   const sent = useAtomValue(questionReplies.sentAtom);
   const session = useAtomValue(inboxSession.stateAtom);
   const typing = useAtomValue(questionReplies.typingAtom(threadKey));
@@ -261,6 +261,11 @@ export function useForkQuestions(
     };
   });
 
+  // What was just sent makes room in the same frame its line and Undo appear, not in the one after.
+  const state =
+    stored.key !== null && isDone(stored.key)
+      ? followAnswering(stored, { items, isDone, holdsWords: false })
+      : stored;
   const read = () => readAnswering(threadKey);
   const set = (next: ReturnType<typeof read>) => {
     if (ref) setAnswering(threadKey, next);
@@ -289,7 +294,7 @@ export function useForkQuestions(
   const itemsKey = JSON.stringify([
     threadKey,
     items.map(({ key, request, onComposer }) => [key, request?.questions[0]?.id, onComposer]),
-    state.key !== null && isDone(state.key),
+    stored.key !== null && isDone(stored.key),
   ]);
   const visited = useRef<string | null>(null);
   const weighed = useRef(new Set<string>());
@@ -339,10 +344,15 @@ export function useForkQuestions(
     set(openAnswering(read(), item));
     showPlace(item.key);
   };
-  /** The user put the open one away, so it does not open by itself again. */
+  /**
+   * The user put the card away, with all it can step to, so none of them opens by itself again. The
+   * next one would otherwise come up in its place as soon as they are back.
+   */
   const keepClosed = () => {
+    if (!ref) return;
     const { request } = read();
-    if (ref && request) closeQuestion(answeringId(ref, request));
+    for (const one of [request, ...awake])
+      if (one && !isAnsweredOnCard(one.questions[0]!)) closeQuestion(answeringId(ref, one));
   };
 
   /** The requests sheet is up. */
