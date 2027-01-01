@@ -14,7 +14,7 @@
 
 - **Web / desktop:**
 - **Mobile (`apps/mobile`):**
-- **Nitro (`apps/mobile-nitro`):**
+- **Nitro (`apps/mobile-nitro`):** on hold, see AGENTS.md
 - **Shared logic (`client-runtime`):**
 - **Agents (MCP tool):**
 
