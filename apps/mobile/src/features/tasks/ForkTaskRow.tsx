@@ -1,9 +1,8 @@
 import { type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import {
-  forkTaskDayLabel,
+  forkTaskDue,
   forkTaskEndedLabel,
   forkTaskMinutesLabel,
-  isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
@@ -28,15 +27,11 @@ export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
   hands: "hammer",
 };
 
-/** "Jan 22", or "Was due Jan 22" once that day is over. */
+/** A task's last day: how it reads, and whether that is today or past. */
 export function useForkTaskDue(nowMs: number) {
-  const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
-  return (day: string) => {
-    const date = forkTaskDayLabel(day, nowMs, locale);
-    const over = isForkTaskDayOver(day, nowMs);
-    return { over, date, label: over ? gt`Was due ${{ date }}` : date };
-  };
+  return (day: string) => forkTaskDue(day, nowMs, locale, m);
 }
 
 function Fact(props: { readonly icon: ReactNode; readonly children: string }) {
@@ -114,14 +109,7 @@ export function useForkTaskFacts({ task, bots, nowMs }: About) {
   const minutes = forkTaskMinutesLabel(task.minutes, m);
   const who = task.person ?? task.contact?.name;
   const where = who === undefined ? task.place?.name : undefined;
-  const label = [
-    task.title,
-    standing,
-    minutes,
-    who ?? where,
-    bot,
-    due && (due.over ? due.label : gt`Due ${{ date: due.date }}`),
-  ]
+  const label = [task.title, standing, minutes, who ?? where, bot, due?.spoken]
     .filter(Boolean)
     .join(", ");
   return { due, standing, bot, minutes, who, where, label };
@@ -180,11 +168,11 @@ export function ForkTaskSummary(props: About) {
                 name="hourglass"
                 size={12}
                 weight="medium"
-                tintColorClassName={due.over ? "accent-danger-foreground" : "accent-foreground"}
+                tintColorClassName={due.late ? "accent-danger-foreground" : "accent-foreground"}
               />
               <AppText
                 textRole="footnote"
-                className={cn("tabular-nums", due.over && "text-danger-foreground")}
+                className={cn("tabular-nums", due.late && "text-danger-foreground")}
               >
                 {due.label}
               </AppText>

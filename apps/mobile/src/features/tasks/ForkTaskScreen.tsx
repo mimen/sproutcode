@@ -320,12 +320,12 @@ function Facts(props: {
             <SymbolView
               name="hourglass"
               size={13}
-              tintColorClassName={by.over ? "accent-danger-foreground" : "accent-foreground"}
+              tintColorClassName={by.late ? "accent-danger-foreground" : "accent-foreground"}
             />
             <AppText
               textRole="footnote"
               accessibilityLabel={`${gt`Deadline`} ${by.label}`}
-              className={cn("tabular-nums", by.over && "text-danger-foreground")}
+              className={cn("tabular-nums", by.late && "text-danger-foreground")}
             >
               {by.label}
             </AppText>

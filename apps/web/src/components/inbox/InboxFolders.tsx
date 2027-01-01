@@ -10,7 +10,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { useGT, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
@@ -85,20 +85,27 @@ export function SidebarToday({ count }: { count: number }) {
   ) : null;
 }
 
-/** Which folders are open, kept on this device. Going to a page opens its folder and folds no other. */
-export function useSidebarFolders(current: string | null) {
-  const [open, setOpen] = useLocalStorage("t3code:sidebar:folders", FIRST_OPEN, openSchema);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the saved folders follow the page, which links, the palette and the back button all change
-  useEffect(() => {
-    if (current !== null)
-      setOpen((folders) => (folders.includes(current) ? folders : [...folders, current]));
-  }, [current, setOpen]);
+/**
+ * Which folders are open. One opened with its arrow stays open on this device until it is folded. The
+ * folder of the page in front is open as well, and closes again once the user goes elsewhere.
+ */
+export function useSidebarFolders(current: {
+  readonly folder: string | null;
+  /** Names the page. Folding its folder holds until another one is opened. */
+  readonly page: string;
+}) {
+  const { folder, page } = current;
+  const [kept, setKept] = useLocalStorage("t3code:sidebar:folders", FIRST_OPEN, openSchema);
+  const [foldedOn, setFoldedOn] = useState<string | null>(null);
+  if (foldedOn !== null && foldedOn !== page) setFoldedOn(null);
+  const isOpen = (id: string) => kept.includes(id) || (id === folder && foldedOn !== page);
   return {
-    isOpen: (id: string) => open.includes(id),
-    turn: (id: string) =>
-      setOpen((folders) =>
-        folders.includes(id) ? folders.filter((other) => other !== id) : [...folders, id],
-      ),
+    isOpen,
+    turn: (id: string) => {
+      const opens = !isOpen(id);
+      if (id === folder) setFoldedOn(opens ? null : page);
+      setKept((folders) => [...folders.filter((other) => other !== id), ...(opens ? [id] : [])]);
+    },
   };
 }
 
