@@ -2,11 +2,29 @@
 import { useGT } from "gt-react-native";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View, type ViewInstance } from "react-native";
+import { withUniwind } from "uniwind";
 
 import { AppText } from "../../components/ui/AppText";
-import { cn } from "../../lib/cn";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
+import { themeColorWithAlpha } from "../../lib/mobileTheme";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+
+/** Set as a style, since the gradient classes draw nothing here on iOS. */
+const Fade = withUniwind(
+  function FadeView({ color }: { color?: string }) {
+    if (!color) return null;
+    return (
+      <View
+        pointerEvents="none"
+        className="absolute inset-x-0 bottom-0 h-7"
+        style={{
+          experimental_backgroundImage: `linear-gradient(to bottom, ${themeColorWithAlpha(color, 0)}, ${color})`,
+        }}
+      />
+    );
+  },
+  { color: { fromClassName: "colorClassName", styleProperty: "accentColor" } },
+);
 
 /** What an agent wrote, cut to some lines, with the rest one tap away when there is much more. */
 export function ForkFoldedText(props: {
@@ -34,8 +52,10 @@ export function ForkFoldedText(props: {
     const drawn = content.current?.getBoundingClientRect().height;
     if (drawn) setFull(drawn);
   }, []);
+  const controls = tall || props.trailing;
   return (
-    <View>
+    // The controls bring their own space below the text.
+    <View className={controls ? undefined : "pb-1.5"}>
       {/* Scroll, not hidden: it clips the box without squeezing the text inside it. */}
       <View style={folded || full === null ? { maxHeight: height, overflow: "scroll" } : undefined}>
         <View
@@ -46,17 +66,9 @@ export function ForkFoldedText(props: {
         >
           {props.children}
         </View>
-        {folded ? (
-          <View
-            pointerEvents="none"
-            className={cn(
-              "absolute inset-x-0 bottom-0 h-7 bg-linear-to-b",
-              props.tinted ? "from-subtle/0 to-subtle" : "from-screen/0 to-screen",
-            )}
-          />
-        ) : null}
+        {folded ? <Fade colorClassName={props.tinted ? "accent-subtle" : "accent-screen"} /> : null}
       </View>
-      {tall || props.trailing ? (
+      {controls ? (
         <View className="min-h-9 flex-row items-center justify-between">
           {tall ? (
             <Pressable

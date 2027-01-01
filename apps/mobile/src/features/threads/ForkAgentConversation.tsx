@@ -135,7 +135,7 @@ export function ForkAgentConversation({ route }: StaticScreenProps<Params>) {
           }}
           ListHeaderComponent={
             history.hasMoreHistory ? (
-              <View className="items-center pb-3">
+              <View className="self-center pb-3">
                 <Button
                   label={
                     history.loading ? gt`Loading earlier activity…` : gt`Load earlier activity`
@@ -227,7 +227,7 @@ function ConversationMessage(props: {
       <View
         className={cn("rounded-2xl border px-3.5 pb-1 pt-1", FORK_AGENT_BOX, sent && "bg-subtle")}
       >
-        <View className="min-h-9 flex-row items-center justify-between gap-3">
+        <View className="min-h-9 flex-row flex-wrap items-center justify-between gap-x-3">
           <AppText
             textRole="footnote"
             className={cn(
