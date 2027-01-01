@@ -1,6 +1,8 @@
 // fork: live-turn-guard -- keep user and automated turns running on a live Claude process across
 // global user MCP server, skill switch, or T3 bearer token changes while background or scheduled
 // work is active, and surface a one-time notice per settings change when user turns defer new tools.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- synchronous SHA-256 digest for query policy comparison
+import * as NodeCrypto from "node:crypto";
 
 export const FORK_DEFERRED_TOOL_SETTINGS_NOTICE =
   "New tool settings will load when background work finishes.";
@@ -96,4 +98,9 @@ export function takeForkDeferredToolNotice(session: object): string | undefined 
   const notice = pendingDeferredNotices.get(session);
   if (notice !== undefined) pendingDeferredNotices.delete(session);
   return notice;
+}
+
+/** Short digest of `botInstructions` so an idle warm Claude bot process refreshes when its charter or brief changes. */
+export function forkBotInstructionsDigest(botInstructions: string): string {
+  return NodeCrypto.createHash("sha256").update(botInstructions).digest("hex").slice(0, 16);
 }
