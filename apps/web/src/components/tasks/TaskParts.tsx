@@ -1,4 +1,8 @@
-import { type ForkTaskEntry, forkTaskKey } from "@t3tools/client-runtime/state/fork-tasks";
+import {
+  forkTaskDone,
+  type ForkTaskEntry,
+  forkTaskKey,
+} from "@t3tools/client-runtime/state/fork-tasks";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkTaskDayLabel,
@@ -6,10 +10,11 @@ import {
   isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CarFrontIcon,
+  CheckIcon,
   HammerIcon,
   HourglassIcon,
   LaptopIcon,
@@ -18,9 +23,12 @@ import {
   UserIcon,
 } from "lucide-react";
 
+import { useState } from "react";
+
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
+import { useForkTaskAct, useForkTaskDraft } from "../../state/forkTasks";
 import { InboxSource } from "../inbox/InboxSource";
 import { Spinner } from "../ui/spinner";
 
@@ -86,42 +94,95 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
   );
 }
 
+/** Checks a task off without opening it. What was written on it goes along. */
+function TaskCheck(props: {
+  task: ForkTaskEntry;
+  action: ReturnType<typeof useForkTaskAct>;
+  /** It is also the task on screen, which is over then. */
+  selected: boolean;
+}) {
+  const { task, action, selected } = props;
+  const navigate = useNavigate();
+  const gt = useGT();
+  const draft = useForkTaskDraft(task);
+  const [checked, setChecked] = useState(false);
+  const check = async () => {
+    setChecked(true);
+    if (!(await action.act(forkTaskDone(task, draft)))) return setChecked(false);
+    draft.clear();
+    if (selected) void navigate({ to: "/bots/tasks", search: {} });
+  };
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={gt`Mark done: ${{ title: task.title }}`}
+      disabled={action.disabled}
+      onClick={() => void check()}
+      className="group/check flex cursor-pointer items-start ps-3 pe-2.5 pt-2.75 outline-none disabled:cursor-default"
+    >
+      <span
+        className={cn(
+          "flex size-4.5 items-center justify-center rounded-full border group-focus-visible/check:ring-2 group-focus-visible/check:ring-ring group-focus-visible/check:ring-inset",
+          checked
+            ? "border-success-foreground bg-success-foreground text-background"
+            : "border-muted-foreground/60 text-transparent group-disabled/check:opacity-50 group-enabled/check:group-hover/check:border-success-foreground group-enabled/check:group-hover/check:text-success-foreground",
+        )}
+      >
+        <CheckIcon aria-hidden className="size-3" strokeWidth={3} />
+      </span>
+    </button>
+  );
+}
+
 export function TaskRow(props: { task: ForkTaskEntry; bots: Bots; selected?: boolean }) {
   const { task, bots, selected = false } = props;
   const m = useMessages();
+  const action = useForkTaskAct(task);
   return (
-    <Link
-      to="/bots/tasks"
-      search={{ task: forkTaskKey(task) }}
-      aria-current={selected || undefined}
+    <div
       className={cn(
-        "flex w-full flex-col gap-1 px-3 py-2.5 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "flex text-sm",
         selected ? "bg-primary/8 dark:bg-primary/20" : "hover:bg-accent/50",
       )}
     >
-      <span className="flex items-start gap-3">
-        <span
-          dir="auto"
-          className={cn(
-            "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
-            task.state === "preparing" && "text-muted-foreground",
-          )}
-        >
-          {task.title}
-        </span>
-        <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
-          {forkTaskMinutesLabel(task.minutes, m)}
-        </span>
-      </span>
-      <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">
-        <TaskWhere task={task} />
-        <span className="flex items-center gap-3">
-          <span className="min-w-0 flex-1">
-            <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+      <TaskCheck task={task} action={action} selected={selected} />
+      <Link
+        to="/bots/tasks"
+        search={{ task: forkTaskKey(task) }}
+        aria-current={selected || undefined}
+        className="flex min-w-0 flex-1 flex-col gap-1 py-2.5 pe-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="flex items-start gap-3">
+          <span
+            dir="auto"
+            className={cn(
+              "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
+              task.state === "preparing" && "text-muted-foreground",
+            )}
+          >
+            {task.title}
           </span>
-          {task.deadline && <TaskDeadline date={task.deadline.date} />}
+          <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
+            {forkTaskMinutesLabel(task.minutes, m)}
+          </span>
         </span>
-      </span>
-    </Link>
+        <span className="flex flex-col gap-1 text-xs leading-4.5 text-muted-foreground">
+          <TaskWhere task={task} />
+          <span className="flex items-center gap-3">
+            <span className="min-w-0 flex-1">
+              <InboxSource source={forkInboxBotKey(task)} bots={bots} />
+            </span>
+            {task.deadline && <TaskDeadline date={task.deadline.date} />}
+          </span>
+        </span>
+        {action.error && (
+          <span role="alert" className="text-xs text-destructive-foreground">
+            {action.error}
+          </span>
+        )}
+      </Link>
+    </div>
   );
 }

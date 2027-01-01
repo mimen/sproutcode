@@ -277,6 +277,17 @@ try {
     await until(() => heard("invoice-sender", "The receipt is not in the bag.") > 0, 30),
   );
 
+  await page.goto(`${origin}/bots/tasks`);
+  await see("Pick up the repaired lantern press");
+  await main.getByRole("checkbox", { name: /repaired lantern press/ }).hover();
+  await page.waitForTimeout(300);
+  await shot("tasks-check-hover");
+  await main.getByRole("checkbox", { name: /repaired lantern press/ }).click();
+  right(
+    "a task is checked off from the list, and its bot hears of it",
+    await until(() => heard("invoice-sender", "Pick up the repaired lantern press") > 1, 30),
+    heard("invoice-sender", "Pick up the repaired lantern press"),
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/bots/tasks`);
   await see("Ask Priya to hold the shop rent");

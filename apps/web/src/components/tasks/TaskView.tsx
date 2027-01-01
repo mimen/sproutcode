@@ -1,6 +1,6 @@
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkTaskAnswers, type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
+import { forkTaskDone, type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import {
   FORK_TASK_REASONS,
   forkTaskMinutesLabel,
@@ -258,7 +258,6 @@ function TaskFoot({
     onEnded();
   };
   const note = draft.note.trim() || undefined;
-  const answers = forkTaskAnswers(task, draft);
   return (
     <div className="shrink-0 border-t">
       <div className="mx-auto flex w-full max-w-[53rem] flex-col gap-3 px-4 py-3 sm:px-8">
@@ -339,13 +338,7 @@ function TaskFoot({
               <Button
                 variant="outline"
                 disabled={disabled}
-                onClick={() =>
-                  void end({
-                    type: "done",
-                    ...(answers.length ? { answers } : {}),
-                    ...(note ? { note } : {}),
-                  })
-                }
+                onClick={() => void end(forkTaskDone(task, draft))}
               >
                 <CheckIcon />
                 {gt({ context: "a task the user finished" })`Done`}

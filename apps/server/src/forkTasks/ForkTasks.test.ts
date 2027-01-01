@@ -117,7 +117,7 @@ it.effect("tells the bot what the user did, unless they undo it first", () => {
     yield* tasks.tellDue;
     assert.equal(sent.length, 1);
     assert.include(sent[0]!, "When does it arrive?\nJanuary 20");
-    assert.notInclude(sent[0]!, "What is the case number?");
+    assert.include(sent[0]!, "Not answered: What is the case number?");
     assert.include(sent[0]!, "Dana was kind");
 
     // Once it was told, taking it back is news too.

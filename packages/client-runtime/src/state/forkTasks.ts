@@ -1,5 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ForkTask, ForkTaskKind, ForkTasksSnapshot } from "@t3tools/contracts/forkTasks";
+import type {
+  ForkTask,
+  ForkTaskAction,
+  ForkTaskKind,
+  ForkTasksSnapshot,
+} from "@t3tools/contracts/forkTasks";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -199,6 +204,17 @@ const EMPTY_DRAFT: ForkTaskDraft = { answers: {}, note: "" };
 export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
   const given = questions.map((question) => answers[question]?.trim() ?? "");
   return given.some(Boolean) ? given : [];
+}
+
+/** Marks a task done with whatever was written on it, from its page or straight from the list. */
+export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
+  const answers = forkTaskAnswers(task, draft);
+  const note = draft.note.trim();
+  return {
+    type: "done",
+    ...(answers.length ? { answers } : {}),
+    ...(note ? { note } : {}),
+  } satisfies ForkTaskAction;
 }
 
 /** What the user typed on a task and did not send, kept while they look at something else. */
