@@ -10,3 +10,15 @@ Use `@` to suggest another model. A delegated agent can't exceed the parent's [p
 Expand the work duration or tap the mobile agent count. Open a delegated thread to send instructions or approve work. Provider-native agents are read-only here. Message their parent instead.
 
 Stopping the parent also stops delegated work. Finish or cancel it before archiving. Ask the parent to [watch PRs](./source-control.md#linked-pull-requests-and-watching).
+
+## Messages between agents
+
+Agents in different threads can write to each other. Each message is one line with the other agent's name. Open it in place, or choose the name to read the whole exchange as one chat. **Show in thread** goes back to that message, and `Esc` closes the exchange.
+
+On web and desktop, choose what a thread shows at the top of it. The choice appears once agents have written in the thread.
+
+- **Everything** shows all messages.
+- **Just me** shows your own exchange with the agent. What agents said in between becomes one line that you can open. This device remembers it for every thread.
+- **Agents** shows only what agents sent each other, for all of them or for one. It resets when you leave the thread.
+
+Questions, approvals and errors that need you stay visible in each of them.

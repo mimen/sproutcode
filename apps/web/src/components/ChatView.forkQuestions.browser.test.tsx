@@ -1,4 +1,5 @@
 import "./forkSidebarRows.testkit";
+import "./forkAgentMessages.testkit";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
