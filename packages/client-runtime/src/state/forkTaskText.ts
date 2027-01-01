@@ -91,6 +91,10 @@ export const forkTaskErrorLabel = (reason: ForkTaskError["reason"] | undefined, 
       return m(msg("This task is already open."));
     case "withdrawn":
       return m(msg("Its bot took this task back."));
+    case "empty":
+      return m(msg("Write something or add a file first."));
+    case "told":
+      return m(msg("It’s too late to undo. Its bot already has this."));
     default:
       return m(msg("That didn’t go through. Try again."));
   }

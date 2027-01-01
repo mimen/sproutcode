@@ -287,7 +287,7 @@ export function createForkTaskDrafts() {
     /** Forgets what an action sent. The rest stays, for an undo to find. */
     sent(drafts: Drafts, key: string, action: ForkTaskAction["type"]): Drafts {
       const draft = drafts.get(key);
-      if (!draft || action === "drop" || action === "undo") return drafts;
+      if (!draft || action === "drop" || action === "undo" || action === "snooze") return drafts;
       const next = new Map(drafts);
       if (action === "done") next.delete(key);
       else next.set(key, { ...draft, note: "" });

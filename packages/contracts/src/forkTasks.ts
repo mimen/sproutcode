@@ -114,6 +114,9 @@ export const ForkTaskContentFields = {
   questions: Schema.optional(list(line(300), 10)).annotate({
     description: "What the user should find out. Each gets an answer box.",
   }),
+  question: Schema.optional(line(120)).annotate({
+    description: 'What to ask them once they did it, such as "Did you get the declarations PDF?".',
+  }),
   outcomes: Schema.optional(list(ForkTaskOutcome, 4).check(Schema.isMinLength(2))).annotate({
     description:
       "How it can turn out, the likely one first, in the user's words. fields: what to fill in with that one. Leave out that you should do it or that they won't: both are always offered.",
@@ -150,6 +153,8 @@ export function forkTaskGap(task: ForkTaskContent): string | null {
   if (new Set(task.questions).size !== (task.questions?.length ?? 0))
     return "Two of the questions are the same.";
   const outcomes = task.outcomes ?? [];
+  if (outcomes.length > 0 && task.questions?.length)
+    return "Put each of the questions in fields, under the outcome that answers it.";
   if (new Set(outcomes.map(({ label }) => label.toLowerCase())).size !== outcomes.length)
     return "Two of the outcomes have the same label.";
   for (const { label, fields = [] } of outcomes) {
@@ -197,6 +202,8 @@ export const ForkTask = Schema.Struct({
   result: Schema.optional(ForkTaskResult),
   /** Set by the user only. Out of their way until then. */
   snoozedUntil: Schema.optional(IsoDateTime),
+  /** They wrote to its bot without finishing it. Gone once the bot gives it again. */
+  waitingSince: Schema.optional(IsoDateTime),
 });
 export type ForkTask = typeof ForkTask.Type;
 
@@ -226,7 +233,9 @@ export const ForkTaskAction = Schema.Union([
     note: Note,
     files: Files,
   }),
-  Schema.Struct({ type: Schema.Literal("drop"), note: Note }),
+  Schema.Struct({ type: Schema.Literal("drop"), note: Note, files: Files }),
+  /** Words or files for its bot. The task stays open and waits for the bot. */
+  Schema.Struct({ type: Schema.Literal("reply"), note: Note, files: Files }),
   /** Null brings it back now. */
   Schema.Struct({ type: Schema.Literal("snooze"), until: Schema.NullOr(IsoDateTime) }),
   Schema.Struct({ type: Schema.Literal("undo") }),
@@ -246,6 +255,8 @@ const MESSAGES = {
   closed: "This task is already closed.",
   open: "This task is still open.",
   withdrawn: "Its bot took this task back.",
+  empty: "Write something or add a file first.",
+  told: "Its bot already has this.",
   failed: "The task could not be saved.",
 } as const;
 

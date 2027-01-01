@@ -1,4 +1,5 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
 import {
   FORK_TASK_LONG_MINUTES,
@@ -21,6 +22,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -30,7 +32,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import * as ServerConfig from "../config.ts";
+import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { tellForkTaskThread } from "./forkTaskTell.ts";
@@ -60,6 +65,8 @@ interface Row {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly tellAt: string | null;
+  readonly snoozedUntil: string | null;
+  readonly waitingSince: string | null;
 }
 const read = (row: Row): ForkTask[] =>
   Option.match(decodeContent(row.content), {
@@ -77,6 +84,8 @@ const read = (row: Row): ForkTask[] =>
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
           ...(result ? { result } : {}),
+          ...(row.snoozedUntil ? { snoozedUntil: row.snoozedUntil } : {}),
+          ...(row.waitingSince ? { waitingSince: row.waitingSince } : {}),
         },
       ];
     },
@@ -85,19 +94,30 @@ const read = (row: Row): ForkTask[] =>
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const ENDED = { done: "done", "hand-back": "handed-back", drop: "dropped" } as const;
-function resultOf(
-  action: Exclude<ForkTaskAction, { readonly type: "undo" | "snooze" }>,
-  questions: number,
-): ForkTaskResult | undefined {
-  if (action.type === "drop") return undefined;
-  const note = action.note?.trim();
-  const answers = action.type === "done" ? (action.answers ?? []).slice(0, questions) : [];
-  const result = {
-    ...(answers.some((answer) => answer.trim()) ? { answers } : {}),
-    ...(note ? { note } : {}),
-    ...(action.type === "hand-back" && action.reason ? { reason: action.reason } : {}),
+type Said = Exclude<ForkTaskAction, { readonly type: "undo" | "snooze" }>;
+
+/** What they picked and filled in. Undefined when the task no longer has that outcome. */
+function pickedOf(action: Said, task: ForkTask): ForkTaskResult | undefined {
+  if (action.type !== "done") return {};
+  const { outcome: label, fields: given = {} } = action;
+  if (!task.outcomes) {
+    // Every app adds the one outcome itself, and its fields are the task's questions.
+    const answers = (task.questions ?? []).map(
+      (_, index) => action.answers?.[index] ?? given[`question-${index}`] ?? "",
+    );
+    return answers.some((answer) => answer.trim()) ? { answers } : {};
+  }
+  if (label === undefined) return {};
+  const outcome = task.outcomes.find((other) => other.label === label);
+  if (!outcome) return undefined;
+  const filled = (outcome.fields ?? []).flatMap(({ id }) => {
+    const value = given[id]?.trim();
+    return value ? [[id, value] as const] : [];
+  });
+  return {
+    outcome: label,
+    ...(filled.length ? { fields: Object.fromEntries(filled) } : {}),
   };
-  return Object.keys(result).length ? result : undefined;
 }
 
 /** The bot a tool call speaks for. */
@@ -158,12 +178,22 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
   const changes = yield* SubscriptionRef.make(0);
+  const uploads = yield* Effect.context<
+    ServerConfig.ServerConfig | FileSystem.FileSystem | DocumentText.DocumentText
+  >();
+  /** Uploads expire, so they become the thread's own before it is told of them. */
+  const claim = (threadId: ThreadId, attachments: readonly ChatAttachment[]) =>
+    AttachmentClaims.claimPendingAttachments({ threadId, attachments }).pipe(
+      Effect.map((claimed) => claimed.attachments),
+      Effect.provide(uploads),
+    );
   const changed = SubscriptionRef.update(changes, (count) => count + 1);
 
   const columns = sql.literal(
     `task_id AS "id", thread_id AS "threadId", bot_id AS "botId", state, version,
      content_json AS "content", result_json AS "result", created_at AS "createdAt",
-     updated_at AS "updatedAt", tell_at AS "tellAt"`,
+     updated_at AS "updatedAt", tell_at AS "tellAt", snoozed_until AS "snoozedUntil",
+     waiting_since AS "waitingSince"`,
   );
   const isOpen = sql`state IN ('preparing', 'ready')`;
   const find = (id: ForkTaskId) =>
@@ -182,6 +212,8 @@ const make = Effect.gen(function* () {
       readonly result?: ForkTaskResult | undefined;
       readonly byUser: boolean;
       readonly tellAt: string | null;
+      readonly snoozedUntil?: string | null | undefined;
+      readonly waitingSince?: string | null | undefined;
     },
   ) {
     const now = DateTime.formatIso(yield* DateTime.now);
@@ -194,7 +226,9 @@ const make = Effect.gen(function* () {
           ? yield* sql<Row>`
               UPDATE fork_tasks SET state = ${next.state}, version = ${version},
                 thread_id = ${next.giver.threadId}, content_json = ${content},
-                result_json = ${result}, updated_at = ${now}, tell_at = ${next.tellAt}
+                result_json = ${result}, updated_at = ${now}, tell_at = ${next.tellAt},
+                snoozed_until = ${next.snoozedUntil ?? null},
+                waiting_since = ${next.waitingSince ?? null}
               WHERE task_id = ${before.id} AND version = ${before.version}
               RETURNING ${columns}`
           : yield* sql<Row>`
@@ -286,6 +320,7 @@ const make = Effect.gen(function* () {
       content,
       byUser: false,
       tellAt: null,
+      snoozedUntil: before?.snoozedUntil,
     });
     if (!task) return yield* refuse("The task changed meanwhile. Read it again first.");
     return content.minutes > FORK_TASK_LONG_MINUTES
@@ -330,6 +365,54 @@ const make = Effect.gen(function* () {
       SELECT state FROM fork_task_history WHERE task_id = ${taskId} AND ${isOpen}
       ORDER BY version DESC LIMIT 1`.pipe(Effect.map(([last]) => last?.state ?? "ready"));
   const failed = new ForkTaskError({ reason: "failed" });
+  /** What an action makes of a task, and when its bot is to hear of it. */
+  const nextOf = Effect.fn("ForkTasks.next")(function* (
+    row: Row,
+    task: ForkTask,
+    action: ForkTaskAction,
+  ) {
+    const open = isForkTaskOpen(row.state);
+    const now = yield* DateTime.now;
+    const soon = DateTime.formatIso(DateTime.addDuration(now, TELL_AFTER));
+    /** Words on their way to the bot, which a second thought must not lose. */
+    const unsent = open && row.tellAt ? task.result : undefined;
+    if (action.type === "undo") {
+      if (unsent) return { state: row.state, tellAt: null, snoozedUntil: row.snoozedUntil };
+      if (open) return yield* new ForkTaskError({ reason: row.waitingSince ? "told" : "open" });
+      // Its thread never heard of what is taken back, so there is nothing to tell it.
+      return { state: yield* openStateOf(task.id), tellAt: row.tellAt ? null : soon };
+    }
+    if (!open) return yield* new ForkTaskError({ reason: "closed" });
+    if (action.type === "snooze")
+      return {
+        state: row.state,
+        tellAt: row.tellAt,
+        result: task.result,
+        waitingSince: row.waitingSince,
+        snoozedUntil: action.until,
+      };
+    const picked = pickedOf(action, task);
+    if (!picked) return yield* new ForkTaskError({ reason: "changed" });
+    const note = [unsent?.note, action.note?.trim()].filter(Boolean).join("\n\n");
+    const files = yield* claim(task.threadId, [...(unsent?.files ?? []), ...(action.files ?? [])]);
+    if (action.type === "reply" && !note && files.length === 0)
+      return yield* new ForkTaskError({ reason: "empty" });
+    const result = {
+      ...picked,
+      ...(note ? { note } : {}),
+      ...(files.length ? { files } : {}),
+      ...(action.type === "hand-back" && action.reason ? { reason: action.reason } : {}),
+    };
+    const said = Object.keys(result).length ? result : undefined;
+    return action.type === "reply"
+      ? {
+          state: row.state,
+          tellAt: soon,
+          result: said,
+          waitingSince: DateTime.formatIso(now),
+        }
+      : { state: ENDED[action.type], tellAt: soon, result: said };
+  });
   const act: ForkTasks["Service"]["act"] = Effect.fn("ForkTasks.act")(
     function* ({ taskId, version, action }) {
       const found = yield* find(taskId);
@@ -337,21 +420,7 @@ const make = Effect.gen(function* () {
       const { row, task } = found;
       if (row.state === "withdrawn") return yield* new ForkTaskError({ reason: "withdrawn" });
       if (row.version !== version) return yield* new ForkTaskError({ reason: "changed" });
-      // In the contract for the apps to build on. The server takes it with the rest of outcomes.
-      if (action.type === "snooze") return yield* failed;
-      const open = isForkTaskOpen(row.state);
-      const soon = DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, TELL_AFTER));
-      if (open === (action.type === "undo"))
-        return yield* new ForkTaskError({ reason: open ? "open" : "closed" });
-      const next =
-        action.type === "undo"
-          ? // Its thread never heard of what is taken back, so there is nothing to tell it.
-            { state: yield* openStateOf(taskId), tellAt: row.tellAt ? null : soon }
-          : {
-              state: ENDED[action.type],
-              tellAt: soon,
-              result: resultOf(action, task.questions?.length ?? 0),
-            };
+      const next = yield* nextOf(row, task, action);
       const saved = yield* save(task, {
         id: taskId,
         giver: task,
@@ -400,6 +469,7 @@ const make = Effect.gen(function* () {
       task.threadId,
       `fork-task:${task.id}:${task.version}`,
       forkTaskMessage(task),
+      task.result?.files,
     );
   const tellDue = Effect.fn("ForkTasks.tellDue")(
     function* () {
@@ -424,7 +494,9 @@ const make = Effect.gen(function* () {
           ? null
           : DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, TELL_AGAIN_AFTER));
         yield* sql`
-        UPDATE fork_tasks SET tell_at = ${again}
+        UPDATE fork_tasks SET tell_at = ${again},
+          -- Words about an open task belong to the thread once it has them.
+          result_json = CASE WHEN ${again} IS NULL AND ${isOpen} THEN NULL ELSE result_json END
         WHERE task_id = ${row.id} AND version = ${row.version}`;
       }
       const [left] = yield* sql<{ readonly at: string | null }>`
