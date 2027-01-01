@@ -20,7 +20,7 @@ import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /** The least a tile can be tall and still name its time. */
-const TILE = 15;
+export const TILE = 15;
 const BLUE =
   "[--edge:var(--primary)] [--rail:color-mix(in_srgb,var(--primary)_10%,var(--card))] [--tile:color-mix(in_srgb,var(--primary)_19%,var(--card))] [--ink:color-mix(in_srgb,var(--primary)_88%,black)] dark:[--edge:var(--info-foreground)] dark:[--rail:color-mix(in_srgb,var(--info-foreground)_18%,var(--card))] dark:[--tile:color-mix(in_srgb,var(--info-foreground)_36%,var(--card))] dark:[--ink:color-mix(in_srgb,var(--info-foreground)_15%,white)]";
 const OVER = "[--edge:var(--warning)] dark:[--edge:var(--warning)]";
@@ -185,5 +185,28 @@ export function InboxCalendarGone(props: {
     >
       {forkWindowRange(window, words)}
     </div>
+  );
+}
+
+/** A start the user can choose, behind the events. The day under it takes the press. */
+export function InboxCalendarFree(props: {
+  window: ForkTimeWindow;
+  hour: number;
+  words: ForkCalendarWords;
+}) {
+  const { window, hour, words } = props;
+  const [from, to] = [forkWallMinutes(window.start), forkWallMinutes(window.end)];
+  return (
+    <span
+      data-calendar-free
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute start-0.5 end-2 flex items-center overflow-hidden rounded-md bg-(--tile) px-1.5 text-2xs leading-none font-medium tracking-tight whitespace-nowrap text-(color:--ink) tabular-nums",
+        BLUE,
+      )}
+      style={{ top: (from / 60) * hour + 1, height: ((to - from) / 60) * hour - 2 }}
+    >
+      {forkTimeLabel(from, words)}
+    </span>
   );
 }

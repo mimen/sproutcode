@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkTaskBlock } from "@t3tools/contracts/forkTaskPlan";
 import type {
   ForkTask,
   ForkTaskAction,
@@ -180,13 +181,52 @@ const byEase = (a: ForkTaskEntry, b: ForkTaskEntry) =>
   a.createdAt.localeCompare(b.createdAt) ||
   a.id.localeCompare(b.id);
 
+/** How a block stands now. `passed`: its time went by and something in it is still open. */
+export type ForkTaskGroupStatus = "passed" | "failed" | "booking" | "scheduled" | "suggested";
+export interface ForkTaskGroup {
+  readonly key: string;
+  readonly status: ForkTaskGroupStatus;
+  readonly block: ForkTaskBlock & { readonly environmentId: EnvironmentId };
+  /** Those still open, in the order to do them. Never empty. */
+  readonly tasks: readonly ForkTaskEntry[];
+}
+export interface ForkTaskColumn {
+  readonly kind: string;
+  readonly groups: readonly ForkTaskGroup[];
+  readonly tasks: readonly ForkTaskEntry[];
+  /** How many here match the filters, in a group or not. */
+  readonly count: number;
+}
+
 /** The columns of the page: every kind, also when it is empty, then any this app does not know. */
-export function arrangeForkTasks(tasks: readonly ForkTaskEntry[]) {
-  const kinds = new Set<string>([...FORK_TASK_KINDS, ...tasks.map(({ kind }) => kind).sort()]);
-  return Array.from(kinds, (kind) => ({
-    kind,
-    tasks: tasks.filter((task) => task.kind === kind).sort(byEase),
-  }));
+export function arrangeForkTasks(
+  tasks: readonly ForkTaskEntry[],
+  /** Tasks with a time, which stay together in the column of the first one. */
+  groups: readonly ForkTaskGroup[] = [],
+): readonly ForkTaskColumn[] {
+  const matching = new Set(tasks.map(forkTaskKey));
+  const placed = new Set(groups.flatMap((group) => group.tasks.map(forkTaskKey)));
+  const shown = groups.filter((group) =>
+    group.tasks.some((task) => matching.has(forkTaskKey(task))),
+  );
+  const kindOf = (group: ForkTaskGroup) => group.tasks[0]!.kind;
+  const kinds = new Set<string>([
+    ...FORK_TASK_KINDS,
+    ...[...tasks.map(({ kind }) => kind), ...shown.map(kindOf)].sort(),
+  ]);
+  return Array.from(kinds, (kind) => {
+    const mine = shown.filter((group) => kindOf(group) === kind);
+    const loose = tasks
+      .filter((task) => task.kind === kind && !placed.has(forkTaskKey(task)))
+      .sort(byEase);
+    const grouped = mine.flatMap((group) => group.tasks);
+    return {
+      kind,
+      groups: mine,
+      tasks: loose,
+      count: loose.length + grouped.filter((task) => matching.has(forkTaskKey(task))).length,
+    };
+  });
 }
 
 /** What an app draws for a kind, or `other` for one it does not know. */
@@ -194,8 +234,11 @@ export const ofForkTaskKind = <T>(known: Record<ForkTaskKind, T>, kind: string, 
   Object.hasOwn(known, kind) ? known[kind as ForkTaskKind] : other;
 
 /** The task before and after this one, in the order the page lists them. */
-export function forkTaskNeighbors(tasks: readonly ForkTaskEntry[], key: string) {
-  const all = arrangeForkTasks(tasks).flatMap((column) => column.tasks);
+export function forkTaskNeighbors(columns: readonly ForkTaskColumn[], key: string) {
+  const all = columns.flatMap(({ groups, tasks }) => [
+    ...groups.flatMap((group) => group.tasks),
+    ...tasks,
+  ]);
   const at = all.findIndex((task) => forkTaskKey(task) === key);
   return { previous: at > 0 ? all[at - 1]! : null, next: at < 0 ? null : (all[at + 1] ?? null) };
 }

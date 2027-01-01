@@ -412,12 +412,14 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "tasks",
     does: "Bots hand over the part only a person can do, and hear what came of it.",
     labels: ["tasks"],
-    jobs: ["ForkTasks"],
+    jobs: ["ForkTasks", "ForkTaskPlanner"],
     tests: [
       `${server}/provider/AgentContextBudget.test.ts`,
       realServer,
       `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/ForkTaskPlanner.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
+      `${runtime}/state/forkTaskPlan.test.ts`,
     ],
   },
   {
