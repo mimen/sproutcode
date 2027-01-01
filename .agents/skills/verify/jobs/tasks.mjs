@@ -97,6 +97,11 @@ const invoices = [
     part: "Ask her.",
     minutes: 20,
     why: "voice",
+    question: "Will Priya hold the rent?",
+    outcomes: [
+      { label: "She holds it", fields: [{ id: "until", label: "Until when", kind: "text" }] },
+      { label: "She says no" },
+    ],
     contact: { name: "Priya Anand", phone: "(415) 555-0118" },
   },
   {
@@ -164,6 +169,19 @@ const see = (words) =>
       () => true,
       () => false,
     );
+/** On the question card a task is answered with. Its first half second takes no click. */
+const pick = async (name, question = "How did it go?") => {
+  await page.waitForTimeout(700);
+  await main.getByRole("group", { name: question }).getByText(name, { exact: true }).click();
+};
+const reply = async (words) => {
+  await main.getByTestId("composer-editor").click();
+  await page.keyboard.type(words);
+};
+const send = () => main.getByRole("button", { name: "Send reply" }).click();
+/** From the list. The line that offers Undo has the title too. */
+const openTask = (title) =>
+  main.locator('a[href*="task="]').filter({ hasText: title }).first().click();
 const goTasks = () =>
   page.locator('a[href^="/bots/tasks"]').filter({ hasText: "Tasks" }).first().click();
 
@@ -231,8 +249,11 @@ try {
   await see("Dana Whitlock");
   await page.waitForTimeout(500);
   await shot("task-open");
+  await pick("Done");
   await main.getByLabel("When does the refund arrive?").fill("January 20");
-  await main.getByPlaceholder("How did it go?").fill("Dana was kind");
+  await reply("Dana was kind");
+  await page.waitForTimeout(300);
+  await shot("task-answered");
   // What was typed is still there after a look at something else.
   await main.getByRole("link", { name: "Tasks" }).click();
   await main.getByText(refund.title).click();
@@ -240,7 +261,7 @@ try {
     "typed answers survive leaving the task",
     (await main.getByLabel("When does the refund arrive?").inputValue()) === "January 20",
   );
-  await main.getByRole("button", { name: "Done", exact: true }).click();
+  await send();
   await main.getByRole("button", { name: "Undo", exact: true }).first().waitFor({ timeout: 8000 });
   await page.waitForTimeout(300);
   await shot("task-done");
@@ -255,7 +276,7 @@ try {
     "and what was written is there again",
     (await main.getByLabel("When does the refund arrive?").inputValue()) === "January 20",
   );
-  await main.getByRole("button", { name: "Done", exact: true }).click();
+  await send();
   await main.getByRole("button", { name: "Undo", exact: true }).first().waitFor({ timeout: 8000 });
   // The server stops before it could tell the bot, which must not lose the answer.
   await job.restart();
@@ -264,15 +285,72 @@ try {
     await until(() => heard("expense-organizer", "January 20") > 0, 40),
   );
 
+  const rent = "Ask Priya to hold the shop rent";
+  const rentIs = (column) =>
+    ask(`SELECT ${column} AS it FROM fork_tasks WHERE content_json LIKE ?`, `%${rent}%`)[0].it;
+  await page.goto(`${origin}/bots/tasks`);
+  await see(rent);
+  await openTask(rent);
+  await pick("She holds it", "Will Priya hold the rent?");
+  right("a task asks its own question, with fields under an outcome", await see("Until when"));
+  await main.getByRole("link", { name: "Tasks" }).click();
+  await openTask("Sign the lease with the online notary");
+  const attach = async () => {
+    await main
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: "lease.txt", mimeType: "text/plain", buffer: Buffer.from("Draft") });
+    await see("lease.txt");
+  };
+  await page.waitForTimeout(700);
+  await attach();
+  await reply("Is this the right lease?");
+  await page.waitForTimeout(500);
+  await shot("task-words-alone");
+  const lease = (column) =>
+    ask(`SELECT ${column} AS it FROM fork_tasks WHERE content_json LIKE '%online notary%'`)[0].it;
+  await send();
+  await until(() => lease("waiting_since") !== null, 10);
+  await page.waitForTimeout(300);
+  await shot("task-sent");
+  await main.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await until(() => lease("waiting_since") === null, 10);
+  await openTask("Sign the lease with the online notary");
+  await main.getByTestId("composer-editor").waitFor();
+  right(
+    "words alone leave a task open, and an undo brings them back",
+    lease("state") === "ready" &&
+      (await see("Is this the right lease?")) &&
+      (await see("lease.txt")),
+  );
+  await page.waitForTimeout(700);
+  await send();
+  right(
+    "its bot hears them, with the file, and the task waits",
+    (await until(() => heard("invoice-sender", "Is this the right lease?") > 0, 30)) &&
+      heard("invoice-sender", "lease.txt") > 0 &&
+      lease("state") === "ready",
+  );
+  await openTask(rent);
+  await main.getByRole("button", { name: "Snooze" }).first().click();
+  await page.getByRole("menuitem").first().click();
+  const snoozed = await until(() => rentIs("snoozed_until") !== null, 10);
+  await page.waitForTimeout(300);
+  await shot("task-snoozed");
+  await main.getByRole("button", { name: "Undo", exact: true }).first().click();
+  right(
+    "a task can be put off, and an undo brings it back",
+    snoozed && (await until(() => rentIs("snoozed_until") === null, 10)),
+  );
+
   await page.goto(`${origin}/bots/tasks`);
   await see("Return the wrong shelf brackets");
   await main.getByText("Return the wrong shelf brackets").click();
-  await main.getByRole("button", { name: "Hand back" }).click();
-  await main.getByRole("button", { name: "Something is missing" }).click();
-  await main.getByPlaceholder("Reason (optional)").fill("The receipt is not in the bag.");
+  await pick("Invoice Sender should do it");
+  await reply("The receipt is not in the bag.");
   await page.waitForTimeout(300);
   await shot("task-hand-back");
-  await main.getByRole("button", { name: "Hand back", exact: true }).click();
+  await send();
   right(
     "a task handed back reaches its bot with the reason",
     await until(() => heard("invoice-sender", "The receipt is not in the bag.") > 0, 30),

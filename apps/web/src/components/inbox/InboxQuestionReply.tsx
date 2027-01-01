@@ -7,7 +7,7 @@ import {
   ChevronRightIcon,
   ChevronUpIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { ComposerBanner } from "../chat/ComposerBanner";
@@ -56,19 +56,57 @@ export function InboxQuestionReply(props: QuestionReplyProps) {
   );
 }
 
+export function InboxQuestionPanel({ entry, ...props }: QuestionReplyProps) {
+  const kinds = useInboxKinds();
+  const category = entry.category ?? "decision";
+  return (
+    <AnswerPanel
+      {...props}
+      icon={<InboxKindIcon category={category} via={entry.via} className="size-3.5" />}
+      topic={props.question.shown.header || kinds(category).one}
+    />
+  );
+}
+
+/** What the card needs of what it answers: a question an agent asked, or a task it handed over. */
+export type AnsweredItem = Pick<
+  ReturnType<typeof useInboxQuestion>,
+  | "shown"
+  | "step"
+  | "onStep"
+  | "onReplyBox"
+  | "picked"
+  | "words"
+  | "answerable"
+  | "request"
+  | "threadRef"
+  | "cwd"
+  | "supportsAttachments"
+  | "onPick"
+  | "onNext"
+> &
+  Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage">;
+
 /** What the box answers: its topic, and under it the question and its options. */
-export function InboxQuestionPanel({ entry, question, pointed, disabled }: QuestionReplyProps) {
+export function AnswerPanel({
+  icon,
+  topic,
+  question,
+  pointed,
+  disabled,
+}: Pick<QuestionReplyProps, "pointed" | "disabled"> & {
+  readonly icon: ReactNode;
+  readonly topic: string;
+  readonly question: AnsweredItem;
+}) {
   const gt = useGT();
   const color = useForkInputColor();
-  const kinds = useInboxKinds();
   const [isFolded, setFolded] = useState(false);
-  const { shown, step, onReplyBox, picked } = question;
-  const category = entry.category ?? "decision";
-  const topic = shown.header || kinds(category).one;
+  const { shown, step, onReplyBox, picked, onPage = false } = question;
   const heading = (
     <>
-      <InboxKindIcon category={category} via={entry.via} className="size-3.5" />
-      <span dir="auto" className="truncate">
+      {icon}
+      <span dir="auto" className={onPage ? "wrap-anywhere" : "truncate"}>
         {topic}
       </span>
     </>
@@ -76,7 +114,12 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
   const headingClassName = cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color);
   return (
     <div data-inbox-question>
-      <div className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
+          onPage ? "min-h-9 py-1.5" : "h-9",
+        )}
+      >
         {pointed ? (
           <button
             type="button"
@@ -92,7 +135,7 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
         ) : (
           <span className={headingClassName}>{heading}</span>
         )}
-        {isFolded && (
+        {isFolded && (!onPage || picked.length > 0) && (
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-secondary-label">
             {picked.length > 0 && <CheckIcon aria-hidden className="size-3 shrink-0" />}
             <span dir="auto" className="truncate">
@@ -155,6 +198,9 @@ export function InboxQuestionPanel({ entry, question, pointed, disabled }: Quest
           key={shown.id}
           hasWords={question.words !== "" && question.answerable}
           request={{ ...question.request, questions: [shown] }}
+          under={question.under}
+          sends={question.sends}
+          onPage={onPage}
           questions={{
             threadRef: question.threadRef,
             cwd: question.cwd,

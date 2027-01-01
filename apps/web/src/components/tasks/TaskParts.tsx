@@ -1,5 +1,4 @@
 import {
-  forkTaskChecked,
   type ForkTaskEntry,
   forkTaskKey,
   ofForkTaskKind,
@@ -31,10 +30,10 @@ import { type ReactNode, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
-import { useForkTaskAct, useForkTaskDraft } from "../../state/forkTasks";
 import { InboxSource } from "../inbox/InboxSource";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useTaskCheck } from "./useTaskAnswer";
 
 export type Bots = ReturnType<typeof useInboxBots>;
 
@@ -111,24 +110,22 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
   );
 }
 
-/** Checks a task off without opening it. What was written on it goes along. */
 function TaskCheck(props: {
   task: ForkTaskEntry;
-  action: ReturnType<typeof useForkTaskAct>;
+  action: ReturnType<typeof useTaskCheck>;
   /** It is also the task on screen, which is over then. */
   selected: boolean;
 }) {
   const { task, action, selected } = props;
   const navigate = useNavigate();
   const gt = useGT();
-  const draft = useForkTaskDraft(task);
   const [checked, setChecked] = useState(false);
   const label = task.outcomes?.[0]?.label;
   const check = async () => {
-    const checks = forkTaskChecked(task, draft);
-    if (!checks) return void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(task) } });
+    if (action.opens)
+      return void navigate({ to: "/bots/tasks", search: { task: forkTaskKey(task) } });
     setChecked(true);
-    if (!(await action.act(checks))) return setChecked(false);
+    if (!(await action.check())) return setChecked(false);
     if (selected) void navigate({ to: "/bots/tasks", search: {} });
   };
   const circle = (
@@ -215,7 +212,7 @@ export function TaskRow(props: {
   faded?: boolean;
 }) {
   const { task, bots, selected = false } = props;
-  const action = useForkTaskAct(task);
+  const action = useTaskCheck(task, bots.name(forkInboxBotKey(task)));
   return (
     <div
       className={cn(

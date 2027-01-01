@@ -420,6 +420,8 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkTasks/ForkTaskPlanner.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
+      `${runtime}/state/forkTaskAnswer.test.ts`,
+      `${web}/tasks/TaskAnswerCard.browser.test.tsx`,
     ],
   },
   {

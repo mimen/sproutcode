@@ -421,6 +421,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                       >
                         {content}
                       </button>
+                      <Fork.ForkUnderOption value={optionValue} /> {/* fork: inbox */}
                       {option.preview ? (
                         <ChatMarkdown
                           text={option.preview}

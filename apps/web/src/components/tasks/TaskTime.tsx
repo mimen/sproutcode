@@ -72,7 +72,7 @@ function ChooseTime({ at, ...props }: { at: string } & ComponentProps<typeof But
 }
 
 /** When it is and how sure that is, with what can be done to it. */
-function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boolean }) {
+function TimeHead({ group, inCard = false }: { group: ForkTaskGroup; inCard?: boolean }) {
   const gt = useGT();
   const m = useMessages();
   const words = useCalendarWords();
@@ -84,7 +84,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
   const ref = { blockId: block.id, version: block.version };
   const note = error ?? forkTaskTimeNote(group);
   return (
-    <header className={cn("py-2 ps-3 pe-1.5", head)}>
+    <header className={cn("py-2 ps-3 pe-1.5", !inCard && head)}>
       <div className={cn("flex h-6 items-center gap-1.5 text-xs", tone)}>
         <Icon aria-hidden className="size-3.5" />
         <span className="flex-1">{forkTaskStatusLabel(status, m)}</span>
@@ -113,7 +113,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
               </MenuItem>
             </MenuPopup>
           </Menu>
-        ) : closes ? (
+        ) : !inCard ? (
           <Button
             size="icon-xs"
             variant="ghost-muted"
@@ -241,16 +241,16 @@ export function TaskTimeCard(props: { task: ForkTaskEntry; className?: string })
         aria-label={gt`When`}
         className={cn(
           TASK_CARD,
-          "flex items-center gap-2 pe-2 max-sm:flex-wrap",
+          "flex items-center max-sm:flex-wrap",
           LOOKS[group.status].edge,
           LOOKS[group.status].head,
           props.className,
         )}
       >
-        <div className="min-w-0 flex-1 [&>header]:bg-transparent">
-          <TimeHead group={group} closes={false} />
+        <div className="min-w-0 flex-1">
+          <TimeHead group={group} inCard />
         </div>
-        <span className="max-sm:ps-2 max-sm:pb-2">
+        <span className="px-2 empty:hidden max-sm:pb-2">
           <TimeButton group={group} />
         </span>
       </section>

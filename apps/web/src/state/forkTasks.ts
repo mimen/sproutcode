@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   createForkTaskAtoms,
-  createForkTaskDrafts,
   type ForkTaskEntry,
   type ForkTaskFilters,
   forkTaskKey,
@@ -10,23 +9,33 @@ import {
 } from "@t3tools/client-runtime/state/fork-tasks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { forkTaskErrorLabel } from "@t3tools/client-runtime/state/fork-task-text";
+import {
+  forkTaskRequestId,
+  forkTaskSentDraft,
+} from "@t3tools/client-runtime/state/fork-task-answer";
+import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import { type ForkTaskAction, ForkTaskError } from "@t3tools/contracts/forkTasks";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
-import { useMessages } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { usePendingUserInputAnswers } from "../questionAttachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "./presentation";
 import { useAtomCommand } from "./use-atom-command";
 
 /** fork: tasks. What bots hand the user, from every machine. */
 const atoms = createForkTaskAtoms(connectionAtomRuntime, environmentSummaries.environmentsAtom);
-const drafts = createForkTaskDrafts();
 const isTaskError = Schema.is(ForkTaskError);
 
 export const useForkTasks = () => useAtomValue(atoms.listAtom);
+/** Whether an undo made it as it was: open, and not waiting on its bot. */
+export const isForkTaskBack = (key: string) =>
+  appAtomRegistry
+    .get(atoms.listAtom)
+    .open.some((task) => forkTaskKey(task) === key && !task.waitingSince);
 
 const filtersAtom = Atom.make<ForkTaskFilters>(NO_FORK_TASK_FILTERS).pipe(Atom.keepAlive);
 export function useForkTaskFilters() {
@@ -38,21 +47,8 @@ export function useForkTaskFilters() {
   ] as const;
 }
 
-export function useForkTaskDraft(task: ForkTaskEntry) {
-  const key = forkTaskKey(task);
-  const all = useAtomValue(drafts.draftsAtom);
-  const set = (next: typeof all) => appAtomRegistry.set(drafts.draftsAtom, next);
-  const now = () => appAtomRegistry.get(drafts.draftsAtom);
-  return {
-    ...drafts.of(all, key),
-    setNote: (note: string) => set(drafts.note(now(), key, note)),
-    setAnswer: (question: string, answer: string) =>
-      set(drafts.answer(now(), key, question, answer)),
-  };
-}
-
-const UNDO_MS = 10_000;
-/** The task the user just finished with, for as long as the page offers to take it back. */
+export const UNDO_MS = 10_000;
+/** What the user just did with a task, for as long as the page offers to take it back. */
 const endedAtom = Atom.make<ForkTaskEntry | null>(null).pipe(Atom.keepAlive);
 let endedTimer: ReturnType<typeof setTimeout> | undefined;
 function showEnded(task: ForkTaskEntry | null) {
@@ -61,6 +57,15 @@ function showEnded(task: ForkTaskEntry | null) {
   if (task) endedTimer = setTimeout(() => appAtomRegistry.set(endedAtom, null), UNDO_MS);
 }
 export const useForkTaskEnded = () => useAtomValue(endedAtom);
+
+export const DONE = msg({ context: "a task the user finished" })`Done`;
+export const taskDraftKey = (task: ForkTaskEntry) =>
+  userInputDraftKey(task.environmentId, task.threadId, forkTaskRequestId(task.id));
+/** After an undo, what was sent is there to change. Anything still on the card wins. */
+const restoreDraft = (task: ForkTaskEntry, done: string) =>
+  usePendingUserInputAnswers.setState((drafts) => ({
+    [taskDraftKey(task)]: drafts[taskDraftKey(task)] ?? forkTaskSentDraft(task, done),
+  }));
 
 /** Does something with a task. Answers whether the server took it. */
 export function useForkTaskAct(task: ForkTaskEntry) {
@@ -81,11 +86,7 @@ export function useForkTaskAct(task: ForkTaskEntry) {
     inFlight.current = false;
     setBusy(false);
     if (result._tag === "Success") {
-      appAtomRegistry.update(drafts.draftsAtom, (all) =>
-        isForkTaskUndo(action)
-          ? drafts.restore(all, task)
-          : drafts.sent(all, forkTaskKey(task), action.type),
-      );
+      if (action.type === "undo") restoreDraft(task, m(DONE));
       showEnded(isForkTaskUndo(action) ? null : { ...result.value, environmentId });
       return true;
     }

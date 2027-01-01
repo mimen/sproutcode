@@ -272,7 +272,7 @@ export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkT
 }
 
 /** Marks a task done with whatever was written on it, from its page or straight from the list. */
-export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
+function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
   const answers = forkTaskAnswers(task, draft);
   const note = draft.note.trim();
   return {

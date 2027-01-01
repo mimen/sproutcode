@@ -264,6 +264,7 @@
     "./state/fork-inbox-session": "./src/state/forkInboxSession.ts",
     "./state/fork-inbox-swipe": "./src/state/forkInboxSwipe.ts",
     "./state/fork-thread-answers": "./src/state/forkThreadAnswers.ts",
+    "./state/fork-task-answer": "./src/state/forkTaskAnswer.ts",
     "./state/fork-shown-requests": "./src/state/forkShownRequests.ts",
     "./state/fork-draft-people": "./src/state/forkDraftPeople.ts",
     "./state/fork-inbox-text": "./src/state/forkInboxText.ts",

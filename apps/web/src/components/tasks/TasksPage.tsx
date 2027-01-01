@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { isElectron } from "../../env";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useInboxBots, useInboxPlaces } from "../../state/forkInbox";
 import { useForkTaskPlan, useForkTaskPlanned, useNowMs } from "../../state/forkTaskPlan";
 import {
@@ -222,6 +224,7 @@ export function TasksPage({
   const { groups } = useForkTaskPlan(awake);
   const shown = filterForkTasks(awake, places, filters);
   const away = filterForkTasks(snoozed, places, filters);
+  const narrow = useMediaQuery("(max-width: 1023px)");
   const planned = useForkTaskPlanned();
   const columns = arrangeForkTasks(shown, groups);
   const matching = new Set(shown.map(forkTaskKey));
@@ -274,30 +277,47 @@ export function TasksPage({
           (entry) => forkTaskKey(entry) === selected,
         ),
     );
+    const isAlone = narrow || !column;
     return (
       <Page>
-        <WorkspacePageHeader className="border-b">
-          <Button
-            size="sm"
-            variant="ghost-muted"
-            className="-ms-2"
-            render={<Link to="/bots/tasks" search={{}} />}
-          >
-            <ArrowLeftIcon className="rtl:rotate-180" />
-            {gt`Tasks`}
-          </Button>
-          <span className="flex-1" />
-          {step(gt`Previous task`, <ChevronLeftIcon className="rtl:rotate-180" />, previous)}
-          {step(gt`Next task`, <ChevronRightIcon className="rtl:rotate-180" />, next)}
-        </WorkspacePageHeader>
         <div className="flex min-h-0 flex-1">
-          {column && (
-            <aside className="w-[19.5rem] shrink-0 overflow-y-auto border-e px-5 pb-8 max-lg:hidden">
-              <TaskColumn column={column} bots={bots} selected={selected} matches={matches} />
+          {!isAlone && (
+            <aside className="flex w-[19.5rem] shrink-0 flex-col border-e">
+              <WorkspacePageHeader electron={isElectron} reserveNativeControls={false}>
+                <Button
+                  size="sm"
+                  variant="ghost-muted"
+                  className="-ms-2"
+                  render={<Link to="/bots/tasks" search={{}} />}
+                >
+                  <ArrowLeftIcon className="rtl:rotate-180" />
+                  {gt`Tasks`}
+                </Button>
+              </WorkspacePageHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8">
+                <TaskColumn column={column} bots={bots} selected={selected} matches={matches} />
+              </div>
             </aside>
           )}
           {task ? (
-            <TaskView key={selected} task={task} bots={bots} onEnded={toList} />
+            <TaskView
+              key={selected}
+              task={task}
+              bots={bots}
+              alone={isAlone}
+              onBack={isAlone ? toList : undefined}
+              steps={
+                <>
+                  {step(
+                    gt`Previous task`,
+                    <ChevronLeftIcon className="rtl:rotate-180" />,
+                    previous,
+                  )}
+                  {step(gt`Next task`, <ChevronRightIcon className="rtl:rotate-180" />, next)}
+                </>
+              }
+              onEnded={toList}
+            />
           ) : loading ? (
             <div className="flex flex-1 items-center justify-center">
               <Spinner />

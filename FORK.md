@@ -254,7 +254,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/CommandPaletteThreadActions.tsx` | bots: leaves the Bot submenu out of the palette, where a bare bot name read like a jump to that bot |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx` | bots: the Bots nav icon |
 | `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today; tasks: generated route for /bots/tasks |
-| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer |
+| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer; inbox: `ForkUnderOption` draws what stands under an option |
 | `apps/web/src/contextMenuFallback.ts` | bots: `bot` icon for the Bot submenu |
 | `apps/web/src/hooks/useThreadActionMenu.ts` | bots: Bot submenu state and dispatch; bots: the bot menu lists a bot's owned threads |
 | `apps/web/src/hooks/useThreadActionMenu.test.ts` | bots: mocks the bots state module |

@@ -42,6 +42,10 @@ interface ForkQuestion {
   readonly bare: boolean;
   /** What the composer shows under the question itself. The Inbox page has it around the card. */
   readonly about: ReactNode;
+  /** On a page that scrolls and has the question as the card's heading. */
+  readonly onPage: boolean;
+  /** What stands under an option, by its value, outside its button. */
+  readonly under: Readonly<Record<string, ReactNode>> | undefined;
   /** All that scrolls of a bare card, once it is there. */
   readonly scrolled: HTMLDivElement | null;
   readonly setScrolled: (element: HTMLDivElement | null) => void;
@@ -66,6 +70,8 @@ export interface ForkQuestionPlace {
   readonly forkReadingContext?: boolean | undefined;
   readonly forkBare?: boolean | undefined;
   readonly forkAbout?: ReactNode;
+  readonly forkOnPage?: boolean | undefined;
+  readonly forkUnder?: Readonly<Record<string, ReactNode>> | undefined;
 }
 
 /** Upstream's panel, told which question it shows and where. */
@@ -118,6 +124,8 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         readingContext: forkReadingContext,
         bare: forkBare,
         about: props.forkAbout,
+        under: props.forkUnder,
+        onPage: props.forkOnPage === true,
         scrolled,
         setScrolled,
         phone,
@@ -243,10 +251,13 @@ const GAP_ABOVE = 24;
  */
 function BareScroll({
   about,
+  onPage,
   scrolled,
   setScrolled,
   children,
-}: Pick<ForkQuestion, "about" | "scrolled" | "setScrolled"> & { readonly children: ReactNode }) {
+}: Pick<ForkQuestion, "about" | "onPage" | "scrolled" | "setScrolled"> & {
+  readonly children: ReactNode;
+}) {
   const [room, setRoom] = useState<number | null>(null);
   const isOnComposer = Boolean(about);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the room above the composer is known only to the laid-out DOM
@@ -260,6 +271,17 @@ function BareScroll({
     measure();
     return observeResize([chat, overlay], measure);
   }, [scrolled, isOnComposer]);
+  const content = (
+    // Upstream holds the question to a height of its own, which nothing here needs. What is brought
+    // into view stays clear of the faded edges.
+    <div
+      ref={setScrolled}
+      className="*:first:h-auto [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
+    >
+      {children}
+    </div>
+  );
+  if (onPage) return content;
   return (
     <ComposerBanner.Scroll
       data-fork-card-scroll
@@ -273,14 +295,7 @@ function BareScroll({
           : ({ "--fork-card-room": `${Math.max(room, 0)}px` } as CSSProperties)
       }
     >
-      {/* Upstream holds the question to a height of its own, which nothing here needs. What is brought
-          into view stays clear of the faded edges. */}
-      <div
-        ref={setScrolled}
-        className="*:first:h-auto [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
-      >
-        {children}
-      </div>
+      {content}
     </ComposerBanner.Scroll>
   );
 }
@@ -308,6 +323,8 @@ function ForkQuestionMarkdown({
     return (
       <ChatMarkdown {...props} text={text} className={className} cwd={cwd} threadRef={threadRef} />
     );
+  // The heading has it. Its options are still named by it.
+  if (fork.onPage) return <span className="sr-only">{text}</span>;
   if (fork.bare)
     return (
       <>
@@ -348,6 +365,9 @@ export function ForkOptionText({
     <div {...props} />
   );
 }
+
+export const ForkUnderOption = ({ value }: { value: string }) =>
+  use(ForkQuestionContext)?.under?.[value];
 
 function ForkOptionKey(props: ComponentProps<typeof Kbd>) {
   return use(ForkQuestionContext)?.inline ? (
