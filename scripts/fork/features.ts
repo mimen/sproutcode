@@ -386,6 +386,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkCommaDrafts/CommaDrafts.test.ts`,
       `${server}/forkCommaDrafts/commaCredential.test.ts`,
       `${runtime}/work-log/forkCommaDraftRow.test.ts`,
+      "apps/mobile/src/features/threads/useCommaConversation.test.ts",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
   },

@@ -125,6 +125,7 @@ export function createForkInboxPhone(input: {
           text: action.text,
           subject: action.subject ?? written.subject ?? "",
           originalSubject: written.subject,
+          originalText: written.text,
         });
       }),
       stillOpen: (closes) => {

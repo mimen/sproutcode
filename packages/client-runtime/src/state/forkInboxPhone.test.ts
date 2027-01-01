@@ -7,7 +7,9 @@ import { mSource } from "gt-i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { forkInboxReturned } from "./forkInboxAtoms.ts";
+import { commaDraftEdit, commaDraftEdits, commaDraftFields } from "./forkBots.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
+import { forkInboxEntryId } from "./forkInboxList.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
 const environmentId = EnvironmentId.make("environment-a");
@@ -78,6 +80,7 @@ function device(entries: readonly object[] = []) {
     const state = () => registry.get(phone.session.stateAtom);
     return {
       phone,
+      registry,
       state,
       answers: () => phone.answersInThread(state(), ref),
       connect: () => registry.set(machinesAtom, [{ environmentId, connectionState: "connected" }]),
@@ -194,4 +197,32 @@ it("knows a bot's reported item by the version its list gives it", async () => {
     await vi.advanceTimersByTimeAsync(6_000);
     expect(answers().errorOf(request)).toBe("Not allowed.");
   }
+});
+
+it("goes back to a draft with the edit still in it when its send is undone", async () => {
+  const entry = { ...ref, key: "draft", version: "1", title: "Reply to Erin" };
+  const next = { ...ref, key: "other", version: "1", title: "Tell Maya" };
+  const { start, sent } = device([next, entry]);
+  const { phone, registry } = await start();
+  const item = {
+    ...ref,
+    type: "comma_draft",
+    id: "draft",
+    draftId: "d",
+    draftUpdatedAt: 1,
+    recipientAddress: "erin@example.invalid",
+    text: "March 20 is open.",
+  } as never;
+  const edits = commaDraftEdits(environmentId, item);
+  const text = "March 20 is open. Any time is fine.";
+  // The card holds the edit, and leaves the screen when Send opens the next item.
+  const close = registry.mount(edits);
+  registry.set(edits, commaDraftEdit(item, { text }, null));
+  phone.actions.sendDraft(entry as never, item, { type: "send", text, seenMovedAt: null });
+  close();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(phone.undo()).toBe(forkInboxEntryId(entry as never));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toEqual([]);
+  expect(commaDraftFields(item, registry.get(edits)).text).toBe(text);
 });
