@@ -17,7 +17,6 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   forkInboxLines,
-  forkInboxTalkId,
   type ForkInboxUpdateEntry,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
@@ -143,12 +142,7 @@ export function InboxEntryLine(props: {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const returned = useAtomValue(
-    inboxSession.stateAtom,
-    (state) =>
-      forkInboxReturned(state, entry) ??
-      (forkInboxUnsent(state).has(forkInboxTalkId(entry)) ? "unsent" : null),
-  );
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return (
     <InboxLine
       icon={<InboxKindIcon category={entry.category} via={entry.via} />}

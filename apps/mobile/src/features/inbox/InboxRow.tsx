@@ -101,6 +101,7 @@ export function InboxEntryRow(props: {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
+  const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
   const menu = useInboxEntryMenu({
     entry,
     bots,
@@ -132,7 +133,7 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={[entry.title, bot].join(", ")}
+        accessibilityLabel={[entry.title, mark, bot].filter(Boolean).join(", ")}
         className="active:bg-subtle"
         onPress={() => props.onOpen(entry)}
       >
@@ -141,9 +142,9 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bot}
           end={
-            returned ? (
+            mark ? (
               <AppText textRole="footnote" className="text-danger-foreground">
-                {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+                {mark}
               </AppText>
             ) : props.working || entry.talk?.waitingSince ? (
               <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />

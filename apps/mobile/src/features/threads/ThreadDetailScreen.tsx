@@ -2215,11 +2215,10 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {/* fork: inbox */}
-                    {props.forkQuestions &&
-                    !props.activePendingApproval &&
-                    !props.activePendingUserInput ? (
-                      <ForkThreadInbox questions={props.forkQuestions} />
-                    ) : null}
+                    <ForkThreadInbox
+                      questions={props.forkQuestions}
+                      isBlocked={!!props.activePendingApproval || !!props.activePendingUserInput}
+                    />
                     <ReadAloudBar
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}

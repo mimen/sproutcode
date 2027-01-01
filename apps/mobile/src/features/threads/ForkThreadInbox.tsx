@@ -7,11 +7,26 @@ import { Menu } from "../../components/ui/Menu";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { inboxActions, useForkInbox } from "../../state/fork-inbox-list";
 import type { ForkQuestions } from "../../state/use-fork-questions";
+import { InboxThreadToast } from "../inbox/InboxToast";
 
 const SHOWN = 5;
 
+/** Above the composer: the last answer with its Undo, and what else waits on this thread. */
+export function ForkThreadInbox(props: {
+  readonly questions: ForkQuestions | undefined;
+  /** Something that blocks the run has this place. */
+  readonly isBlocked: boolean;
+}) {
+  return props.questions ? (
+    <>
+      <InboxThreadToast />
+      {props.isBlocked ? null : <Waiting questions={props.questions} />}
+    </>
+  ) : null;
+}
+
 /** What waits on this thread without a place in its conversation, and what is snoozed. */
-export function ForkThreadInbox({ questions }: { readonly questions: ForkQuestions }) {
+function Waiting({ questions }: { readonly questions: ForkQuestions }) {
   const gt = useGT();
   const { colorScheme } = useControlTheme();
   const navigation = useNavigation();

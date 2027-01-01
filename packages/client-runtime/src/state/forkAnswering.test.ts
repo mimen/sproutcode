@@ -7,6 +7,7 @@ import {
   followAnswering,
   NOT_ANSWERING,
   openAnswering,
+  letGoOfChoice,
   pickChoice,
   splitChoice,
   stepAnswering,
@@ -78,6 +79,11 @@ it("a pick can be taken back, and the first typed words take its place unless it
   const both = typeWords(one, pickChoice(one, typed, "Email"), "No rush");
   expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
   expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
+
+  // The phones ask first, since a new pick there also moves the words out of the way.
+  expect(letGoOfChoice(one, email, "Email")).toEqual({});
+  expect(letGoOfChoice(one, email, "Stories")).toBeNull();
+  expect(letGoOfChoice(one, undefined, "Email")).toBeNull();
 
   const several = { ...one, multiSelect: true };
   const checked = pickChoice(several, pickChoice(several, {}, "Email"), "Stories");

@@ -20,6 +20,7 @@ import {
   type ForkInboxHistoryEntry,
   forkInboxReach,
   type ForkInboxUpdateEntry,
+  forkInboxTalkId,
   forkInboxVersionId,
   splitForkInbox,
 } from "./forkInboxList.ts";
@@ -273,13 +274,16 @@ export const forkInboxUnsent = ({
 }: Pick<ForkInboxSessionState, "outgoing">): ReadonlySet<string> =>
   new Set(outgoing.flatMap(({ about, phase }) => (phase === "failed" ? [about] : [])));
 
-/** What to say on the row of an entry that came back, or null for one that did not. */
+/** What to say on the row of an entry that came back, or whose last words did, or null. */
 export const forkInboxReturned = (
-  state: Pick<ForkInboxSessionState, "errors" | "unconfirmed">,
-  entry: Parameters<typeof forkInboxVersionId>[0],
+  state: Pick<ForkInboxSessionState, "errors" | "unconfirmed" | "outgoing">,
+  entry: Parameters<typeof forkInboxVersionId>[0] & Parameters<typeof forkInboxTalkId>[0],
 ): "unsent" | "unconfirmed" | null => {
   const id = forkInboxVersionId(entry);
-  return state.unconfirmed.has(id) ? "unconfirmed" : state.errors.has(id) ? "unsent" : null;
+  if (state.unconfirmed.has(id)) return "unconfirmed";
+  return state.errors.has(id) || forkInboxUnsent(state).has(forkInboxTalkId(entry))
+    ? "unsent"
+    : null;
 };
 
 /** What this client's own unsent words say about where items belong. */
