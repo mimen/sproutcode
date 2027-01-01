@@ -7,7 +7,6 @@ import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
  * The same list goes with a review and with a question, and one viewer shows it.
  */
 
-export const FORK_MEDIA_MAX = 20;
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
 /** A piece as an agent passes it: a file by its path, or a page by what html_render returned. */
@@ -19,7 +18,7 @@ const ForkMediaInputPiece = Schema.Struct({
 export type ForkMediaInputPiece = typeof ForkMediaInputPiece.Type;
 export const ForkMediaInput = Schema.Array(ForkMediaInputPiece).check(
   Schema.isMinLength(1),
-  Schema.isMaxLength(FORK_MEDIA_MAX),
+  Schema.isMaxLength(20),
 );
 
 /** A piece as stored and sent. The type stays open, so an older app passes over a newer one. */
