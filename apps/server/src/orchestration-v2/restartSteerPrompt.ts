@@ -9,6 +9,7 @@ import {
   type OrchestrationV2RunAttempt,
   withMessageSenderNote,
 } from "@t3tools/contracts/orchestrationV2";
+import { withForkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions"; // fork: inbox
 import type { ProviderAdapterSessionRuntime } from "@t3tools/provider-core/server/ProviderAdapter";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -26,7 +27,8 @@ import { isProviderCommand } from "./runOutput.ts";
 type PromptPart = Parameters<typeof withMessageSenderNote>[0] &
   Pick<OrchestrationV2ConversationMessage, "text" | "context" | "createdBy">;
 
-const promptPartText = (
+// fork: inbox. Renamed, so that `promptPartText` below can add to it.
+const upstreamPromptPartText = (
   part: PromptPart,
   previousCreatedBy: PromptPart["createdBy"] | undefined,
 ) => {
@@ -41,6 +43,10 @@ const promptPartText = (
     ? `User message:\n${text}`
     : text;
 };
+
+// fork: inbox. Every way a turn starts reads its messages through here.
+const promptPartText: typeof upstreamPromptPartText = (part, previousCreatedBy) =>
+  withForkTypedReplyRules(part, upstreamPromptPartText(part, previousCreatedBy));
 
 const canJoinPrompt = (message: OrchestrationV2ConversationMessage) =>
   message.delegatedCompletion === undefined &&

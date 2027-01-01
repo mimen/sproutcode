@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { parse as parseYamlDocument } from "yaml";
 
+import { forkBotAskingRules } from "@t3tools/provider-core/server/forkInboxInstructions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -1012,14 +1013,15 @@ export const forkBotInstructions = Effect.fn("ForkBots.instructions")(function* 
   if (brief === undefined) return undefined;
   const charter = yield* bots.readCharter;
   const reports = yield* bots.readReports(botId);
-  const header = [
+  const intro = [
     "This thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status.",
     ...(reports.length ? [`Reports the user signed up for: ${reports.join(", ")}.`] : []),
   ].join(" ");
+  const header = `${intro}\n\n${forkBotAskingRules}\n\n`;
   const body =
     charter === undefined
-      ? `${header} Its brief, from ${botId}.md:\n\n${brief}`
-      : `${header} Every bot works under the fleet charter, from ${FORK_BOT_CHARTER_PATH}:\n\n${charter}\n\nThis bot's brief, from ${botId}.md:\n\n${brief}`;
+      ? `${header}Its brief, from ${botId}.md:\n\n${brief}`
+      : `${header}Every bot works under the fleet charter, from ${FORK_BOT_CHARTER_PATH}:\n\n${charter}\n\nThis bot's brief, from ${botId}.md:\n\n${brief}`;
   return `<bot id="${botId}">\n${body}\n</bot>`;
 });
 

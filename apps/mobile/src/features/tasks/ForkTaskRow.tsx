@@ -55,13 +55,16 @@ function ForkTaskCheck({ task }: { readonly task: ForkTaskEntry }) {
   const [checked, setChecked] = useState(false);
   const canAct = useCanActOnForkTasks(task.environmentId);
   const disabled = checked || !canAct || task.offline === true;
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
       accessibilityLabel={gt`Mark done: ${{ title: task.title }}`}
       disabled={disabled}
-      className="pb-3 pl-4 pr-3 pt-3 active:opacity-60"
+      className="self-start pb-3 pl-4 pr-3 active:opacity-60"
+      // Level with the title's first line, 23 high at the usual text size.
+      style={{ paddingTop: 10.5 + (23 * (fontScale - 1)) / 2 }}
       onPress={() => {
         setChecked(true);
         void checkOffForkTask(task).then(() => setChecked(false));

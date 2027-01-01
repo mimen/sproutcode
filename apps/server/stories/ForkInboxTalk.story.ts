@@ -7,6 +7,7 @@ import {
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import { forkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions";
 import type { ForkInboxShownDraft } from "@t3tools/contracts/forkInboxTalk";
 import {
   type ForkInboxCommand,
@@ -117,6 +118,8 @@ const types = (
     };
   }),
 });
+/** What the agent reads: the words as stored, and after them the rules the user never sees. */
+const told = (words: string) => `${words}\n\n[T3 Code: how to handle this]\n${forkTypedReplyRules}`;
 const act = (label: string, type: "seen" | "return") =>
   does(label, (threadId, commandId) => ({
     type: "fork.inbox.act",
@@ -187,8 +190,10 @@ it.effect("keeps an item open for typed words, and takes the rewrite back under 
     Story.when(types("offer", "offer him another show")),
     Story.turnStarts(
       bot,
-      `[Inbox reply · Reply to Baptiste · v1 · ${key} · still open]\noffer him another show`,
+      told(`[Inbox reply · Reply to Baptiste · v1 · ${key} · still open]\noffer him another show`),
     ),
+    // Only the provider's copy has the rules, in every place a user or a check could read.
+    Story.projection(bot, (p) => assert.notInclude(JSON.stringify(p), "how to handle this")),
     withBot,
     // The same command again, as a phone does that lost the answer to it.
     Story.when(types("offer", "offer him another show")),
@@ -304,7 +309,9 @@ it.effect(
       Story.when(types("owe", "do we owe any of it?", { requestId: news })),
       Story.turnStarts(
         bot,
-        `[Inbox reply · December's money arrived · v1 · ${news} · update]\ndo we owe any of it?`,
+        told(
+          `[Inbox reply · December's money arrived · v1 · ${news} · update]\ndo we owe any of it?`,
+        ),
       ),
       payout([asks], { waits: true }),
       // Its story moves on while the bot is still reading.
@@ -365,7 +372,9 @@ it.effect("lets one of two devices win, and tells the bot which version words we
     Story.when(types("phone", "and warmer")),
     Story.call(Provider.steerTurn, {
       threadId: bot,
-      text: `[Inbox reply · Offer Vitess October 30 · v2 · ${key} · written about v1 · still open]\nand warmer`,
+      text: told(
+        `[Inbox reply · Offer Vitess October 30 · v2 · ${key} · written about v1 · still open]\nand warmer`,
+      ),
     }),
     Story.succeed(Provider.steerTurn),
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
@@ -442,7 +451,7 @@ it.effect("brings back words that wait in a queue the user stopped, and answers 
     back("unfinished"),
     said("user: why March?", "t3: stopped"),
     Story.when(Thread.resumeQueue(bot)),
-    Story.turnStarts(bot, /why March\?$/),
+    Story.turnStarts(bot, /why March\?\n\n\[T3 Code: how to handle this\]/),
     Story.emit(Provider.assistantMessage(bot, "He is in New York on the 19th.")),
     Story.emit(Provider.turnCompleted(bot)),
     back("replied"),
@@ -560,7 +569,7 @@ it.effect("asks a reported item for the words typed on it, also after its wordin
         itemId: "mix",
       }),
     ),
-    Story.turnStarts(bot, /still open\]\nis there a third\?$/),
+    Story.turnStarts(bot, /still open\]\nis there a third\?\n\n\[T3 Code: how to handle this\]/),
     Story.projection(bot, (p) => {
       assert.deepEqual(p.thread.botReport?.items, []);
       const open = p.turnItems.filter((i) => i.type === "user_input_request");
@@ -628,7 +637,9 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     Story.when(types("offer", "offer another show", { requestId: draftKey("one"), draft: saw })),
     Story.turnStarts(
       bot,
-      `[Inbox reply · Email Baptiste · v1 · comma-draft:one · still open]\noffer another show`,
+      told(
+        `[Inbox reply · Email Baptiste · v1 · comma-draft:one · still open]\noffer another show`,
+      ),
     ),
     // It has to know which show first, so the draft is a question until that is answered.
     Story.when(
@@ -677,7 +688,7 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     ),
     Story.turnStarts(
       bot,
-      /v2 · comma-draft:two · written about v1 · still open\]\nhold off, I'll call\n\n\[T3 Code: the user edited the draft\..+\]\nHey B$/,
+      /v2 · comma-draft:two · written about v1 · still open\]\nhold off, I'll call\n\n\[T3 Code: the user edited the draft\..+\]\nHey B\n\n\[T3 Code: how to handle this\]/,
     ),
     Story.when(update("settle", { revision: 2, settledAs: "You'll call him" }, draftKey("two"))),
     card("two", (found) => {
