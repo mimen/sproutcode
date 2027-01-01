@@ -25,7 +25,7 @@ export function ForkInboxTab() {
     state.tabs.inbox.searchMode === "resting" ? "" : state.tabs.inbox.query,
   );
   const topInset = useContentTopInset();
-  const { openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
+  const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const [initialScrollOffset] = useState(() => workspace.getScrollOffset("inbox"));
   return (
     <InboxList
@@ -35,9 +35,10 @@ export function ForkInboxTab() {
       initialScrollOffset={initialScrollOffset}
       onScrollOffset={(offset) => workspace.recordScrollOffset("inbox", offset)}
       onOpen={openEntry}
-      onOpenUpdates={openUpdates}
       onOpenReport={openReport}
       onShowInChat={showInChat}
+      onOpenThread={openThread}
+      onHistory={() => navigation.navigate("ForkInboxHistory")}
     />
   );
 }
@@ -57,14 +58,15 @@ export function ForkInboxTabTitle() {
   );
 }
 
-export function useForkInboxHistoryButton(tab: string) {
+/** The day's briefing, beside the search of the Inbox. */
+export function useForkTodayButton(tab: string) {
   const gt = useGT();
   const navigation = useNavigation();
   return tab === "inbox" ? (
     <Toolbar.Button
-      accessibilityLabel={gt`History`}
-      icon="clock.arrow.circlepath"
-      onPress={() => navigation.navigate("ForkInboxHistory")}
+      accessibilityLabel={gt`Today`}
+      icon="sun.max"
+      onPress={() => navigation.navigate("ForkInboxToday")}
     />
   ) : null;
 }
@@ -75,7 +77,7 @@ export function InboxRouteScreen({
 }: StaticScreenProps<{ readonly item?: string } | undefined>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const { navigation, openEntry, openUpdates, openReport, showInChat } = useInboxNavigation();
+  const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const hasTab = useEnabledNavigationTabs().includes("inbox");
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
@@ -97,10 +99,10 @@ export function InboxRouteScreen({
         onBack={() => navigation.goBack()}
         actions={[
           {
-            accessibilityLabel: gt`History`,
-            icon: "clock.arrow.circlepath",
+            accessibilityLabel: gt`Today`,
+            icon: "sun.max",
             separateBackground: false,
-            onPress: () => navigation.navigate("ForkInboxHistory"),
+            onPress: () => navigation.navigate("ForkInboxToday"),
           },
         ]}
         search={{
@@ -117,9 +119,10 @@ export function InboxRouteScreen({
           topInset={0}
           bottomInset={insets.bottom + 16}
           onOpen={openEntry}
-          onOpenUpdates={openUpdates}
           onOpenReport={openReport}
           onShowInChat={showInChat}
+          onOpenThread={openThread}
+          onHistory={() => navigation.navigate("ForkInboxHistory")}
         />
       </ScreenContent>
     </>

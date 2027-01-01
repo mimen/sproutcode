@@ -147,4 +147,13 @@ export function useForkQuestionJump(
   };
 }
 
+/** One step up, for the answer the user came back to read. */
+export const forkLargeText = <T extends { readonly fontSize: number; readonly lineHeight: number }>(
+  style: T,
+): T => ({
+  ...style,
+  fontSize: Math.round(style.fontSize * 1.125),
+  lineHeight: Math.round(style.lineHeight * 1.125),
+});
+
 export const QUESTION_CARD = "overflow-hidden rounded-[20px] border border-border bg-card";

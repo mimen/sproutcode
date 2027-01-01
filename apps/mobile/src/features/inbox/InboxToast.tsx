@@ -1,15 +1,26 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxUndoesIn } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  forkInboxUpdateTalkId,
+  forkUpdateOutcome,
+} from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useIsFocused } from "@react-navigation/native";
 import * as Atom from "effect/reactivity/Atom";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useEffect } from "react";
 import { View } from "react-native";
 
 import { Toast } from "../../components/ui/Toast";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { inboxNoticeAtom, inboxSession, undoInboxAnswer } from "../../state/fork-inbox-list";
+import {
+  inboxAtoms,
+  inboxNoticeAtom,
+  inboxReadingAtom,
+  inboxSession,
+  undoInboxAnswer,
+} from "../../state/fork-inbox-list";
 import { useInboxNavigation } from "./useInboxNavigation";
 
 const NOTICE_MS = 8_000;
@@ -28,9 +39,11 @@ export function InboxThreadToast() {
   return <InboxToast />;
 }
 
-/** The list's own line, for as long as no conversation beside it shows one. */
+/** The list's own line, for as long as no conversation or item beside it shows one. */
 export function InboxListToast({ bottom }: { readonly bottom: number }) {
-  return useAtomValue(inThreadAtom) > 0 ? null : <InboxToast bottom={bottom} />;
+  const inThread = useAtomValue(inThreadAtom) > 0;
+  const onPage = useAtomValue(inboxReadingAtom) !== null;
+  return inThread || onPage ? null : <InboxToast inList bottom={bottom} />;
 }
 const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
@@ -38,6 +51,8 @@ const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 export function InboxToast(props: {
   /** Left out where it takes its place among other things, as above a thread's composer. */
   readonly bottom?: number;
+  /** In the list, where an update that comes back is in sight. On a page it opens again. */
+  readonly inList?: boolean;
   /** The report that is open. A question answered in it comes back in it. */
   readonly reading?: ForkInboxBriefingEntry | undefined;
   /** Sits over it, wherever it ends. */
@@ -55,13 +70,17 @@ export function InboxToast(props: {
     return () => clearTimeout(timer);
   }, [shown]);
   const { reading } = props;
-  // An update marked less offers its own Undo, in its row.
-  const undoes = pending?.kind === "less" ? undefined : pending;
-  if (!undoes && !shown && !props.above) return null;
+  const m = useMessages();
+  const update = useAtomValue(
+    inboxAtoms.inboxAtom,
+    ({ updates }) =>
+      pending && updates.find((other) => pending.closes.includes(forkInboxUpdateId(other))),
+  );
+  if (!pending && !shown && !props.above) return null;
   const done =
     pending &&
     {
-      answer: gt`Answered`,
+      answer: update ? gt`Got it` : gt`Answered`,
       dismiss: gt`Dismissed`,
       send: gt`Sending`,
       reply: gt`Reply sent`,
@@ -71,6 +90,12 @@ export function InboxToast(props: {
       lower: gt`Lower priority`,
       done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
+  const { kind } = pending ?? {};
+  // Another item is on screen by then, so it says what changed from now on.
+  const outcome =
+    update?.kinds?.length && (kind === "lower" || kind === "less" || kind === "more")
+      ? forkUpdateOutcome(kind, update, { m })
+      : null;
   const thread = shown?.thread;
   return (
     <View
@@ -82,18 +107,19 @@ export function InboxToast(props: {
       }
     >
       {props.above}
-      {undoes ? (
+      {pending ? (
         <Toast
-          message={undoes.held ? gt`Waiting to send` : done!}
-          singleLine
+          message={pending.held ? gt`Waiting to send` : (outcome ?? done!)}
+          singleLine={outcome === null}
           action={{
             label: gt`Undo`,
             onPress: () => {
               const here =
                 reading && forkInboxUndoesIn(reading, appAtomRegistry.get(inboxSession.stateAtom));
               const returned = undoInboxAnswer();
+              if (update && !props.inList) openEntry(forkInboxUpdateTalkId(update));
               if (!returned || here) return;
-              if (undoes.kind === "done") openReport(returned);
+              if (pending.kind === "done") openReport(returned);
               else openEntry(returned);
             },
           }}

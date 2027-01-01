@@ -18,7 +18,7 @@ export function useInboxNavigation() {
   return {
     navigation,
     openThread,
-    /** Updates the page when one is open already, so a list beside it does not stack pages. */
+    /** A request or an update, by its id. Updates the page when one is open already, so a list beside it does not stack pages. */
     openEntry: (item: string) => navigation.navigate("ForkInboxItem", { item }),
     /** An unread report, by its id. */
     openReport: (report: string) =>
@@ -46,11 +46,6 @@ export function useInboxNavigation() {
     /** From a report to a question that is answered on its own page, with the report under it. */
     openEntryOver: (item: string) =>
       navigation.dispatch(StackActions.push("ForkInboxItem", { item, over: true })),
-    openUpdates: (only: string | null, act?: "reply") =>
-      navigation.navigate("ForkInboxUpdates", {
-        ...(only === null ? {} : { only }),
-        ...(act ? { act } : {}),
-      }),
     /** Opens the bot's thread where this was asked, or at `itemId`, what the bot did about it. */
     showInChat(entry: Place, itemId?: string) {
       const { environmentId } = entry;

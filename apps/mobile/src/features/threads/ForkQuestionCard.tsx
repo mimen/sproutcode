@@ -388,9 +388,12 @@ export function QuestionMarkdown(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly workspaceRoot: string | null;
+  /** What the page is read for, over the rest of it. */
+  readonly large?: boolean;
 }) {
   return (
     <QuestionText
+      forkLarge={props.large === true}
       markdown={props.value}
       environmentId={props.environmentId}
       threadId={props.threadId}

@@ -299,7 +299,9 @@ export type ForkInboxPhoneLine =
       readonly first: boolean;
     };
 
-function unreachedLine(machines: readonly Machine[]): readonly ForkInboxPhoneLine[] {
+export function forkInboxUnreachedLine(
+  machines: readonly Machine[],
+): readonly Extract<ForkInboxPhoneLine, { readonly type: "machine" }>[] {
   const [only] = machines;
   if (!only) return [];
   return [
@@ -336,7 +338,7 @@ export function forkInboxPhoneLines(
     (id) => plain && inbox[id].length > 0,
   );
   return [
-    ...unreachedLine(inbox.reach.unreached),
+    ...forkInboxUnreachedLine(inbox.reach.unreached),
     ...(first
       ? [
           {

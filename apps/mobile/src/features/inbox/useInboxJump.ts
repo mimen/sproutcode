@@ -21,20 +21,21 @@ export function useInboxJump() {
   const ref = useRef<ScrollViewInstance>(null);
   const bar = useBarOverlap();
   const { height, fontScale } = useWindowDimensions();
-  // UIKit starts the page a bar's height above zero.
+  /** Where the page is from the lower edge of the bar, which its content starts under. */
   const offset = useRef(-bar);
   const place = useRef<{ readonly top: number; readonly seenAt: number } | null>(null);
   const [below, setBelow] = useState(false);
   const look = () => {
     if (place.current) setBelow(place.current.seenAt > offset.current + height - COVERED);
   };
-  const scrollTo = (top: number) => ref.current?.scrollTo({ y: top - bar - 12, animated: true });
+  const move = (y: number) => ref.current?.scrollTo({ y: y + bar, animated: true });
+  const scrollTo = (top: number) => move(top - bar - 12);
   return {
     ref,
     below,
     scrollTo,
     onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-      offset.current = nativeEvent.contentOffset.y;
+      offset.current = nativeEvent.contentOffset.y - bar;
       look();
     },
     /** Where it is, as laid out. It counts as seen once `lead` of it is on screen. */
@@ -47,14 +48,12 @@ export function useInboxJump() {
       const undoBottom = height - UNDO_BOTTOM;
       const undoTop = undoBottom - undoHeight(fontScale);
       const bottom = cardBottom - offset.current;
-      if (bottom > undoTop && bottom - CARD_FOOT < undoBottom)
-        ref.current?.scrollTo({ y: cardBottom - undoTop + 8, animated: true });
+      if (bottom > undoTop && bottom - CARD_FOOT < undoBottom) move(cardBottom - undoTop + 8);
     },
     /** Moves the page just enough to see what ends here. */
     reveal: (bottom: number) => {
       const seen = height - COVERED;
-      if (bottom > offset.current + seen)
-        ref.current?.scrollTo({ y: bottom - seen + 8, animated: true });
+      if (bottom > offset.current + seen) move(bottom - seen + 8);
     },
     show: () => {
       if (place.current) scrollTo(place.current.top);
