@@ -59,12 +59,14 @@ export function InboxQuestionReply(props: QuestionReplyProps) {
 
 export function InboxQuestionPanel({ entry, ...props }: QuestionReplyProps) {
   const kinds = useInboxKinds();
+  const gt = useGT();
   const category = entry.category ?? "decision";
+  const { shown, ships } = props.question;
   return (
     <AnswerPanel
       {...props}
       icon={<InboxKindIcon of={entry} className="size-3.5" />}
-      topic={props.question.shown.header || kinds(category)}
+      topic={ships.length > 0 ? gt`Instead of shipping` : shown.header || kinds(category)}
     />
   );
 }
@@ -86,7 +88,7 @@ export type AnsweredItem = Pick<
   | "onPick"
   | "onNext"
 > &
-  Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage"> & {
+  Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage" | "isNamed"> & {
     /** Set where it is one of several, answered one after the other. */
     readonly place?: QuestionGroupPlace | undefined;
   };
@@ -236,6 +238,7 @@ export function AnswerPanel({
           under={question.under}
           sends={question.sends}
           onPage={onPage}
+          isNamed={question.isNamed}
           questions={{
             threadRef: question.threadRef,
             cwd: question.cwd,

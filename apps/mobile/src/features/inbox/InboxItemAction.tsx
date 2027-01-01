@@ -1,4 +1,6 @@
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
@@ -19,6 +21,30 @@ export function InboxItemActionHint({ lead }: { readonly lead: ForkItemLead }) {
     >
       {gt`Send or clear your message first`}
     </AppText>
+  ) : null;
+}
+
+/** The button that ships a pull request, wherever its card is. */
+export function InboxShipAction(props: {
+  readonly ships: ThreadPendingUserInput["questions"][number]["options"];
+  readonly lead: ForkItemLead;
+  readonly disabled: boolean;
+  readonly onShip: (label: string) => void;
+}) {
+  const [toShip, ...others] = props.ships;
+  return toShip ? (
+    <InboxItemAction
+      lead={props.lead}
+      icon="arrow.up"
+      label={recommendedOption(toShip).label}
+      disabled={props.disabled}
+      onPress={() => props.onShip(toShip.label)}
+      more={others.map(({ label, description }) => ({
+        label,
+        description,
+        onPress: () => props.onShip(label),
+      }))}
+    />
   ) : null;
 }
 

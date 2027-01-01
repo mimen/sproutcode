@@ -1,8 +1,10 @@
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useGT } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { PendingUserInput } from "../../session-logic";
 import { Button } from "../ui/button";
 import { Group, GroupSeparator } from "../ui/group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -20,6 +22,37 @@ export function ItemActionHint({ lead }: { lead: ForkItemLead }) {
       {gt`Send or clear your message first`}
     </span>
   ) : null;
+}
+
+/** The button on a pull request's card that ships it, wherever that card is. */
+export function ShipAction(props: {
+  ships: PendingUserInput["questions"][number]["options"];
+  lead: ForkItemLead;
+  disabled: boolean;
+  onShip: (label: string) => void;
+}) {
+  const [toShip, ...others] = props.ships;
+  if (!toShip) return null;
+  return (
+    <>
+      <ItemActionHint lead={props.lead} />
+      <ItemActionButton
+        lead={props.lead}
+        disabled={props.disabled}
+        onPress={() => props.onShip(toShip.label)}
+        more={others.map(({ label, description }) => ({
+          label,
+          description,
+          onPress: () => props.onShip(label),
+        }))}
+      >
+        <span dir="auto" className="min-w-0 truncate">
+          {recommendedOption(toShip).label}
+        </span>
+        <ArrowUpIcon aria-hidden />
+      </ItemActionButton>
+    </>
+  );
 }
 
 /** The button that does what an item is for. Other ways to do the same open from the arrow on it. */

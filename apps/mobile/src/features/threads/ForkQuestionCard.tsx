@@ -33,6 +33,7 @@ import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon } from "../inbox/InboxFacts";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
@@ -163,6 +164,7 @@ function QuestionCard({
   const threadRef = questions.ref!;
   const { environmentId, threadId } = threadRef;
   const question = request.questions[0]!;
+  const ships = questions.shipsOf(request);
   const answer = useForkQuestionAnswer(questions, request);
   const attached = questions.attached?.requestId === request.requestId;
   /** With its agent, or on the way there. */
@@ -206,7 +208,20 @@ function QuestionCard({
         </View>
       ) : null}
       <Talk questions={questions} request={request} />
-      <ForkPullRequestCard threadRef={threadRef} item={item} />
+      <ForkPullRequestCard
+        threadRef={threadRef}
+        item={item}
+        action={
+          ships.length > 0 ? (
+            <InboxShipAction
+              ships={ships}
+              lead={answer.lead}
+              disabled={disabled}
+              onShip={answer.ship}
+            />
+          ) : null
+        }
+      />
       {asksForAccess(question) ? (
         <View
           onLayout={({ nativeEvent: { layout } }) =>
@@ -443,6 +458,10 @@ export function AnswerButton(props: {
 /** What is asked and what can be picked, the same in a conversation and in the Inbox. */
 export function QuestionBody(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
+  /** Stands above the question, such as what the answers are beside. */
+  readonly heading?: string | undefined;
+  /** What is around the card says the question already. */
+  readonly named?: boolean;
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
   readonly stopped: boolean;
@@ -452,7 +471,7 @@ export function QuestionBody(props: {
   readonly trailing?: ReactNode;
 }) {
   const gt = useGT();
-  const { question } = props;
+  const { question, heading } = props;
   return (
     <View className="gap-1 px-4 pt-3">
       <View className="flex-row items-start gap-2">
@@ -461,11 +480,16 @@ export function QuestionBody(props: {
         </View>
         <View className="min-w-0 flex-1 pt-0.5">
           <AppText selectable textRole="body" className="font-t3-medium text-foreground">
-            {question.question}
+            {heading ?? question.question}
           </AppText>
         </View>
         {props.trailing}
       </View>
+      {heading !== undefined && !props.named ? (
+        <AppText selectable textRole="body" className="text-foreground">
+          {question.question}
+        </AppText>
+      ) : null}
       {props.stopped ? (
         <AppText textRole="footnote" className="text-foreground-muted">
           {gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`}

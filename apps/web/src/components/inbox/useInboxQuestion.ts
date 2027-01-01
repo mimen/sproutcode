@@ -5,7 +5,11 @@ import {
   resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
+import {
+  forkItemLead,
+  forkShipRepeats,
+  splitForkShips,
+} from "@t3tools/client-runtime/state/fork-item";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -44,8 +48,6 @@ export function useInboxQuestion(input: {
   item: ForkInboxQuestionItem;
   detail: ForkInboxItemResult;
   actions: InboxActions;
-  /** The card has a button that ships it, so the ways to ship are none of the answers. */
-  shipsApart?: boolean;
   /** It was answered or written about, and leaves the list. */
   onClosed: (entry: ForkInboxEntry) => void;
 }) {
@@ -69,7 +71,7 @@ export function useInboxQuestion(input: {
   const cwd = useThreadCwd(threadRef);
   const asked = item.questions.map((raw) => {
     const question = { ...raw, multiSelect: raw.multiSelect ?? false };
-    return input.shipsApart ? splitForkShips(question) : { ships: [], question };
+    return splitForkShips(question);
   });
   const request: PendingUserInput = {
     requestId,
@@ -82,6 +84,7 @@ export function useInboxQuestion(input: {
   };
   const single = request.questions.length === 1 ? request.questions[0]! : null;
   const facts = single?.forkFacts;
+  const ships = asked.length === 1 ? asked[0]!.ships : [];
   const exchange = useInboxExchange(entry, item);
   const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
@@ -222,7 +225,9 @@ export function useInboxQuestion(input: {
     },
     submit,
     lead,
-    ships: asked.length === 1 ? asked[0]!.ships : [],
+    ships,
+    /** The title, the card and its button have said it, so the answers start without it. */
+    isNamed: ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
     ship,
     facts,
     request,

@@ -22,7 +22,9 @@ import {
   UnsentAnswer,
 } from "../threads/ForkQuestionCard";
 import { ForkReplyTarget } from "../threads/ForkReplyComposer";
+import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxDue, InboxFactLine } from "./InboxFacts";
+import { InboxShipAction } from "./InboxItemAction";
 import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
 import { InboxAnswerRow, InboxQuestionCard, useInboxPictures } from "./InboxQuestionCard";
 import { type InboxEditorRef, InboxReplyBox } from "./InboxReplyBox";
@@ -155,8 +157,23 @@ function OpenCard(props: {
       }
     >
       <InboxItemError entry={entry} />
-      {single.forkFacts?.pullRequest || single.forkCalendar ? (
-        // Its own page shows the pull request, or the week, with what can be done there.
+      <ForkPullRequestCard
+        threadRef={entry}
+        item={item}
+        className="mb-3"
+        action={
+          question.ships.length > 0 ? (
+            <InboxShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
+          ) : null
+        }
+      />
+      {single.forkCalendar ? (
+        // Its own page shows the week, with what can be done there.
         <View className={cn(QUESTION_CARD, "flex-row items-center gap-3 px-4 py-3")}>
           <AppText textRole="body" className="min-w-0 flex-1">
             {single.question}

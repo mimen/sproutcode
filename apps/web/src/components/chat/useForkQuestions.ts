@@ -13,6 +13,7 @@ import {
   putAwayIds,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
+import { splitForkShips, withoutForkShips } from "@t3tools/client-runtime/state/fork-item";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -156,11 +157,13 @@ export function useForkQuestions(
         (one.request !== null &&
           isClosedHere({ environmentId, threadId: one.ref.threadId }, one.request.requestId))),
   );
-  const inline = [
+  const requested = [
     ...asked,
     ...reported.map(({ request }) => request),
     ...openShown.flatMap(({ request }) => request ?? []),
   ];
+  // The pull request's card has the button that ships it, so nothing else here offers that.
+  const inline = requested.map(withoutForkShips);
   const state = useAnswering((all): Answering<PendingUserInput> =>
     threadKey === null ? NOT_ANSWERING : (all[threadKey] ?? NOT_ANSWERING),
   );
@@ -475,6 +478,15 @@ export function useForkQuestions(
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key is each turn that ended and everything that can open
   }, [loaded, threadKey, dueKey, openByItself]);
 
+  /** The model picked in the composer, for the run an answer starts. */
+  const readPick = () => {
+    const draft = useComposerDraftStore.getState().getComposerDraft(messageTarget);
+    return typeof messageTarget !== "string" &&
+      draft?.modelSelectionExplicit &&
+      draft.activeProvider
+      ? draft.modelSelectionByProvider[draft.activeProvider]
+      : undefined;
+  };
   const submit = (
     request: PendingUserInput,
     resolved: ProviderUserInputAnswers,
@@ -482,13 +494,8 @@ export function useForkQuestions(
   ) => {
     // The next request can hold a choice from before, which a second press would send.
     if (isInboxSettling(view)) return true;
-    const draft = useComposerDraftStore.getState().getComposerDraft(messageTarget);
-    const pick =
-      typeof messageTarget !== "string" && draft?.modelSelectionExplicit && draft.activeProvider
-        ? draft.modelSelectionByProvider[draft.activeProvider]
-        : undefined;
     guard.onSend();
-    const isOurs = answers.submit(request, resolved, task, pick);
+    const isOurs = answers.submit(request, resolved, task, readPick());
     if (isOurs) spendInboxClicks(view, true);
     return isOurs;
   };
@@ -562,6 +569,17 @@ export function useForkQuestions(
         pickOption(threadRef, request.requestId, question, value);
     }),
     submit,
+    /** The ways to ship what it asks about, which are none of its answers. */
+    shipsOf: ({ requestId }: PendingUserInput) => {
+      const question = requested.find((one) => one.requestId === requestId)?.questions[0];
+      return question ? splitForkShips(question).ships : [];
+    },
+    /** Sends exactly that way to ship, and never with words still in the composer. */
+    ship: useStableCallback((request: PendingUserInput, label: string) => {
+      if (isInboxSettling(view) || holdsWords(request)) return;
+      answers.ship(request, label, readPick());
+      spendInboxClicks(view, true);
+    }),
     dismiss: (requestId: RuntimeRequestId) => {
       const isOurs = answers.dismiss(requestId);
       if (isOurs) spendInboxClicks(view, true);

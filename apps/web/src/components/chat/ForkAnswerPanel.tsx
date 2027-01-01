@@ -1,4 +1,5 @@
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkItemLead, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { Link } from "@tanstack/react-router";
@@ -11,6 +12,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
+import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
 import { Button } from "../ui/button";
 import { ComposerBanner } from "./ComposerBanner";
@@ -51,6 +53,10 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
               questions={questions}
               request={request}
               about={<About questions={questions} request={request} />}
+              isNamed={
+                questions.shipsOf(request).length > 0 &&
+                forkShipRepeats(request.questions[0]!, current.topic || current.entry.title)
+              }
             />
           ) : (
             current && <Elsewhere item={current} />
@@ -225,6 +231,8 @@ function ForkDraftReply(props: { questions: Questions; request: PendingUserInput
 
 /** Where the question stands, what it is about, and the pull request it would ship. */
 function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const gt = useGT();
+  const ships = questions.shipsOf(request);
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
   const context = request.questions[0]!.forkContext;
@@ -241,9 +249,41 @@ function About({ questions, request }: { questions: Questions; request: PendingU
         />
       )}
       {item.type === "user_input_request" && (
-        <ForkPullRequestCard threadRef={threadRef} item={item} />
+        <ForkPullRequestCard
+          threadRef={threadRef}
+          item={item}
+          action={ships.length > 0 && <ThreadShip questions={questions} request={request} />}
+        />
       )}
+      {ships.length > 0 && <p className="font-medium">{gt`Instead of shipping`}</p>}
     </div>
+  );
+}
+
+/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
+function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const { threadRef } = questions;
+  const question = request.questions[0]!;
+  const draft = usePendingUserInputDraft({
+    environmentId: threadRef!.environmentId,
+    activeThreadId: threadRef!.threadId,
+    activePendingUserInput: request,
+    supportsQuestionAttachments: questions.supportsAttachments,
+  }).activePendingDraftAnswers[question.id];
+  return (
+    <ShipAction
+      ships={questions.shipsOf(request)}
+      lead={forkItemLead({
+        isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
+        holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
+      })}
+      disabled={
+        !questions.canOperate ||
+        questions.conflict !== null ||
+        request.responseCapability === "not_resumable"
+      }
+      onShip={(label) => questions.ship(request, label)}
+    />
   );
 }
 
@@ -254,6 +294,7 @@ export function ForkAnswerQuestion({
   about,
   under,
   onPage,
+  isNamed,
   sends,
   ...props
 }: {
@@ -274,6 +315,8 @@ export function ForkAnswerQuestion({
   under?: Readonly<Record<string, ReactNode>> | undefined;
   /** On a page that scrolls and has the question as the card's heading. */
   onPage?: boolean | undefined;
+  /** What is around it says the question already, so it is only read out. */
+  isNamed?: boolean | undefined;
   /** What goes out, for what is not a question. Null says nothing. */
   sends?: string | null | undefined;
 }) {
@@ -301,6 +344,7 @@ export function ForkAnswerQuestion({
         forkAbout={about}
         forkUnder={under}
         forkOnPage={onPage}
+        forkNamed={isNamed}
         pendingUserInputs={[{ ...request, dismissible: false }]}
         cwd={questions.cwd}
         threadRef={threadRef}

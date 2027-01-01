@@ -146,6 +146,8 @@ export function AnswerCardBody(props: {
   readonly notice?: ReactNode;
   /** What it rests on, which scrolls by itself where the options leave it room. */
   readonly about?: ReactNode;
+  /** The button that does it, which stays put while what it rests on scrolls. */
+  readonly action?: ReactNode;
   readonly error: string | null;
   readonly sends: string | null;
   /** The option the ones after it stand apart from. */
@@ -211,6 +213,7 @@ export function AnswerCardBody(props: {
         </View>
       ) : null}
       <View onLayout={({ nativeEvent }) => measure("below", nativeEvent.layout.height)}>
+        {isTyping ? null : props.action}
         {props.error ? <AnswerCardError>{props.error}</AnswerCardError> : null}
         <View className={props.named ? "px-2 pb-1" : "px-2 pb-1 pt-1.5"}>
           <QuestionOptions

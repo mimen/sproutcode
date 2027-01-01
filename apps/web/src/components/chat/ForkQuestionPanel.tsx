@@ -44,6 +44,8 @@ interface ForkQuestion {
   readonly about: ReactNode;
   /** On a page that scrolls and has the question as the card's heading. */
   readonly onPage: boolean;
+  /** What is around the card says the question already. */
+  readonly named: boolean;
   /** What stands under an option, by its value, outside its button. */
   readonly under: Readonly<Record<string, ReactNode>> | undefined;
   /** All that scrolls of a bare card, once it is there. */
@@ -71,6 +73,7 @@ export interface ForkQuestionPlace {
   readonly forkBare?: boolean | undefined;
   readonly forkAbout?: ReactNode;
   readonly forkOnPage?: boolean | undefined;
+  readonly forkNamed?: boolean | undefined;
   readonly forkUnder?: Readonly<Record<string, ReactNode>> | undefined;
 }
 
@@ -126,6 +129,7 @@ export function ForkQuestionPanel<Props extends QuestionPanelProps>({
         about: props.forkAbout,
         under: props.forkUnder,
         onPage: props.forkOnPage === true,
+        named: props.forkOnPage === true || props.forkNamed === true,
         scrolled,
         setScrolled,
         phone,
@@ -323,18 +327,21 @@ function ForkQuestionMarkdown({
     return (
       <ChatMarkdown {...props} text={text} className={className} cwd={cwd} threadRef={threadRef} />
     );
-  // The heading has it. Its options are still named by it.
-  if (fork.onPage) return <span className="sr-only">{text}</span>;
   if (fork.bare)
     return (
       <>
-        <ChatMarkdown
-          {...props}
-          text={text}
-          className={cn(className, "font-medium text-foreground")}
-          cwd={cwd}
-          threadRef={threadRef}
-        />
+        {fork.named ? (
+          // Its options are still named by it.
+          <span className="sr-only">{text}</span>
+        ) : (
+          <ChatMarkdown
+            {...props}
+            text={text}
+            className={cn(className, "font-medium text-foreground")}
+            cwd={cwd}
+            threadRef={threadRef}
+          />
+        )}
         {fork.about}
       </>
     );

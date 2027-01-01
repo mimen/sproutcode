@@ -39,3 +39,36 @@ export function splitForkShips(question: Question): {
         },
       };
 }
+
+/** A request as its answers show it, where the card has the button that ships. */
+export function withoutForkShips<Request extends Pick<ThreadPendingUserInput, "questions">>(
+  request: Request,
+): Request {
+  const split = request.questions.map(splitForkShips);
+  return split.some(({ ships }) => ships.length > 0)
+    ? { ...request, questions: split.map(({ question }) => question) }
+    : request;
+}
+
+/** Words that only ask to ship, whatever the change is. */
+const SHIP_WORDS = new Set(
+  "a and as can change i in is it land me merge now ok okay pr pull ready release request shall ship should the this to we".split(
+    " ",
+  ),
+);
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether the question of a card with a Ship button only says again what the title, the card and the
+ * button say. One word more, such as a day or "without", and it stays. So does any other language.
+ */
+export function forkShipRepeats(question: Question, title: string): boolean {
+  const pullRequest = question.forkFacts?.pullRequest;
+  if (!pullRequest) return false;
+  const known = wordsOf([title, pullRequest.number, ...(pullRequest.ships ?? [])].join(" "));
+  return wordsOf(question.question).every(
+    (word) =>
+      SHIP_WORDS.has(word) ||
+      known.some((one) => one === word || one === `${word}s` || `${one}s` === word),
+  );
+}

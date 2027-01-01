@@ -156,6 +156,27 @@ export function useForkThreadAnswers(input: {
     if (news) see();
   }, [news, see]);
 
+  const answer = (
+    request: PendingUserInput,
+    answers: ProviderUserInputAnswers,
+    pick: ModelSelection | undefined,
+    prepare: () => ReturnType<ReturnType<typeof readForkAnswerFiles>["prepare"]>,
+  ) => {
+    // The model picked here is for this thread, and another one goes on with its own.
+    const model = shownOf(request.requestId)
+      ? {}
+      : questionAnswerModel(request, input.savedModel, pick);
+    actions.answer(
+      entryFor(request)!,
+      request.requestId,
+      async () => {
+        const prepared = await prepare();
+        return "error" in prepared ? prepared : { ...prepared, ...model };
+      },
+      answers,
+    );
+  };
+
   return {
     itemOf,
     exchangeOf,
@@ -212,19 +233,7 @@ export function useForkThreadAnswers(input: {
       const both = sendsChoice(question) && picked.length > 0;
       if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
       if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
-        // The model picked here is for this thread, and another one goes on with its own.
-        const model = shownOf(request.requestId)
-          ? {}
-          : questionAnswerModel(request, input.savedModel, pick);
-        actions.answer(
-          subject,
-          request.requestId,
-          async () => {
-            const prepared = await files.prepare(draftKey, stored, answers);
-            return "error" in prepared ? prepared : { ...prepared, ...model };
-          },
-          answers,
-        );
+        answer(request, answers, pick, () => files.prepare(draftKey, stored, answers));
         return true;
       }
       actions.say(
@@ -247,6 +256,12 @@ export function useForkThreadAnswers(input: {
         },
       );
       return true;
+    },
+    /** Approves the version there is now, as that option says. Nothing else goes along. */
+    ship(request: PendingUserInput, label: string, pick: ModelSelection | undefined) {
+      if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;
+      const answers = { [request.questions[0]!.id]: label };
+      answer(request, answers, pick, async () => ({ answers }));
     },
     /** False for a provider's form. */
     dismiss(requestId: RuntimeRequestId) {

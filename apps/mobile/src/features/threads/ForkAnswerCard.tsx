@@ -1,5 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxLabel,
@@ -18,6 +19,7 @@ import { useInboxBots } from "../../state/fork-inbox-list";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { useInboxPictures } from "../inbox/InboxQuestionCard";
 import { InboxTalk } from "../inbox/InboxTalk";
@@ -283,6 +285,7 @@ function Body(props: {
     place,
   });
   const item = questions.itemOf(request);
+  const ships = questions.shipsOf(request);
   const choice = answer.picked
     .map(
       (value) =>
@@ -301,6 +304,10 @@ function Body(props: {
     <>
       <AnswerCardBody
         question={question}
+        named={
+          ships.length > 0 &&
+          forkShipRepeats(question, questions.current?.topic || questions.entryOf(request).title)
+        }
         picked={answer.picked}
         disabled={disabled}
         isTyping={isTyping}
@@ -326,6 +333,27 @@ function Body(props: {
               <ForkPriorAnswers disabled={disabled} {...ref} request={request} />
             ) : null}
           </>
+        }
+        action={
+          ships.length > 0 ? (
+            <View className="gap-3 px-4 pb-1 pt-2">
+              <InboxShipAction
+                ships={ships}
+                lead={answer.lead}
+                disabled={disabled}
+                onShip={answer.ship}
+              />
+              {question.options.length > 0 ? (
+                <AppText
+                  textRole="footnote"
+                  accessibilityRole="header"
+                  className="font-t3-medium text-foreground-muted"
+                >
+                  {gt`Instead of shipping`}
+                </AppText>
+              ) : null}
+            </View>
+          ) : null
         }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}

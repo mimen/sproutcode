@@ -34,16 +34,14 @@ export function useInboxAnswer(input: {
   readonly thread: EnvironmentThreadShell | null;
   readonly createdAt: string;
   readonly canOperate: boolean;
-  /** The card has a button that ships it, so the ways to ship are none of the answers. */
-  readonly shipsApart?: boolean | undefined;
 }) {
   const { item, detail, threadRef, thread } = input;
   const { environmentId, threadId } = threadRef;
   const gt = useGT();
-  const asked = item.questions.map((raw) => {
-    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
-    return input.shipsApart ? splitForkShips(question) : { ships: [], question };
-  });
+  // The pull request's card has the button that ships it.
+  const asked = item.questions.map((raw) =>
+    splitForkShips({ ...raw, multiSelect: raw.multiSelect ?? false }),
+  );
   const request: ThreadPendingUserInput = {
     requestId: item.requestId,
     createdAt: input.createdAt,

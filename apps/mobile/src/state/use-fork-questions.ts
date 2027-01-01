@@ -26,6 +26,11 @@ import {
   forkThreadQuestionItem,
   isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
+import {
+  forkItemLead,
+  splitForkShips,
+  withoutForkShips,
+} from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   forkInboxLabel,
@@ -175,7 +180,9 @@ export function useForkQuestions(
     ref ? environmentThreadDetails.timelineVisibleTurnItemsAtom(ref) : noItemsAtom,
     openCards,
   );
-  const { inline: pending, forms } = splitQuestions(requests?.userInputs ?? []);
+  const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
+  // The pull request's card has the button that ships it, so nothing else here offers that.
+  const pending = requested.map(withoutForkShips);
   const nowMs = Date.parse(
     useThreadListNow([
       ...pending.map((request) => ({
@@ -496,6 +503,11 @@ export function useForkQuestions(
     itemOf,
     entryOf,
     exchangeOf,
+    /** The ways to ship what it asks about, which are none of its answers. */
+    shipsOf: ({ requestId }: ThreadPendingUserInput) => {
+      const question = requested.find((one) => one.requestId === requestId)?.questions[0];
+      return question ? splitForkShips(question).ships : [];
+    },
     /** What the user did with it here, until the server has it. */
     leftAs: (request: ThreadPendingUserInput) => {
       const left = session.submitted.get(answers.versionOf(request));
@@ -632,6 +644,19 @@ export function useForkQuestionAnswer(
     draft,
     picked,
     hasWords,
+    lead: forkItemLead({ isPicked: picked.length > 0, holdsUnsent: hasWords }),
+    /** Sends exactly that way to ship, and never with words still in the composer. */
+    ship: (label: string) => {
+      if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit()) return;
+      if (request.responseCapability === "not_resumable" || questions.isDone(request.requestId))
+        return;
+      const answers = { [question.id]: label };
+      const prepared = prepareAnswer(questions.ref, request, answers, thread?.modelSelection);
+      if (!prepared) return;
+      answerInThread(questions.ref, request, prepared);
+      sentAt = performance.now();
+    },
     ready:
       (state.activePendingUserInputAnswers !== null || picked.length > 0) &&
       !draft?.attachmentsBlocked,

@@ -1372,3 +1372,41 @@ it.each([
     expect(sent()).toEqual([]);
   }
 });
+
+it("a thread's card ships by its own button, and never with words still in the composer", async () => {
+  const name = "thread-ships";
+  const asking = threadAsking(name, 1);
+  const asked = asking.items.at(-1) as Extract<
+    (typeof asking.items)[number],
+    { type: "user_input_request" }
+  >;
+  const question = {
+    ...asked.questions[0]!,
+    options: ["Ship today", "Not yet"].map((label) => ({ label, description: label })),
+    forkFacts: {
+      pullRequest: { repository: "larkspur/shop", number: 212, ships: ["Ship today"] },
+    },
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...asking, items: [...asking.items.slice(0, -1), { ...asked, questions: [question] }] }],
+    { acceptCommands: true },
+  );
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await settled();
+  const ship = page.getByRole("button", { name: "Ship today", exact: true });
+  await expect.element(ship).toBeEnabled();
+  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("Only after the sale");
+  await expect.element(ship).toBeDisabled();
+  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.click(ship);
+  inboxSession.flush();
+  await expect
+    .poll(sent)
+    .toMatchObject([{ type: "runtime-request.respond", answers: { [question.id]: "Ship today" } }]);
+});

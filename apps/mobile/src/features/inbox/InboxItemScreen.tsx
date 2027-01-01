@@ -71,7 +71,7 @@ import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { ForkAccessCard } from "../threads/ForkAccessCard";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useComposerDraft } from "../../state/use-composer-drafts";
-import { InboxItemAction } from "./InboxItemAction";
+import { InboxShipAction } from "./InboxItemAction";
 import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
@@ -515,7 +515,6 @@ function QuestionItem(
     entry,
     item,
     detail,
-    shipsApart: true,
     onClosed: props.onClosed,
   });
   const { request, single, answerable, blocked, typed, files, thread, stopped } = question;
@@ -529,7 +528,6 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
-  const [toShip, ...otherShips] = question.ships;
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
@@ -628,18 +626,12 @@ function QuestionItem(
         className="mb-3.5"
         onClosed={props.onClosed}
         action={
-          toShip ? (
-            <InboxItemAction
+          question.ships.length > 0 ? (
+            <InboxShipAction
+              ships={question.ships}
               lead={question.lead}
-              icon="arrow.up"
-              label={recommendedOption(toShip).label}
               disabled={!answerable}
-              onPress={() => question.ship(toShip.label)}
-              more={otherShips.map(({ label, description }) => ({
-                label,
-                description,
-                onPress: () => question.ship(label),
-              }))}
+              onShip={question.ship}
             />
           ) : null
         }
@@ -838,6 +830,7 @@ function OtherItem(
           projectedItem={projected(secret)}
           iconColor={colors["--color-icon-subtle"]}
           onPage={props.onClosed}
+          held={lead === "off"}
         />
       ) : (
         <View className={`${QUESTION_CARD} flex-row items-center gap-3 px-4 py-3`}>

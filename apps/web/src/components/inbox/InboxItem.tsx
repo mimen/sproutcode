@@ -48,7 +48,6 @@ import * as DateTime from "effect/DateTime";
 import { useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
-  ArrowUpIcon,
   ArrowUpRightIcon,
   CheckIcon,
   CircleCheckIcon,
@@ -106,7 +105,7 @@ import {
 } from "./InboxReader";
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
-import { ItemActionButton, ItemActionHint } from "./ItemAction";
+import { ShipAction } from "./ItemAction";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -526,7 +525,6 @@ function QuestionItem(
     item,
     detail,
     actions,
-    shipsApart: true,
     onClosed: props.onClosed,
   });
   const { single, facts, request, cwd, files, outcome, onReplyBox } = question;
@@ -539,7 +537,6 @@ function QuestionItem(
       ? withoutForkFacts(single.forkContext, facts?.facts)
       : single.forkContext
     : (detail.context ?? []).join("\n\n");
-  const [toShip, ...otherShips] = question.ships;
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
   // A card has the picture beside it.
@@ -656,25 +653,13 @@ function QuestionItem(
         item={item}
         onClosed={() => props.onClosed(entry)}
         action={
-          toShip && (
-            <>
-              <ItemActionHint lead={question.lead} />
-              <ItemActionButton
-                lead={question.lead}
-                disabled={!answerable}
-                onPress={() => question.ship(toShip.label)}
-                more={otherShips.map(({ label, description }) => ({
-                  label,
-                  description,
-                  onPress: () => question.ship(label),
-                }))}
-              >
-                <span dir="auto" className="min-w-0 truncate">
-                  {recommendedOption(toShip).label}
-                </span>
-                <ArrowUpIcon aria-hidden />
-              </ItemActionButton>
-            </>
+          question.ships.length > 0 && (
+            <ShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
           )
         }
       />
@@ -978,7 +963,7 @@ function OtherItem(
           }}
         />
       ) : item?.type === "secret_request" ? (
-        <ForkCredentialCard environmentId={entry.environmentId} item={item} />
+        <ForkCredentialCard environmentId={entry.environmentId} item={item} held={holdsUnsent} />
       ) : (
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span className="min-w-0 flex-1">{gt`This waits for you in the bot's thread.`}</span>

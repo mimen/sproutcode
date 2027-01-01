@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -37,8 +38,6 @@ export function useInboxQuestion(input: {
   readonly detail: ForkInboxItemResult;
   /** False while the list already has another version of it. */
   readonly current?: boolean;
-  /** See `useInboxAnswer`. */
-  readonly shipsApart?: boolean;
   /** It left the list by the user's hand. */
   readonly onClosed: () => void;
   /** The user wrote about it, which leaves it open. */
@@ -60,7 +59,6 @@ export function useInboxQuestion(input: {
     threadRef,
     thread,
     createdAt: entry.createdAt,
-    shipsApart: input.shipsApart,
     canOperate: canOperate && input.current !== false && !working,
   });
   const { single, answers, answerable, blocked, typed, outcomeKey } = answer;
@@ -110,6 +108,8 @@ export function useInboxQuestion(input: {
   };
   return {
     ...answer,
+    /** The title, the card and its button have said it, so the answers start without it. */
+    isNamed: answer.ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
     canOperate: canOperate && input.current !== false,
     exchange,
     run,
