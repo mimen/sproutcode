@@ -16,7 +16,7 @@ import { AppText } from "../../components/ui/AppText";
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { cn } from "../../lib/cn";
 import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
-import { QuestionOptions } from "./ForkQuestionCard";
+import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
 
 /** Fork: the card on the composer, for a thread's request and for a task. */
 
@@ -88,14 +88,21 @@ export function AnswerCardTopic(props: {
   /** Where it is the question itself, all of it has to be read. */
   readonly whole?: boolean;
 }) {
-  return (
+  const line = useBodyLine();
+  const className = "shrink font-t3-medium text-adaptive-indigo-600-300";
+  return props.whole ? (
+    <View className="shrink flex-row gap-2">
+      <View className="justify-center" style={{ height: line }}>
+        {props.icon}
+      </View>
+      <AppText textRole="body" className={className}>
+        {props.topic}
+      </AppText>
+    </View>
+  ) : (
     <>
       {props.icon}
-      <AppText
-        textRole={props.whole ? "body" : "footnote"}
-        {...(props.whole ? {} : { numberOfLines: 1 })}
-        className="shrink font-t3-medium text-adaptive-indigo-600-300"
-      >
+      <AppText textRole="footnote" numberOfLines={1} className={className}>
         {props.topic}
       </AppText>
     </>
