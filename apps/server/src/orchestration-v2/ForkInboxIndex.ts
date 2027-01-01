@@ -682,7 +682,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
         JOIN orchestration_v2_projection_turn_items i
-          ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
+          -- The plus leaves the index on threads alone, so SQLite finds the item by its node. By thread
+          -- it read the JSON of every question in the thread, for each closed request.
+          ON +i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
         WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${keptThread}
           AND json_extract(i.payload_json, '$.completedAt') IS NOT NULL
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,
