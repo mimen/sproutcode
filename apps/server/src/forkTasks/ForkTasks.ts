@@ -101,7 +101,7 @@ function pickedOf(action: Said, task: ForkTask): ForkTaskResult | undefined {
   if (action.type !== "done") return {};
   const { outcome: label, fields: given = {} } = action;
   if (!task.outcomes) {
-    // Every app adds the one outcome itself, and its fields are the task's questions.
+    // Every app adds the one outcome itself, and it asks the questions saved with the task.
     const answers = (task.questions ?? []).map(
       (_, index) => action.answers?.[index] ?? given[`question-${index}`] ?? "",
     );
@@ -110,7 +110,7 @@ function pickedOf(action: Said, task: ForkTask): ForkTaskResult | undefined {
   if (label === undefined) return {};
   const outcome = task.outcomes.find((other) => other.label === label);
   if (!outcome) return undefined;
-  const filled = (outcome.fields ?? []).flatMap(({ id }) => {
+  const filled = (outcome.questions ?? []).flatMap(({ id }) => {
     const value = given[id]?.trim();
     return value ? [[id, value] as const] : [];
   });

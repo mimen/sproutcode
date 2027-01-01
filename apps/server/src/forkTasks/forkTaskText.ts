@@ -11,18 +11,24 @@ const REASONS: Record<ForkTaskHandBackReason, string> = {
 export function forkTaskMessage(task: ForkTask): string {
   const { result } = task;
   const about = `${task.title} · ${task.id} · version ${task.version}`;
-  const answers = (task.questions ?? []).flatMap((question, index) => {
-    const answer = result?.answers?.[index]?.trim();
-    return answer ? [`${question}\n${answer}`] : [];
-  });
-  const open = (task.questions ?? []).filter((_, index) => !result?.answers?.[index]?.trim());
-  const note = result?.note?.trim();
   const outcome = task.outcomes?.find(({ label }) => label === result?.outcome);
-  const filled = (outcome?.fields ?? []).map(
-    ({ id, label }) => `${label}: ${result?.fields?.[id] ?? "left empty"}`,
+  const asked = [
+    ...(task.questions ?? []).map((question, index) => ({
+      question,
+      answer: result?.answers?.[index]?.trim(),
+    })),
+    ...(outcome?.questions ?? []).map(({ id, question }) => ({
+      question,
+      answer: result?.fields?.[id],
+    })),
+  ];
+  const answers = asked.flatMap(({ question, answer }) =>
+    answer ? [`${question}\n${answer}`] : [],
   );
+  const open = asked.flatMap(({ question, answer }) => (answer ? [] : [question]));
+  const note = result?.note?.trim();
   const said = [
-    ...(outcome ? [[`Outcome: ${outcome.label}`, ...filled].join("\n")] : []),
+    ...(outcome ? [`Outcome: ${outcome.label}`] : []),
     ...answers,
     ...(note ? [`Note: ${note}`] : []),
   ];
