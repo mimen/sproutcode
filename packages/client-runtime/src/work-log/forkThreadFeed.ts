@@ -3,7 +3,7 @@ import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orches
 
 import type { ThreadFeedActivity } from "./threadFeed.ts";
 
-export { forkInboxAuthor, forkInboxDetail } from "./forkInboxLinks.ts";
+export { forkInboxDetail } from "./forkInboxLinks.ts";
 export * from "./forkQuestionPassages.ts";
 
 export function isCommaDraftActivityGroup(entry: {
