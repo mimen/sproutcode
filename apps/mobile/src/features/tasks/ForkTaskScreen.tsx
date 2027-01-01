@@ -67,8 +67,9 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const [drafts, setDrafts] = useAtom(forkTaskDrafts.draftsAtom);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<ForkTaskFailure | null>(null);
+  const { fontScale } = useWindowDimensions();
   // Text this large would let the foot cover the page, so there it ends the page instead.
-  const footInPage = useWindowDimensions().fontScale >= 1.5;
+  const footInPage = fontScale >= 1.5;
   const footInset = useComposerBottomInset();
 
   const current = open.find((task) => forkTaskKey(task) === id);
@@ -182,7 +183,7 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
       <ForkTaskPart label={gt`Already done`}>
         {task.did.map((step) => (
           <View key={step} className="flex-row gap-2.5">
-            <View className="h-[23px] justify-center">
+            <View className="justify-center" style={{ height: 23 * fontScale }}>
               <SymbolView
                 name="checkmark"
                 size={14}

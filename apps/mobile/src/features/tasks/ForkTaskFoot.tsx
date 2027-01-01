@@ -121,7 +121,7 @@ export function ForkTaskFoot(props: {
           </>
         ) : (
           <>
-            <View className="-ms-3 flex-1 flex-row">
+            <View className="-ms-3 grow flex-row flex-wrap">
               <Quiet
                 label={gt`Hand back`}
                 icon="arrow.uturn.backward"
