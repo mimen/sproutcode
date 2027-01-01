@@ -1,5 +1,5 @@
 import { splitChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
+import { forkInboxKind, forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -10,6 +10,7 @@ import { use, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
+import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { readForkInboxRow } from "../../state/forkInbox";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxKindIcon } from "../inbox/InboxFacts";
@@ -17,13 +18,12 @@ import { useInboxActions } from "../inbox/useInboxActions";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
-import { ForkInboxHistory } from "./ForkInboxHistory";
-import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump";
 import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { isReportedQuestion } from "./forkOpenedItems";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkRequestExchange } from "./ForkRequestExchange";
+import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
 import { ForkUnsentReply } from "./ForkPriorDrafts";
 import { QuestionBody } from "./ForkQuestionBody";
@@ -32,90 +32,102 @@ import { type ForkQuestions, ForkQuestionsContext } from "./useForkQuestions";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
-/** A request in the chat: one line once it is over, and a card while its buttons are on one. */
+/** A request in the chat: a card while its buttons are on one, and one line otherwise. */
 export function ForkRequestRow({ item, children }: { item: QuestionItem; children: ReactNode }) {
   const gt = useGT();
   const questions = use(ForkQuestionsContext);
-  const { threadRef, onToggleWorkEntry } = use(TimelineRowCtx);
+  const { threadRef, onToggleWorkEntry, timestampFormat } = use(TimelineRowCtx);
   const question = item.questions[0];
+  const record = forkInboxHistory(item);
+  if (!question) return null;
   const request = questions?.inline.find((entry) => entry.requestId === item.requestId) ?? null;
   const left = request && (questions?.answers.doneAs(request) ?? null);
   const wakes =
     questions && request ? snoozedQuestionUntil(question, Date.parse(questions.now)) : null;
-  const unsent = !request && <UnsentReply item={item} questions={questions} />;
-  if (question && !wakes && (left || (!request && item.questionAnswer))) {
-    const record = forkInboxHistory(item);
-    const answer = record?.answer || (request && questions?.answers.answerOf(request)) || "";
-    const isDismissed = left === "dismiss";
-    const status = isDismissed ? gt`Dismissed` : gt`Answered`;
-    return (
-      <section data-fork-request={item.requestId} className="my-1">
-        <ForkRequestLine
-          id={item.id}
-          icon={
-            isDismissed ? (
-              <CircleMinusIcon aria-hidden />
-            ) : (
-              <CircleCheckIcon aria-hidden className="text-success-foreground" />
-            )
-          }
-          title={question.forkFacts?.title ?? record?.topic ?? question.question}
-          status={status}
-          outcome={isDismissed ? status : outcomeOf(question, answer) || status}
-          question={question}
-          whenOpen={
-            threadRef && (
-              <ForkPullRequestCard
-                threadRef={threadRef}
-                item={item}
-                onToggle={() => onToggleWorkEntry(item.id)}
-              />
-            )
-          }
-        >
-          {!isDismissed && answer && <Answer question={question} answer={answer} />}
-          {!request && (
-            <div className="flex flex-col gap-2 text-muted-foreground empty:hidden">
-              {children}
-              {record?.work && (
-                <ForkInboxWorkLink
-                  work={record.work}
-                  local={threadRef?.threadId === item.threadId}
-                />
-              )}
-              <ForkInboxJump
-                id={item.id}
-                completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
-              />
-            </div>
-          )}
-        </ForkRequestLine>
-        {unsent}
-      </section>
-    );
-  }
-  if (questions && request && question && !wakes)
+  if (questions && request && !left && !wakes)
     return <OpenCard item={item} request={request} questions={questions} />;
-  const history = <ForkInboxHistory item={item}>{children}</ForkInboxHistory>;
-  if (questions?.threadRef && request && wakes)
-    return (
-      <div className="flex min-w-0 items-start gap-3">
-        <div className="min-w-0 flex-1">{history}</div>
-        <div className="flex shrink-0 items-center gap-2 pt-1.5 text-xs text-muted-foreground">
-          <ForkQuestionSnooze
-            environmentId={questions.threadRef.environmentId}
-            threadId={questions.threadRef.threadId}
-            request={request}
-            wake={{ now: questions.now, until: wakes }}
+  if (!record) return null;
+
+  const isOpen = item.status === "waiting" && !left;
+  const isClosed = left === "dismiss" || item.status === "cancelled";
+  const answer = isClosed
+    ? ""
+    : record.answer || (request && questions?.answers.answerOf(request)) || "";
+  const status = isOpen
+    ? gt`Open`
+    : !isClosed
+      ? gt`Answered`
+      : record.reason
+        ? gt`Withdrawn`
+        : gt`Dismissed`;
+  const line = (
+    <ForkRequestLine
+      id={item.id}
+      icon={
+        isOpen ? (
+          <ForkRequestIcon kind={forkInboxKind({ questions: [question] })} className="size-4" />
+        ) : isClosed ? (
+          <CircleMinusIcon aria-hidden />
+        ) : (
+          <CircleCheckIcon aria-hidden className="text-success-foreground" />
+        )
+      }
+      title={question.forkFacts?.title ?? record.topic ?? question.question}
+      status={status}
+      outcome={outcomeOf(question, answer) || status}
+      question={question}
+      whenOpen={
+        threadRef && (
+          <ForkPullRequestCard
+            threadRef={threadRef}
+            item={item}
+            onToggle={() => onToggleWorkEntry(item.id)}
           />
+        )
+      }
+    >
+      {record.reason && (
+        <p data-thread-find-text="true" className="text-muted-foreground wrap-anywhere">
+          {record.reason}
+        </p>
+      )}
+      {answer && <Answer question={question} answer={answer} />}
+      {!request && (
+        <div className="flex flex-col gap-2 text-muted-foreground empty:hidden">
+          {children}
+          {item.completedAt && (
+            <p className="text-xs tabular-nums">
+              {[
+                status,
+                formatDayAwareTimestamp(DateTime.formatIso(item.completedAt), timestampFormat),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
-      </div>
-    );
+      )}
+    </ForkRequestLine>
+  );
   return (
-    <>
-      {history}
-      {unsent}
-    </>
+    <section data-fork-request={item.requestId} className="my-1">
+      {questions?.threadRef && request && wakes ? (
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="min-w-0 flex-1">{line}</div>
+          <div className="flex shrink-0 items-center gap-2 pt-1.5 text-xs text-muted-foreground">
+            <ForkQuestionSnooze
+              environmentId={questions.threadRef.environmentId}
+              threadId={questions.threadRef.threadId}
+              request={request}
+              wake={{ now: questions.now, until: wakes }}
+            />
+          </div>
+        </div>
+      ) : (
+        line
+      )}
+      {!request && <UnsentReply item={item} questions={questions} />}
+    </section>
   );
 }
 

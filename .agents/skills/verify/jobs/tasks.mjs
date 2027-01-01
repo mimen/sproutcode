@@ -39,7 +39,7 @@ const base = {
 };
 const refund = {
   title: "Get the double water charge refunded",
-  kind: "call",
+  kind: "conversation",
   part: "Call Dana and ask for one of the two charges back.",
   doneWhen: "You have a refund date and a case number.",
   minutes: 15,
@@ -63,7 +63,7 @@ const expenses = [
   {
     ...base,
     title: "Confirm the insurance on a recorded line",
-    kind: "call",
+    kind: "conversation",
     part: "Confirm it.",
     minutes: 15,
     why: "voice",
@@ -93,7 +93,7 @@ const invoices = [
   {
     ...base,
     title: "Ask Priya to hold the shop rent",
-    kind: "call",
+    kind: "conversation",
     part: "Ask her.",
     minutes: 20,
     why: "voice",
@@ -277,6 +277,17 @@ try {
     await until(() => heard("invoice-sender", "The receipt is not in the bag.") > 0, 30),
   );
 
+  await page.goto(`${origin}/bots/tasks`);
+  await see("Pick up the repaired lantern press");
+  await main.getByRole("checkbox", { name: /repaired lantern press/ }).hover();
+  await page.waitForTimeout(300);
+  await shot("tasks-check-hover");
+  await main.getByRole("checkbox", { name: /repaired lantern press/ }).click();
+  right(
+    "a task is checked off from the list, and its bot hears of it",
+    await until(() => heard("invoice-sender", "Pick up the repaired lantern press") > 1, 30),
+    heard("invoice-sender", "Pick up the repaired lantern press"),
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${origin}/bots/tasks`);
   await see("Ask Priya to hold the shop rent");

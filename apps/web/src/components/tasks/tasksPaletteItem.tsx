@@ -10,7 +10,7 @@ export const tasksPaletteItem = (
 ): CommandPaletteActionItem => ({
   kind: "action",
   value: "action:tasks",
-  searchTerms: ["tasks", "to do", "calls", "errands", "bots"],
+  searchTerms: ["tasks", "to do", "calls", "conversations", "errands", "bots"],
   title,
   icon: <SquareCheckIcon className={ITEM_ICON_CLASS} />,
   run: async () => {

@@ -535,11 +535,16 @@ export function useForkQuestions(
     }),
     /** What is typed while a question is open is a reply to it. */
     replyChanges:
-      (change: (questionId: string, value: string) => void) =>
+      (
+        change: (questionId: string, value: string) => void,
+        /** Tells the composer that the words are its own, or it moves the cursor to their end. */
+        writePrompt: (value: string) => void,
+      ) =>
       (questionId: string, value: string) => {
         const question = attached?.questions.find(({ id }) => id === questionId);
         if (!threadRef || !attached || !question) return change(questionId, value);
         guard.onDraftChange();
+        writePrompt(value);
         writeReply(threadRef, attached.requestId, question, value);
         // Emptying a reply that can no longer be sent lets go of it.
         if (conflict) follow();
@@ -561,9 +566,11 @@ export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
 
 export const ForkQuestionsContext = createContext<ForkQuestions | null>(null);
 
-/** The chat with each decision where it was made, and what only this device draws in it. */
-export const useForkRequestEntries = (entries: readonly TimelineEntry[]) =>
-  placeForkRequests(entries, use(ForkQuestionsContext)?.reported);
+/** The chat in the order things happened, with what only this device draws in it. */
+export const useForkRequestEntries = (entries: readonly TimelineEntry[]) => {
+  const questions = use(ForkQuestionsContext);
+  return placeForkRequests(entries, questions?.reported, questions?.answers.pressed);
+};
 
 /** A callback that hands the composer back first, for something only a message can carry. */
 export const useReleasingReply = <Args extends ReadonlyArray<unknown>, Result>(

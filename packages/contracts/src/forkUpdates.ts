@@ -184,7 +184,10 @@ export type ForkUpdateVerdict = typeof ForkUpdateVerdict.Type;
 export const ForkBotReportUpdateFields = {
   /** What the bot told the user and they have not acknowledged, oldest first. */
   updates: Schema.optional(Schema.Array(ForkBotUpdate)),
-  /** Ids of acknowledged and replaced entries, so reporting one again changes nothing. */
+  /**
+   * Ids of acknowledged entries, so reporting one again changes nothing. An entry its story has
+   * moved on from is not among them: the story can return to it, and that is news.
+   */
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
   /** The last acknowledged updates, for undo and for a story that moves on. */
   pastUpdates: Schema.optional(Schema.Array(ForkBotUpdate)),
@@ -362,28 +365,35 @@ export function addForkUpdates(
   const at = DateTime.formatIso(now);
   let updates = [...(previous?.updates ?? [])];
   let past = [...(previous?.pastUpdates ?? [])];
-  const seen = [...(previous?.seenUpdates ?? [])];
-  for (const { id: given, content, detail, ...said } of sent) {
-    const id = given ?? forkUpdateId(said);
+  let seen = [...(previous?.seenUpdates ?? [])];
+  const entries = sent.map((entry) => ({ ...entry, id: entry.id ?? forkUpdateId(entry) }));
+  for (const [index, { id, content, detail, ...said }] of entries.entries()) {
     const holds = optional({ content, detail });
     if (updates.some((update) => update.id === id)) {
       // Sent again with the file that failed the first time.
       updates = updates.map((update) => (update.id === id ? { ...update, ...holds } : update));
       continue;
     }
-    if (seen.includes(id)) continue;
     const { story } = said;
     const same = (update: ForkBotUpdate) =>
       story !== undefined && forkUpdateStory(update) === story;
     const current = updates.find(same);
     const prior = current ?? past.find(same);
-    if (current) seen.push(current.id);
+    // Nothing new: it was read, or it is old and this report goes on to what its story already says.
+    const old = seen.includes(id) || prior?.earlier?.some((entry) => entry.id === id);
+    const goesOn = entries.slice(index + 1).some((entry) => entry.id === prior?.id);
+    if (prior ? prior.id === id || (old && goesOn) : old) continue;
+    seen = seen.filter((known) => known !== id && known !== prior?.id);
     updates = updates.filter((update) => !same(update));
     past = past.filter((update) => !same(update));
     updates.push({
       ...optional({
         ...without(said, "text"),
-        earlier: prior && [entryOf(prior), ...(prior.earlier ?? [])].slice(0, MAX_EARLIER),
+        earlier:
+          prior &&
+          [entryOf(prior), ...(prior.earlier ?? [])]
+            .filter((entry) => entry.id !== id)
+            .slice(0, MAX_EARLIER),
         talk: prior?.talk,
         lowered: current?.lowered,
       }),
@@ -496,9 +506,12 @@ export function rateForkUpdate(
   if (rating === null) {
     if (!rated) return report;
     const back = past ?? without(rated, "botId", "rating", "reason", "scope", "ratedAt");
-    // Its story moved on, and that news is unread.
+    // Its story moved on, or came back to it, and that news is unread.
     const superseded =
-      !past && report.updates?.some((update) => update.earlier?.some(({ id }) => id === updateId));
+      !past &&
+      report.updates?.some(
+        (update) => update.id === updateId || update.earlier?.some(({ id }) => id === updateId),
+      );
     return replaced(report, {
       ...(superseded ? {} : unread(report, [back])),
       ratedUpdates: others,

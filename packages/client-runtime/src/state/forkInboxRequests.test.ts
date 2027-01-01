@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "../environment/index.ts";
 import {
   EnvironmentId,
   NodeId,
@@ -10,7 +11,7 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchest
 import * as DateTime from "effect/DateTime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { expect, it, describe } from "vite-plus/test";
+import { expect, it, describe, onTestFinished, vi } from "vite-plus/test";
 
 import type { ForkInboxBriefingEntry } from "./forkInboxBriefings.ts";
 import { type ForkInboxEntry, forkInboxVersionId } from "./forkInboxList.ts";
@@ -306,7 +307,12 @@ describe("pending v2 questions", () => {
       state: QuestionReply,
       pending: readonly ThreadPendingUserInput[],
       holds = empty,
-      rest: { awake?: readonly ThreadPendingUserInput[]; sending?: string; form?: boolean } = {},
+      rest: {
+        awake?: readonly ThreadPendingUserInput[];
+        sending?: string;
+        done?: string;
+        form?: boolean;
+      } = {},
     ) =>
       questionReply(state, {
         type: "questions",
@@ -315,6 +321,7 @@ describe("pending v2 questions", () => {
         holds,
         composerTaken: rest.form ?? false,
         sending: new Set(rest.sending ? [RuntimeRequestId.make(rest.sending)] : []),
+        done: new Set(rest.done ? [RuntimeRequestId.make(rest.done)] : []),
       });
     const a = ask("a");
     const b = ask("b");
@@ -333,6 +340,15 @@ describe("pending v2 questions", () => {
       // Deleting or sending the message must not hand the next words to the question.
       expect(see(typing, [a]).attached).toBeNull();
       expect(questionReply(typing, { type: "attach", question: a, holds: empty }).attached).toBe(a);
+    });
+
+    it("goes on to the next question once one is answered, though its words are still kept", () => {
+      const state = see(NO_QUESTION_REPLY, [a, b]);
+      const next = see(state, [a, b], typed, { awake: [b], done: "a" });
+      expect(next.attached).toBe(b);
+      // An undo opens it again, unless the next reply was started by then.
+      expect(questionReply(next, { type: "attach", question: a, holds: empty }).attached).toBe(a);
+      expect(questionReply(next, { type: "attach", question: a, holds: typed }).attached).toBe(b);
     });
 
     it("keeps a held reply on the version it was started on", () => {
@@ -379,8 +395,9 @@ describe("pending v2 questions", () => {
       };
       const written = new Set<string>();
       const saved: string[] = [];
-      const make = (stored: string | null) =>
-        createForkQuestionReplies(AtomRegistry.make(), {
+      const registry = AtomRegistry.make();
+      const make = (stored: string | null, store = AtomRegistry.make()) =>
+        createForkQuestionReplies(store, {
           holdsReply: (_ref, { requestId }) => written.has(requestId),
           holdsMessage: () => false,
           heldReplies: () => [],
@@ -389,9 +406,15 @@ describe("pending v2 questions", () => {
           load: () => Promise.resolve(stored),
           save: (passed) => void saved.push(passed),
         });
-      const replies = make(null);
+      const replies = make(null, registry);
       const sync = (store: typeof replies, pending: readonly ThreadPendingUserInput[]) =>
-        store.sync(ref, { pending, awake: pending, composerTaken: false, sending: new Set() });
+        store.sync(ref, {
+          pending,
+          awake: pending,
+          composerTaken: false,
+          sending: new Set(),
+          done: new Set(),
+        });
 
       sync(replies, [a, b]);
       written.add(a.requestId);
@@ -425,6 +448,18 @@ describe("pending v2 questions", () => {
       await restarted.load();
       sync(restarted, [a]);
       expect(restarted.read(ref).attached).toBeNull();
+
+      // A form that would take the composer waits for the last key, not the first.
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
+      const isTyping = () => registry.get(replies.typingAtom(scopedThreadKey(ref)));
+      replies.noteTyping(ref, true);
+      vi.advanceTimersByTime(1_000);
+      replies.noteMessageTyping(ref, true);
+      vi.advanceTimersByTime(1_000);
+      expect(isTyping()).toBe(true);
+      vi.advanceTimersByTime(1_000);
+      expect(isTyping()).toBe(false);
     });
   });
 

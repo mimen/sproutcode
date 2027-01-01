@@ -7,6 +7,7 @@ import type { ForkCommaDraftActInput } from "@t3tools/contracts/forkCommaDrafts"
 import { ForkInboxReadError } from "@t3tools/contracts/forkInboxList";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -334,6 +335,58 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await vi.waitFor(() =>
     expect(sent()).toMatchObject([{ requestId, answers: { Fee: "Fifteen\n\nFrom May on" } }]),
   );
+});
+
+it("an answer is a line where it was given, from the press on, and Undo takes it away", async () => {
+  await page.viewport(1440, 900);
+  const name = "answer-order";
+  const { asks, thread } = threadAskingAbout(name, ["Fee"]);
+  const [message, reply] = thread.items;
+  // Asked before the reply, as agents do.
+  const asked = { ...asks[0]!.item, ordinal: 1 };
+  const chat = (ask: object) =>
+    ({ ...thread, items: [message, ask, { ...reply, ordinal: 2 }] }) as unknown as typeof thread;
+  using _environment = installFakeEnvironment([chat(asked)], { acceptCommands: true });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const line = () => document.querySelector('[data-fork-request$=":Fee"]');
+  const said = page.getByText(`Answer 0 for ${name}.`);
+  const isUnderReply = () =>
+    line() !== null &&
+    said.element().compareDocumentPosition(line()!) === Node.DOCUMENT_POSITION_FOLLOWING;
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await settled();
+  await userEvent.click(choice);
+  await userEvent.click(send);
+  await vi.waitFor(() => expect(isUnderReply()).toBe(true));
+  await settled();
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(openRequest("Fee")).toBeVisible();
+  expect(line()).toBeNull();
+
+  await settled();
+  await userEvent.click(send);
+  await vi.waitFor(() => expect(isUnderReply()).toBe(true));
+  inboxSession.flush();
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+  const { at } = [...appAtomRegistry.get(inboxSession.stateAtom).submitted.values()].at(-1)!;
+  const completedAt = DateTime.add(DateTime.makeUnsafe(at), { seconds: 5 });
+  updateFakeThread({
+    ...chat({
+      ...asked,
+      status: "completed",
+      completedAt,
+      questionAnswer: {
+        requestId: asked.requestId,
+        answers: { Fee: "Fifteen" },
+        attachmentsByQuestionId: {},
+        questionTextById: { Fee: "Fee?" },
+      },
+    }),
+    runtimeRequests: [{ ...asks[0]!.request, status: "resolved", resolvedAt: completedAt }],
+  });
+  await vi.waitFor(() => expect(line()?.textContent).toContain("Answered ·"));
+  expect(isUnderReply()).toBe(true);
+  await settled();
 });
 
 it("typed words leave a request open with its agent, whose reply brings it back", async () => {
@@ -665,11 +718,12 @@ it.each(["is opened", "comes after an answer"] as const)(
   },
 );
 
-it("an answered or replaced question is one line that a press or find opens, and an open one is not in the chat", async () => {
+it("a question that is over is one line with what it last asked, and an open one is not in the chat", async () => {
   await page.viewport(1440, 900);
   const name = "folded-contexts";
-  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue"]);
-  const [fee, venue] = asks.map(({ item }) => item) as [
+  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue", "Crew"]);
+  const [fee, venue, crew] = asks.map(({ item }) => item) as [
+    (typeof asks)[number]["item"],
     (typeof asks)[number]["item"],
     (typeof asks)[number]["item"],
   ];
@@ -685,10 +739,25 @@ it("an answered or replaced question is one line that a press or find opens, and
       questionTextById: { Fee: "Fee?" },
     },
   };
-  const later = "2030-01-01T00:00:00.000Z";
+  const prior = (ask: typeof fee) => [
+    {
+      ...ask.questions[0]!,
+      id: "prior",
+      question: "Book the barn?",
+      forkContext: "It has no heating.",
+    },
+  ];
+  const withdrawn = {
+    ...crew,
+    status: "cancelled" as const,
+    title: "The crew is complete.",
+    completedAt: crew.updatedAt,
+    questions: [{ ...crew.questions[0]!, forkRevision: 2 }],
+    forkPriorQuestions: prior(crew),
+  };
   const rewritten = {
     ...venue,
-    forkPriorQuestions: [{ ...venue.questions[0]!, forkContext: long("The barn has no heating.") }],
+    forkPriorQuestions: prior(venue),
     questions: [
       {
         ...venue.questions[0]!,
@@ -696,7 +765,7 @@ it("an answered or replaced question is one line that a press or find opens, and
         question: "Book the loft?",
         forkRevision: 2,
         forkContext: long("The loft has heating."),
-        forkAuthor: { driver: "codex", at: later } as never,
+        forkAuthor: { driver: "codex", at: "2030-01-01T00:00:00.000Z" } as never,
       },
     ],
   };
@@ -704,8 +773,8 @@ it("an answered or replaced question is one line that a press or find opens, and
     [
       {
         ...thread,
-        items: [...thread.items.slice(0, 2), answered, rewritten],
-        runtimeRequests: thread.runtimeRequests.slice(1),
+        items: [...thread.items.slice(0, 2), answered, rewritten, withdrawn],
+        runtimeRequests: thread.runtimeRequests.slice(1, 2),
       },
     ],
     { acceptCommands: true },
@@ -718,12 +787,14 @@ it("an answered or replaced question is one line that a press or find opens, and
   expect(line(passage("Fee")).textContent).toBe("FeeFifteen");
   expect(passage("Fee").offsetHeight).toBeLessThan(40);
   expect(passage("Venue")).toBeNull();
-  const replaced = document.querySelector<HTMLElement>("[data-fork-replaced]")!;
-  expect(line(replaced).textContent).toContain("Replaced");
-  expect(replaced.offsetHeight).toBeLessThan(40);
+  expect(line(passage("Crew")).textContent).toBe("Crew?Withdrawn");
+  expect(passage("Crew").offsetHeight).toBeLessThan(40);
   await settled();
-  await userEvent.click(line(replaced));
-  await expect.element(page.getByText("The barn has no heating.")).toBeVisible();
+  await userEvent.click(line(passage("Crew")));
+  await expect.element(page.getByText("The crew is complete.")).toBeVisible();
+  // Nothing says what a request was before.
+  expect(document.body.textContent).not.toContain("Book the barn?");
+  expect(document.body.textContent).not.toContain("It has no heating.");
 
   const container = document.body;
   expect(collectThreadFindRanges(container, "The loft has heating")).toEqual([]);
@@ -1033,7 +1104,9 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await option("Leila").click();
   await expect.element(send).toBeDisabled();
   await option("Leila").click();
-  await write("For an hour");
+  await write("For hour");
+  await userEvent.keyboard("{ArrowLeft>4/}an ");
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
   await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "false");
   await option("Leila").click();
   await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();

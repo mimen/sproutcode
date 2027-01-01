@@ -483,6 +483,19 @@ async function pickedDelays(button: ReturnType<typeof option>) {
   await expect.element(button).toHaveAttribute("aria-pressed", "true");
   return delays;
 }
+it("typing in the middle of a reply stays there", async () => {
+  const thread = asking("caret-stays", ["Fee"]);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await using _app = await openThread(thread);
+  await userEvent.click(row("Fee"));
+  await expect.element(requestOpen("Fee")).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard("From on");
+  await userEvent.keyboard("{ArrowLeft>3/}");
+  await userEvent.keyboard(" May");
+  await expect.element(editor).toHaveTextContent("From May on");
+});
+
 /** How long upstream's panel waits before a pick moves on, which sends the last question. */
 const MOVE_ON_MS = 200;
 

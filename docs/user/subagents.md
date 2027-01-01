@@ -15,7 +15,7 @@ Stopping the parent also stops delegated work. Finish or cancel it before archiv
 
 Agents in different threads can write to each other. Each message is one line with the other agent's name. Open it in place, or choose the name to read the whole exchange as one chat. **Show in thread** goes back to that message, and `Esc` closes the exchange.
 
-On web and desktop, choose what a thread shows at the top of it. The choice appears once agents have written in the thread.
+On web and desktop, choose what a thread shows at the top of it. On a phone, tap the title and open **Show messages**. The choice appears once agents have written in the thread.
 
 - **Everything** shows all messages.
 - **Just me** shows your own exchange with the agent. What agents said in between becomes one line that you can open. This device remembers it for every thread.

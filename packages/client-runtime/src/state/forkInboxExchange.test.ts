@@ -1,9 +1,10 @@
 import { EnvironmentId, CommandId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { forkInboxRequestId } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
-import { forkInboxBefore, forkInboxExchange, forkInboxTint } from "./forkInboxExchange.ts";
+import { forkInboxBefore, forkInboxExchange, forkInboxLastExchange } from "./forkInboxExchange.ts";
 import {
   followForkInboxEntry,
   type ForkInboxEntry,
@@ -15,25 +16,6 @@ import {
   withClosedForkInboxEntry,
 } from "./forkInboxList.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
-
-const tinted = (before: string, after: string) =>
-  forkInboxTint(before, after)
-    .map(({ text, fresh }) => (fresh ? `[${text}]` : text))
-    .join("");
-
-it("tints what is new, whole sentences where most of one is", () => {
-  expect(
-    tinted(
-      "We can't make Vitess work this year, so please go ahead with New York. Would love to find another date for him.\n\nMilad",
-      "We can't make Vitess work in March, so please go ahead with New York. Would Saturday, October 30 work for him instead? It's our Freakuency show in San Diego.\n\nMilad",
-    ),
-  ).toBe(
-    "We can't make Vitess work [in March], so please go ahead with New York. [Would Saturday, October 30 work for him instead? It's our Freakuency show in San Diego.]\n\nMilad",
-  );
-  expect(tinted("Same words", "Same words")).toBe("Same words");
-  expect(tinted("Two lines. One more.", "Two lines.")).toBe("Two lines.");
-  expect(tinted("", "All new")).toBe("[All new]");
-});
 
 const version = (revision: number, picture: string): OrchestrationV2UserInputQuestion => ({
   id: `decision-${revision}`,
@@ -87,6 +69,44 @@ it("shows the last exchange, folds the rest, and says which picture became which
     },
   };
   expect(forkInboxBefore(answered)).toBeNull();
+});
+
+it("shows an exchange only while the item does not say it all by itself", () => {
+  const texts = (
+    item: ForkInboxQuestionItem,
+    outgoing: Parameters<typeof forkInboxExchange>[1] = [],
+  ) => forkInboxLastExchange(item, forkInboxExchange(item, outgoing)).map(({ text }) => text);
+  const last = ["lose the small print", "Only your names are left."];
+  expect(texts(cover)).toEqual(last);
+
+  const talk = cover.forkTalk!;
+  const asked = { ...talk, messages: talk.messages.slice(0, 3) };
+  // Rewritten without a word, the new version is the answer.
+  expect(texts({ ...cover, forkTalk: asked })).toEqual([]);
+  expect(texts({ ...cover, forkTalk: { ...asked, waitingSince: at } })).toEqual(last.slice(0, 1));
+  const failed = {
+    id: "1",
+    about: requestId,
+    messageId: "new",
+    text: "one more",
+    at,
+    phase: "failed",
+    editable: true,
+  } as const;
+  expect(texts({ ...cover, forkTalk: asked }, [failed])).toEqual(["one more"]);
+
+  const closed = (completedAt: string, more: Partial<ForkInboxQuestionItem> = {}) =>
+    ({
+      ...cover,
+      status: "completed",
+      completedAt: DateTime.makeUnsafe(completedAt),
+      ...more,
+    }) as ForkInboxQuestionItem;
+  // Answered later with a button, what was said before is over.
+  expect(texts(closed("2027-01-01T13:00:00.000Z"))).toEqual([]);
+  // These words closed it, or came after.
+  expect(texts(closed("2027-01-01T13:00:00.000Z", { forkSettledAs: "Use it" }))).toEqual(last);
+  expect(texts(closed("2027-01-01T11:00:00.000Z"))).toEqual(last);
 });
 
 it("shows words on their way once, moves the item to bots immediately, and returns it when the bot replies", () => {

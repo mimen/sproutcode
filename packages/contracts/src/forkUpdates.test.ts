@@ -135,6 +135,48 @@ it("keeps a story as one update, and never clears news the user has not seen", (
   expect(third).not.toHaveProperty("pastUpdates");
 });
 
+it("says so when a story returns to an earlier headline, and stays quiet for a repeat", () => {
+  const down = { text: "The Mini is down", story: "mini" };
+  const back = { text: "The Mini is back", story: "mini" };
+  const read = (report: ForkBotReport) => acknowledgeForkBotUpdates(report, ids(report), at(9));
+  const recovered = sends(2, [back], sends(1, [down]));
+  const again = sends(3, [down], recovered);
+  expect(texts(again)).toEqual(["The Mini is down"]);
+  // Clients key what a story said before by id, and the newest entry has this one.
+  expect(again.updates?.[0]?.earlier?.map(({ text }) => text)).toEqual(["The Mini is back"]);
+  expect(read(again).updates).toBeUndefined();
+
+  // The whole report sent again ends where the story stands, read or not.
+  expect(sends(4, [down, back], recovered).updates).toEqual(recovered.updates);
+  const known = read(recovered);
+  expect(sends(4, [down, back], known)).not.toHaveProperty("updates");
+  expect(texts(sends(4, [down], known))).toEqual(["The Mini is down"]);
+
+  // A headline the user never had still arrives, under the one that ends the report.
+  const slow = sends(4, [{ text: "The Mini is slow", story: "mini" }, back], known);
+  expect(texts(slow)).toEqual(["The Mini is back"]);
+  expect(slow.updates?.[0]?.earlier?.map(({ text }) => text)).toEqual([
+    "The Mini is slow",
+    "The Mini is down",
+  ]);
+
+  // Long after, when the bot no longer remembers the story whole.
+  let later = known;
+  for (let n = 0; n < 12; n++) later = read(sends(5, [{ text: `News ${n}` }], later));
+  expect(later.pastUpdates?.some(({ story }) => story === "mini")).toBe(false);
+  expect(sends(6, [back], later)).not.toHaveProperty("updates");
+  expect(texts(sends(6, [down], later))).toEqual(["The Mini is down"]);
+
+  // Taking back a rating of the first time leaves the news of the second as it is.
+  const first = sends(1, [down]);
+  const change = { botId: "ops", updateId: ids(first)[0]! };
+  const rated = rateForkUpdate(first, { ...change, rating: "less" }, at(2));
+  const returned = sends(4, [down], sends(3, [back], rated));
+  const unrated = rateForkUpdate(returned, { ...change, rating: null }, at(5));
+  expect(unrated.updates).toEqual(returned.updates);
+  expect(unrated).not.toHaveProperty("ratedUpdates");
+});
+
 it("takes every choice back", () => {
   let many = sends(0, []);
   for (let n = 0; n < 7; n++)

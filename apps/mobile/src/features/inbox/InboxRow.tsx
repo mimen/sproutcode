@@ -101,6 +101,7 @@ export function InboxEntryRow(props: {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
+  const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
   const menu = useInboxEntryMenu({
     entry,
     bots,
@@ -132,7 +133,7 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={[entry.title, bot].join(", ")}
+        accessibilityLabel={[entry.title, mark, bot].filter(Boolean).join(", ")}
         className="active:bg-subtle"
         onPress={() => props.onOpen(entry)}
       >
@@ -141,9 +142,9 @@ export function InboxEntryRow(props: {
           title={entry.title}
           subtitle={bot}
           end={
-            returned ? (
+            mark ? (
               <AppText textRole="footnote" className="text-danger-foreground">
-                {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+                {mark}
               </AppText>
             ) : props.working || entry.talk?.waitingSince ? (
               <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
@@ -335,14 +336,14 @@ export function InboxPill(props: {
       disabled={props.disabled}
       hitSlop={props.fullTarget ? 0 : 6}
       className={cn(
-        "flex-row items-center gap-1.5 rounded-full border active:opacity-60",
+        "max-w-full flex-row items-center gap-1.5 rounded-full border py-1 active:opacity-60",
         props.primary
           ? "border-primary bg-primary"
           : props.selected
             ? "border-foreground bg-foreground"
             : "border-border bg-card",
-        props.large ? "h-10 px-[18px]" : "px-3.5",
-        props.fullTarget ? "min-h-[44px]" : !props.large && "h-[34px]",
+        props.large ? "min-h-10 px-[18px]" : "px-3.5",
+        props.fullTarget ? "min-h-[44px]" : !props.large && "min-h-[34px]",
         props.disabled && "opacity-45",
       )}
       onPress={props.onPress}
@@ -351,7 +352,7 @@ export function InboxPill(props: {
       <AppText
         textRole={props.large ? "body" : "footnote"}
         className={cn(
-          "font-t3-medium",
+          "shrink font-t3-medium",
           props.primary
             ? "text-primary-foreground"
             : props.selected

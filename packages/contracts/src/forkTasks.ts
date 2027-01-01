@@ -9,7 +9,7 @@ export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"))
 export type ForkTaskId = typeof ForkTaskId.Type;
 
 /** How the user does it, which is what lets them do several alike in one go. */
-export const ForkTaskKind = Schema.Literals(["call", "computer", "errand", "hands"]);
+export const ForkTaskKind = Schema.Literals(["conversation", "computer", "errand", "hands"]);
 export type ForkTaskKind = typeof ForkTaskKind.Type;
 
 /** The only reasons a person is needed. Being stuck is not one of them. */
@@ -50,7 +50,10 @@ export const FORK_TASK_LONG_MINUTES = 90;
 
 export const ForkTaskContentFields = {
   title: line(80),
-  kind: ForkTaskKind,
+  kind: ForkTaskKind.annotate({
+    description:
+      "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work.",
+  }),
   part: line(500).annotate({ description: "The one thing left for the user." }),
   doneWhen: line(300).annotate({ description: "How they know it is finished." }),
   minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
@@ -82,7 +85,7 @@ export const ForkTaskContentFields = {
       phone: Schema.optional(line(40)),
       email: Schema.optional(line(200)),
     }),
-  ).annotate({ description: "Required for call, with the phone number as people write it." }),
+  ).annotate({ description: "Who to talk to. A phone number as people write it." }),
   script: Schema.optional(line(4000)).annotate({ description: "What to say." }),
   questions: Schema.optional(list(line(300), 10)).annotate({
     description: "What the user should find out. Each gets an answer box.",
@@ -107,12 +110,15 @@ export type ForkTaskContent = typeof ForkTaskContent.Type;
 
 /** What is missing before the user could do it, or null. */
 export function forkTaskGap(task: ForkTaskContent): string | null {
-  if (task.kind === "call" && !task.contact?.phone)
-    return "A call needs contact.phone. Find the number first.";
+  const { contact, person, place, links } = task;
+  if (task.kind === "conversation" && !contact && !person)
+    return "A conversation needs contact or person: who the user talks to.";
+  if (task.kind === "conversation" && !(contact?.phone || contact?.email || place || links?.length))
+    return "Say how to reach them: contact.phone, contact.email, a place, or a link to the video call. Find it first.";
   if ((task.kind === "errand" || task.kind === "hands") && !task.place)
     return "This kind needs place: where the user has to be.";
-  if (task.why === "voice" && task.kind !== "call")
-    return "voice is only for a call. Choose the reason that fits, or keep the work.";
+  if (task.why === "voice" && task.kind !== "conversation")
+    return "voice is only for a conversation. Choose the reason that fits, or keep the work.";
   if (new Set(task.questions).size !== (task.questions?.length ?? 0))
     return "Two of the questions are the same.";
   if (task.deadline && task.notBefore && task.notBefore > task.deadline.date)
@@ -129,8 +135,15 @@ export const ForkTaskResult = Schema.Struct({
 });
 export type ForkTaskResult = typeof ForkTaskResult.Type;
 
-export const ForkTask = Schema.Struct({
+/** As saved and shown. An app or server behind on updates still reads a kind it does not know. */
+export const ForkTaskSaved = Schema.Struct({
   ...ForkTaskContentFields,
+  kind: TrimmedNonEmptyString,
+});
+export type ForkTaskSaved = typeof ForkTaskSaved.Type;
+
+export const ForkTask = Schema.Struct({
+  ...ForkTaskSaved.fields,
   id: ForkTaskId,
   threadId: ThreadId,
   botId: ForkBotId,

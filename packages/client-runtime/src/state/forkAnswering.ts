@@ -126,6 +126,18 @@ export function pickChoice(
   };
 }
 
+/** The draft without the single choice, when `value` is what it holds, or null for a new pick. */
+export function letGoOfChoice(
+  question: ChoiceQuestion,
+  draft: PendingUserInputDraftAnswer | undefined,
+  value: string,
+): PendingUserInputDraftAnswer | null {
+  const [picked] = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
+  return !question.multiSelect && draft && picked === value
+    ? pickChoice(question, draft, value)
+    : null;
+}
+
 /**
  * Sets the typed words. The first of them make it a reply, so they let go of a single choice. One
  * picked after that goes out with them. Several checked options are too much to lose to a key press.

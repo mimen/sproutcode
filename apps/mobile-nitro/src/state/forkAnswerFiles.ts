@@ -3,7 +3,6 @@ import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   onThreadRequestsResolved,
   questionAnswerModel,
@@ -21,17 +20,13 @@ import {
   uploadAttachmentsForSend,
 } from "./composerAttachments.ts";
 import { answerDraftKey, answerDraftPrefix } from "./forkAnswerKey.ts";
+import { answerInThread } from "./forkInboxList.ts";
 import { questionReplies } from "./forkQuestionReplies.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { serverEnvironment } from "./server.ts";
 import { currentInput } from "./forkCurrentInput.ts";
 import { userInputDraftsAtom, whileResponding } from "./threadRequests.ts";
-import {
-  composerSettingsAtom,
-  environmentThreadDetails,
-  reconcileAnswerModel,
-  threadEnvironment,
-} from "./threads.ts";
+import { composerSettingsAtom, environmentThreadDetails } from "./threads.ts";
 
 export function supportsAnswerFiles(
   capabilities: ServerConfig["environment"]["capabilities"] | undefined,
@@ -55,7 +50,7 @@ onThreadRequestsResolved((event) => {
 });
 
 export function answerFiles(ref: ScopedThreadRef, request: ThreadPendingUserInput) {
-  const { environmentId, threadId } = ref;
+  const { environmentId } = ref;
   const question = request.questions[0]!;
   const draftKey = answerDraftKey(ref, request);
   const keyFor = (questionId: string) =>
@@ -120,23 +115,11 @@ export function answerFiles(ref: ScopedThreadRef, request: ThreadPendingUserInpu
           thread?.projection.thread.modelSelection,
           appAtomRegistry.get(composerSettingsAtom(ref)).modelSelection,
         );
-        const result = await runAtomCommand(appAtomRegistry, threadEnvironment.respondToUserInput, {
-          environmentId,
-          input: {
-            threadId,
-            requestId: request.requestId,
-            answers,
-            ...selection,
-            ...(references.length
-              ? { attachmentsByQuestionId: { [question.id]: references } }
-              : {}),
-          },
+        answerInThread(ref, request, {
+          answers,
+          ...selection,
+          ...(references.length ? { attachmentsByQuestionId: { [question.id]: references } } : {}),
         });
-        if (result._tag !== "Success") return failure;
-        if (selection.modelSelection)
-          reconcileAnswerModel(ref, selection.modelSelection, result.value.sequence);
-        if (files.length && readDraftAttachments(key) === files)
-          clearDraftAttachments(key, environmentId);
         return null;
       }),
   };

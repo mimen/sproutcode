@@ -41,7 +41,7 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/tasks.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+12"]
+      "expect": ["+13"]
     },
     "secure-cards": {
       "what": "A secure card outlives its turn, a message and a restart, and its answer wakes the agent",

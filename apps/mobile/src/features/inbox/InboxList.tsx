@@ -55,7 +55,7 @@ import {
   InboxPill,
   InboxReportRow,
 } from "./InboxRow";
-import { InboxToast } from "./InboxToast";
+import { InboxListToast } from "./InboxToast";
 import { InboxLessRow, InboxUpdateRow } from "./InboxUpdateRow";
 
 /** How the list is grouped, which is also the order the arrows on an entry follow. */
@@ -414,7 +414,7 @@ export function InboxList(props: {
           {nothing}
         </View>
       ) : null}
-      <InboxToast bottom={props.bottomInset} />
+      <InboxListToast bottom={props.bottomInset} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}

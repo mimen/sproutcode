@@ -71,7 +71,7 @@ export function useForkPaletteItems(
       key: "tasks",
       kind: "action",
       title: gt`Open Tasks`,
-      searchTerms: ["to do", "errands", "calls"],
+      searchTerms: ["to do", "errands", "calls", "conversations"],
       run: () => navigation.navigate("ForkTasks"),
     };
     return [...rows.slice(0, at), today, tasks, ...filters, ...rows.slice(at)];

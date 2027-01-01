@@ -17,7 +17,7 @@ import {
   mergeForkTasks,
   NO_FORK_TASK_FILTERS,
 } from "./forkTasks.ts";
-import { forkTaskDayLabel, isForkTaskDayOver } from "./forkTaskText.ts";
+import { forkTaskDayLabel, forkTaskKindLabel, isForkTaskDayOver } from "./forkTaskText.ts";
 
 const mini = EnvironmentId.make("mini");
 const laptop = EnvironmentId.make("laptop");
@@ -30,7 +30,7 @@ const task = (id: string, botId: string, more: Partial<ForkTask> = {}): ForkTask
   createdAt: "2027-01-10T10:00:00.000Z",
   updatedAt: "2027-01-10T10:00:00.000Z",
   title: id,
-  kind: "call",
+  kind: "conversation",
   part: "Call",
   doneWhen: "They answered",
   minutes: 15,
@@ -86,7 +86,7 @@ const ids = (tasks: readonly { readonly id: string }[]) => tasks.map(({ id }) =>
 
 it("lists every machine's tasks by kind, what can be done soonest first", () => {
   expect(arrangeForkTasks(list.open).map(({ kind, tasks }) => [kind, ids(tasks)])).toEqual([
-    ["call", ["insurance", "refund", "rent", "tax"]],
+    ["conversation", ["insurance", "refund", "rent", "tax"]],
     ["computer", []],
     ["errand", ["tiles"]],
     ["hands", ["wifi"]],
@@ -152,16 +152,25 @@ it("keeps an answer with its question, and brings back what was sent after an un
   const reordered = { ...asked, questions: ["Which?", "When?"] };
   expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
 
-  const sent = { ...asked, result: { answers: ["Friday", ""], note: "Done" } };
-  expect(drafts.of(drafts.restore(new Map(), sent), key)).toEqual({
-    answers: { "When?": "Friday", "Which?": "" },
-    note: "Done",
-  });
-  expect(drafts.restore(typed, sent)).toBe(typed);
+  const after = (action: "done" | "hand-back" | "drop", result: ForkTask["result"]) => {
+    const written = drafts.note(typed, key, "Dana was kind");
+    const left = drafts.sent(written, key, action);
+    return drafts.of(drafts.restore(left, { ...asked, ...(result ? { result } : {}) }), key);
+  };
+  const whole = { answers: { "When?": "Friday" }, note: "Dana was kind" };
+  expect(after("done", { answers: ["Friday", ""], note: "Dana was kind" })).toEqual(whole);
+  expect(after("hand-back", { note: "Dana was kind" })).toEqual(whole);
+  expect(after("drop", undefined)).toEqual(whole);
 });
 
 it("dials an extension apart from the number", () => {
   expect(forkPhoneHref("(415) 555-0132 ext. 12")).toBe("tel:4155550132,12");
   expect(forkPhoneNumber("+1 415 555 0132 x12")).toBe("(415) 555-0132 x12");
   expect(forkPhoneHref("+44 20 7946 0018")).toBe("tel:+442079460018");
+});
+
+it("still shows a task of a kind added after this app was built", () => {
+  const entry = { ...task("paint", "studio", { kind: "garden" }), environmentId: mini };
+  expect(arrangeForkTasks([entry]).at(-1)).toEqual({ kind: "garden", tasks: [entry] });
+  expect(forkTaskKindLabel("garden", mSource as never)).toBe("Garden");
 });

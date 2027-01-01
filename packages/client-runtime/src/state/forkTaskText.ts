@@ -1,24 +1,24 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
-import type {
-  ForkTask,
-  ForkTaskError,
-  ForkTaskHandBackReason,
-  ForkTaskKind,
-} from "@t3tools/contracts/forkTasks";
+import type { ForkTask, ForkTaskError, ForkTaskHandBackReason } from "@t3tools/contracts/forkTasks";
 import { type M, msg } from "gt-i18n";
 
-import type { ForkTaskLength } from "./forkTasks.ts";
+import { type ForkTaskLength, ofForkTaskKind } from "./forkTasks.ts";
 
 /** Fork: what the Tasks page says, the same on every client. */
 
-export const forkTaskKindLabel = (kind: ForkTaskKind, m: M) =>
-  ({
-    call: m(msg("Calls")),
-    computer: m(msg("Computer")),
-    errand: m(msg("Errands")),
-    hands: m(msg("Hands-on")),
-  })[kind];
+/** A kind this app does not know goes by its own name. */
+export const forkTaskKindLabel = (kind: string, m: M) =>
+  ofForkTaskKind(
+    {
+      conversation: m(msg("Conversations")),
+      computer: m(msg("Computer")),
+      errand: m(msg("Errands")),
+      hands: m(msg("Hands-on")),
+    },
+    kind,
+    kind.charAt(0).toUpperCase() + kind.slice(1),
+  );
 
 export const forkTaskLengthLabel = (length: ForkTaskLength, m: M) =>
   ({

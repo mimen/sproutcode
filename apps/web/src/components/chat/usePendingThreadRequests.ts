@@ -712,7 +712,7 @@ export function usePendingThreadRequests(input: {
 
   // fork: inbox
   const onChangeActivePendingUserInputCustomAnswer = useStableCallback(
-    forkQuestions.replyChanges(setActivePendingUserInputCustomAnswer),
+    forkQuestions.replyChanges(setActivePendingUserInputCustomAnswer, writePrompt),
   );
 
   const forkAttached = scopeToRequest(draftScope, activePendingUserInput); // fork: inbox

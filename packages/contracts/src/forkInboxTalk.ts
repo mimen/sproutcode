@@ -10,12 +10,22 @@ import {
 } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkTimeWindow } from "./forkCalendar.ts";
+import { ForkCommaDraftFields } from "./forkCommaDrafts.ts";
 import { ForkBotItemId } from "./forkInboxFacts.ts";
 
 /**
  * Fork: the back and forth about one Inbox item, kept on the item. Typing never settles an item. The
  * bot settles it, rewrites it or answers, and until then the item is with the bot.
  */
+
+/** A message draft exactly as it was on the user's screen, with edits only that device had. */
+export const ForkInboxShownDraft = Schema.Struct({
+  draftId: ForkCommaDraftFields.draftId,
+  draftUpdatedAt: ForkCommaDraftFields.draftUpdatedAt,
+  text: Schema.String,
+  subject: Schema.optional(Schema.String),
+});
+export type ForkInboxShownDraft = typeof ForkInboxShownDraft.Type;
 
 export const ForkInboxTalkMessage = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -28,6 +38,8 @@ export const ForkInboxTalkMessage = Schema.Struct({
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
   /** From T3, why the bot did not finish: `stopped`, `failed` or `limited`. */
   note: Schema.optional(TrimmedNonEmptyString),
+  /** The draft these words were typed under, if it was still the current one when they arrived. */
+  draft: Schema.optional(ForkInboxShownDraft),
 });
 export type ForkInboxTalkMessage = typeof ForkInboxTalkMessage.Type;
 
@@ -74,6 +86,8 @@ export const ForkInboxTalkSend = Schema.Struct({
   text: Schema.String,
   /** The draft as the user has edited it, where Comma does not have the edit yet. */
   draftText: Schema.optional(Schema.String),
+  /** The draft on screen. Without it, no typed go-ahead can send the draft. */
+  draft: Schema.optional(ForkInboxShownDraft),
   /** The times as the user has changed them on the calendar, which its bot has not seen. */
   times: Schema.optional(Schema.Array(ForkTimeWindow)),
   /** Takes back a settlement the bot read out of the user's words. */

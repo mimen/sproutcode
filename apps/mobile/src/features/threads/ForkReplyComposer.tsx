@@ -74,7 +74,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
       />
     );
   }
-  const { draftKey, conflict } = questions;
+  const { draftKey, conflict, ref } = questions;
   const sending = questions.sending.has(attached.requestId);
   const task = attached.questions[0]!.forkTask;
   const hasReply = !!answer.draft?.customAnswer?.trim() || !!answer.draft?.attachmentCount;
@@ -105,6 +105,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
               : null
       }
       onChangeDraftMessage={(text) => {
+        questionReplies.noteTyping(ref, true);
         setComposerDraftText(draftKey, text);
         questions.onReplyChange();
       }}
@@ -119,7 +120,9 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
         bar: <ReplyBar questions={questions} attached={attached} />,
         send: async () => {
           // An answer needs no thread run to follow, so the conversation comes back into view.
-          if (await answer.submit(task ? false : undefined)) Keyboard.dismiss();
+          if (!answer.submit(task ? false : undefined)) return;
+          questionReplies.noteTyping(ref, false);
+          Keyboard.dismiss();
         },
       }}
     />
