@@ -742,6 +742,33 @@ it("a question opens when its agent is done, takes no focus or key, and stays cl
   await settled();
 });
 
+it.each(["Fold request", "Back to the chat"])(
+  "%s puts away every question the card could step to, and a new one still opens",
+  async (press) => {
+    const name = `away-${press.startsWith("Fold") ? "folded" : "closed"}`;
+    using _environment = installFakeEnvironment([asking(name, ["Fee", "Venue", "Crew"])], {
+      acceptCommands: true,
+    });
+    const open = () => openApp(`/${ENVIRONMENT_ID}/${name}`);
+    {
+      await using _app = await open();
+      await expect.element(requestOpen("Fee")).toBeVisible();
+      await settled();
+      await userEvent.click(page.getByRole("button", { name: press }));
+    }
+    await using _app = await open();
+    await expect.element(row("Crew")).toBeVisible();
+    const grown = asking(name, ["Fee", "Venue", "Crew", "Van"]);
+    updateFakeThread(withTurn(asking(name, ["Fee", "Venue", "Crew"]), "completed", "later"));
+    // The turn that ended would have opened one that is still waiting.
+    for (const topic of ["Fee", "Venue", "Crew"])
+      await expect.element(requestOpen(topic)).not.toBeInTheDocument();
+    updateFakeThread(withTurn(grown, "completed", "later"));
+    await expect.element(requestOpen("Van")).toBeVisible();
+    await settled();
+  },
+);
+
 it.each(["typed words", "a file", "another request", "a blocked run", "typing elsewhere"] as const)(
   "a question does not open by itself with %s",
   async (busy) => {

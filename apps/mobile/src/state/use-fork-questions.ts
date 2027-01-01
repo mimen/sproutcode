@@ -9,6 +9,7 @@ import {
   dueToOpen,
   followAnswering,
   openAnswering,
+  putAwayIds,
   sendsChoice,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
@@ -345,15 +346,9 @@ export function useForkQuestions(
     set(openAnswering(read(), item));
     showPlace(item.key);
   };
-  /**
-   * The user put the card away, with all it can step to, so none of them opens by itself again. The
-   * next one would otherwise come up in its place as soon as they are back.
-   */
+  /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
-    if (!ref) return;
-    const { request } = read();
-    for (const one of [request, ...awake])
-      if (one && !isAnsweredOnCard(one.questions[0]!)) closeQuestion(answeringId(ref, one));
+    if (ref) putAwayIds(ref, read().request, awake).forEach(closeQuestion);
   };
 
   /** The requests sheet is up. */
