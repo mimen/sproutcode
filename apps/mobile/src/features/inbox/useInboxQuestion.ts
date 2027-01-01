@@ -70,11 +70,15 @@ export function useInboxQuestion(input: {
   };
   /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
   const talks = detail.talks === true && item.responseMode === "message" && single !== null;
-  // A choice made in its thread beside words that were there already goes out with them.
+  // A choice made beside words or files that were there already goes out with them.
   const picked = single
     ? normalizeSelectedOptionValues(single, answer.draft?.selectedOptionValues)
     : [];
-  const both = single !== null && typed !== "" && picked.length > 0 && sendsChoice(single);
+  const both =
+    single !== null &&
+    (typed !== "" || answer.files > 0) &&
+    picked.length > 0 &&
+    sendsChoice(single);
   /** Sends what is picked and typed. */
   const submit = () => {
     if (answers) send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);

@@ -13,6 +13,7 @@ import {
   putAwayIds,
   letGoOfChoice,
   pickChoice,
+  shownChoice,
   splitChoice,
   stepAnswering,
   typeWords,
@@ -84,6 +85,11 @@ it("a pick can be taken back, and the first typed words take its place unless it
   const both = typeWords(one, pickChoice(one, typed, "Email"), "No rush");
   expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
   expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
+
+  // It goes out with the words, so it shows as picked. Words about a pull request go alone.
+  expect(shownChoice(one, both)).toEqual({ selectedOptionValues: ["Email"] });
+  const ship = { ...one, forkFacts: { pullRequest: { repository: "a/b", number: 1 } } };
+  expect(shownChoice(ship as never, both)).toBe(both);
 
   // The phones ask first, since a new pick there also moves the words out of the way.
   expect(letGoOfChoice(one, email, "Email")).toEqual({});

@@ -1,3 +1,4 @@
+import { shownChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
@@ -532,7 +533,11 @@ function QuestionItem(
   const images = useInboxPictures(question);
   const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
+    isPendingUserInputOptionSelected(
+      single,
+      shownChoice(single, question.draft),
+      option.value ?? option.label.trim(),
+    ),
   );
   // The choices can start below a tall picture, out of sight.
   const jump = useInboxJump();

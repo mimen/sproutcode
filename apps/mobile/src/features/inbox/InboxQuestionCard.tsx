@@ -1,3 +1,4 @@
+import { shownChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { ReactNode } from "react";
@@ -44,7 +45,9 @@ export function useInboxPictures({
           const found = [...pictures].find(
             ([, each]) => filePreviewKey(each) === filePreviewKey(chosen),
           );
-          const option = found && isPendingUserInputOptionSelected(single!, draft, found[0]);
+          const option =
+            found &&
+            isPendingUserInputOptionSelected(single!, shownChoice(single!, draft), found[0]);
           if (found && !option) select(single!, found[0]);
         },
       });
@@ -68,7 +71,7 @@ export function InboxQuestionCard(props: {
     <View className={cn(QUESTION_CARD, props.openEnded && "rounded-b-none border-b-0 pb-1")}>
       <QuestionBody
         question={asked}
-        draft={question.drafts[asked.id]}
+        draft={shownChoice(asked, question.drafts[asked.id])}
         disabled={!question.answerable}
         stopped={question.stopped}
         onSelect={(value) => question.select(asked, value)}
