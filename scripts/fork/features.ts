@@ -421,6 +421,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
       `${runtime}/state/forkTaskAnswer.test.ts`,
+      `${runtime}/state/forkQuestionGroup.test.ts`,
       `${web}/tasks/TaskAnswerCard.browser.test.tsx`,
     ],
   },

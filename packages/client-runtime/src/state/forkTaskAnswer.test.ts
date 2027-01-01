@@ -4,7 +4,6 @@ import { expect, it } from "vite-plus/test";
 import {
   forkTaskAnswer,
   forkTaskCardChecked,
-  forkTaskFieldKey,
   forkTaskRequest,
   forkTaskSentDraft,
   readForkTaskDraft,
@@ -16,17 +15,20 @@ const words = {
   handBack: "Scout should do it",
   drop: "I won't do it",
 };
-const miles = { id: "miles", label: "Miles a year", kind: "number" as const };
+const miles = { id: "miles", label: "Miles a year", question: "How many miles a year?" };
 const task = (more: Partial<ForkTask>) =>
   ({ id: "one", createdAt: "2027-01-01T00:00:00Z", ...more }) as unknown as ForkTask;
 const withOutcomes = task({
   outcomes: [
-    { label: "Done, PDF attached", fields: [miles] },
-    { label: "I've switched insurers", description: "Say to whom", fields: [miles] },
+    { label: "Done, PDF attached", questions: [miles] },
+    { label: "I've switched insurers", description: "Say to whom", questions: [miles] },
   ],
 });
+/** Where the answer to the first question of an outcome is kept, or of an old task's `at`. */
+const keyOf = (from: ForkTask, outcome: string, at = 0) =>
+  forkTaskRequest(from, words).group.followsOf(outcome)[at]!.key;
 const file = { type: "file", id: "pdf" } as never;
-/** What goes out with the option at `at` picked, and these words and fields on the card. */
+/** What goes out with the option at `at` picked, and these words and answers on the card. */
 const send = (from: ForkTask, at: number | null, fill: Record<string, string> = {}, note = "") => {
   const asked = forkTaskRequest(from, words);
   const option = at === null ? undefined : asked.question.options[at]!;
@@ -54,9 +56,9 @@ it("offers how it can turn out, and always the bot and not at all", () => {
   expect(forkTaskRequest(asked, words).question.question).toBe("Did you get the PDF?");
 });
 
-it("sends the picked outcome with its own fields, the words and the files", () => {
-  const mine = forkTaskFieldKey("Done, PDF attached", miles);
-  const other = forkTaskFieldKey("I've switched insurers", miles);
+it("sends the picked outcome with its own answers, the words and the files", () => {
+  const mine = keyOf(withOutcomes, "Done, PDF attached");
+  const other = keyOf(withOutcomes, "I've switched insurers");
   expect(send(withOutcomes, 0, { [mine]: " 12,000 ", [other]: "9" }, " There it is ")).toEqual({
     type: "done",
     outcome: "Done, PDF attached",
@@ -91,7 +93,7 @@ it("sends the picked outcome with its own fields, the words and the files", () =
 
 it("fills in the questions of a task without outcomes under its one", () => {
   const old = task({ questions: ["When does it arrive?", "Is anything owed?"] });
-  const owed = forkTaskFieldKey("Erledigt", { id: "question-1" });
+  const owed = keyOf(old, "Erledigt", 1);
   expect(send(old, 0, { [owed]: "No" })).toEqual({
     type: "done",
     fields: { "question-1": "No" },

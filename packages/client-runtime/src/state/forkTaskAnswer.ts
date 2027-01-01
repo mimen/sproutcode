@@ -3,14 +3,20 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
   type ForkTask,
   type ForkTaskAction,
-  type ForkTaskField,
   forkTaskOutcomes,
+  type ForkTaskQuestion,
 } from "@t3tools/contracts/forkTasks";
 
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
 } from "./pendingUserInput.ts";
+import {
+  forkGroupAnswers,
+  forkGroupFollowUp,
+  forkGroupSent,
+  type ForkQuestionGroup,
+} from "./forkQuestionGroup.ts";
 import { forkTaskChecked } from "./forkTasks.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
@@ -68,42 +74,45 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
     responseCapability: "message",
     dismissible: false,
   } satisfies ThreadPendingUserInput;
+  const card = request.questions[0]!;
   return {
     request,
-    question: request.questions[0]!,
+    question: card,
+    /** The same with the questions each outcome brings. */
+    group: {
+      first: { key: QUESTION, id: QUESTION, label: null, card },
+      followsOf: (picked) => {
+        const { questions = [] } = outcomes.find(({ label }) => label === picked) ?? {};
+        return questions.map((asked) =>
+          forkGroupFollowUp(forkTaskQuestionKey(picked, asked), asked),
+        );
+      },
+    } satisfies ForkQuestionGroup,
     /** The option the app's own two stand below. */
     lastOutcome: outcomes.at(-1)!.label,
-    fieldsOf: (picked: string): readonly ForkTaskField[] =>
-      outcomes.find(({ label }) => label === picked)?.fields ?? [],
   };
 }
 export type ForkTaskRequest = ReturnType<typeof forkTaskRequest>;
 
-/** Where a field's value is kept. Two outcomes can ask for the same thing and mean another. */
-export const forkTaskFieldKey = (outcome: string, field: Pick<ForkTaskField, "id">) =>
-  `field:${JSON.stringify([outcome, field.id])}`;
+/** Where an answer is kept. Two outcomes can ask for the same thing and mean another. */
+const forkTaskQuestionKey = (outcome: string, { id }: Pick<ForkTaskQuestion, "id">) =>
+  `question:${JSON.stringify([outcome, id])}`;
 
 type Draft = Readonly<Record<string, PendingUserInputDraftAnswer>>;
 
 /** What the user has on the card. Only what belongs to the picked outcome counts. */
-export function readForkTaskDraft({ question, fieldsOf }: ForkTaskRequest, draft: Draft) {
+export function readForkTaskDraft({ question, group }: ForkTaskRequest, draft: Draft) {
   const [value = null] = normalizeSelectedOptionValues(
     question,
     draft[QUESTION]?.selectedOptionValues,
   );
-  const fields = value === null ? [] : fieldsOf(value);
   return {
     picked: value,
     label: question.options.find(
       (option) => ("value" in option ? option.value : option.label) === value,
     )?.label,
     words: draft[QUESTION]?.customAnswer ?? "",
-    filled: Object.fromEntries(
-      fields.flatMap((field) => {
-        const filled = draft[forkTaskFieldKey(value!, field)]?.customAnswer?.trim();
-        return filled ? [[field.id, filled]] : [];
-      }),
-    ),
+    filled: forkGroupAnswers(group, draft),
   };
 }
 
@@ -145,13 +154,9 @@ export function forkTaskSentDraft(task: Pick<ForkTask, "state" | "result"> & Tas
   const { answers = [], fields = {}, note = "", outcome = done } = task.result ?? {};
   const picked = { done: outcome, "handed-back": HAND_BACK, dropped: DROP }[task.state as string];
   const filled = { ...fields, ...Object.fromEntries(answers.map((a, i) => [`question-${i}`, a])) };
+  const { group } = forkTaskRequest(task, { question: "", done, handBack: "", drop: "" });
   return {
+    ...forkGroupSent(group.followsOf(outcome), filled),
     [QUESTION]: { customAnswer: note, ...(picked ? { selectedOptionValues: [picked] } : {}) },
-    ...Object.fromEntries(
-      Object.entries(filled).map(([id, customAnswer]) => [
-        forkTaskFieldKey(outcome, { id }),
-        { customAnswer },
-      ]),
-    ),
   } satisfies Draft;
 }
