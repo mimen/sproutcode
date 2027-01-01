@@ -35,7 +35,8 @@ export function InboxPlaceIcon(props: {
   readonly color?: ColorValue;
 }) {
   const { colors } = useControlTheme();
-  const { place, size = 19, color = colors["--color-icon"] } = props;
+  const { place, size = 19 } = props;
+  const color = props.color ?? colors["--color-icon"];
   switch (place) {
     case "imessage":
     case "gmail":
