@@ -4,6 +4,7 @@ import type { ForkAgentFilter } from "@t3tools/client-runtime/work-log/fork-agen
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { part, plural, useGT } from "gt-react-native";
 import { useMemo } from "react";
+import { Platform } from "react-native";
 
 import type { AppBarMenuItem, AppBarProps } from "../../components/ui/AppBar.types";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -62,8 +63,9 @@ export function useForkAgentFilterMenu(
         : {
             subtitle: gt`${plural({ count }, { one: part`${{ count }} message`, other: part`${{ count }} messages` })}`,
           }),
-      // Android's menu marks `selected`; iOS hands a title menu's items to UIKit, which reads `state`.
-      ...(selected ? { selected: true, state: "on" } : {}),
+      // Android's menu marks `selected`. iOS hands a title menu's items to react-native-screens, which
+      // reads `state` and stops a development build on a key it does not know.
+      ...(selected ? (Platform.OS === "ios" ? { state: "on" } : { selected: true }) : {}),
       onPress: () => pickForkAgentFilter(threadKey, to),
     };
   };

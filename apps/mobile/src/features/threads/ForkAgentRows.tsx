@@ -8,7 +8,13 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT } from "gt-react-native";
 import type { ReactNode } from "react";
-import { type ColorValue, type DimensionValue, Pressable, View } from "react-native";
+import {
+  type ColorValue,
+  type DimensionValue,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -32,6 +38,9 @@ export interface ForkAgentRowProps {
   readonly formatMessageTime: (at: string) => string;
   readonly iconSubtleColor: ColorValue;
 }
+
+/** At large text the agent's name needs the whole line, so what stands beside it goes below. */
+const useStacked = () => useWindowDimensions().fontScale >= 1.5;
 
 export const FORK_AGENT_BOX = "border-foreground/15";
 
@@ -60,6 +69,20 @@ export function ForkAgentMessageRow(props: {
     feed.onToggleWorkRow(openKey, rowId);
   };
   const who = sent ? gt`To ${{ name }}` : gt`From ${{ name }}`;
+  const stacked = useStacked();
+  const when = (
+    <AppText
+      textRole="footnote"
+      numberOfLines={1}
+      className={cn(
+        "shrink-0 tabular-nums",
+        stacked && "pl-[21px]",
+        message.failed ? "text-danger-foreground" : "text-foreground-muted",
+      )}
+    >
+      {message.failed ? gt`Not delivered` : time}
+    </AppText>
+  );
   return (
     <View className={last ? "mb-3" : undefined}>
       {/* The whole row opens it. Screen readers and keyboards get the name and the arrow instead. */}
@@ -90,16 +113,7 @@ export function ForkAgentMessageRow(props: {
             {sent ? gt`To` : gt`From`}
           </AppText>
           <ForkAgentName name={name} who={who} message={message} feed={feed} />
-          <AppText
-            textRole="footnote"
-            numberOfLines={1}
-            className={cn(
-              "shrink-0 tabular-nums",
-              message.failed ? "text-danger-foreground" : "text-foreground-muted",
-            )}
-          >
-            {message.failed ? gt`Not delivered` : time}
-          </AppText>
+          {stacked ? null : when}
           {compact ? (
             <Pressable
               accessibilityRole="button"
@@ -119,6 +133,7 @@ export function ForkAgentMessageRow(props: {
             </Pressable>
           ) : null}
         </View>
+        {stacked ? when : null}
         {open ? (
           <View className="pl-[21px] pt-1">
             <ForkFoldedText
@@ -220,6 +235,7 @@ export function ForkStretchLine(props: {
   const messages = gt`${plural({ count }, { one: part`${{ count }} message`, other: part`${{ count }} messages` })}`;
   const end = state === "end";
   const label = end ? gt`Hide ${{ messages }}` : names;
+  const stacked = useStacked();
   return (
     <Pressable
       accessibilityRole="button"
@@ -244,14 +260,19 @@ export function ForkStretchLine(props: {
           ))}
         </View>
       )}
-      <AppText numberOfLines={1} className="min-w-0 flex-1 text-sm text-foreground-muted">
-        {label}
-      </AppText>
-      {end ? null : (
-        <AppText className="shrink-0 text-sm tabular-nums text-foreground-muted">
-          {messages}
+      <View className={cn("min-w-0 flex-1", !stacked && "flex-row items-center gap-2")}>
+        <AppText
+          numberOfLines={1}
+          className={cn("min-w-0 text-sm text-foreground-muted", !stacked && "flex-1")}
+        >
+          {label}
         </AppText>
-      )}
+        {end ? null : (
+          <AppText className="shrink-0 text-sm tabular-nums text-foreground-muted">
+            {messages}
+          </AppText>
+        )}
+      </View>
       <SymbolView
         name={end ? "chevron.up" : state === "open" ? "chevron.down" : "chevron.right"}
         size={11}
