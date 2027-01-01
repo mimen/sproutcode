@@ -27,6 +27,7 @@ import {
   InboxKindIcon,
   InboxQuick,
   InboxWaiting,
+  useInboxDueLabel,
   useInboxRequestCount,
 } from "./InboxFacts";
 import { InboxNews } from "./InboxTalk";
@@ -156,7 +157,16 @@ export function InboxEntryRow(props: {
     onClosed: () => {},
   });
   const key = `${entry.environmentId}:${entry.threadId}:${entry.key}`;
-  const bot = bots.name(forkInboxBotKey(entry));
+  const dueLabel = useInboxDueLabel(nowMs);
+  const age = props.aged ? forkInboxAgo(entry.createdAt, { nowMs, locale, m }) : null;
+  const { due, waiting } = entry;
+  /** In words what is at the end of the title, where only one of these has room. */
+  const standing =
+    mark ??
+    (isWorking
+      ? gt`Waiting on agent`
+      : (forkInboxNewsLabel(entry.talk?.news, m) ??
+        (due ? dueLabel(due) : waiting ? gt`Waiting on ${{ who: waiting.who }}` : null)));
   const line = (
     <Menu
       shouldOpenOnLongPress
@@ -178,10 +188,12 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
+        // All the row shows, in its order: a screen reader gets no further into it.
         accessibilityLabel={[
           entry.title,
-          mark ?? (isWorking ? gt`Waiting on agent` : forkInboxNewsLabel(entry.talk?.news, m)),
-          bot,
+          standing,
+          entry.quick ? gt`Quick` : null,
+          age ?? bots.name(forkInboxBotKey(entry)),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -193,9 +205,9 @@ export function InboxEntryRow(props: {
           icon={<InboxKindIcon category={entry.category} via={entry.via} />}
           title={entry.title}
           source={
-            props.aged ? (
+            age !== null ? (
               <AppText textRole="footnote" className="text-foreground-muted">
-                {forkInboxAgo(entry.createdAt, { nowMs, locale, m })}
+                {age}
               </AppText>
             ) : (
               <InboxSource source={forkInboxBotKey(entry)} bots={bots} />

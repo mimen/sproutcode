@@ -108,9 +108,9 @@ export function InboxUpdateRow(props: {
         accessibilityState={{ selected: props.selected === true }}
         accessibilityLabel={[
           update.text,
-          mark ?? (working ? gt`Waiting on agent` : forkInboxNewsLabel(news, m)),
+          mark ?? (working ? gt`Waiting on agent` : props.when),
+          forkInboxNewsLabel(news, m),
           bots.name(key),
-          props.when,
         ]
           .filter(Boolean)
           .join(", ")}
