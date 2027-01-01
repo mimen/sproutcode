@@ -26,10 +26,9 @@ import { useStableCallback } from "../../lib/useStableCallback";
 import { useThreadShell } from "../../state/entities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { pickBesideWords, userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
-import { uploadedFiles } from "../../state/fork-answer-files";
+import { uploadedFiles, useDraftFiles } from "../../state/fork-answer-files";
 import { mirrorAnswer } from "../../state/fork-question-replies";
 import { adoptTaskWords, forkTaskCard } from "../../state/fork-tasks";
-import { useThreadRequestsForInbox } from "../../state/use-selected-thread-requests";
 import { InboxReplyBox } from "../inbox/InboxReplyBox";
 import { ANSWER_CARD_HEAD, answerCardStartsFolded } from "../threads/forkAnswerCardLayout";
 import {
@@ -62,13 +61,8 @@ export function ForkTaskAnswerCard(props: {
   const gt = useGT();
   const m = useMessages();
   const { ref, asked, requestKey, draftKey } = forkTaskCard(task, m, bot);
-  const { request, group, lastOutcome } = asked;
+  const { group, lastOutcome } = asked;
   const thread = useThreadShell(ref);
-  const state = useThreadRequestsForInbox(
-    { environmentId: ref.environmentId, id: ref.threadId },
-    { approvals: [], userInputs: [request] },
-    true,
-  );
   const stored = useAtomValue(userInputDraftsByRequestKeyAtom, (all) => all[requestKey]) ?? NOTHING;
   /** The question that is open, by its key. */
   const [at, setAt] = useState(() => startForkGroup(group, stored));
@@ -89,9 +83,7 @@ export function ForkTaskAnswerCard(props: {
   useLayoutEffect(() => mirror(open.key), [mirror, open.key]);
   const { picked, label, words } = readForkTaskDraft(asked, stored);
   // The files belong to the whole task, so they stay in the box from one question to the next.
-  const attached = state.activePendingUserInputDrafts[group.first.key];
-  const files = attached?.attachmentCount ?? 0;
-  const isBlocked = attached?.attachmentsBlocked === true;
+  const { count: files, isReady: hasUploaded } = useDraftFiles(draftKey, task.environmentId);
   const hasSaid = words.trim() !== "" || files > 0;
   const limit = isFirst ? FORK_TASK_NOTE_LIMIT : FORK_GROUP_ANSWER_LIMIT;
   const isTooLong = (stored[open.key]?.customAnswer ?? "").trim().length > limit;
@@ -171,7 +163,7 @@ export function ForkTaskAnswerCard(props: {
       bot={bot}
       draftKey={draftKey}
       editorRef={editor}
-      ready={!disabled && !isTooLong && step !== null && (step.type === "next" || !isBlocked)}
+      ready={!disabled && !isTooLong && step !== null && (step.type === "next" || hasUploaded)}
       next={
         step?.type === "next"
           ? gt({ context: "goes to the next question of several" })`Next`

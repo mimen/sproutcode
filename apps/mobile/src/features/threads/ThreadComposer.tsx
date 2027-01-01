@@ -379,10 +379,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     AuthOrchestrationOperateScope,
   );
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
-  const stripAttachments = composerStripAttachments(
+  const withoutChips = composerStripAttachments(
+    // fork: inbox
     draftAttachments,
     (attachment) => uploadStates[composerAttachmentUploadKey(props.environmentId, attachment.id)],
   );
+  // fork: inbox. An answer's text has no chips, so the strip shows its documents too.
+  const stripAttachments = props.forkReply ? draftAttachments : withoutChips;
   const attachmentsUploading =
     props.connectionState === "connected" &&
     composerAttachmentsStillUploading({
