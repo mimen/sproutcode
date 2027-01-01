@@ -102,6 +102,7 @@ import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import * as CommaDraftHandlers from "./toolkits/forkCommaDrafts/handlers.ts"; // fork: comma-drafts
 import { CommaDraftToolkit } from "./toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
+import { makeNoteScheduler } from "./forkTaskScheduler.ts"; // fork: tasks
 import * as ForkTaskHandlers from "./toolkits/forkTasks/handlers.ts"; // fork: tasks
 import { ForkTaskToolkit } from "./toolkits/forkTasks/tools.ts"; // fork: tasks
 import { withStrictTargets } from "./forkStrictTools.ts"; // fork: strict-thread-target
@@ -410,6 +411,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
   const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+  const noteScheduler = yield* makeNoteScheduler(projections); // fork: tasks
   // The descriptor reads files, and every forwarded call passes here.
   const environmentLabel = yield* Effect.cachedWithTTL(
     Option.isNone(environment)
@@ -570,6 +572,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =
       limited.thread === undefined ? undefined : yield* lookupForge(limited.thread.threadId);
+    yield* noteScheduler(limited.thread?.threadId); // fork: tasks
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,

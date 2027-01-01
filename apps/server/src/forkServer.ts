@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import * as ForkTaskPlanner from "./forkTasks/ForkTaskPlanner.ts";
 import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkOpenRequests from "./mcp/forkOpenRequests.ts";
@@ -95,6 +96,7 @@ const jobs = Layer.mergeAll(
   ),
   started(CommaDrafts.CommaDrafts),
   started(ForkTasks.ForkTasks),
+  started(ForkTaskPlanner.ForkTaskPlanner),
   ForkWatchRevive.layer.pipe(Layer.tap(() => runs("ForkWatchRevive"))),
 ).pipe(Layer.provide(ProjectionStore.layer));
 

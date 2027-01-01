@@ -2,6 +2,7 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as Effect from "effect/Effect";
 
+import * as ForkTaskPlanner from "../../../forkTasks/ForkTaskPlanner.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -59,6 +60,22 @@ export const layer = McpToolAccess.toLayer(ForkTaskToolkit, {
       const tasks = yield* ForkTasks.ForkTasks;
       const listed = yield* tasks.listFor(yield* giver());
       return { tasks: listed.map(({ threadId: _threadId, botId: _botId, ...task }) => task) };
+    }).pipe(refused),
+  ),
+  t3_user_task_schedule: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const planner = yield* ForkTaskPlanner.ForkTaskPlanner;
+      const { tasks, blocks, ignored, readAt, notes } = yield* planner.schedule(
+        yield* giver(),
+        input,
+      );
+      return {
+        tasks,
+        blocks,
+        ignored: ignored.map(({ taskIds, start, end }) => ({ taskIds, start, end })),
+        calendarReadAt: readAt,
+        ...(notes.length ? { notes } : {}),
+      };
     }).pipe(refused),
   ),
 });
