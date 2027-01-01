@@ -11,6 +11,7 @@ import {
   arrangeForkTasks,
   createForkTaskDrafts,
   filterForkTasks,
+  findForkTaskKind,
   forkTaskAnswers,
   forkTaskChecked,
   forkTaskKey,
@@ -230,4 +231,14 @@ it("checks off the likeliest outcome, unless it has something to fill in", () =>
   expect(forkTaskChecked(asks, draft)).toBeNull();
   const done = { ...plain, state: "done" as const, result: { outcome: "It is there" } };
   expect(forkTaskEndedLabel(done, mSource)).toBe("It is there");
+});
+
+it("opens one kind, also an empty one, and everything for a kind that is not there", () => {
+  const columns = arrangeForkTasks(list.open);
+  expect(findForkTaskKind(columns, "errand")?.count).toBe(1);
+  expect(findForkTaskKind(columns, "computer")?.count).toBe(0);
+  expect([findForkTaskKind(columns, "garden"), findForkTaskKind(columns, undefined)]).toEqual([
+    null,
+    null,
+  ]);
 });
