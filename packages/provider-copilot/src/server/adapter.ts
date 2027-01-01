@@ -287,6 +287,7 @@ interface ThreadState {
     agent: string | undefined | null;
   };
   policy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  botInstructions?: string | undefined; // fork: bots
   turn: ActiveTurn | null;
   wake: CopilotWake | null;
   /** Work T3 gave up on is still winding down; its output belongs to no run. */
@@ -2325,6 +2326,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
               harness: "GitHub Copilot CLI",
               agentFeedback: mcp === undefined ? "off" : agentFeedback,
               runtimePolicy: policy,
+              botInstructions: state.botInstructions, // fork: bots
             }),
           ]
             .filter((part) => part !== undefined)
@@ -2670,6 +2672,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             reason: "init_suppress_attachments",
           });
         }
+        state.botInstructions = turnInput.botInstructions; // fork: bots
         const session = yield* load(state, turnInput.modelSelection, turnInput.runtimePolicy);
         yield* applySettings(state, session, turnInput.modelSelection, turnInput.runtimePolicy);
         const prompt =

@@ -470,56 +470,6 @@ it.effect(
   },
 );
 
-it.effect("records only what the agent said of the mark, and a rewrite keeps that", () => {
-  const askId = CommandId.make("marks");
-  const marks = (...expected: (boolean | undefined)[]) =>
-    Story.projection(threadId, (p) =>
-      assert.deepEqual(
-        p.turnItems.flatMap((i) =>
-          i.type === "user_input_request" ? [i.questions[0]?.forkFacts?.confirm] : [],
-        ),
-        expected,
-      ),
-    );
-  const rewrite = (index: number, revision: number, more: object) =>
-    Story.when(
-      command(CommandId.make(`rewrite-${index}-${revision}`), {
-        type: "update",
-        requestId: forkInboxRequestId(askId, index),
-        revision,
-        replacement: { ...question, header: `Mix ${index}`, context: `Take ${revision}.`, ...more },
-      }),
-    );
-  return story(
-    Story.runningTurn(threadId, "Ask me about the mix"),
-    Story.when(
-      command(askId, {
-        type: "ask",
-        questions: [
-          { ...question, header: "Mix 0" },
-          { ...question, header: "Mix 1", confirm: true },
-          { ...question, header: "Mix 2", confirm: false },
-        ],
-      }),
-    ),
-    marks(undefined, true, false),
-    rewrite(0, 1, {}),
-    rewrite(1, 1, {}),
-    rewrite(2, 1, {}),
-    marks(undefined, true, false),
-    // Another question, or other options, is not what the "no" was about. A yes stays.
-    rewrite(1, 2, { question: "Pay for the mix?" }),
-    rewrite(2, 2, { question: "Pay for the mix?" }),
-    marks(undefined, true, undefined),
-    rewrite(0, 2, { confirm: false }),
-    rewrite(1, 3, { confirm: false }),
-    rewrite(2, 3, { confirm: true }),
-    marks(false, false, true),
-    rewrite(0, 3, { options: [{ label: "Pay", description: "I pay $300 for it." }] }),
-    marks(undefined, false, true),
-  );
-});
-
 it.effect.each(["command_execution", "file_change"] as const)(
   "links an answer once to successful later work without copying private contents (%s)",
   (kind) => {
@@ -1578,7 +1528,6 @@ it.effect(
       assert.strictEqual(updatedItem.questions[0]?.forkReportItemId, "ADS-24");
       assert.strictEqual(updatedItem.questions[0]?.question, "Confirm venue slot");
       assert.strictEqual(updatedItem.questions[0]?.forkSnoozedUntil, undefined);
-      assert.isUndefined(updatedItem.questions[0]?.forkFacts?.confirm);
 
       // 2) Changing an already-set reportItemId stays blocked.
       const changedId = yield* Effect.flip(

@@ -1,4 +1,3 @@
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { Quiescence } from "@t3tools/shared/Quiescence";
 import {
   MessageId,
@@ -10,7 +9,6 @@ import {
   type NodeId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { withMessageSenderNote } from "@t3tools/contracts/orchestrationV2";
 import type * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,8 +18,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { withUserDevice } from "@t3tools/shared/forkUserDevice"; // fork: device-sender
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { forkSteerText } from "./forkSteerText.ts"; // fork: inbox
 import * as EventSink from "./EventSink.ts";
 import { isLaunchCompletion, withMessageReferences } from "./NotificationMailbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -450,16 +448,7 @@ export const layer: Layer.Layer<
               ...(isLaunchCompletion(storedMessage) ? { requeuedIfUnread: true } : {}),
               message: {
                 messageId: message.id,
-                text: withUserDevice(
-                  withMessageSenderNote(
-                    message,
-                    projectComposerContextForProvider({
-                      text: message.text,
-                      records: message.context?.records ?? [],
-                    }),
-                  ),
-                  message.sender,
-                ),
+                text: forkSteerText(message), // fork: inbox
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,

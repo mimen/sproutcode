@@ -27,6 +27,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as NodeStream from "@effect/platform-node/NodeStream";
 import { directoryCandidateNames } from "@t3tools/shared/directoryEntries";
+import { dropForkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions"; // fork: inbox
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -978,6 +979,7 @@ function parseAgentSessionRecords(
   const retainedMessages = firstUserMessageRetained
     ? visibleMessages
     : [visibleFirstUserMessage, ...visibleMessages.slice(-(MAX_IMPORTED_MESSAGES - 1))];
+  dropForkTypedReplyRules(retainedMessages); // fork: inbox. A session T3 ran has what only its agent was told.
 
   return {
     source: input.source,
