@@ -34,9 +34,13 @@ export function SidebarInbox() {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const path = useLocation({ select: (location) => location.pathname });
-  const inboxFolder = inboxFolderOn(useInboxPlace());
-  const onTasks = useTasksPageKind() !== null;
-  const folders = useSidebarFolders(onTasks ? TASKS_FOLDER : inboxFolder);
+  const place = useInboxPlace();
+  const kind = useTasksPageKind();
+  const folders = useSidebarFolders(
+    kind === null
+      ? { folder: inboxFolderOn(place), page: place ?? path }
+      : { folder: TASKS_FOLDER, page: `${TASKS_FOLDER}:${kind ?? ""}` },
+  );
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };

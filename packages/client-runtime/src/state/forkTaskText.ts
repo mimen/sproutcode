@@ -65,6 +65,18 @@ export function isForkTaskDayOver(day: string, nowMs: number) {
   return date.getTime() <= nowMs;
 }
 
+/** A task's last day as it is shown and as it is read out: "Jan 22", "Today", then "Was due Jan 22". */
+export function forkTaskDue(day: string, nowMs: number, locale: string | undefined, m: M) {
+  const date = forkTaskDayLabel(day, nowMs, locale);
+  if (isForkTaskDayOver(day, nowMs)) {
+    const label = m(msg`Was due ${{ date }}`);
+    return { late: true, label, spoken: label };
+  }
+  return localDay(day).getTime() <= nowMs
+    ? { late: true, label: m(msg("Today")), spoken: m(msg("Due today")) }
+    : { late: false, label: date, spoken: m(msg`Due ${{ date }}`) };
+}
+
 export const forkTaskErrorLabel = (reason: ForkTaskError["reason"] | undefined, m: M) => {
   switch (reason) {
     case "gone":

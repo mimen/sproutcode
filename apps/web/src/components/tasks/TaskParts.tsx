@@ -6,8 +6,8 @@ import {
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkTaskDayLabel,
+  forkTaskDue,
   forkTaskMinutesLabel,
-  isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -61,27 +61,27 @@ export const TaskKindIcon = ({ kind }: { kind: string }) => (
 /** Whether the minute shown now is past a task's last day, and how that day reads. */
 export function useTaskDay() {
   const locale = useLocale();
+  const m = useMessages();
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   return {
     label: (day: string) => forkTaskDayLabel(day, nowMs, locale),
-    isOver: (day: string) => isForkTaskDayOver(day, nowMs),
+    due: (day: string) => forkTaskDue(day, nowMs, locale, m),
   };
 }
 
 function TaskDeadline({ date }: { date: string }) {
   const gt = useGT();
-  const day = useTaskDay();
-  const over = day.isOver(date);
+  const { late, label } = useTaskDay().due(date);
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 tabular-nums",
-        over ? "text-destructive-foreground" : "text-foreground/80",
+        late ? "text-destructive-foreground" : "text-foreground/80",
       )}
     >
       <HourglassIcon aria-label={gt`Deadline`} className="size-3" />
-      {over ? gt`Was due ${{ date: day.label(date) }}` : day.label(date)}
+      {label}
     </span>
   );
 }
