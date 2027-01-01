@@ -39,7 +39,7 @@ export function ForkTasksScreen() {
   const insets = useSafeAreaInsets();
   const bottomInset = useUnadjustedBottomInset();
   const nowMs = useNowMinuteMs();
-  const { open, recent, reach, loading } = useForkTasks();
+  const { open, recent, reach, loading, answered } = useForkTasks();
   const places = useForkInboxPlaces();
   const bots = useInboxBots();
   const [filters, setFilters] = useAtom(forkTaskFiltersAtom);
@@ -120,7 +120,7 @@ export function ForkTasksScreen() {
               actionLabel={gt`Clear filters`}
               onAction={() => setFilters(NO_FORK_TASK_FILTERS)}
             />
-          ) : reach.unreached.length > 0 ? null : (
+          ) : reach.unreached.length > 0 && !answered ? null : (
             <EmptyState
               variant="plain"
               title={gt`No tasks`}
