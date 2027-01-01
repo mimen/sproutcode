@@ -16,8 +16,11 @@ import {
 } from "./forkInboxPhoneStream.ts";
 import { forkInboxUpdateTalkId, placeForkInbox } from "./forkInboxUpdates.ts";
 
-const arranged = (view: ForkInboxView, by: "priority" | "bot" = "priority") => ({
-  groups: groupForkInbox(view.open, by, NOW),
+const arranged = (view: ForkInboxView, by: "priority" | "bot" | "none" = "priority") => ({
+  groups:
+    by === "none"
+      ? [{ key: "none", entries: view.open, bare: true as const }]
+      : groupForkInbox(view.open, by, NOW),
   group: by,
   fold: false,
 });
@@ -68,9 +71,14 @@ const inbox = (over: Partial<ForkInboxView> = {}): ForkInboxView => ({
   nowMs: NOW,
   ...over,
 });
-const rows = (view: ForkInboxView, open: readonly ForkInboxFoot[] = [], searching = false) =>
+const rows = (
+  view: ForkInboxView,
+  open: readonly ForkInboxFoot[] = [],
+  searching = false,
+  by?: "none",
+) =>
   forkInboxPhoneRows(view, {
-    arranged: arranged(view),
+    arranged: arranged(view, by),
     reports: view.briefings,
     placed: placeForkInbox(view, NOW),
     searching,
@@ -91,6 +99,16 @@ const rows = (view: ForkInboxView, open: readonly ForkInboxFoot[] = [], searchin
 it("ends with what can wait, folded away, and opens what a search finds", () => {
   const list = ["# today", "deposit", "sold out", "# good-to-know", "rig", "# whenever", "printer"];
   expect(rows(inbox())).toEqual([...list, "> quiet 2", "> agents 1", "> more"]);
+  // Without groups no heading is left, and the end stays as it is.
+  expect(rows(inbox(), [], false, "none")).toEqual([
+    "rig",
+    "deposit",
+    "sold out",
+    "printer",
+    "> quiet 2",
+    "> agents 1",
+    "> more",
+  ]);
   expect(rows(inbox(), ["quiet", "more"]).slice(list.length)).toEqual([
     "> quiet 2",
     "fees",

@@ -84,7 +84,7 @@ function streamByBot<T extends ForkInboxEntry>(
 /**
  * Puts updates between the lines of the requests: each one beside its request, and what is good to
  * know after what is due today. Grouped by bot it sits under its bot. In any other arrangement
- * nothing is due first, so it leads.
+ * nothing is due first, so it leads, and without groups it has no heading either.
  */
 export function forkInboxStream<T extends ForkInboxEntry>(
   requests: readonly ForkInboxLine<T>[],
@@ -106,7 +106,9 @@ export function forkInboxStream<T extends ForkInboxEntry>(
   if (options.group === "bot") return streamByBot(withUpdates(requests), placed.goodToKnow);
   const good: readonly ForkInboxStreamLine<T>[] = placed.goodToKnow.length
     ? [
-        groupLine(FORK_GOOD_TO_KNOW, placed.goodToKnow.length),
+        ...(options.group === "none"
+          ? []
+          : [groupLine(FORK_GOOD_TO_KNOW, placed.goodToKnow.length)]),
         ...placed.goodToKnow.map((update) => updateLine(update)),
       ]
     : [];
