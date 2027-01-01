@@ -764,7 +764,6 @@ export function forkBotWireReport(report: ForkBotReport): ForkBotReport {
     updates,
     seenUpdates: _seen,
     pastUpdates: _past,
-    ratedUpdates: _rated,
     loweredUpdates: _lowered,
     ...rest
   } = report;

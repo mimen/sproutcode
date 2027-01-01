@@ -44,7 +44,7 @@ import { ForkOpenRequests, formatCrossThreadAdvisory } from "../../forkOpenReque
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
-import { ForkUpdateRatings, RatedUpdateForBots } from "../../forkUpdateRatings.ts";
+import { FeedbackForAgents, ForkFeedback } from "../../forkFeedback.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 
 /** An agent cannot answer for the user: a message-mode answer is delivered as a human message. */
@@ -146,7 +146,7 @@ export const inboxTools = [
       elsewhere: Schema.optional(Schema.Literal(true)),
     }),
     description:
-      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
+      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `feedback` is what the user thought of updates and requests from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
       elsewhere: Schema.optional(
         Schema.Array(
@@ -185,7 +185,7 @@ export const inboxTools = [
       recentMessages: Schema.optional(
         Schema.Array(Schema.Struct({ text: Schema.String, sentAt: Schema.String })),
       ),
-      updateRatings: Schema.optional(Schema.Array(RatedUpdateForBots)),
+      feedback: Schema.optional(Schema.Array(FeedbackForAgents)),
       updates: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -532,10 +532,7 @@ export const inboxHandlers = {
         const secrets = openSecretCards(projection.turnItems, nowMs).filter(
           (card) => !input.requestId || card.requestId === input.requestId,
         );
-        const updateRatings =
-          input.requestId || !projection.thread.botId
-            ? []
-            : yield* (yield* ForkUpdateRatings).recent;
+        const feedback = input.requestId ? [] : yield* (yield* ForkFeedback).recent;
         const updates = input.requestId ? [] : recentUpdates(projection.thread.botReport);
         return {
           ...available,
@@ -543,7 +540,7 @@ export const inboxHandlers = {
           ...(updates.length ? { updates } : {}),
           ...(drafts.length ? { drafts } : {}),
           ...(recentMessages.length ? { recentMessages } : {}),
-          ...(updateRatings.length ? { updateRatings } : {}),
+          ...(feedback.length ? { feedback } : {}),
           ...(reported.length ? { reported } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (

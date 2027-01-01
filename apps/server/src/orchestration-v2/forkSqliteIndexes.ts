@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { ensureForkTasks } from "../forkTasks/forkTasksTable.ts";
+import { ensureForkItemFeedback } from "./forkItemFeedbackTable.ts";
 import { ensureForkUpdateContents } from "./forkUpdateContentsTable.ts";
 
 /**
@@ -13,6 +14,7 @@ export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")
 ) {
   yield* ensureForkUpdateContents(sql);
   yield* ensureForkTasks(sql);
+  yield* ensureForkItemFeedback(sql);
   // Unfiltered, this index made the planner scan every run when upstream reads one long thread.
   yield* sql`DROP INDEX IF EXISTS fork_runs_provider_instance_status_completed_idx`;
   yield* sql`

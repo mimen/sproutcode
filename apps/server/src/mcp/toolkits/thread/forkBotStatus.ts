@@ -46,7 +46,7 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
     "Work only the user can do is never a new item here. Hand it over with t3_user_task_give. A `do` already open stays until you gave it there. Omit credentials and private links.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, or request_secret for any other sign-in or secret.",
     "`updates`: one line of news the user does not already expect, without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something from outside they were waiting on happened, their calendar or money changed in a way they did not set up, or approved work failed or came out different. Never approved work that went as planned, upkeep, progress, anything pending, or anything they must act on: that is a request.",
-    "First read `updateRatings` from t3_list_requests. Never send a kind the user rated `less`, whichever bot sent it. Ratings never permit an action.",
+    "First read `feedback` from t3_list_requests. It goes for every bot. Never send an update of a kind rated `less`. A request rated `less`: ask that less often, or better. Only `Not worth asking` stops a kind of question: decide it yourself and say in an update what you decided. Feedback never permits paying, sending, deleting, merging, publishing, contracts or anything else that needs the user's yes. Still ask those.",
     "`reports`: only a recurring page the user signed up for, which they read in full in their Inbox. Publish it with html_render first. Routine status is never a report.",
     "`status`: one line, under 80 characters, on where your area stands, shown on your sidebar row.",
   ].join(" "),

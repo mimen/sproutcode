@@ -21,11 +21,7 @@ import {
   isForkInboxItemRequest,
 } from "@t3tools/contracts/forkInbox";
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
-import {
-  lowerForkUpdate,
-  rateForkUpdate,
-  restoreForkUpdates,
-} from "@t3tools/contracts/forkUpdates";
+import { lowerForkUpdate, restoreForkUpdates } from "@t3tools/contracts/forkUpdates";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -38,6 +34,7 @@ import * as Effect from "effect/Effect";
 
 import { askAgain } from "./ForkInboxAgain.ts";
 import { showRequests, unshowRequest } from "./ForkInboxShown.ts";
+import { rateItem } from "./ForkItemFeedback.ts";
 import { recordLanded } from "./ForkInboxLanding.ts";
 import { returnInboxTalk, seenInboxTalk } from "./ForkInboxTalk.ts";
 import { isForkUpdateKey, returnUpdateTalk, seenUpdateTalk } from "./ForkUpdateTalk.ts";
@@ -53,6 +50,7 @@ type Store = Pick<
   | "getRuntimeResponseContext"
   | "getNextTurnItemOrdinal"
   | "getMessagesById"
+  | "itemFeedback"
 >;
 
 /** A reported item asked as the question it stands for. Its bot finds it again by the item's id. */
@@ -520,10 +518,11 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       return isForkUpdateKey(change.requestId)
         ? yield* returnUpdateTalk(threadId, change.requestId, store)
         : yield* returnInboxTalk(threadId, change.requestId, store);
+    case "rate":
+      return yield* rateItem(threadId, change, store, now);
     case "acknowledge":
     case "restore":
-    case "lower":
-    case "rate": {
+    case "lower": {
       const thread = yield* store.getThread(threadId);
       const { botId, botReport: report } = thread;
       if (!report) return [];
@@ -535,8 +534,6 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
             return restoreForkUpdates(report, new Set(change.updateIds));
           case "lower":
             return botId ? lowerForkUpdate(report, { ...change, botId }, now) : report;
-          case "rate":
-            return botId ? rateForkUpdate(report, { ...change, botId }, now) : report;
         }
       })();
       // Another device got there first.

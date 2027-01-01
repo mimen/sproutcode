@@ -72,7 +72,7 @@ export const talkRevision = (item: TalkItem) =>
     ? (item.forkTalk?.drafts?.length ?? 0) + 1
     : (item.questions[0]?.forkRevision ?? 1);
 
-const talkTitle = (item: TalkItem) =>
+export const talkTitle = (item: TalkItem) =>
   item.type === "comma_draft"
     ? inboxDraftTitle({ ...item, subject: item.subject ?? null, title: item.forkTitle })
     : item.questions[0]
@@ -82,7 +82,7 @@ const talkTitle = (item: TalkItem) =>
 const lastFromUser = (talk: ForkInboxTalk | undefined) =>
   talk?.messages.findLast((message) => message.from === "user");
 
-const updated = (item: TalkItem, now: DateTime.Utc): Event => ({
+export const updatedTalkItem = (item: TalkItem, now: DateTime.Utc): Event => ({
   type: "turn-item.updated",
   threadId: item.threadId,
   ...(item.nodeId ? { nodeId: item.nodeId } : {}),
@@ -202,7 +202,10 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   const next = yield* askedTalk(command, send, talk, talkRevision(item), now, shown);
   return {
     events: [
-      updated({ ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next }, now),
+      updatedTalkItem(
+        { ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next },
+        now,
+      ),
     ],
     text: messageText(item, send, open),
   };
@@ -277,7 +280,7 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
   now: DateTime.Utc,
 ) {
   const { forkSettledAs: _settled, ...rest } = item;
-  if (item.type === "comma_draft") return [updated(rest as DraftItem, now)];
+  if (item.type === "comma_draft") return [updatedTalkItem(rest as DraftItem, now)];
   const { node, request } = yield* store.getRuntimeResponseContext(item.threadId, item.requestId);
   if (!node || !request) return yield* Effect.fail("This can no longer be taken back.");
   const { questionAnswer: _answer, forkResolvedBy: _by, forkSettledAs: _as, ...question } = item;
@@ -289,7 +292,7 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
   };
   return [
     { ...base, type: "node.updated", payload: { ...node, status: "waiting", completedAt: null } },
-    updated({ ...question, status: "waiting", completedAt: null }, now),
+    updatedTalkItem({ ...question, status: "waiting", completedAt: null }, now),
     {
       ...base,
       type: "runtime-request.updated",
@@ -319,7 +322,9 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
   const next: DraftItem = settledAs
     ? { ...draft, forkSettledAs: settledAs }
     : { ...draft, ...(question ? { forkQuestion: question } : {}) };
-  return [updated(withHandledTalk(next, settledAs ? null : "changed"), yield* DateTime.now)];
+  return [
+    updatedTalkItem(withHandledTalk(next, settledAs ? null : "changed"), yield* DateTime.now),
+  ];
 });
 
 /** What the user wrote that its bot has not dealt with, for a bot that lost the message itself. */
@@ -423,7 +428,7 @@ export const seenInboxTalk = Effect.fn("ForkInboxTalk.seen")(function* (
   const item = yield* findTalkItem(threadId, { requestId }, store);
   if (!item?.forkTalk?.news) return [];
   const { news: _news, ...forkTalk } = item.forkTalk;
-  return [updated({ ...item, forkTalk }, yield* DateTime.now)];
+  return [updatedTalkItem({ ...item, forkTalk }, yield* DateTime.now)];
 });
 
 /** The run that has a message now: the one it started or steered, or the last that took it over. */
@@ -507,9 +512,9 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
   if (!item?.forkTalk) return [];
   const now = yield* DateTime.now;
   const answered = withAnswerInText(item);
-  if (answered) return [updated(answered, now)];
+  if (answered) return [updatedTalkItem(answered, now)];
   const forkTalk = yield* returnedTalk(threadId, item.forkTalk, store, now);
-  return forkTalk ? [updated({ ...item, forkTalk }, now)] : [];
+  return forkTalk ? [updatedTalkItem({ ...item, forkTalk }, now)] : [];
 });
 
 /** An exchange once the run that had it is over, or undefined while nothing changes. */

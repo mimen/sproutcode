@@ -23,6 +23,7 @@ import {
   ForkInboxReadError,
   type ForkInboxRow,
 } from "@t3tools/contracts/forkInboxList";
+import { forkFeedbackVerdict } from "@t3tools/contracts/forkFeedback";
 import { forkInboxItemRequestId, isForkInboxItemRequest } from "@t3tools/contracts/forkInbox";
 import { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import { ForkOffered } from "@t3tools/contracts/forkCalendar";
@@ -33,7 +34,7 @@ import {
   type ForkUpdateContent,
   forkUpdateRow,
   type ForkUpdateVerdict,
-  forkUpdateVerdicts,
+  forkLoweredVerdicts,
   isForkUpdateKey,
 } from "@t3tools/contracts/forkUpdates";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
@@ -61,6 +62,7 @@ import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
 import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
+import { forkFeedbackKey, readForkFeedbackOn, readRatedUpdates } from "./forkItemFeedbackTable.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
@@ -122,6 +124,12 @@ function newestVerdicts(verdicts: readonly ForkUpdateVerdict[]) {
 
 const awake = (until: string | null | undefined, nowMs: number) =>
   until && Date.parse(until) > nowMs ? { snoozedUntil: until } : {};
+
+/** A closed row with what its feedback is filed under, which stays on the server. */
+type PastRow = ForkInboxHistoryRow & {
+  readonly itemId?: string | undefined;
+  readonly talk?: ForkInboxRow["talk"];
+};
 
 interface BotRow {
   readonly threadId: string;
@@ -225,6 +233,31 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       category: inboxQuestionCategory(question, title),
     };
   };
+
+  const feedbackId = (row: {
+    readonly type: string;
+    readonly key: string;
+    readonly itemId?: string | undefined;
+    readonly talk?: ForkInboxRow["talk"];
+  }) => (row.type === "draft" ? row.talk?.id : row.itemId) ?? row.key;
+  /** The rows with what the user thought of each. */
+  const withFeedback = Effect.fn("ForkInboxIndex.feedback")(function* <
+    Row extends Parameters<typeof feedbackId>[0] & { readonly threadId: ThreadId },
+  >(rows: readonly Row[]) {
+    const given = yield* readForkFeedbackOn(
+      sql,
+      rows.map((row) => ({ threadId: row.threadId, itemId: feedbackId(row) })),
+    );
+    return rows.map((row) => {
+      const feedback = given.get(forkFeedbackKey(row.threadId, feedbackId(row)));
+      if (!feedback) return row;
+      const { rating, reason, words } = feedback;
+      return {
+        ...row,
+        feedback: { rating, ...(reason ? { reason } : {}), ...(words ? { words } : {}) },
+      };
+    });
+  });
 
   // The list shows rows alone. What the user cleared never leaves the server.
   const listedReport = sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates')`;
@@ -333,6 +366,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     let today: TodayPublication | undefined;
     const resolved = new Map<string, Set<string>>();
     const seen = new Set<string>();
+    const heard: string[] = [];
     for (const { threadId: id, botId, report } of bots) {
       if (seen.has(botId)) continue;
       seen.add(botId);
@@ -344,7 +378,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         resolved.set(id, new Set(decoded.resolvedItems.map(({ itemId }) => itemId)));
       for (const update of decoded?.updates ?? [])
         updates.push({ ...forkUpdateRow(update), threadId, botId });
-      if (decoded) verdicts.push(...forkUpdateVerdicts(decoded));
+      if (decoded) verdicts.push(...forkLoweredVerdicts(decoded));
+      heard.push(id);
       for (const briefing of unreadForkBriefings(decoded?.briefings))
         briefings.push({ ...briefing, threadId, botId });
       for (const item of decoded?.items ?? []) {
@@ -411,9 +446,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ),
         )
       : new Set<string>();
+    const [given, rated] = yield* Effect.all([withFeedback(rows), readRatedUpdates(sql, heard)]);
+    verdicts.push(...rated.flatMap((feedback) => forkFeedbackVerdict(feedback) ?? []));
     const list: ForkInboxListResult = {
       ...(today ? { today: yield* readToday(sql, today, rows, resolved) } : {}),
-      rows: rows.map(({ startedThreadId, ...row }) =>
+      rates: true,
+      rows: given.map(({ startedThreadId, ...row }) =>
         startedThreadId && open.has(startedThreadId) ? { ...row, startedThreadId } : row,
       ),
       updates,
@@ -694,9 +732,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly delivery: string | null;
           readonly repliedAt: number | null;
           readonly settledAs: string | null;
+          readonly talk: string | null;
         }
       >`
         SELECT ${draftColumns}, json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
+          ${talkColumn} AS talk,
           CASE WHEN json_extract(i.payload_json, '$.draftStatus') = 'open'
             THEN json_extract(i.payload_json, '$.updatedAt')
             ELSE coalesce(json_extract(i.payload_json, '$.completedAt'),
@@ -718,7 +758,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       briefingRows(bot, latestForkBriefings).filter(({ doneAt }) => doneAt !== undefined),
     );
     const rows = [
-      ...questions.flatMap((row): ForkInboxHistoryRow[] => {
+      ...questions.flatMap((row): PastRow[] => {
         const question = Option.getOrUndefined(decodeQuestion(row.question));
         if (!question) return [];
         const offered = Option.getOrUndefined(decodeOffered(row.offered));
@@ -736,6 +776,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         return [
           {
             ...describeQuestion(row, question),
+            itemId: question.forkReportItemId,
             outcome: row.settledAs
               ? "settled"
               : row.expired
@@ -758,11 +799,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           },
         ];
       }),
-      ...drafts.flatMap((row): ForkInboxHistoryRow[] =>
+      ...drafts.flatMap((row): PastRow[] =>
         row.at
           ? [
               {
                 ...describeDraft(row),
+                ...rowTalk(row.talk),
                 ...(row.settledAs && row.draftStatus === "open"
                   ? { outcome: "settled", answer: row.settledAs }
                   : {
@@ -778,10 +820,12 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           : [],
       ),
     ];
+    const latest = rows
+      .toSorted((left, right) => right.closedAt.localeCompare(left.closedAt))
+      .slice(0, HISTORY_LIMIT);
     return {
-      rows: rows
-        .toSorted((left, right) => right.closedAt.localeCompare(left.closedAt))
-        .slice(0, HISTORY_LIMIT),
+      rates: true,
+      rows: (yield* withFeedback(latest)).map(({ itemId: _itemId, talk: _talk, ...row }) => row),
       ...(briefings.length ? { briefings } : {}),
     } satisfies ForkInboxHistoryResult;
   });

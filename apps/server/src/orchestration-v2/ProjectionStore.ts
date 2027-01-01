@@ -142,6 +142,7 @@ import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
 import { forkUpdateFileIds } from "./forkUpdateContentsTable.ts"; // fork: inbox-updates
+import { forkItemFeedbackStore, type ForkItemFeedbackStore } from "./forkItemFeedbackTable.ts"; // fork: item-feedback
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -1338,6 +1339,7 @@ export interface ProjectionStoreV2Shape {
   readonly pendingReportItems: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlySet<string>, ProjectionStoreV2Error>; // fork: inbox
+  readonly itemFeedback: ForkItemFeedbackStore<ProjectionStoreV2Error>; // fork: item-feedback
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
@@ -15888,6 +15890,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       pendingReportItems: readOnReader((threadId: ThreadId) =>
         pendingReportItems(sql, threadId).pipe(Effect.mapError(controlReadError(threadId))),
       ), // fork: inbox
+      itemFeedback: forkItemFeedbackStore(sql, controlReadError), // fork: item-feedback
       getRunningTurnContext: readOnReader(getRunningTurnContext),
       getThreadProviderContext: readOnReader(getThreadProviderContext),
       getRuntimeResponseContext: readOnReader(getRuntimeResponseContext),

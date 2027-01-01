@@ -102,6 +102,7 @@ export const DELETED_THREAD_CONTENT_TABLES = [
   // A legacy thread's transcript source; deleting it means the importer has nothing to restore.
   "projection_thread_messages",
   "fork_update_contents", // fork: inbox-updates
+  "fork_item_feedback", // fork: item-feedback
 ] as const;
 
 type MetadataRow = {

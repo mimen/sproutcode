@@ -15,11 +15,12 @@ import {
   forkUpdateBody,
   forkUpdateKey,
   forkUpdateRow,
-  forkUpdateVerdicts,
+  forkLoweredVerdicts,
   lowerForkUpdate,
-  rateForkUpdate,
   restoreForkUpdates,
   talkedForkUpdate,
+  clearForkUpdates,
+  unrateForkUpdate,
 } from "./forkUpdates.ts";
 
 const at = (minute: number) =>
@@ -50,17 +51,6 @@ const OldReport = Schema.Struct({
   due: Schema.Boolean,
   updates: Schema.optional(Schema.Array(Schema.Struct(oldUpdate))),
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
-  ratedUpdates: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        ...oldUpdate,
-        botId: Schema.String,
-        rating: Schema.Literals(["more", "less"]),
-        reason: Schema.optional(Schema.String),
-        ratedAt: Schema.String,
-      }),
-    ),
-  ),
   reportedAt: Schema.String,
 });
 
@@ -78,17 +68,12 @@ it("reads old updates, and lets old apps and servers read new ones", () => {
   ]);
   const [maya, refunds, ads] = ids(sent) as [string, string, string];
   const lowered = lowerForkUpdate(sent, { botId: "cfo", updateId: refunds }, at(2));
-  const report = rateForkUpdate(
-    lowered,
-    { botId: "cfo", updateId: ads, rating: "less", scope: "bot" },
-    at(3),
-  );
+  const report = clearForkUpdates(lowered, new Set([ads]));
   const old = decodeOldReport(encodeReport(report));
   expect(old.updates?.map(({ id, text }) => [id, text])).toEqual([
     [maya, "Maya said yes"],
     [refunds, "Refunds went out"],
   ]);
-  expect(old.ratedUpdates?.[0]?.rating).toBe("less");
 
   const list = {
     rows: [],
@@ -98,7 +83,7 @@ it("reads old updates, and lets old apps and servers read new ones", () => {
       threadId: "bot",
       botId: "cfo",
     })),
-    verdicts: forkUpdateVerdicts(report),
+    verdicts: forkLoweredVerdicts(report),
   };
   expect(decodeOldList(list).updates[0]).toMatchObject({
     text: "Maya said yes",
@@ -168,12 +153,9 @@ it("says so when a story returns to an earlier headline, and stays quiet for a r
 
   // Taking back a rating of the first time leaves the news of the second as it is.
   const first = sends(1, [down]);
-  const change = { botId: "ops", updateId: ids(first)[0]! };
-  const rated = rateForkUpdate(first, { ...change, rating: "less" }, at(2));
+  const rated = clearForkUpdates(first, new Set(ids(first)));
   const returned = sends(4, [down], sends(3, [back], rated));
-  const unrated = rateForkUpdate(returned, { ...change, rating: null }, at(5));
-  expect(unrated.updates).toEqual(returned.updates);
-  expect(unrated).not.toHaveProperty("ratedUpdates");
+  expect(unrateForkUpdate(returned, first.updates![0]!)).toBe(returned);
 });
 
 it("takes every choice back", () => {
@@ -194,14 +176,13 @@ it("takes every choice back", () => {
   const change = { botId: "cfo", updateId: id };
   const lowered = lowerForkUpdate(many, change, at(8));
   expect(lowered.updates?.[0]?.lowered).toBe(true);
-  expect(forkUpdateVerdicts(lowered)).toMatchObject([{ kind: "News", verdict: "lower" }]);
+  expect(forkLoweredVerdicts(lowered)).toMatchObject([{ kind: "News", verdict: "lower" }]);
   expect(lowerForkUpdate(lowered, { ...change, undo: true }, at(9)).updates).toEqual(many.updates);
 
-  const rated = rateForkUpdate(many, { ...change, rating: "less" }, at(8));
-  expect(ids(rated)).not.toContain(id);
-  const unrated = rateForkUpdate(rated, { ...change, rating: null }, at(9));
-  expect(ids(unrated).toSorted()).toEqual(ids(many).toSorted());
-  expect(unrated).not.toHaveProperty("ratedUpdates");
+  // Long after, when the report no longer remembers it whole.
+  const { pastUpdates: _past, ...forgot } = clearForkUpdates(many, new Set([id]));
+  expect(ids(forgot)).not.toContain(id);
+  expect(ids(unrateForkUpdate(forgot, many.updates![0]!)).toSorted()).toEqual(ids(many).toSorted());
 });
 
 it("brings a read update back for its bot's answer, and not for opening it", () => {
