@@ -15,6 +15,7 @@ export function forkTaskMessage(task: ForkTask): string {
     const answer = result?.answers?.[index]?.trim();
     return answer ? [`${question}\n${answer}`] : [];
   });
+  const open = (task.questions ?? []).filter((_, index) => !result?.answers?.[index]?.trim());
   const note = result?.note?.trim();
   const said = [...answers, ...(note ? [`Note: ${note}`] : [])];
   switch (task.state) {
@@ -22,6 +23,7 @@ export function forkTaskMessage(task: ForkTask): string {
       return [
         `[Task done · ${about}]`,
         ...said,
+        ...(open.length ? [`Not answered: ${open.join(" ")}`] : []),
         `The user did their part. Check that it holds (${task.doneWhen}), then carry on with the rest.`,
       ].join("\n\n");
     case "handed-back":

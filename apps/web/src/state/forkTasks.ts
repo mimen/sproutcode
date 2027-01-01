@@ -47,7 +47,6 @@ export function useForkTaskDraft(task: ForkTaskEntry) {
     setNote: (note: string) => set(drafts.note(now(), key, note)),
     setAnswer: (question: string, answer: string) =>
       set(drafts.answer(now(), key, question, answer)),
-    clear: () => set(drafts.clear(now(), key)),
   };
 }
 
@@ -81,8 +80,11 @@ export function useForkTaskAct(task: ForkTaskEntry) {
     inFlight.current = false;
     setBusy(false);
     if (result._tag === "Success") {
-      if (action.type === "undo")
-        appAtomRegistry.update(drafts.draftsAtom, (all) => drafts.restore(all, task));
+      appAtomRegistry.update(drafts.draftsAtom, (all) =>
+        action.type === "undo"
+          ? drafts.restore(all, task)
+          : drafts.sent(all, forkTaskKey(task), action.type),
+      );
       showEnded(action.type === "undo" ? null : { ...result.value, environmentId });
       return true;
     }

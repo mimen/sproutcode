@@ -39,7 +39,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { TaskFilters } from "./TaskFilters";
-import { type Bots, TASK_CARD, TASK_ICONS, TaskRow } from "./TaskParts";
+import { type Bots, TASK_CARD, TaskKindIcon, TaskRow } from "./TaskParts";
 import { TaskView } from "./TaskView";
 
 type Column = ReturnType<typeof arrangeForkTasks>[number];
@@ -48,11 +48,10 @@ function TaskColumn(props: { column: Column; bots: Bots; selected?: string | und
   const m = useMessages();
   const { kind, tasks } = props.column;
   const label = forkTaskKindLabel(kind, m);
-  const Icon = TASK_ICONS[kind];
   return (
     <section aria-label={label} className={tasks.length ? "min-w-0" : "min-w-0 max-sm:hidden"}>
       <h2 className="sticky top-0 z-10 flex h-12 items-center gap-2 bg-background px-1 text-sm font-medium">
-        <Icon aria-hidden className="size-4 text-muted-foreground" />
+        <TaskKindIcon kind={kind} />
         <span className="flex-1">{label}</span>
         <span className="text-xs font-normal text-muted-foreground tabular-nums">
           {tasks.length}

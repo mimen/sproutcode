@@ -1,5 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ForkTask, ForkTaskKind, ForkTasksSnapshot } from "@t3tools/contracts/forkTasks";
+import type {
+  ForkTask,
+  ForkTaskAction,
+  ForkTaskKind,
+  ForkTasksSnapshot,
+} from "@t3tools/contracts/forkTasks";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -110,7 +115,7 @@ export function mergeForkTasks(
   };
 }
 
-const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["call", "computer", "errand", "hands"];
+const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["conversation", "computer", "errand", "hands"];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
 
@@ -173,12 +178,18 @@ const byEase = (a: ForkTaskEntry, b: ForkTaskEntry) =>
   a.createdAt.localeCompare(b.createdAt) ||
   a.id.localeCompare(b.id);
 
-/** The columns of the page. Every kind is there, also when it is empty. */
-export const arrangeForkTasks = (tasks: readonly ForkTaskEntry[]) =>
-  FORK_TASK_KINDS.map((kind) => ({
+/** The columns of the page: every kind, also when it is empty, then any this app does not know. */
+export function arrangeForkTasks(tasks: readonly ForkTaskEntry[]) {
+  const kinds = new Set<string>([...FORK_TASK_KINDS, ...tasks.map(({ kind }) => kind).sort()]);
+  return Array.from(kinds, (kind) => ({
     kind,
     tasks: tasks.filter((task) => task.kind === kind).sort(byEase),
   }));
+}
+
+/** What an app draws for a kind, or `other` for one it does not know. */
+export const ofForkTaskKind = <T>(known: Record<ForkTaskKind, T>, kind: string, other: T): T =>
+  Object.hasOwn(known, kind) ? known[kind as ForkTaskKind] : other;
 
 /** The task before and after this one, in the order the page lists them. */
 export function forkTaskNeighbors(tasks: readonly ForkTaskEntry[], key: string) {
@@ -201,6 +212,17 @@ export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkT
   return given.some(Boolean) ? given : [];
 }
 
+/** Marks a task done with whatever was written on it, from its page or straight from the list. */
+export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
+  const answers = forkTaskAnswers(task, draft);
+  const note = draft.note.trim();
+  return {
+    type: "done",
+    ...(answers.length ? { answers } : {}),
+    ...(note ? { note } : {}),
+  } satisfies ForkTaskAction;
+}
+
 /** What the user typed on a task and did not send, kept while they look at something else. */
 export function createForkTaskDrafts() {
   const draftsAtom = Atom.make<Drafts>(new Map()).pipe(Atom.keepAlive);
@@ -217,21 +239,26 @@ export function createForkTaskDrafts() {
         answers: { ...before.answers, [question]: answer },
       });
     },
-    clear(drafts: Drafts, key: string): Drafts {
+    /** Forgets what an action sent. The rest stays, for an undo to find. */
+    sent(drafts: Drafts, key: string, action: ForkTaskAction["type"]): Drafts {
+      const draft = drafts.get(key);
+      if (!draft || action === "drop" || action === "undo") return drafts;
       const next = new Map(drafts);
-      next.delete(key);
+      if (action === "done") next.delete(key);
+      else next.set(key, { ...draft, note: "" });
       return next;
     },
-    /** After an undo, what was sent is there to change. Anything typed since wins. */
+    /** After an undo, what was sent is there to change. Anything still here wins. */
     restore(drafts: Drafts, task: ForkTaskEntry): Drafts {
       const key = forkTaskKey(task);
-      if (drafts.has(key) || !task.result) return drafts;
-      const { answers = [], note = "" } = task.result;
+      const { answers: kept, note } = of(drafts, key);
+      const sent = (task.questions ?? []).flatMap((question, index) => {
+        const answer = task.result?.answers?.[index];
+        return answer ? [[question, answer] as const] : [];
+      });
       return new Map(drafts).set(key, {
-        answers: Object.fromEntries(
-          (task.questions ?? []).map((question, index) => [question, answers[index] ?? ""]),
-        ),
-        note,
+        answers: { ...Object.fromEntries(sent), ...kept },
+        note: note || (task.result?.note ?? ""),
       });
     },
   };

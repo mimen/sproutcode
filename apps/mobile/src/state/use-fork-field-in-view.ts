@@ -66,5 +66,9 @@ export function useForkFieldInView(
     stops.current = [() => shown.remove(), () => settling?.()];
     if (Keyboard.isVisible()) settle();
   };
-  return { start, stop };
+  /** For a field that gets taller while someone types in it. */
+  const grew = () => {
+    if (stops.current.length > 0) start();
+  };
+  return { start, stop, grew };
 }

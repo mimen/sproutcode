@@ -9,19 +9,19 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
-import { undoForkTask, useCanActOnForkTasks } from "../../state/fork-tasks";
+import { checkOffForkTask, undoForkTask, useCanActOnForkTasks } from "../../state/fork-tasks";
 import { InboxPill } from "../inbox/InboxRow";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
-  call: "phone",
+  conversation: "bubble.left.and.bubble.right",
   computer: "laptopcomputer",
   errand: "figure.walk",
   hands: "hammer",
@@ -49,6 +49,36 @@ function Fact(props: { readonly icon: ReactNode; readonly children: string }) {
   );
 }
 
+/** Checks a task off without opening it. */
+function ForkTaskCheck({ task }: { readonly task: ForkTaskEntry }) {
+  const gt = useGT();
+  const [checked, setChecked] = useState(false);
+  const canAct = useCanActOnForkTasks(task.environmentId);
+  const disabled = checked || !canAct || task.offline === true;
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      accessibilityLabel={gt`Mark done: ${{ title: task.title }}`}
+      disabled={disabled}
+      className="pb-3 pl-4 pr-3 pt-3 active:opacity-60"
+      onPress={() => {
+        setChecked(true);
+        void checkOffForkTask(task).then(() => setChecked(false));
+      }}
+    >
+      <SymbolView
+        name={checked ? "checkmark.circle.fill" : "circle"}
+        size={24}
+        tintColorClassName={cn(
+          checked ? "accent-adaptive-emerald-600-400" : "accent-foreground-muted",
+          disabled && !checked && "opacity-50",
+        )}
+      />
+    </Pressable>
+  );
+}
+
 export function ForkTaskRow(props: {
   readonly task: ForkTaskEntry;
   readonly bots: InboxBots;
@@ -69,80 +99,83 @@ export function ForkTaskRow(props: {
   const who = task.person ?? task.contact?.name;
   const where = who === undefined ? task.place?.name : undefined;
   return (
-    <RowPressable
-      accessibilityRole="button"
-      accessibilityLabel={[
-        task.title,
-        preparing && gt`Still being prepared`,
-        minutes,
-        who ?? where,
-        bot,
-        due && (due.over ? due.label : gt`Due ${{ date: due.date }}`),
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      className={cn("px-4 py-3 active:bg-subtle", !props.first && "border-t border-border")}
-      onPress={props.onPress}
-    >
-      <View className={stacked ? undefined : "flex-row gap-3"}>
-        <AppText
-          textRole="body"
-          className={cn(
-            "font-t3-medium",
-            !stacked && "min-w-0 flex-1",
-            preparing && "text-foreground-muted",
-          )}
-        >
-          {task.title}
-        </AppText>
-        <AppText
-          textRole="footnote"
-          className="tabular-nums text-foreground-muted"
-          style={{ lineHeight: stacked ? undefined : 23 }}
-        >
-          {minutes}
-        </AppText>
-      </View>
-      <View className="mt-1 gap-1">
-        {preparing ? (
-          <AppText textRole="footnote" className="text-foreground-muted">
-            {gt`Still being prepared`}
-          </AppText>
-        ) : null}
-        {(who ?? where) ? (
-          <Fact
-            icon={
-              <SymbolView
-                name={who === undefined ? "mappin" : "person"}
-                size={15}
-                tintColorClassName="accent-foreground-muted"
-              />
-            }
+    <View className={cn("flex-row", !props.first && "border-t border-border")}>
+      <ForkTaskCheck task={task} />
+      <RowPressable
+        accessibilityRole="button"
+        accessibilityLabel={[
+          task.title,
+          preparing && gt`Still being prepared`,
+          minutes,
+          who ?? where,
+          bot,
+          due && (due.over ? due.label : gt`Due ${{ date: due.date }}`),
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        className="min-w-0 flex-1 py-3 pr-4 active:bg-subtle"
+        onPress={props.onPress}
+      >
+        <View className={stacked ? undefined : "flex-row gap-3"}>
+          <AppText
+            textRole="body"
+            className={cn(
+              "font-t3-medium",
+              !stacked && "min-w-0 flex-1",
+              preparing && "text-foreground-muted",
+            )}
           >
-            {(who ?? where)!}
-          </Fact>
-        ) : null}
-        <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
-          {due ? (
-            <View className="flex-row items-center gap-1">
-              <SymbolView
-                name="hourglass"
-                size={12}
-                weight="medium"
-                tintColorClassName={due.over ? "accent-danger-foreground" : "accent-foreground"}
-              />
-              <AppText
-                textRole="footnote"
-                className={cn("tabular-nums", due.over && "text-danger-foreground")}
-              >
-                {due.label}
-              </AppText>
-            </View>
-          ) : null}
+            {task.title}
+          </AppText>
+          <AppText
+            textRole="footnote"
+            className="tabular-nums text-foreground-muted"
+            style={{ lineHeight: stacked ? undefined : 23 }}
+          >
+            {minutes}
+          </AppText>
         </View>
-      </View>
-    </RowPressable>
+        <View className="mt-1 gap-1">
+          {preparing ? (
+            <AppText textRole="footnote" className="text-foreground-muted">
+              {gt`Still being prepared`}
+            </AppText>
+          ) : null}
+          {(who ?? where) ? (
+            <Fact
+              icon={
+                <SymbolView
+                  name={who === undefined ? "mappin" : "person"}
+                  size={15}
+                  tintColorClassName="accent-foreground-muted"
+                />
+              }
+            >
+              {(who ?? where)!}
+            </Fact>
+          ) : null}
+          <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
+            {due ? (
+              <View className="flex-row items-center gap-1">
+                <SymbolView
+                  name="hourglass"
+                  size={12}
+                  weight="medium"
+                  tintColorClassName={due.over ? "accent-danger-foreground" : "accent-foreground"}
+                />
+                <AppText
+                  textRole="footnote"
+                  className={cn("tabular-nums", due.over && "text-danger-foreground")}
+                >
+                  {due.label}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </RowPressable>
+    </View>
   );
 }
 

@@ -1,5 +1,6 @@
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
 import IconCalendar from "@tabler/icons-react-native/IconCalendar";
+import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconCreditCard from "@tabler/icons-react-native/IconCreditCard";
 import IconDirectionSign from "@tabler/icons-react-native/IconDirectionSign";
@@ -19,6 +20,7 @@ import IconWalk from "@tabler/icons-react-native/IconWalk";
 
 /** Fork: Android's icons for the SF Symbols only the Inbox and Tasks use. */
 export const FORK_INBOX_SYMBOLS = {
+  circle: IconCircle,
   "questionmark.circle": IconHelpCircle,
   "apple.terminal": IconTerminal2,
   "arrow.triangle.turn.up.right.diamond": IconDirectionSign,
