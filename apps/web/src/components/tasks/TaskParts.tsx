@@ -127,7 +127,7 @@ function TaskCheck(props: {
       aria-label={gt`Mark done: ${{ title: task.title }}`}
       disabled={action.disabled}
       onClick={() => void check()}
-      className="group/check flex cursor-pointer items-start ps-3 pe-2.5 pt-2.75 outline-none disabled:cursor-default"
+      className="group/check flex cursor-pointer self-start ps-3 pe-2.5 pt-2.75 pb-2.5 outline-none disabled:cursor-default"
     >
       <span
         className={cn(
