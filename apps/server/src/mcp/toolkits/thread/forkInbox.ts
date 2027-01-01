@@ -27,6 +27,7 @@ import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate
 import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
 import { talkRevision, unansweredWords } from "../../../orchestration-v2/ForkInboxTalk.ts";
 import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
+import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -225,9 +226,23 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
   return change.type === "ask" ? inboxRequestIds(threadId, commandId, change) : [];
 });
 
+/** A bot that hands over tasks has one place for them. */
+const refuseInboxTask = Effect.fn("ForkInboxTools.refuseTask")(function* () {
+  const tasks = yield* Effect.serviceOption(ForkTasks.ForkTasks);
+  if (tasks._tag === "None") return;
+  const { projection } = yield* readThread();
+  if (yield* tasks.value.allows(projection.thread.botId))
+    return yield* new OrchestratorMcpFailure({
+      code: "invalid_request",
+      message: "Your tasks for the user go on their Tasks page. Use t3_user_task_give.",
+    });
+});
+
 export const inboxHandlers = {
   t3_ask_user: McpToolAccess.actsAsCaller((input: typeof ask.Type) =>
     Effect.gen(function* () {
+      if (input.questions.some(({ task, manualAuth }) => task && !manualAuth))
+        yield* refuseInboxTask();
       const requestIds = yield* record(
         { type: "ask", questions: input.questions },
         input.clientRequestId,

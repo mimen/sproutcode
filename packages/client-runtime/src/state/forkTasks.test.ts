@@ -1,0 +1,167 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ForkTaskId, type ForkTask } from "@t3tools/contracts/forkTasks";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mSource } from "gt-i18n";
+import { expect, it } from "vite-plus/test";
+
+import { forkPhoneHref, forkPhoneNumber } from "./forkInboxText.ts";
+import { createForkInboxPlaces } from "./forkInboxFilter.ts";
+import {
+  arrangeForkTasks,
+  createForkTaskDrafts,
+  filterForkTasks,
+  forkTaskAnswers,
+  forkTaskKey,
+  forkTaskPicks,
+  mergeForkTasks,
+  NO_FORK_TASK_FILTERS,
+} from "./forkTasks.ts";
+import { forkTaskDayLabel, isForkTaskDayOver } from "./forkTaskText.ts";
+
+const mini = EnvironmentId.make("mini");
+const laptop = EnvironmentId.make("laptop");
+const task = (id: string, botId: string, more: Partial<ForkTask> = {}): ForkTask => ({
+  id: ForkTaskId.make(id),
+  threadId: ThreadId.make(botId),
+  botId,
+  state: "ready",
+  version: 1,
+  createdAt: "2027-01-10T10:00:00.000Z",
+  updatedAt: "2027-01-10T10:00:00.000Z",
+  title: id,
+  kind: "call",
+  part: "Call",
+  doneWhen: "They answered",
+  minutes: 15,
+  did: ["Found the number"],
+  why: "voice",
+  stopped: "They only talk to you",
+  ...more,
+});
+const list = mergeForkTasks([
+  {
+    environmentId: mini,
+    label: "Mini",
+    connectionState: "connected",
+    result: AsyncResult.success({
+      open: [
+        task("tax", "books", {
+          state: "preparing",
+          minutes: 5,
+          deadline: { date: "2027-01-12", lost: "" },
+        }),
+        task("refund", "books"),
+        task("rent", "studio", { minutes: 90 }),
+        task("insurance", "insurance", { minutes: 20, deadline: { date: "2027-01-22", lost: "" } }),
+        task("tiles", "studio", { kind: "errand", place: { name: "Lab" } }),
+      ],
+      recent: [],
+    }),
+  },
+  {
+    environmentId: laptop,
+    label: "Laptop",
+    connectionState: "error",
+    result: AsyncResult.success({ open: [task("wifi", "home", { kind: "hands" })], recent: [] }),
+  },
+]);
+const places = createForkInboxPlaces({
+  shells: [],
+  bots: new Map([
+    ["mini\nbooks", { id: "books", name: "Bookkeeping", group: "Money", path: "" }],
+    ["mini\ninsurance", { id: "insurance", name: "Insurance", group: "Money", path: "" }],
+    ["mini\nstudio", { id: "studio", name: "Studio Manager", path: "" }],
+    ["laptop\nhome", { id: "home", name: "Home Admin", path: "" }],
+  ]) as never,
+  projects: [],
+  projectGrouping: {
+    sidebarProjectGroupingMode: "repository",
+    sidebarProjectGroupingOverrides: {},
+  },
+  machines: [],
+  m: mSource as never,
+});
+const ids = (tasks: readonly { readonly id: string }[]) => tasks.map(({ id }) => id);
+
+it("lists every machine's tasks by kind, what can be done soonest first", () => {
+  expect(arrangeForkTasks(list.open).map(({ kind, tasks }) => [kind, ids(tasks)])).toEqual([
+    ["call", ["insurance", "refund", "rent", "tax"]],
+    ["computer", []],
+    ["errand", ["tiles"]],
+    ["hands", ["wifi"]],
+  ]);
+  expect(list.open.filter(({ offline }) => offline).map(({ id }) => id)).toEqual(["wifi"]);
+  expect(list.reach.unreached.map(({ label }) => label)).toEqual(["Laptop"]);
+});
+
+it("narrows by department, bot, length and place, and counts what each would show", () => {
+  const money = { ...NO_FORK_TASK_FILTERS, from: { level: "department", key: "Money" } } as const;
+  expect(ids(filterForkTasks(list.open, places, money))).toEqual(["tax", "refund", "insurance"]);
+  const short = { ...money, length: "15" } as const;
+  expect(ids(filterForkTasks(list.open, places, short))).toEqual(["tax", "refund"]);
+  expect(
+    forkTaskPicks(list.open, places, short).map(({ label, count, depth, chosen }) => [
+      label,
+      count,
+      depth,
+      chosen,
+    ]),
+  ).toEqual([
+    ["Money", 2, 0, true],
+    ["Bookkeeping", 2, 1, false],
+    ["Home Admin", 1, 0, false],
+    ["Studio Manager", 1, 0, false],
+  ]);
+  expect(
+    ids(filterForkTasks(list.open, places, { ...NO_FORK_TASK_FILTERS, length: "long" })),
+  ).toEqual(["rent"]);
+  expect(
+    ids(filterForkTasks(list.open, places, { ...NO_FORK_TASK_FILTERS, place: "Lab" })),
+  ).toEqual(["tiles"]);
+});
+
+it("reads a deadline as a day where the reader is", () => {
+  const evening = Date.parse("2027-01-12T23:30:00");
+  expect(isForkTaskDayOver("2027-01-12", evening)).toBe(false);
+  expect(isForkTaskDayOver("2027-01-11", evening)).toBe(true);
+  expect(forkTaskDayLabel("2027-01-22", evening, "en-US")).toBe("Jan 22");
+  expect(forkTaskDayLabel("2028-01-22", evening, "en-US")).toBe("Jan 22, 2028");
+});
+
+it("does not call the list empty when the only machine could not read it", () => {
+  const { loading, reach } = mergeForkTasks([
+    {
+      environmentId: mini,
+      label: "Mini",
+      connectionState: "connected",
+      result: AsyncResult.failure(Cause.fail("busy")),
+    },
+  ]);
+  expect([loading, reach.unreached.map(({ label }) => label)]).toEqual([false, ["Mini"]]);
+});
+
+it("keeps an answer with its question, and brings back what was sent after an undo", () => {
+  const drafts = createForkTaskDrafts();
+  const asked = {
+    ...task("refund", "books", { questions: ["When?", "Which?"] }),
+    environmentId: mini,
+  };
+  const key = forkTaskKey(asked);
+  const typed = drafts.answer(new Map(), key, "When?", "Friday");
+  const reordered = { ...asked, questions: ["Which?", "When?"] };
+  expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
+
+  const sent = { ...asked, result: { answers: ["Friday", ""], note: "Done" } };
+  expect(drafts.of(drafts.restore(new Map(), sent), key)).toEqual({
+    answers: { "When?": "Friday", "Which?": "" },
+    note: "Done",
+  });
+  expect(drafts.restore(typed, sent)).toBe(typed);
+});
+
+it("dials an extension apart from the number", () => {
+  expect(forkPhoneHref("(415) 555-0132 ext. 12")).toBe("tel:4155550132,12");
+  expect(forkPhoneNumber("+1 415 555 0132 x12")).toBe("(415) 555-0132 x12");
+  expect(forkPhoneHref("+44 20 7946 0018")).toBe("tel:+442079460018");
+});
