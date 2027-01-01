@@ -41,7 +41,7 @@ function useChoices() {
       ["kind", gt`Kind`],
       ["bot", gt`Bot or thread`],
       ["project", gt`Project`],
-      ["none", gt({ context: "no grouping" })`None`],
+      ["none", gt`No groups`],
     ] satisfies Choices<ForkInboxGroupBy>,
     sorts: [
       ["due", gt`Due date`],
@@ -65,6 +65,10 @@ function ChoiceMenu<T extends string>(props: {
 }) {
   return (
     <Menu
+      // iOS lays a button of its own over what is in here. Without a name it is only "button".
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${props.title}, ${props.choices.find(([id]) => id === props.value)![1]}`}
       title={props.title}
       actions={props.choices.map(([id, title]) => ({
         id,
@@ -92,7 +96,6 @@ const MAX_SCALE = 1.2;
 function Tool(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
-  readonly value?: string;
   readonly named: boolean;
   readonly disabled?: boolean;
   readonly onPress?: () => void;
@@ -101,7 +104,6 @@ function Tool(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      accessibilityValue={props.value === undefined ? undefined : { text: props.value }}
       disabled={props.disabled}
       hitSlop={{ left: 8, right: 8 }}
       className={cn(
@@ -161,20 +163,10 @@ export function InboxListTools({
         onPress={openSheet}
       />
       <ChoiceMenu title={names.group} choices={groups} value={group} onChange={inboxView.group}>
-        <Tool
-          icon={GROUP_ICON}
-          label={names.group}
-          value={groups.find(([id]) => id === group)![1]}
-          named={named}
-        />
+        <Tool icon={GROUP_ICON} label={names.group} named={named} />
       </ChoiceMenu>
       <ChoiceMenu title={names.sort} choices={sorts} value={sort} onChange={inboxView.sort}>
-        <Tool
-          icon={SORT_ICON}
-          label={names.sort}
-          value={sorts.find(([id]) => id === sort)![1]}
-          named={named}
-        />
+        <Tool icon={SORT_ICON} label={names.sort} named={named} />
       </ChoiceMenu>
     </View>
   );
