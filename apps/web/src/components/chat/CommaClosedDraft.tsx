@@ -1,5 +1,9 @@
 // fork: comma-drafts. A draft that is no longer open: one row, and for a sent one its conversation.
-import { commaDraftClosedLabel } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  commaDraftClosedLabel,
+  emailDraftLinkInfo,
+  formatEmailAddressList,
+} from "@t3tools/client-runtime/state/fork-bots";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
@@ -81,6 +85,25 @@ function SentConversation({
         </ol>
       ) : null}
       <ol className="border-t border-border/70 py-2.5">
+        {item.fromAccount || (item.to && item.to.length > 0) || (item.cc && item.cc.length > 0) ? (
+          <li className="space-y-0.5 px-4 pb-2 text-xs text-muted-foreground">
+            {item.fromAccount ? (
+              <div className="truncate">
+                <T context="email sender account">From</T>: {item.fromAccount}
+              </div>
+            ) : null}
+            {item.to && item.to.length > 0 ? (
+              <div className="wrap-anywhere">
+                <T context="who a message goes to">To</T>: {formatEmailAddressList(item.to)}
+              </div>
+            ) : null}
+            {item.cc && item.cc.length > 0 ? (
+              <div className="wrap-anywhere">
+                <T context="email carbon copy recipients">Cc</T>: {formatEmailAddressList(item.cc)}
+              </div>
+            ) : null}
+          </li>
+        ) : null}
         <ConversationMessages
           bubbles={bubbles}
           messages={[sent]}
@@ -105,6 +128,7 @@ export function CommaClosedDraft(props: {
   const arrived = state === "sent" || state === "delivered";
   const label = useClosedLabel(item);
   const open = sent && viewing;
+  const linkInfo = emailDraftLinkInfo(item);
   const Chevron = viewing ? ChevronUpIcon : ChevronDownIcon;
   return (
     <section
@@ -132,13 +156,13 @@ export function CommaClosedDraft(props: {
             {arrived ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
             {label}
           </span>
-          {state === "unknown" ? (
+          {state === "unknown" && linkInfo !== null ? (
             <Button
               size="xs"
               variant="ghost-muted"
-              render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+              render={<a href={linkInfo.url} target="_blank" rel="noopener noreferrer" />}
             >
-              <T>Check in Comma</T>
+              {linkInfo.kind === "gmail" ? <T>Check in Gmail</T> : <T>Check in Comma</T>}
               <ArrowUpRightIcon aria-hidden />
             </Button>
           ) : null}

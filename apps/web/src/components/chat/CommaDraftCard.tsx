@@ -15,14 +15,14 @@ import {
   SendIcon,
   Undo2Icon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
-import { CommaDraftRecipient } from "./CommaDraftRecipient";
+import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
@@ -47,14 +47,16 @@ export function CommaDraftCard(props: CommaDraftProps) {
       className="@container/draft max-w-[36rem] min-w-0"
     >
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
-      {draft.failed ? null : <ForkDraftConversation environmentId={environmentId} item={item} />}
+      {draft.failed || draft.skipConversation ? null : (
+        <ForkDraftConversation environmentId={environmentId} item={item} />
+      )}
       <div
         className={cn(
           DRAFT_SHEET,
           "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
         )}
       >
-        <DraftHeader item={item} />
+        <DraftHeader item={item} draft={draft} />
         <DraftFields item={item} draft={draft} />
         <DraftNotices item={item} draft={draft} />
         <DraftActions {...props} draft={draft} />
@@ -70,8 +72,119 @@ const HEAD_LABEL = "w-12 shrink-0 text-sm leading-7 text-muted-foreground";
 const FIELD =
   "block field-sizing-content w-full resize-none bg-transparent text-sm outline-none supports-[-webkit-touch-callout:none]:text-base";
 
-function DraftHeader({ item }: { readonly item: CommaDraftItem }) {
+function DraftExternalLink({ draft }: { readonly draft: CommaDraftControls }) {
   const gt = useGT();
+  if (!draft.linkInfo) return null;
+  const label =
+    draft.linkInfo.customLabel ??
+    (draft.linkInfo.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`);
+  return (
+    <span className="mt-0.5 -mr-1.5 -ml-2 shrink-0">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={label}
+              render={<a href={draft.linkInfo.url} target="_blank" rel="noopener noreferrer" />}
+            />
+          }
+        >
+          <ArrowUpRightIcon aria-hidden />
+        </TooltipTrigger>
+        <TooltipPopup>{label}</TooltipPopup>
+      </Tooltip>
+    </span>
+  );
+}
+
+function DraftHeader({
+  item,
+  draft,
+}: {
+  readonly item: CommaDraftItem;
+  readonly draft: CommaDraftControls;
+}) {
+  const gt = useGT();
+  const [ccExpanded, setCcExpanded] = useState(false);
+  const showCc = ccExpanded || draft.ccText.trim().length > 0;
+  const ServiceIcon = COMMA_DRAFT_ICON[item.platform];
+  if (draft.editableEmail) {
+    return (
+      <>
+        {item.fromAccount ? (
+          <div className={HEAD}>
+            <span className={HEAD_LABEL}>
+              <T context="email sender account">From</T>
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm leading-7 text-muted-foreground">
+              <ServiceIcon aria-hidden className="size-4 shrink-0" />
+              <bdi className="min-w-0 truncate">{item.fromAccount}</bdi>
+            </span>
+          </div>
+        ) : null}
+        <div className={HEAD}>
+          <span className={HEAD_LABEL}>
+            <T context="who a message goes to">To</T>
+          </span>
+          <textarea
+            aria-label={gt({ context: "who a message goes to" })`To`}
+            dir="auto"
+            rows={1}
+            placeholder={gt`name@example.com`}
+            value={draft.toText}
+            readOnly={draft.disabled}
+            onChange={(event) =>
+              draft.setToText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
+            }
+            onBlur={draft.onBlur}
+            onKeyDown={(event) => {
+              draft.onKeyDown(event);
+              if (event.key === "Enter") event.preventDefault();
+            }}
+            className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 wrap-anywhere")}
+          />
+          {!showCc && !draft.disabled ? (
+            <Button
+              size="xs"
+              variant="ghost-muted"
+              type="button"
+              className="mt-0.5 shrink-0"
+              onClick={() => setCcExpanded(true)}
+            >
+              <T>+ Cc</T>
+            </Button>
+          ) : null}
+          <DraftExternalLink draft={draft} />
+        </div>
+        {showCc ? (
+          <label className={cn(HEAD, "cursor-text")}>
+            <span className={HEAD_LABEL}>
+              <T context="email carbon copy recipients">Cc</T>
+            </span>
+            <textarea
+              aria-label={gt({ context: "email carbon copy recipients" })`Cc`}
+              dir="auto"
+              rows={1}
+              placeholder={gt`Optional`}
+              value={draft.ccText}
+              readOnly={draft.disabled}
+              onChange={(event) =>
+                draft.setCcText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
+              }
+              onBlur={draft.onBlur}
+              onKeyDown={(event) => {
+                draft.onKeyDown(event);
+                if (event.key === "Enter") event.preventDefault();
+              }}
+              className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 wrap-anywhere")}
+            />
+          </label>
+        ) : null}
+      </>
+    );
+  }
   const address = item.recipientAddress === item.recipientName ? "" : item.recipientAddress;
   return (
     <div className={HEAD}>
@@ -85,25 +198,7 @@ function DraftHeader({ item }: { readonly item: CommaDraftItem }) {
           </bdi>
         ) : null}
       </CommaDraftRecipient>
-      <span className="mt-0.5 -mr-1.5 -ml-2 shrink-0">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt`Open in Comma`}
-                render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
-              />
-            }
-          >
-            <ArrowUpRightIcon aria-hidden />
-          </TooltipTrigger>
-          <TooltipPopup>
-            <T>Open in Comma</T>
-          </TooltipPopup>
-        </Tooltip>
-      </span>
+      <DraftExternalLink draft={draft} />
     </div>
   );
 }
@@ -134,6 +229,7 @@ function DraftFields({
             onChange={(event) =>
               draft.setSubject(event.currentTarget.value.replace(/\s*\n\s*/g, " "))
             }
+            onBlur={draft.onBlur}
             onKeyDown={(event) => {
               draft.onKeyDown(event);
               if (event.key === "Enter") event.preventDefault();
@@ -192,6 +288,16 @@ function DraftNotices({
   const m = useMessages();
   const failure = commaDraftFailureLine(item, m);
   const moved = commaDraftMovedLine(item.moved, m);
+  const recipientError =
+    draft.recipientValidation && !draft.recipientValidation.ok
+      ? draft.recipientValidation.reason === "empty_to"
+        ? m(msg("Add at least one recipient in To."))
+        : m(
+            msg`Check recipient address: ${{
+              address: draft.recipientValidation.invalid.join(", "),
+            }}`,
+          )
+      : null;
   return (
     <>
       {moved !== null ? <Notice>{moved}</Notice> : null}
@@ -200,6 +306,7 @@ function DraftNotices({
           <T>Edited in Comma</T>
         </Notice>
       ) : null}
+      {recipientError !== null ? <Notice urgent>{recipientError}</Notice> : null}
       {failure !== null ? (
         <Notice urgent>
           <Tooltip>
@@ -224,7 +331,7 @@ function DraftActions({
   const gt = useGT();
   const m = useMessages();
   const { disabled, snoozedUntil } = draft;
-  const recipient = shortRecipient(item.recipientName);
+  const recipient = draft.editableEmail ? draft.sendTarget : shortRecipient(item.recipientName);
   const snooze = { environmentId, disabled, snooze: draft.snooze, size: "sm" as const };
   return (
     <div className="flex items-center gap-1 border-t border-foreground/6 p-2 dark:border-white/8">

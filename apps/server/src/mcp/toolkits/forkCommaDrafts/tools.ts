@@ -60,6 +60,64 @@ export const CommaDraftResult = Schema.Struct({
   note: Schema.String,
 });
 
+export const GmailDraftInput = Schema.Struct({
+  account: TrimmedNonEmptyString.annotate({
+    description: "Gmail account authenticated in gog (e.g. milad@afternoonumbrellafriends.com).",
+  }),
+  draftId: Schema.optional(TrimmedNonEmptyString).annotate({
+    description:
+      "Existing Gmail draft ID. Pass alone with account and context to open it as a card without editing, or with text/to/cc/subject to update it.",
+  }),
+  to: Schema.optional(Schema.Array(TrimmedNonEmptyString)).annotate({
+    description: "Recipient email addresses.",
+  }),
+  cc: Schema.optional(Schema.Array(TrimmedNonEmptyString)).annotate({
+    description: "CC email addresses. Pass [] with draftId to clear CC.",
+  }),
+  subject: Schema.optional(Schema.String).annotate({
+    description:
+      "Email subject (required for a new email; optional on replies or existing draftId).",
+  }),
+  text: Schema.optional(Schema.String).annotate({
+    description: "Plain-text email body (required for a new draft; optional to open draftId).",
+  }),
+  replyToMessageId: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "Gmail message ID to reply to (sets In-Reply-To, References, and thread).",
+  }),
+  threadId: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "Gmail thread ID to reply within.",
+  }),
+  replyAll: Schema.optional(Schema.Boolean).annotate({
+    description: "Populate reply-all recipients from the replied message when `to` is omitted.",
+  }),
+  quote: Schema.optional(Schema.Boolean).annotate({
+    description: "Include the quoted original message below the reply body.",
+  }),
+  from: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "Verified send-as alias inside `account`.",
+  }),
+  autoFromAddressedAlias: Schema.optional(Schema.Boolean).annotate({
+    description: "Reply from the verified send-as alias addressed by the original message.",
+  }),
+  attachments: CommaDraftInput.fields.attachments,
+  context: CommaDraftInput.fields.context,
+  title: CommaDraftInput.fields.title,
+  requestId: CommaDraftInput.fields.requestId,
+  wakeOnSend: CommaDraftInput.fields.wakeOnSend,
+});
+
+export const GmailDraftResult = Schema.Struct({
+  draftId: Schema.String,
+  account: Schema.String,
+  threadId: Schema.optional(Schema.String),
+  to: Schema.Array(Schema.String),
+  cc: Schema.Array(Schema.String),
+  subject: Schema.String,
+  card: Schema.Boolean,
+  requestId: Schema.optional(Schema.String),
+  note: Schema.String,
+});
+
 export const CommaDraftToolkit = Toolkit.make(
   Tool.make("t3_comma_draft", {
     failure: OrchestratorMcpFailure,
@@ -73,6 +131,19 @@ export const CommaDraftToolkit = Toolkit.make(
       "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. The conversation must already exist. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
+  }).annotate(Tool.Destructive, false),
+  Tool.make("t3_gmail_draft", {
+    failure: OrchestratorMcpFailure,
+    failureMode: "return",
+    dependencies: [
+      CommaDrafts.CommaDrafts,
+      McpInvocationContext.McpInvocationContext,
+      ThreadManagementService.ThreadManagementService,
+    ],
+    description:
+      "Create, update, or open a Gmail draft via gog and show an editable email card (To, Cc, Subject, Body) in this thread's Inbox. Works for brand-new emails, replies to a chosen message, or existing Gmail drafts, in any active run. Nothing is sent.",
+    parameters: GmailDraftInput,
+    success: GmailDraftResult,
   }).annotate(Tool.Destructive, false),
   Tool.make("t3_comma_register", {
     failure: OrchestratorMcpFailure,
