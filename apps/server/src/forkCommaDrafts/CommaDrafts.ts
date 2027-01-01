@@ -64,6 +64,17 @@ import {
   statusRequest,
 } from "./commaDraftStatus.ts";
 import { goAheadCard, readGoAhead } from "./draftGoAhead.ts";
+import {
+  type GogGmailClient,
+  type GogGmailDraftSnapshot,
+  gmailThreadWebUrl,
+  gogGmailConversationId,
+  isGogGmailConversationId,
+  makeGogGmailClient,
+  normalizeRecipientList,
+  parseGogGmailConversationId,
+  recipientSummary,
+} from "./gogGmailDrafts.ts";
 
 type CardFields = Pick<
   CommaDraftItem,
@@ -82,6 +93,7 @@ type CardFields = Pick<
   | "cc"
   | "fromAccount"
   | "externalLabel"
+  | "gmailThreadId"
   | "text"
   | "attachments"
   | "url"
@@ -131,6 +143,37 @@ export interface RegisterDraftInput {
   readonly wakeOnSend?: boolean | undefined;
 }
 
+export interface PrepareGmailDraftInput {
+  readonly account: string;
+  readonly draftId?: string | undefined;
+  readonly to?: ReadonlyArray<string> | undefined;
+  readonly cc?: ReadonlyArray<string> | undefined;
+  readonly subject?: string | undefined;
+  readonly text?: string | undefined;
+  readonly replyToMessageId?: string | undefined;
+  readonly threadId?: string | undefined;
+  readonly replyAll?: boolean | undefined;
+  readonly quote?: boolean | undefined;
+  readonly from?: string | undefined;
+  readonly autoFromAddressedAlias?: boolean | undefined;
+  readonly attachments?: ReadonlyArray<string> | undefined;
+  readonly context: string;
+  readonly title?: string | undefined;
+  readonly requestId?: RuntimeRequestId | undefined;
+  readonly wakeOnSend?: boolean | undefined;
+}
+
+export interface PrepareGmailDraftResult {
+  readonly draftId: string;
+  readonly account: string;
+  readonly threadId?: string;
+  readonly to: ReadonlyArray<string>;
+  readonly cc: ReadonlyArray<string>;
+  readonly subject: string;
+  readonly card: boolean;
+  readonly requestId?: string;
+}
+
 export interface PrepareDraftResult {
   readonly conversationId: string;
   readonly recipient: string;
@@ -167,6 +210,10 @@ export class CommaDrafts extends Context.Service<
       input: PrepareDraftInput,
       caller: { readonly threadId?: ThreadId | undefined },
     ) => Effect.Effect<PrepareDraftResult, ForkCommaDraftError>;
+    readonly prepareGmail: (
+      input: PrepareGmailDraftInput,
+      caller: { readonly threadId?: ThreadId | undefined; readonly subagent?: boolean | undefined },
+    ) => Effect.Effect<PrepareGmailDraftResult, ForkCommaDraftError>;
     readonly register: (
       input: RegisterDraftInput,
       threadId: ThreadId,
@@ -300,6 +347,7 @@ const keyRefused = (status: number) =>
 
 export const make = Effect.fn("CommaDrafts.make")(function* (
   loadConfig: Effect.Effect<CommaConfig, ForkCommaDraftError>,
+  gog?: GogGmailClient,
 ) {
   const threads = yield* Threads.ThreadManagementService;
   const random = yield* SecureRandom.SecureRandom;
@@ -481,6 +529,165 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     const message = messages.find((candidate) => candidate.id === run.userMessageId);
     if (message?.createdBy !== "user" || message.scheduledTaskId !== undefined) return undefined;
     return { threadId, runId: run.id, nodeId: run.rootNodeId };
+  });
+
+  /**
+   * Any active non-subagent run on the thread can place a Gmail draft card, including runs woken by
+   * another agent or schedule. Never sends without the user's button press or verified go-ahead.
+   */
+  const gmailCardRun = Effect.fn("CommaDrafts.gmailCardRun")(function* (threadId: ThreadId) {
+    const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
+    const runId = shell?.activeRunId ?? null;
+    if (runId === null) return undefined;
+    const records = yield* threads
+      .getThreadRecords(threadId, ["runs"], { runIds: [runId] })
+      .pipe(Effect.orElseSucceed(() => undefined));
+    const run = records?.runs.find((candidate) => candidate.id === runId);
+    if (run === undefined || run.rootNodeId === null) return undefined;
+    return { threadId, runId: run.id, nodeId: run.rootNodeId };
+  });
+
+  const requireGog = () =>
+    gog === undefined
+      ? Effect.fail(
+          new ForkCommaDraftError({
+            reason: "not_configured",
+            detail: "Gmail drafts via gog are not configured on this server.",
+            summary: "Gmail drafts via gog are not configured on this server.",
+          }),
+        )
+      : Effect.succeed(gog);
+
+  const gmailCardFields = (
+    snapshot: GogGmailDraftSnapshot,
+    draftStatus: ForkCommaDraftStatus,
+  ): CardFields => {
+    const { recipientName, recipientAddress } = recipientSummary(snapshot.to);
+    return {
+      type: "comma_draft",
+      conversationId: gogGmailConversationId(snapshot.account, snapshot.draftId),
+      draftId: snapshot.draftId,
+      draftUpdatedAt: snapshot.internalDateMs,
+      platform: "gmail",
+      recipientName,
+      recipientAddress,
+      subject: snapshot.subject,
+      to: [...snapshot.to],
+      cc: [...snapshot.cc],
+      fromAccount: snapshot.fromAccount,
+      ...(snapshot.gmailThreadId ? { gmailThreadId: snapshot.gmailThreadId } : {}),
+      text: snapshot.text,
+      attachments: [...snapshot.attachments],
+      url: snapshot.url,
+      draftStatus,
+    };
+  };
+
+  const prepareGmail = Effect.fn("CommaDrafts.prepareGmail")(function* (
+    input: PrepareGmailDraftInput,
+    caller: { readonly threadId?: ThreadId | undefined; readonly subagent?: boolean | undefined },
+  ) {
+    const client = yield* requireGog();
+    const account = input.account.trim().toLowerCase();
+    const hasEdits =
+      input.text !== undefined ||
+      input.to !== undefined ||
+      input.cc !== undefined ||
+      input.subject !== undefined ||
+      (input.attachments !== undefined && input.attachments.length > 0);
+    return yield* acting.withPermit(
+      Effect.gen(function* () {
+        let snapshot: GogGmailDraftSnapshot;
+        if (input.draftId !== undefined && !hasEdits) {
+          const existing = yield* client.getDraft(account, input.draftId);
+          if (existing === "gone") {
+            return yield* new ForkCommaDraftError({
+              reason: "not_found",
+              summary: `Gmail draft ${input.draftId} was not found in ${account}.`,
+            });
+          }
+          snapshot = existing;
+        } else if (input.draftId !== undefined) {
+          const existing = yield* client.getDraft(account, input.draftId);
+          if (existing === "gone") {
+            return yield* new ForkCommaDraftError({
+              reason: "not_found",
+              summary: `Gmail draft ${input.draftId} was not found in ${account}.`,
+            });
+          }
+          const updated = yield* client.updateDraft({
+            account,
+            draftId: input.draftId,
+            to: input.to ?? existing.to,
+            cc: input.cc ?? existing.cc,
+            subject: input.subject ?? existing.subject,
+            text: input.text ?? existing.text,
+            ...(input.from ? { from: input.from } : {}),
+            ...(input.attachments ? { attachments: input.attachments } : {}),
+          });
+          if (updated === "gone") {
+            return yield* new ForkCommaDraftError({
+              reason: "not_found",
+              summary: `Gmail draft ${input.draftId} was deleted before it could be updated.`,
+            });
+          }
+          snapshot =
+            existing.gmailThreadId && !updated.gmailThreadId
+              ? { ...updated, gmailThreadId: existing.gmailThreadId }
+              : updated;
+        } else {
+          if (input.text === undefined) {
+            return yield* new ForkCommaDraftError({
+              reason: "comma_failed",
+              detail:
+                "Pass `text` when creating a new Gmail draft, or pass `draftId` to open an existing one.",
+              summary:
+                "Pass `text` when creating a new Gmail draft, or pass `draftId` to open an existing one.",
+            });
+          }
+          snapshot = yield* client.createDraft({
+            account,
+            to: input.to,
+            cc: input.cc,
+            subject: input.subject,
+            text: input.text,
+            replyToMessageId: input.replyToMessageId,
+            threadId: input.threadId,
+            replyAll: input.replyAll,
+            quote: input.quote,
+            from: input.from,
+            autoFromAddressedAlias: input.autoFromAddressedAlias,
+            attachments: input.attachments,
+          });
+        }
+        const conversationId = gogGmailConversationId(account, snapshot.draftId);
+        const target =
+          caller.threadId === undefined || caller.subagent === true
+            ? undefined
+            : yield* gmailCardRun(caller.threadId);
+        yield* replaceOpenCards(conversationId);
+        const cardId = TurnItemId.make(`comma-draft:${yield* random.uuidV7()}`);
+        if (target !== undefined) {
+          yield* record(target, cardId, {
+            ...gmailCardFields(snapshot, "open"),
+            ...(input.requestId ? { forkFollows: input.requestId } : {}),
+            ...(input.context ? { forkContext: input.context } : {}),
+            ...(input.title ? { forkTitle: input.title } : {}),
+            ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
+          });
+        }
+        return {
+          draftId: snapshot.draftId,
+          account,
+          ...(snapshot.gmailThreadId ? { threadId: snapshot.gmailThreadId } : {}),
+          to: [...snapshot.to],
+          cc: [...snapshot.cc],
+          subject: snapshot.subject,
+          card: target !== undefined,
+          ...(target === undefined ? {} : { requestId: cardId }),
+        };
+      }),
+    );
   });
 
   const loadCards = (threadId: ThreadId) =>
@@ -708,17 +915,32 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   });
 
   const draftTo = (item: CommaDraftItem) =>
-    `your Comma draft to ${item.recipientName} (${PLATFORM_LABEL[item.platform]})`;
+    isGogGmailConversationId(item.conversationId)
+      ? `your Gmail draft to ${item.to && item.to.length > 0 ? item.to.join(", ") : item.recipientName}`
+      : `your Comma draft to ${item.recipientName} (${PLATFORM_LABEL[item.platform]})`;
   const attemptId = (delivery: ForkCommaDraftDelivery | undefined) =>
     (delivery?.attempt ?? 1) === 1 ? "" : `-${delivery?.attempt}`;
 
-  const tellSent = (item: CommaDraftItem, delivery?: ForkCommaDraftDelivery) =>
-    tellAgent(item, {
+  const tellSent = (item: CommaDraftItem, delivery?: ForkCommaDraftDelivery) => {
+    const isGmail = isGogGmailConversationId(item.conversationId);
+    const gmailHeaders = isGmail
+      ? [
+          ...(item.fromAccount ? [`From: ${item.fromAccount}`] : []),
+          ...(item.to && item.to.length > 0 ? [`To: ${item.to.join(", ")}`] : []),
+          ...(item.cc && item.cc.length > 0 ? [`Cc: ${item.cc.join(", ")}`] : []),
+          ...(item.subject ? [`Subject: ${item.subject}`] : []),
+        ].join("\n")
+      : "";
+    const detail = isGmail
+      ? `${item.goAhead && !item.goAhead.pressed ? `${draftTo(item)} went out on what the user typed` : `the user sent ${draftTo(item)} from its card`}${item.kept === "edited" ? ", after editing it" : ""}. Sent email follows.`
+      : `${item.goAhead && !item.goAhead.pressed ? `${draftTo(item)}, conversation ${item.conversationId}, went out on what the user typed` : `the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card`}${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.`;
+    return tellAgent(item, {
       id: `comma-draft-sent${attemptId(delivery)}`,
       wake: item.wakeOnSend === true,
       steer: item.wakeOnSend !== true,
-      text: `[T3 Code: ${item.goAhead && !item.goAhead.pressed ? `${draftTo(item)}, conversation ${item.conversationId}, went out on what the user typed` : `the user sent ${draftTo(item)}, conversation ${item.conversationId}, from its card`}${item.kept === "edited" ? ", after editing it" : ""}. Sent text follows.]\n\n${item.text}`,
+      text: `[T3 Code: ${detail}]\n\n${gmailHeaders ? `${gmailHeaders}\n\n` : ""}${item.text}`,
     });
+  };
 
   const tellFailure = (item: CommaDraftItem, delivery: ForkCommaDraftDelivery, outcome: string) =>
     tellAgent(item, {
@@ -900,10 +1122,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       } else {
         syncedThreadAt.set(only.threadId, now);
       }
-      const unsettled = yield* openCards.unsettled({
+      const unsettled = (yield* openCards.unsettled({
         since: now - SETTLING_MS,
         threadId: only?.threadId,
-      });
+      })).filter((item) => !isGogGmailConversationId(item.conversationId));
       const items =
         only?.turnItemId === undefined
           ? unsettled
@@ -991,6 +1213,14 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     ) {
       return yield* new ForkCommaDraftError({ reason: "not_open" });
     }
+    if (isGogGmailConversationId(item.conversationId)) {
+      if (!item.gmailThreadId) return { messages: [] };
+      const parsed = parseGogGmailConversationId(item.conversationId);
+      const account = item.fromAccount ?? parsed?.account;
+      if (!account) return { messages: [] };
+      const client = yield* requireGog();
+      return yield* client.threadHistory(account, item.gmailThreadId);
+    }
     if (input.cursor === undefined) yield* syncOnView(input.threadId);
     // Comma deleted the draft as it sent, and only shows history beside a draft.
     if (item.draftDelivery?.state === "failed") {
@@ -1035,12 +1265,124 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     }
   });
 
+  const gmailAccountOf = (item: CommaDraftItem) =>
+    parseGogGmailConversationId(item.conversationId)?.account ?? item.fromAccount;
+
+  const gmailSnapshotMatchesCard = (item: CommaDraftItem, remote: GogGmailDraftSnapshot) =>
+    remote.text === item.text &&
+    remote.subject === (item.subject ?? "") &&
+    Equal.equals(remote.to, item.to ?? []) &&
+    Equal.equals(remote.cc, item.cc ?? []);
+
+  const refreshGmailCard = (item: CommaDraftItem, remote: GogGmailDraftSnapshot): CardFields => ({
+    ...cardOf(item),
+    ...gmailCardFields(remote, "open"),
+    ...(item.forkContext ? { forkContext: item.forkContext } : {}),
+    ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
+    ...(item.forkFollows ? { forkFollows: item.forkFollows } : {}),
+    ...(item.forkSnoozedUntil ? { forkSnoozedUntil: item.forkSnoozedUntil } : {}),
+    ...(item.forkThreadId ? { forkThreadId: item.forkThreadId } : {}),
+    ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
+    ...(item.goAhead ? { goAhead: item.goAhead } : {}),
+    ...(item.forkAnsweredIn ? { forkAnsweredIn: item.forkAnsweredIn } : {}),
+    kept: "edited",
+  });
+
+  const sendGmail = Effect.fn("CommaDrafts.sendGmail")(function* (
+    target: CardTarget,
+    item: CommaDraftItem,
+    action: SendAction,
+    by: "button" | "words" = "button",
+  ) {
+    const client = yield* requireGog();
+    const account = gmailAccountOf(item);
+    if (!account) {
+      return yield* new ForkCommaDraftError({
+        reason: "not_configured",
+        summary: "This Gmail draft card is missing its sending account.",
+      });
+    }
+    const nextTo = action.to === undefined ? (item.to ?? []) : normalizeRecipientList(action.to);
+    const nextCc = action.cc === undefined ? (item.cc ?? []) : normalizeRecipientList(action.cc);
+    const nextSubject = action.subject ?? item.subject ?? "";
+    const nextText = action.text;
+    if (nextTo.length === 0) {
+      return yield* new ForkCommaDraftError({
+        reason: "comma_failed",
+        detail: "Add at least one recipient in To before sending.",
+        summary: "Add at least one recipient in To before sending.",
+      });
+    }
+    const remote = yield* client.getDraft(account, item.draftId);
+    if (remote === "gone") {
+      yield* record(target, item.id, { ...withoutSnooze(cardOf(item)), draftStatus: "discarded" });
+      return { outcome: "gone" as const };
+    }
+    if (remote.internalDateMs > item.draftUpdatedAt && !gmailSnapshotMatchesCard(item, remote)) {
+      yield* record(target, item.id, refreshGmailCard(item, remote));
+      return { outcome: "changed" as const };
+    }
+    const edited =
+      nextText !== item.text ||
+      nextSubject !== (item.subject ?? "") ||
+      !Equal.equals(nextTo, item.to ?? []) ||
+      !Equal.equals(nextCc, item.cc ?? []);
+    let latest = remote;
+    if (edited) {
+      const updated = yield* client.updateDraft({
+        account,
+        draftId: item.draftId,
+        to: nextTo,
+        cc: nextCc,
+        subject: nextSubject,
+        text: nextText,
+      });
+      if (updated === "gone") {
+        yield* record(target, item.id, {
+          ...withoutSnooze(cardOf(item)),
+          draftStatus: "discarded",
+        });
+        return { outcome: "gone" as const };
+      }
+      latest = updated;
+    }
+    const sent = yield* client.sendDraft(account, item.draftId);
+    const now = yield* nowMillis;
+    const pressed = by === "button" && item.goAhead !== undefined;
+    const summary = recipientSummary(nextTo);
+    const sentThreadId = sent.threadId ?? latest.threadId;
+    const nextCard: CardFields = {
+      ...withoutSnooze(cardOf(item)),
+      ...(edited ? { kept: "edited" as const } : {}),
+      ...(pressed ? { goAhead: { ...item.goAhead!, pressed: true } } : {}),
+      draftUpdatedAt: latest.internalDateMs,
+      recipientName: summary.recipientName,
+      recipientAddress: summary.recipientAddress,
+      to: [...nextTo],
+      cc: [...nextCc],
+      subject: nextSubject,
+      text: nextText,
+      url: gmailThreadWebUrl(account, sentThreadId),
+      draftStatus: "sent",
+      draftDelivery: { state: "sent", at: now, attempt: (item.draftDelivery?.attempt ?? 0) + 1 },
+      moved: undefined,
+      failureTold: undefined,
+      refusedAt: undefined,
+    };
+    yield* tellSent({ ...item, ...nextCard }, nextCard.draftDelivery);
+    yield* record(target, item.id, nextCard);
+    return { outcome: "sent" as const };
+  });
+
   const send = Effect.fn("CommaDrafts.send")(function* (
     target: CardTarget,
     item: CommaDraftItem,
     action: SendAction,
     by: "button" | "words" = "button",
   ) {
+    if (isGogGmailConversationId(item.conversationId)) {
+      return yield* sendGmail(target, item, action, by);
+    }
     const edited =
       action.text !== item.text ||
       (action.subject !== undefined && action.subject !== item.subject);
@@ -1239,6 +1581,33 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               "Ask the agent to recreate this draft with its original attachments.",
             );
           }
+          if (isGogGmailConversationId(item.conversationId)) {
+            const client = yield* requireGog();
+            const account = gmailAccountOf(item);
+            if (!account) {
+              return yield* new ForkCommaDraftError({
+                reason: "not_configured",
+                summary: "This Gmail draft card is missing its sending account.",
+              });
+            }
+            const created = yield* client.createDraft({
+              account,
+              to: item.to ?? [],
+              cc: item.cc ?? [],
+              subject: item.subject ?? "",
+              text: item.text,
+              ...(item.gmailThreadId ? { threadId: item.gmailThreadId } : {}),
+            });
+            yield* record(target, item.id, {
+              ...gmailCardFields(created, "open"),
+              kept: reopened.kept,
+              ...(item.forkContext ? { forkContext: item.forkContext } : {}),
+              ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
+              ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
+              ...(item.goAhead ? { goAhead: item.goAhead } : {}),
+            });
+            return { outcome: "restored" as const };
+          }
           const { appOrigin } = yield* getConfig;
           const prepared = yield* call(
             "prepare",
@@ -1258,6 +1627,93 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         }
         if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
           return yield* new ForkCommaDraftError({ reason: "not_open" });
+        }
+        if (isGogGmailConversationId(item.conversationId)) {
+          switch (action.type) {
+            case "save": {
+              const client = yield* requireGog();
+              const account = gmailAccountOf(item);
+              if (!account) {
+                return yield* new ForkCommaDraftError({
+                  reason: "not_configured",
+                  summary: "This Gmail draft card is missing its sending account.",
+                });
+              }
+              const remote = yield* client.getDraft(account, item.draftId);
+              if (remote === "gone") {
+                yield* record(target, item.id, {
+                  ...withoutSnooze(base),
+                  draftStatus: "discarded",
+                });
+                return { outcome: "gone" as const };
+              }
+              if (
+                remote.internalDateMs > item.draftUpdatedAt &&
+                !gmailSnapshotMatchesCard(item, remote)
+              ) {
+                yield* record(target, item.id, refreshGmailCard(item, remote));
+                return { outcome: "changed" as const };
+              }
+              const nextTo =
+                action.to === undefined ? (item.to ?? []) : normalizeRecipientList(action.to);
+              const nextCc =
+                action.cc === undefined ? (item.cc ?? []) : normalizeRecipientList(action.cc);
+              const nextSubject = action.subject ?? item.subject ?? "";
+              const updated = yield* client.updateDraft({
+                account,
+                draftId: item.draftId,
+                to: nextTo,
+                cc: nextCc,
+                subject: nextSubject,
+                text: action.text,
+              });
+              if (updated === "gone") {
+                yield* record(target, item.id, {
+                  ...withoutSnooze(base),
+                  draftStatus: "discarded",
+                });
+                return { outcome: "gone" as const };
+              }
+              const summary = recipientSummary(updated.to);
+              yield* record(target, item.id, {
+                ...base,
+                draftUpdatedAt: updated.internalDateMs,
+                recipientName: summary.recipientName,
+                recipientAddress: summary.recipientAddress,
+                to: [...updated.to],
+                cc: [...updated.cc],
+                subject: updated.subject,
+                text: action.text,
+                url: updated.url,
+                kept: "edited",
+              });
+              return {
+                outcome: "saved" as const,
+                savedVersion: { draftId: item.draftId, draftUpdatedAt: updated.internalDateMs },
+              };
+            }
+            case "send":
+              return yield* sendGmail(target, item, action);
+            case "discard": {
+              const client = yield* requireGog();
+              const account = gmailAccountOf(item);
+              if (account) {
+                yield* client.deleteDraft(account, item.draftId);
+              }
+              yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
+              return { outcome: "discarded" as const };
+            }
+            case "snooze": {
+              const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+              const until =
+                action.snoozedUntil && Date.parse(action.snoozedUntil) > nowMs
+                  ? action.snoozedUntil
+                  : undefined;
+              const awake = withoutSnooze(base);
+              yield* record(target, item.id, until ? { ...awake, forkSnoozedUntil: until } : awake);
+              return { outcome: "snoozed" as const };
+            }
+          }
         }
         const knowsDelivery =
           reportsDelivery === true ||
@@ -1388,7 +1844,16 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   const start = () =>
     forkParked(sync(undefined).pipe(Effect.andThen(Effect.sleep("2 minutes")), Effect.forever));
 
-  return CommaDrafts.of({ prepare, register, history, act, sendOnGoAhead, sync, start });
+  return CommaDrafts.of({
+    prepare,
+    prepareGmail,
+    register,
+    history,
+    act,
+    sendOnGoAhead,
+    sync,
+    start,
+  });
 });
 
 const sendBody = (item: CommaDraftItem, next: CardFields) => ({
@@ -1417,6 +1882,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.cc === undefined ? {} : { cc: item.cc }),
     ...(item.fromAccount === undefined ? {} : { fromAccount: item.fromAccount }),
     ...(item.externalLabel === undefined ? {} : { externalLabel: item.externalLabel }),
+    ...(item.gmailThreadId === undefined ? {} : { gmailThreadId: item.gmailThreadId }),
     text: item.text,
     attachments: item.attachments,
     url: item.url,
@@ -1447,6 +1913,7 @@ export const layer = Layer.effect(
   CommaDrafts,
   Effect.gen(function* () {
     const processes = yield* ProcessRunner.ProcessRunner;
-    return yield* make(readCredential(processes));
+    const gog = yield* makeGogGmailClient();
+    return yield* make(readCredential(processes), gog);
   }),
 ).pipe(Layer.provide([ProcessRunner.layer, FetchHttpClient.layer, CommaDraftCards.layer]));

@@ -82,11 +82,20 @@ describe("forkEmailDraft", () => {
     expect(
       shouldSkipCommaConversation({
         platform: "gmail",
-        conversationId: "gmail:new:123",
+        conversationId: "gmail:milad@auf.com:r123",
         to: ["dave@agency.com"],
-        url: "",
+        url: "https://mail.google.com/mail/?authuser=milad%40auf.com#drafts/m1",
       }),
     ).toBe(true);
+    expect(
+      shouldSkipCommaConversation({
+        platform: "gmail",
+        conversationId: "gmail:milad@auf.com:r123",
+        to: ["dave@agency.com"],
+        gmailThreadId: "thread-1",
+        url: "https://mail.google.com/mail/?authuser=milad%40auf.com#drafts/m1",
+      }),
+    ).toBe(false);
     expect(
       shouldSkipCommaConversation({
         platform: "gmail",

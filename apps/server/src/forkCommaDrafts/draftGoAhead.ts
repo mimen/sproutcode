@@ -95,11 +95,25 @@ export function readGoAhead(facts: {
     since.some((version) => version.runId !== runId || version.kept !== undefined)
   )
     return refuse("changed");
+  const sameList = (
+    left: ReadonlyArray<string> | undefined,
+    right: ReadonlyArray<string> | undefined,
+  ) => {
+    const a = left ?? [];
+    const b = right ?? [];
+    return (
+      a.length === b.length &&
+      a.every((entry, index) => entry.trim().toLowerCase() === b[index]!.trim().toLowerCase())
+    );
+  };
   if (
     seen.conversationId !== card.conversationId ||
     seen.platform !== card.platform ||
     seen.recipientName !== card.recipientName ||
-    seen.recipientAddress !== card.recipientAddress
+    seen.recipientAddress !== card.recipientAddress ||
+    (seen.fromAccount ?? "") !== (card.fromAccount ?? "") ||
+    !sameList(seen.to, card.to) ||
+    !sameList(seen.cc, card.cc)
   )
     return refuse("recipients");
   if (seen.attachments.some((name) => !card.attachments.includes(name))) return refuse("files");

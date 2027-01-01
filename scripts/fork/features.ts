@@ -413,7 +413,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/features/threads/useCommaConversation.test.ts",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
-    also: [`${runtime}/state/forkEmailDraft.test.ts`],
+    also: [
+      `${runtime}/state/forkEmailDraft.test.ts`,
+      `${server}/forkCommaDrafts/gogGmailDrafts.test.ts`,
+    ],
   },
   {
     id: "tasks",

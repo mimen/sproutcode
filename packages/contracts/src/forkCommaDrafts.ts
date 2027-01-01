@@ -77,6 +77,8 @@ export const ForkCommaDraftFields = {
   fromAccount: Schema.optional(Schema.String),
   /** Optional label for `url` when it opens Gmail instead of Comma. */
   externalLabel: Schema.optional(Schema.String),
+  /** Gmail thread id for gog-backed reply drafts, used for thread history and restore. */
+  gmailThreadId: Schema.optional(Schema.String),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
   /** Opens the conversation in Comma. */
@@ -246,9 +248,12 @@ export class ForkCommaDraftError extends Schema.TaggedError<ForkCommaDraftError>
       >,
     ),
     detail: Schema.optionalKey(Schema.String),
+    /** Optional full user-facing message that replaces the default Comma-prefixed reason line. */
+    summary: Schema.optionalKey(Schema.String),
   },
 ) {
   override get message(): string {
+    if (this.summary !== undefined) return this.summary;
     const base = FORK_COMMA_DRAFT_FAILURE_MESSAGES[this.reason];
     return this.detail === undefined ? base : `${base} ${this.detail}`;
   }
