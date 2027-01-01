@@ -24,6 +24,12 @@ const MAX_SCALE = 1.3;
 /** What Android's bar keeps for its own buttons. */
 const ANDROID_ITEMS = 176;
 
+/** UIKit's own room around a title, and around each button past the first. Neither is counted. */
+const TITLE_GAPS = 24;
+const BUTTON_GAP = 16;
+const ONE_BUTTON = 120;
+const BUTTON = 44;
+
 export function usePageColumnWidth() {
   const window = useWindowDimensions().width;
   return useNativeColumnLayoutMetrics()?.width ?? window;
@@ -36,10 +42,14 @@ export function InboxPageHeader(props: {
 }) {
   const { name, bot, when, tone = "far", onPress } = props.source;
   const items = use(HeaderItemsWidthContext) ?? ANDROID_ITEMS;
+  const gaps =
+    Platform.OS === "ios"
+      ? TITLE_GAPS + Math.max(0, (items - ONE_BUTTON) / BUTTON) * BUTTON_GAP
+      : 0;
   return (
     <View
-      className="flex-row items-center justify-between gap-3"
-      style={{ width: Math.max(0, props.columnWidth - items), minHeight: 44 }}
+      className="flex-row items-center justify-between gap-3 overflow-hidden"
+      style={{ width: Math.max(0, props.columnWidth - items - gaps), minHeight: 44 }}
     >
       <Pressable
         accessibilityRole="link"

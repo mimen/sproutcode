@@ -138,7 +138,7 @@ export function InboxQuick(props: { readonly label?: boolean }) {
     <View
       accessible
       accessibilityLabel={gt`Quick`}
-      className="h-[19px] flex-row items-center gap-1.5"
+      className="min-h-[19px] flex-row items-center gap-1.5"
     >
       <View className="opacity-70">
         <SymbolView name="bolt.fill" size={12} tintColorClassName="accent-foreground" />

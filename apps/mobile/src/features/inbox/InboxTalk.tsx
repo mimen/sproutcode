@@ -211,11 +211,11 @@ function Theirs(props: {
   const key = forkInboxBotKey(props.entry);
   return (
     <View className="flex-row gap-2.5">
-      <View className="h-5 justify-center">
+      <View className="min-h-5 justify-center">
         <ForkBotIcon bot={props.bots.of(key)} size={18} />
       </View>
       <View className="min-w-0 flex-1">
-        <View className="h-5 flex-row items-center gap-2">
+        <View className="min-h-5 flex-row items-center gap-2">
           <AppText textRole="footnote" numberOfLines={1} className="shrink font-t3-medium">
             {props.bots.name(key)}
           </AppText>
@@ -225,7 +225,7 @@ function Theirs(props: {
         </View>
         {props.children}
       </View>
-      {props.end ? <View className="h-5 justify-center">{props.end}</View> : null}
+      {props.end ? <View className="min-h-5 justify-center">{props.end}</View> : null}
     </View>
   );
 }

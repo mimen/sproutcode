@@ -47,19 +47,23 @@ export function InboxLine(props: {
   readonly quiet?: boolean;
   readonly trailing?: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
   // Text this large leaves no room beside the title.
-  const stacked = useWindowDimensions().fontScale >= 1.5;
+  const stacked = fontScale >= 1.5;
+  const firstLine = { minHeight: (props.small ? 20 : 23) * fontScale };
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
       {props.icon ? (
-        <View className={cn("w-5 items-center justify-center", props.small ? "h-5" : "h-[23px]")}>
-          {props.icon}
+        <View className="w-5 items-center">
+          <View className="justify-center" style={firstLine}>
+            {props.icon}
+          </View>
         </View>
       ) : null}
       <View className="min-w-0 flex-1">
         <View className={stacked ? undefined : "flex-row gap-3"}>
           <AppText
-            numberOfLines={2}
+            numberOfLines={stacked ? 4 : 2}
             textRole={props.small ? "footnote" : "body"}
             className={cn(
               "text-foreground",
@@ -76,6 +80,12 @@ export function InboxLine(props: {
             {props.takeaway}
           </AppText>
         ) : null}
+        {stacked && (props.end || props.below) ? (
+          <View className="flex-row flex-wrap items-center gap-x-3">
+            {props.end}
+            {props.below}
+          </View>
+        ) : null}
         {props.source}
         {props.subtitle ? (
           <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
@@ -83,9 +93,11 @@ export function InboxLine(props: {
           </AppText>
         ) : null}
       </View>
-      {props.end || props.below ? (
+      {!stacked && (props.end || props.below) ? (
         <View className="max-w-32 items-end">
-          <View className="h-[23px] justify-center">{props.end}</View>
+          <View className="justify-center" style={firstLine}>
+            {props.end}
+          </View>
           {props.below}
         </View>
       ) : null}
@@ -263,7 +275,7 @@ export function InboxReportRow(props: {
 
 export function InboxHeading(props: { readonly label: string; readonly count: number }) {
   return (
-    <View className="h-[34px] flex-row items-end justify-between bg-screen px-5 pb-1.5">
+    <View className="min-h-[34px] flex-row items-end justify-between gap-3 bg-screen px-5 pb-1.5 pt-1">
       <AppText
         accessibilityRole="header"
         textRole="footnote"
@@ -289,7 +301,7 @@ export function InboxFold(props: {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ expanded: props.open }}
-      className="h-11 flex-row items-center justify-between pl-[52px] pr-5 active:opacity-60"
+      className="min-h-[44px] flex-row items-center justify-between pl-[52px] pr-5 active:opacity-60"
       onPress={props.onPress}
     >
       <AppText textRole="footnote" numberOfLines={1} className="shrink text-foreground-muted">

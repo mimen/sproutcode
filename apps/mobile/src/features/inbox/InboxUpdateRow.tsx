@@ -11,7 +11,7 @@ import {
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useGT } from "gt-react-native";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import ReanimatedSwipeable, {
   SwipeDirection,
   type SwipeableMethods,
@@ -60,6 +60,7 @@ export function InboxUpdateRow(props: {
   const { update, bots, working = false } = props;
   const gt = useGT();
   const swipes = use(InboxRowsSwipe);
+  const { fontScale } = useWindowDimensions();
   const choices = useInboxUpdateChoices();
   const canOperate = useEnvironmentScope(update.environmentId, AuthOrchestrationOperateScope);
   const swipeable = useRef<SwipeableMethods | null>(null);
@@ -115,8 +116,9 @@ export function InboxUpdateRow(props: {
         {props.beside ? (
           <View
             pointerEvents="none"
-            className="absolute left-[29px] h-[26px] w-4 rounded-bl-lg border-b border-l border-foreground/20"
-            style={{ top: -7 }}
+            className="absolute left-[29px] w-4 rounded-bl-lg border-b border-l border-foreground/20"
+            // Down to the middle of the first line.
+            style={{ top: -7, height: 14 + 12 * fontScale }}
           />
         ) : null}
         <View className={props.beside ? "pl-8" : undefined}>
