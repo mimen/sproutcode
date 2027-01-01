@@ -16,7 +16,10 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { isForkShownOpen } from "@t3tools/client-runtime/state/fork-shown-requests";
+import {
+  isForkAnsweredHere,
+  isForkShownOpen,
+} from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -329,13 +332,13 @@ export function useForkQuestions(
           .join("\n")
       : "",
   ).split("\n");
-  /** Those the chat draws: open, or with words that did not go out. */
+  /** Those the chat draws: open, answered here, or with words that did not go out. */
   const drawn = shown.flatMap((one): ForkReadItem[] => {
     const { item, request, ref } = one;
     if (!threadRef || !item || !request) return [];
     const isDrawn = openShown.includes(one)
-      ? answers.doneAs(request) === null
-      : unsent.includes(request.requestId);
+      ? answers.doneAs(request) !== "dismiss"
+      : isForkAnsweredHere(one, threadRef) || unsent.includes(request.requestId);
     return isDrawn ? [readOf(item, request, ref.at)] : [];
   });
 

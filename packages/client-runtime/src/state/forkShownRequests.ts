@@ -111,6 +111,16 @@ export const isForkShownOpen = ({ item }: Pick<ForkShown, "item">) =>
     ? item.draftStatus === "open" && item.forkSettledAs === undefined
     : item?.status === "waiting";
 
+/** Whether the user dealt with it in this thread, which leaves a line there. */
+export const isForkAnsweredHere = (
+  { item }: Pick<ForkShown, "item">,
+  here: Pick<ScopedThreadRef, "threadId">,
+) =>
+  item?.forkAnsweredIn === here.threadId &&
+  (item.type === "comma_draft"
+    ? item.draftStatus === "sent" || item.forkSettledAs !== undefined
+    : item.status === "completed");
+
 /** Changes when what was read of them can be out of date, and whether one is still on its way. */
 export const forkShownStage = (shown: readonly ForkShown[]) => ({
   key: JSON.stringify(

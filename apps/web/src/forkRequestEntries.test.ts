@@ -106,7 +106,12 @@ it("places an answer by its press until the server has it, and does not move it 
 });
 
 it("draws a bot's item where it was opened, until the thread has it", () => {
-  const item = { id: "bot", threadId: "t", questions: [version(1, "Renew?", 4)] };
+  const item = {
+    id: "bot",
+    type: "user_input_request",
+    threadId: "t",
+    questions: [version(1, "Renew?", 4)],
+  };
   const request = { requestId: "bot", questions: item.questions };
   const read = { item, request, openedAt: at(7) } as unknown as ForkReadItem;
   const entries = chat(message("plain", 2, "one"));

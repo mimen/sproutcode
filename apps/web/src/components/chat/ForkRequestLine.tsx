@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { cn } from "../../lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import { useThreadCwd } from "../inbox/useThreadCwd";
+import { ForkShownFrom } from "./ForkShownFrom";
 import { findRevealRef } from "./markdownFindContext";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { ForkQuestionsContext } from "./useForkQuestions";
@@ -71,6 +72,7 @@ export function ForkRequestLine({
             className={cn("size-3.5 shrink-0", isOpen ? "rotate-90" : "rtl:rotate-180")}
           />
         </button>
+        {sentTo && <ForkShownFrom sent threadRef={sentTo} />}
       </div>
       <div
         id={bodyId}

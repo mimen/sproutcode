@@ -22,7 +22,14 @@ export function ForkThreadName({ threadRef }: { threadRef: ScopedThreadRef }) {
 }
 
 /** Names the other thread a request belongs to, and leads there. */
-export function ForkShownFrom({ threadRef }: { threadRef: ScopedThreadRef }) {
+export function ForkShownFrom({
+  threadRef,
+  sent = false,
+}: {
+  threadRef: ScopedThreadRef;
+  /** The user's answer went there. */
+  sent?: boolean;
+}) {
   const gt = useGT();
   const name = useForkThreadName(threadRef);
   return (
@@ -31,7 +38,9 @@ export function ForkShownFrom({ threadRef }: { threadRef: ScopedThreadRef }) {
       className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
     >
       <span className="shrink-0">
-        {gt({ context: "before the name of the thread that asked" })`from`}
+        {sent
+          ? gt({ context: "before the name of the thread an answer went to" })`sent to`
+          : gt({ context: "before the name of the thread that asked" })`from`}
       </span>
       <Link
         to="/$environmentId/$threadId"

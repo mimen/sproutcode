@@ -72,7 +72,7 @@ async function openShown(name: string, asked: readonly SceneRequest[]) {
   };
 }
 
-it("answers another thread's request from here, and sends it there", async () => {
+it("answers another thread's request from here, and keeps one line of it", async () => {
   const name = "shown-answer";
   await using scene = await openShown(name, [HALL, INVOICE]);
   expect(from()).toEqual(["fromSpring show"]);
@@ -81,9 +81,10 @@ it("answers another thread's request from here, and sends it there", async () =>
 
   await userEvent.click(page.getByRole("button", { name: /^Yes/ }));
   await userEvent.click(send);
-  // The next one comes up.
+  // The next one comes up, and the answer is a line here before the server has it.
   await expect.element(openRequest("Invoice")).toBeVisible();
-  expect(from()).toEqual(["fromJanuary books"]);
+  await expect.element(line("Sign the hall")).toBeVisible();
+  expect(from().toSorted()).toEqual(["fromJanuary books", "sent toSpring show"]);
 
   await inboxSession.flush();
   await vi.waitFor(() =>
@@ -100,6 +101,8 @@ it("answers another thread's request from here, and sends it there", async () =>
   // This thread's model is its own.
   expect(sent()[0]).not.toHaveProperty("modelSelection");
   await scene.answer("Hall", "Yes", name);
+  await expect.element(line("Sign the hall")).toBeVisible();
+  expect(from()).toContain("sent toSpring show");
   expect(sent()).toHaveLength(1);
 });
 
