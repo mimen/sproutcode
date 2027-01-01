@@ -57,7 +57,16 @@ const refund = {
     { label: "Charged twice", value: "January 4" },
   ],
   script: "Hi Dana, I was charged twice on January 4. Could you refund one of the two?",
-  questions: ["When does the refund arrive?", "What is the case number?"],
+  outcomes: [
+    {
+      label: "I got the refund",
+      questions: [
+        { id: "date", label: "Arrives on", question: "When does the refund arrive?" },
+        { id: "case", label: "Case number", question: "What is the case number?" },
+      ],
+    },
+    { label: "They said no" },
+  ],
 };
 const expenses = [
   {
@@ -99,7 +108,10 @@ const invoices = [
     why: "voice",
     question: "Will Priya hold the rent?",
     outcomes: [
-      { label: "She holds it", fields: [{ id: "until", label: "Until when", kind: "text" }] },
+      {
+        label: "She holds it",
+        questions: [{ id: "until", label: "Until when", question: "Until when does she hold it?" }],
+      },
       { label: "She says no" },
     ],
     contact: { name: "Priya Anand", phone: "(415) 555-0118" },
@@ -249,9 +261,14 @@ try {
   await see("Dana Whitlock");
   await page.waitForTimeout(500);
   await shot("task-open");
-  await pick("Done");
-  await main.getByLabel("When does the refund arrive?").fill("January 20");
+  await pick("I got the refund");
   await reply("Dana was kind");
+  await main.getByRole("button", { name: "Next question" }).click();
+  await see("When does the refund arrive?");
+  await reply("January 20");
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Enter");
+  await see("What is the case number?");
   await page.waitForTimeout(300);
   await shot("task-answered");
   // What was typed is still there after a look at something else.
@@ -259,7 +276,7 @@ try {
   await main.getByText(refund.title).click();
   right(
     "typed answers survive leaving the task",
-    (await main.getByLabel("When does the refund arrive?").inputValue()) === "January 20",
+    (await see("January 20")) && (await see("What is the case number?")),
   );
   await send();
   await main.getByRole("button", { name: "Undo", exact: true }).first().waitFor({ timeout: 8000 });
@@ -274,7 +291,7 @@ try {
   await main.getByText(refund.title).click();
   right(
     "and what was written is there again",
-    (await main.getByLabel("When does the refund arrive?").inputValue()) === "January 20",
+    (await see("January 20")) && (await see("What is the case number?")),
   );
   await send();
   await main.getByRole("button", { name: "Undo", exact: true }).first().waitFor({ timeout: 8000 });
@@ -282,7 +299,12 @@ try {
   await job.restart();
   right(
     "the bot hears the answer, also after a restart",
-    await until(() => heard("expense-organizer", "January 20") > 0, 40),
+    await until(
+      () =>
+        heard("expense-organizer", "January 20") > 0 &&
+        heard("expense-organizer", "Dana was kind") > 0,
+      40,
+    ),
   );
 
   const rent = "Ask Priya to hold the shop rent";
@@ -292,7 +314,7 @@ try {
   await see(rent);
   await openTask(rent);
   await pick("She holds it", "Will Priya hold the rent?");
-  right("a task asks its own question, with fields under an outcome", await see("Until when"));
+  right("a task asks its own question, and names what an outcome brings", await see("Until when"));
   await main.getByRole("link", { name: "Tasks" }).click();
   await openTask("Sign the lease with the online notary");
   const attach = async () => {

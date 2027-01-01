@@ -267,7 +267,7 @@ export function TaskView(props: {
   const gt = useGT();
   const bot = bots.name(forkInboxBotKey(task));
   // Needed while they talk, before there is an outcome to pick. The likely one comes first.
-  const find = task.kind === "conversation" ? (forkTaskOutcomes(task, "")[0]?.fields ?? []) : [];
+  const find = task.kind === "conversation" ? (forkTaskOutcomes(task, "")[0]?.questions ?? []) : [];
   return (
     <InboxReaderColumn alone={props.alone}>
       <InboxFrame
@@ -310,9 +310,9 @@ export function TaskView(props: {
           <section className="text-sm">
             <h3 className="mb-1.5 font-medium">{gt`Find out`}</h3>
             <ul className="flex list-disc flex-col gap-1 ps-5 leading-6 marker:text-muted-foreground">
-              {find.map(({ id, label }) => (
+              {find.map(({ id, question }) => (
                 <li key={id} dir="auto">
-                  {label}
+                  {question}
                 </li>
               ))}
             </ul>
