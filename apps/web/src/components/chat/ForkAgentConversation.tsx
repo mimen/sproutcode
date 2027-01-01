@@ -124,7 +124,7 @@ export function ForkAgentConversation({
         placedRef.current.isAtEnd =
           layer.scrollHeight - layer.scrollTop - layer.clientHeight < END_PX;
       }}
-      className="messages-timeline-scroll scrollbar-gutter-both absolute inset-0 z-30 overflow-y-auto overscroll-y-contain bg-background outline-none"
+      className="messages-timeline-scroll scrollbar-gutter-both absolute inset-0 z-41 overflow-y-auto overscroll-y-contain bg-background outline-none"
     >
       {/* Typing and pasting go to the composer, which is not here. */}
       <span hidden data-chat-column-maximized-away="true" />
