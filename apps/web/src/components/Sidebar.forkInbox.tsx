@@ -12,7 +12,7 @@ import {
   useSidebarFolders,
 } from "./inbox/InboxFolders";
 import { useInboxDelivery } from "./inbox/inboxDelivery";
-import { TasksSidebarItem } from "./tasks/TasksSidebarItem";
+import { TASKS_FOLDER, TasksSidebarItem, useTasksPageKind } from "./tasks/TasksSidebarItem";
 import { SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
 
 /** What is open now, by bot thread. The Inbox page shows the same entries under the same count. */
@@ -34,7 +34,9 @@ export function SidebarInbox() {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const path = useLocation({ select: (location) => location.pathname });
-  const folders = useSidebarFolders(inboxFolderOn(useInboxPlace()));
+  const inboxFolder = inboxFolderOn(useInboxPlace());
+  const onTasks = useTasksPageKind() !== null;
+  const folders = useSidebarFolders(onTasks ? TASKS_FOLDER : inboxFolder);
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -48,7 +50,7 @@ export function SidebarInbox() {
         <span className="min-w-0 flex-1 truncate">{gt`Today`}</span>
       </SidebarMenuButton>
       <InboxFolders folders={folders} onNavigate={closeMobile} />
-      <TasksSidebarItem onNavigate={closeMobile} />
+      <TasksSidebarItem folders={folders} onNavigate={closeMobile} />
       <BotsSidebarItem onNavigate={closeMobile} />
     </div>
   );

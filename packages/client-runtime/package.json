@@ -248,6 +248,7 @@
     "./state/fork-title-drift": "./src/state/forkTitleDrift.ts",
     "./state/fork-today": "./src/state/forkToday.ts",
     "./state/fork-tasks": "./src/state/forkTasks.ts",
+    "./state/fork-task-folder": "./src/state/forkTaskFolder.ts",
     "./state/fork-task-text": "./src/state/forkTaskText.ts",
     "./state/fork-task-plan": "./src/state/forkTaskPlan.ts",
     "./state/fork-task-plan-text": "./src/state/forkTaskPlanText.ts",

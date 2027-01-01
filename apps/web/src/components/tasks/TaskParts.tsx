@@ -50,9 +50,11 @@ const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
   errand: <CarFrontIcon />,
   hands: <HammerIcon />,
 };
+/** The icon alone, for a place that gives it its own size and color. */
+export const taskKindIcon = (kind: string) => ofForkTaskKind(KIND_ICONS, kind, <SquareCheckIcon />);
 export const TaskKindIcon = ({ kind }: { kind: string }) => (
   <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
-    {ofForkTaskKind(KIND_ICONS, kind, <SquareCheckIcon />)}
+    {taskKindIcon(kind)}
   </span>
 );
 

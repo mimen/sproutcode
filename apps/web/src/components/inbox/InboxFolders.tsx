@@ -24,7 +24,7 @@ const openSchema = Schema.Array(Schema.String);
 const FIRST_OPEN: readonly string[] = ["inbox"];
 
 /** One folder of the sidebar: its own page, an arrow that alone folds it, and its parts on a line. */
-function SidebarFolder(props: {
+export function SidebarFolder(props: {
   /** The row that opens the folder's page. It leaves room for the arrow at its end. */
   row: ReactNode;
   label: string;
@@ -76,7 +76,7 @@ function SidebarFolder(props: {
 }
 
 /** What is due today, the one thing a row says beside its name. */
-function SidebarToday({ count }: { count: number }) {
+export function SidebarToday({ count }: { count: number }) {
   const gt = useGT();
   return count > 0 ? (
     <span className="shrink-0 text-xs text-destructive-foreground tabular-nums">
