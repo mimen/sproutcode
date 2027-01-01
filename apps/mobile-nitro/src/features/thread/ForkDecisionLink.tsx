@@ -80,19 +80,6 @@ export function ForkQuestionLead({
   );
 }
 
-export function ForkDecisionLink({ link }: { link: NonNullable<ThreadFeedActivity["forkLink"]> }) {
-  const jump = useContext(ForkJumpContext);
-  const theme = useTheme();
-  return (
-    <Pressable onPress={() => jump(link.target)} layout={line}>
-      <Icon name="arrow.up" size={13} color={theme.iconSubtle} />
-      <Text color={theme.muted} fontSize={14} numberOfLines={1} layout={{ flexShrink: 1 }}>
-        {link.topic}
-      </Text>
-    </Pressable>
-  );
-}
-
 export function ForkDecisionDetail({
   row,
   threadRef,
@@ -117,7 +104,6 @@ export function ForkDecisionDetail({
     .filter(Boolean)
     .join("\n");
   const work = answer ? item.forkWork : undefined;
-  const target = row.forkLink?.target;
   const response = (
     <>
       <View layout={{ width: 20 }}>
@@ -131,14 +117,7 @@ export function ForkDecisionDetail({
   return (
     <View layout={{ gap: 4, paddingBottom: 4 }}>
       {answer ? (
-        target ? (
-          <Pressable onPress={() => jump(target)} layout={line}>
-            {response}
-            <Icon name="arrow.down" size={12} color={theme.iconSubtle} />
-          </Pressable>
-        ) : (
-          <View layout={line}>{response}</View>
-        )
+        <View layout={line}>{response}</View>
       ) : item.title ? (
         <Text fontSize={14} color={theme.muted} layout={{ marginLeft: 26 }}>
           {item.title}

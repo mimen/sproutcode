@@ -1,4 +1,4 @@
-import { ForkDecisionBody, ForkDecisionLink } from "./ForkDecisionLink"; // fork: inbox
+import { ForkDecisionBody } from "./ForkDecisionLink"; // fork: inbox
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink"; // fork: inbox
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -1468,8 +1468,6 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     row.projectedItem.item.type === "error" &&
     row.projectedItem.item.failure.class === "usage_limit" &&
     row.projectedItem.item.status !== "completed";
-  if (row.forkLink?.delivery)
-    return <ForkDecisionLink row={row} environmentId={props.environmentId} />; // fork: inbox
   // fork: inbox. A question row says its question, then its answer or how it closed.
   const lead = forkQuestionLead(shownItem, answerPreview, history !== null);
   const iconIsDestructive =

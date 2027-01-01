@@ -1,3 +1,4 @@
+import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { Link } from "@tanstack/react-router";
@@ -19,7 +20,6 @@ import { ForkPriorDrafts } from "./ForkPriorDrafts";
 import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestActions } from "./ForkRequestRow";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
-import { sendsChoice } from "./useForkThreadAnswers";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
@@ -168,7 +168,7 @@ function Notice({ questions }: { questions: Questions }) {
   const gt = useGT();
   const { conflict, request } = questions;
   if (!conflict || !request) return null;
-  const isRevised = conflict.kind === "revised";
+  const isRevised = conflict === "revised";
   return (
     <div
       role="status"
@@ -177,7 +177,7 @@ function Notice({ questions }: { questions: Questions }) {
       <span className="min-w-0">
         {isRevised
           ? gt`This question changed while you were writing`
-          : conflict.kind === "answered"
+          : conflict === "answered"
             ? gt`Already answered somewhere else. Your reply was not sent`
             : gt`This question was closed. Your reply was not sent`}
       </span>

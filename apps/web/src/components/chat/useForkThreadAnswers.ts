@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
+import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   forkInboxEntryId,
@@ -49,13 +49,6 @@ function selectForkOpenQuestions(projection: ThreadStructure | null) {
       : [],
   );
 }
-
-/**
- * Whether a choice goes out with the words typed beside it. "Ship it" approves only as it stands, so
- * words about a pull request go to the agent on their own and approve nothing.
- */
-export const sendsChoice = (question: PendingUserInput["questions"][number]) =>
-  question.forkFacts?.pullRequest === undefined;
 
 /** A thread's question as its Inbox entry, whether or not the list has been read yet. */
 const entryOf = (threadRef: ScopedThreadRef, request: PendingUserInput) =>

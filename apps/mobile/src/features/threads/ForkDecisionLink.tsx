@@ -1,15 +1,13 @@
 import type { ThreadFeedActivity } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { getQuestionAnswerHistory } from "@t3tools/client-runtime/work-log/user-input";
-import { MessageId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { scopedThreadKey } from "../../lib/scopedEntities";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
-import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
-import { WorkLogIconSlot, WorkLogPressable } from "./work-log-layout";
+import { WorkLogIconSlot } from "./work-log-layout";
 
 type Props = { row: ThreadFeedActivity; environmentId: EnvironmentId };
 
@@ -77,30 +75,6 @@ export function ForkQuestionLead({
         </View>
       ) : null}
     </View>
-  );
-}
-
-export function ForkDecisionLink({ row, environmentId }: Props) {
-  const link = row.forkLink;
-  if (!link) return null;
-  const key = scopedThreadKey(environmentId, row.projectedItem.sourceThreadId);
-  return (
-    <WorkLogPressable
-      accessibilityRole="link"
-      onPress={() => requestThreadMessageJump(key, MessageId.make(link.target))}
-    >
-      <WorkLogIconSlot>
-        <SymbolView
-          name="arrow.up"
-          size={13}
-          type="monochrome"
-          tintColorClassName="accent-foreground-muted"
-        />
-      </WorkLogIconSlot>
-      <Text numberOfLines={1} className="shrink text-sm text-foreground-muted">
-        {link.topic}
-      </Text>
-    </WorkLogPressable>
   );
 }
 

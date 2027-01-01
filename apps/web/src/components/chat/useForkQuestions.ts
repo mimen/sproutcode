@@ -2,10 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   type Answering,
+  answeringConflict,
+  answeringId,
   type AnsweringItem,
   closeAnswering,
+  dueToOpen,
   followAnswering,
-  isSameQuestion,
   NOT_ANSWERING,
   openAnswering,
   stepAnswering,
@@ -47,7 +49,7 @@ import { hasActiveVoiceInput } from "../../speech/voiceInputSession";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
-import { closeQuestion, forkQuestionId, isQuestionClosed } from "./forkClosedQuestions";
+import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
 import { selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
@@ -83,8 +85,6 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
   /** Where it is in the chat. Null for one the composer shows, which is not there. */
   readonly itemId: string | null;
 }
-
-type Conflict = { readonly kind: "revised" | "answered" | "closed" };
 
 const NO_INPUTS: PendingUserInput[] = [];
 
@@ -272,14 +272,11 @@ export function useForkQuestions(
       : null;
   const live = state.request && inline.find(({ requestId }) => requestId === state.key);
   const status = projection?.runtimeRequests.find(({ id }) => id === state.key)?.status;
-  const conflict: Conflict | null =
-    !state.request || isDone(state.request.requestId)
-      ? null
-      : !live
-        ? { kind: status === "resolved" ? "answered" : "closed" }
-        : isSameQuestion(live, state.request)
-          ? null
-          : { kind: "revised" };
+  const conflict = answeringConflict(state.request, {
+    live,
+    isDone: state.request !== null && isDone(state.request.requestId),
+    isResolved: status === "resolved",
+  });
 
   const focus = () => input.composerRef.current?.focusAtEnd();
   const open = (item: ForkRequestItem) => {
@@ -295,7 +292,7 @@ export function useForkQuestions(
   /** The user put the open one away, so it does not open by itself again. */
   const keepClosed = () => {
     const { request } = read();
-    if (threadRef && request) closeQuestion(forkQuestionId(threadRef, request));
+    if (threadRef && request) closeQuestion(answeringId(threadRef, request));
   };
 
   /** Another page leads to a request by its place in the chat, where an open one is not. */
@@ -346,7 +343,7 @@ export function useForkQuestions(
   /** The thread's own open questions. What a bot only reported waits until the user goes to it. */
   const asks = items.flatMap((item) =>
     threadRef && item.request && item.onComposer && !isReportedQuestion(item.entry)
-      ? [{ item, id: forkQuestionId(threadRef, item.request) }]
+      ? [{ item, id: answeringId(threadRef, item.request) }]
       : [],
   );
   /** The turn that ended last. Null while the agent works. */
@@ -380,14 +377,14 @@ export function useForkQuestions(
     if (view.document.visibilityState === "hidden") return;
     const isReturn = visited.current !== threadKey;
     visited.current = threadKey;
-    const due = [
-      ...news.filter(({ id }) => !openedNews.has(id)),
-      ...(isReturn || endedTurn !== null
-        ? asks.flatMap(({ item, id }) =>
-            isQuestionClosed(id) ? [] : [{ item, id: `${endedTurn}\n${id}` }],
-          )
-        : []),
-    ].filter(({ id }) => !weighed.current.has(id));
+    const due = dueToOpen({
+      news: news.filter(({ id }) => !openedNews.has(id)),
+      asks,
+      endedTurn,
+      isReturn,
+      isClosed: isQuestionClosed,
+      isWeighed: (id) => weighed.current.has(id),
+    });
     for (const { id } of due) weighed.current.add(id);
     const first = due[0];
     if (!first || isBusy()) return;

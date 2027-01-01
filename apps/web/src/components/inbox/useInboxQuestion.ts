@@ -4,7 +4,7 @@ import {
   type PendingUserInputDraftAnswer,
   resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import { choiceWithWords } from "@t3tools/client-runtime/state/fork-answering";
+import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -25,7 +25,6 @@ import { useEnvironmentScope } from "../../state/session";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { pickOption, readPicked, writeReply } from "../chat/forkQuestionDrafts";
 import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
-import { sendsChoice } from "../chat/useForkThreadAnswers";
 import { isInboxSettling } from "./inboxClicks";
 import { useInboxOutcomes } from "./inboxSession";
 import { useInboxExchange, useInboxReplyBox } from "./InboxTalk";

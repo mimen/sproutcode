@@ -5,6 +5,7 @@ import type { ThreadFeedActivity } from "./threadFeed.ts";
 
 export { forkInboxDetail } from "./forkInboxLinks.ts";
 export * from "./forkQuestionPassages.ts";
+export { hideForkRequests, placeForkFeed } from "./forkFeedOrder.ts";
 
 export function isCommaDraftActivityGroup(entry: {
   readonly activities: ReadonlyArray<ThreadFeedActivity>;

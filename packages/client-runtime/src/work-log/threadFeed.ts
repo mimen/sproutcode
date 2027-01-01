@@ -124,7 +124,7 @@ export type PendingUserInput = ThreadPendingUserInput;
 
 export interface ThreadFeedActivity {
   readonly forkWorkSourceId?: string; // fork: inbox
-  readonly forkLink?: ReturnType<typeof Fork.forkInboxLink>; // fork: inbox
+  readonly forkAsked?: boolean; // fork: inbox
   readonly id: string;
   readonly createdAt: string;
   readonly runId: RunId | null;
@@ -3627,7 +3627,7 @@ interface ThreadFeedBuild {
   readonly locale: string | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
-  readonly inboxPeers: ReturnType<typeof Fork.forkInboxPeers>; // fork: inbox
+  readonly inboxWork: ReturnType<typeof Fork.forkInboxWork>; // fork: inbox
   readonly foldedAnswerRunIdByMessageId: ReadonlyMap<string, RunId | null>;
   readonly delegatedChildrenByRun: ReadonlyMap<RunId, ReadonlySet<string>>;
   readonly feed: ReadonlyArray<ThreadFeedEntry>;
@@ -3778,7 +3778,7 @@ export function buildThreadFeed(
       compactedRunIds.add(item.runId);
     }
   }
-  const inboxPeers = Fork.forkInboxPeers(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
+  const inboxWork = Fork.forkInboxWork(foldedAnswerRunIdByMessageId.size ? visibleTurnItems : []); // fork: inbox
 
   let restartIndex = -1;
   if (
@@ -3787,7 +3787,7 @@ export function buildThreadFeed(
     previous.locale === locale &&
     previous.attempts === options?.attempts &&
     nodesKeepAttempts(previous.nodes, options?.nodes, previous.rows) &&
-    mapsEqual(previous.inboxPeers, inboxPeers) && // fork: inbox
+    mapsEqual(previous.inboxWork, inboxWork) && // fork: inbox
     mapsEqual(previous.foldedAnswerRunIdByMessageId, foldedAnswerRunIdByMessageId) &&
     setMapsEqual(previous.delegatedChildrenByRun, delegatedChildrenByRun)
   ) {
@@ -3822,10 +3822,8 @@ export function buildThreadFeed(
       item.status === "pending"
     )
       continue;
-    const peer = inboxPeers.get(row); // fork: inbox
     if (
       item.type === "user_message" &&
-      !peer &&
       Fork.forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
     )
       continue;
@@ -3839,10 +3837,10 @@ export function buildThreadFeed(
       continue;
     }
     const attemptId = resolveAttemptId(item);
-    // fork: inbox. The peer can page in or out while the source row stays cached.
-    if (peer) {
+    // fork: inbox. The question can page in or out while the source row stays cached.
+    if (inboxWork.has(row)) {
       const activity = toFeedActivity(row, attemptId, resolve, locale);
-      entries.push(Fork.peerEntry(activity, row, peer));
+      entries.push(Fork.workEntry(activity, row));
       entryRows.push(index);
       continue;
     }
@@ -4039,7 +4037,7 @@ export function buildThreadFeed(
             locale,
             attempts: options?.attempts,
             nodes: options?.nodes,
-            inboxPeers, // fork: inbox
+            inboxWork, // fork: inbox
             foldedAnswerRunIdByMessageId,
             delegatedChildrenByRun,
             feed,
