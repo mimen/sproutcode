@@ -34,6 +34,7 @@ import { questionAttachmentDraftPrefix } from "../../state/question-attachments"
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxKindIcon } from "../inbox/InboxFacts";
+import { InboxMedia } from "../inbox/InboxMedia";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { Talk } from "./ForkAnswerCard";
@@ -206,6 +207,7 @@ function QuestionCard({
         </View>
       ) : null}
       <Talk questions={questions} request={request} />
+      <InboxMedia key={question.id} media={question.forkFacts?.media} threadRef={threadRef} />
       <ForkPullRequestCard threadRef={threadRef} item={item} />
       {asksForAccess(question) ? (
         <View

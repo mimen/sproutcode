@@ -41,13 +41,14 @@ import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
+import { InboxMedia } from "./InboxMedia";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { usePageColumnWidth } from "./InboxPageHeader";
 import { InboxMessageReply } from "./InboxReplyBox";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTalk, showsInboxTalk } from "./InboxTalk";
 import { InboxToast } from "./InboxToast";
-import { InboxUpdateDetail, InboxUpdateMedia } from "./InboxUpdateDetail";
+import { InboxUpdateDetail } from "./InboxUpdateDetail";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useWorkspaceRoot } from "./useInboxQuestion";
 import { useInboxSteps, useInboxTurn } from "./useInboxStep";
@@ -301,14 +302,7 @@ function OpenUpdate(props: {
             width={width - 8}
           />
         ) : null}
-        {content?.media ? (
-          <InboxUpdateMedia
-            key={`${content.id}:media`}
-            media={content.media}
-            environmentId={environmentId}
-            width={width - 8}
-          />
-        ) : null}
+        <InboxMedia key={`${content?.id}:media`} media={content?.media} threadRef={threadRef} />
         {update.url ? <UpdateLink url={update.url} /> : null}
         {content?.earlier?.length ? (
           <View className="gap-4 border-t border-border pt-4">

@@ -22,6 +22,7 @@ import {
   UnsentAnswer,
 } from "../threads/ForkQuestionCard";
 import { ForkReplyTarget } from "../threads/ForkReplyComposer";
+import { InboxMedia } from "./InboxMedia";
 import { InboxDue, InboxFactLine } from "./InboxFacts";
 import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
 import { InboxAnswerRow, InboxQuestionCard, useInboxPictures } from "./InboxQuestionCard";
@@ -155,6 +156,7 @@ function OpenCard(props: {
       }
     >
       <InboxItemError entry={entry} />
+      <InboxMedia key={single.id} media={single.forkFacts?.media} threadRef={entry} />
       {single.forkFacts?.pullRequest || single.forkCalendar ? (
         // Its own page shows the pull request, or the week, with what can be done there.
         <View className={cn(QUESTION_CARD, "flex-row items-center gap-3 px-4 py-3")}>

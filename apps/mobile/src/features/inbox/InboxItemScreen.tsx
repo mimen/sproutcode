@@ -81,6 +81,7 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
+import { InboxMedia } from "./InboxMedia";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxUpdateItem, useInboxReading } from "./InboxUpdateItem";
 import {
@@ -624,6 +625,7 @@ function QuestionItem(
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
+      <InboxMedia key={single?.id} media={facts?.media} threadRef={threadRef} className="mb-3.5" />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
@@ -953,6 +955,11 @@ function ClosedQuestion(
           />
         </View>
       ) : null}
+      <InboxMedia
+        media={question?.forkFacts?.media}
+        threadRef={{ environmentId, threadId }}
+        className="mb-3.5"
+      />
       <ForkPullRequestCard threadRef={{ environmentId, threadId }} item={item} className="mb-3.5" />
       <InboxClosedCard
         entry={entry}
