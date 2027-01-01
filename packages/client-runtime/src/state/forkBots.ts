@@ -18,7 +18,18 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { emailAddressListsEqual, formatEmailAddressList } from "./forkEmailDraft.ts";
 import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
+
+export {
+  emailAddressListsEqual,
+  emailDraftLinkInfo,
+  emailDraftSendTarget,
+  formatEmailAddressList,
+  isEditableEmailDraft,
+  shouldSkipCommaConversation,
+  validateEmailDraftRecipients,
+} from "./forkEmailDraft.ts";
 
 /**
  * Moves when an environment's Inbox can have changed: with what its bots do, what an ordinary
@@ -337,7 +348,15 @@ export function commaDraftMovedLine(
 
 type CommaDraftItem = Pick<
   Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>,
-  "threadId" | "id" | "draftId" | "draftUpdatedAt" | "recipientAddress" | "subject" | "text"
+  | "threadId"
+  | "id"
+  | "draftId"
+  | "draftUpdatedAt"
+  | "recipientAddress"
+  | "subject"
+  | "to"
+  | "cc"
+  | "text"
 >;
 const draftBusy = Atom.family((_key: string) => Atom.make(false));
 type DraftEdit = {
@@ -345,7 +364,11 @@ type DraftEdit = {
   readonly savedVersion?: number;
   readonly text: string;
   readonly subject: string;
+  readonly toText?: string;
+  readonly ccText?: string;
   readonly originalSubject: string | undefined;
+  readonly originalTo?: readonly string[] | undefined;
+  readonly originalCc?: readonly string[] | undefined;
   /** What the agent wrote, which a save replaces in Comma. */
   readonly originalText: string;
 };
@@ -360,19 +383,40 @@ const currentEdit = <Edit extends CommaDraftEdit>(item: CommaDraftItem, edit: Ed
   // Comma saves the body on blur, but accepts a subject edit only at send time.
   edit &&
   edit.originalSubject === item.subject &&
+  emailAddressListsEqual(edit.originalTo, item.to) &&
+  emailAddressListsEqual(edit.originalCc, item.cc) &&
   (edit.version === item.draftUpdatedAt ||
     (edit.savedVersion === item.draftUpdatedAt && edit.text === item.text))
     ? edit
     : null;
 
 export function commaDraftFields(item: CommaDraftItem, edit: CommaDraftEdit | null) {
-  const { text, subject } = currentEdit(item, edit) ?? item;
-  return { text, subject: subject ?? "" };
+  const active = currentEdit(item, edit);
+  const { text, subject } = active ?? item;
+  return {
+    text,
+    subject: subject ?? "",
+    ...(item.to !== undefined
+      ? {
+          toText: active?.toText ?? formatEmailAddressList(item.to),
+          ccText: active?.ccText ?? formatEmailAddressList(item.cc),
+        }
+      : {}),
+  };
 }
 
 /** What the agent wrote, for taking back every edit since, saved ones too. */
 export function commaDraftOriginal(item: CommaDraftItem, edit: DraftEdit | null) {
-  return { text: currentEdit(item, edit)?.originalText ?? item.text, subject: item.subject ?? "" };
+  return {
+    text: currentEdit(item, edit)?.originalText ?? item.text,
+    subject: item.subject ?? "",
+    ...(item.to !== undefined
+      ? {
+          toText: formatEmailAddressList(item.to),
+          ccText: formatEmailAddressList(item.cc),
+        }
+      : {}),
+  };
 }
 
 export function commaDraftBusy(environmentId: EnvironmentId, item: CommaDraftItem) {
@@ -387,12 +431,19 @@ export function commaDraftEdits(environmentId: EnvironmentId, item: CommaDraftIt
 
 export function commaDraftEdit(
   item: CommaDraftItem,
-  patch: { readonly text?: string; readonly subject?: string },
+  patch: {
+    readonly text?: string;
+    readonly subject?: string;
+    readonly toText?: string;
+    readonly ccText?: string;
+  },
   previous: DraftEdit | null,
 ): DraftEdit {
   return {
     version: item.draftUpdatedAt,
     originalSubject: item.subject,
+    originalTo: item.to,
+    originalCc: item.cc,
     originalText: commaDraftOriginal(item, previous).text,
     ...commaDraftFields(item, previous),
     ...patch,

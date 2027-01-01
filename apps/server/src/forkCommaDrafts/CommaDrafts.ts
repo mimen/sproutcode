@@ -78,6 +78,10 @@ type CardFields = Pick<
   | "forkFollows"
   | "forkTitle"
   | "subject"
+  | "to"
+  | "cc"
+  | "fromAccount"
+  | "externalLabel"
   | "text"
   | "attachments"
   | "url"
@@ -1409,6 +1413,10 @@ function cardOf(item: CommaDraftItem): CardFields {
     recipientName: item.recipientName,
     recipientAddress: item.recipientAddress,
     ...(item.subject === undefined ? {} : { subject: item.subject }),
+    ...(item.to === undefined ? {} : { to: item.to }),
+    ...(item.cc === undefined ? {} : { cc: item.cc }),
+    ...(item.fromAccount === undefined ? {} : { fromAccount: item.fromAccount }),
+    ...(item.externalLabel === undefined ? {} : { externalLabel: item.externalLabel }),
     text: item.text,
     attachments: item.attachments,
     url: item.url,

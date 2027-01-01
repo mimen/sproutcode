@@ -9,7 +9,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
-import { commaDraftEdits } from "./forkBots.ts";
+import { commaDraftEdits, formatEmailAddressList } from "./forkBots.ts";
 import { countInboxByThread } from "./forkBotsSection.ts";
 import { forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import {
@@ -127,6 +127,10 @@ export function createForkInboxPhone(input: {
           text: action.text,
           subject: action.subject ?? written.subject ?? "",
           originalSubject: written.subject,
+          ...(action.to === undefined ? {} : { toText: formatEmailAddressList(action.to) }),
+          ...(action.cc === undefined ? {} : { ccText: formatEmailAddressList(action.cc) }),
+          originalTo: written.to,
+          originalCc: written.cc,
           originalText: written.text,
         });
       }),

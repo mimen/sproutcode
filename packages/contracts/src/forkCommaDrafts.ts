@@ -70,6 +70,13 @@ export const ForkCommaDraftFields = {
   /** The answered Inbox request it carries out, whose place it takes. */
   forkFollows: Schema.optional(RuntimeRequestId),
   subject: Schema.optional(Schema.String),
+  /** Editable email recipients (`platform === "gmail"`). Absent on legacy Comma-only cards. */
+  to: Schema.optional(Schema.Array(Schema.String)),
+  cc: Schema.optional(Schema.Array(Schema.String)),
+  /** Sending mailbox address shown on email cards so the user sees which account sends. */
+  fromAccount: Schema.optional(Schema.String),
+  /** Optional label for `url` when it opens Gmail instead of Comma. */
+  externalLabel: Schema.optional(Schema.String),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
   /** Opens the conversation in Comma. */
@@ -139,11 +146,19 @@ export const ForkCommaDraftRecordCommand = Schema.Struct({
 });
 
 export const ForkCommaDraftAction = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("save"), text: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("save"),
+    text: Schema.String,
+    subject: Schema.optional(Schema.String),
+    to: Schema.optional(Schema.Array(Schema.String)),
+    cc: Schema.optional(Schema.Array(Schema.String)),
+  }),
   Schema.Struct({
     type: Schema.Literal("send"),
     text: Schema.String,
     subject: Schema.optional(Schema.String),
+    to: Schema.optional(Schema.Array(Schema.String)),
+    cc: Schema.optional(Schema.Array(Schema.String)),
     /** `moved.at` as the card showed it, or null for no such line. Absent from apps that cannot show it. */
     seenMovedAt: Schema.optional(Schema.NullOr(Schema.Number)),
   }),

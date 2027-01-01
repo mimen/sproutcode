@@ -925,6 +925,110 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   }
 });
 
+it("an editable email draft lets the user edit To, Cc, Subject and Body, validates recipients, and sends them", async () => {
+  await page.viewport(1280, 900);
+  const name = "editable-email-draft";
+  const history = threadWithHistory(name, 1);
+  const { messageId: _, ...base } = history.items[0] as Extract<
+    (typeof history.items)[number],
+    { type: "user_message" }
+  >;
+  const draft = {
+    ...base,
+    type: "comma_draft" as const,
+    id: TurnItemId.make("comma-draft:fletch"),
+    ordinal: 2,
+    conversationId: "gmail:new:fletch",
+    draftId: "r-fletch-1",
+    draftUpdatedAt: 1,
+    platform: "gmail" as const,
+    recipientName: "James Agent",
+    recipientAddress: "james@agency.example",
+    fromAccount: "milad@afternoonumbrellafriends.com",
+    to: ["james@agency.example"],
+    cc: [],
+    subject: "Umbrella Weekend 2027",
+    text: "Hi Dave, checking avails for UW27.",
+    attachments: [],
+    url: "https://mail.google.com/mail/u/0/#drafts?compose=r-fletch-1",
+    draftStatus: "open" as const,
+  };
+  const withDraft = (change: object) => ({
+    ...history,
+    items: [...history.items, { ...draft, ...change }],
+  });
+  using _environment = installFakeEnvironment([withDraft({})], { acceptCommands: true });
+  const historyCalls: unknown[] = [];
+  using _history = answerRpc(WS_METHODS.forkCommaDraftHistory, (payload) => {
+    historyCalls.push(payload);
+    return Effect.succeed({ messages: [] });
+  });
+  const acts: ForkCommaDraftActInput[] = [];
+  using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
+    const input = payload as ForkCommaDraftActInput;
+    acts.push(input);
+    if (input.action.type !== "save") return Effect.succeed({ outcome: "sent" });
+    const draftUpdatedAt = acts.length + 1;
+    updateFakeThread(
+      withDraft({
+        text: input.action.text,
+        ...(input.action.subject !== undefined ? { subject: input.action.subject } : {}),
+        ...(input.action.to !== undefined ? { to: input.action.to } : {}),
+        ...(input.action.cc !== undefined ? { cc: input.action.cc } : {}),
+        draftUpdatedAt,
+        kept: "edited",
+      }),
+    );
+    return Effect.succeed({
+      outcome: "saved",
+      savedVersion: { draftId: draft.draftId, draftUpdatedAt },
+    });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  await expect.element(page.getByText("milad@afternoonumbrellafriends.com")).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
+  expect(historyCalls).toHaveLength(0);
+
+  const toField = page.getByLabelText("To");
+  const subjectField = page.getByLabelText("Subject");
+  const sendBtn = page.getByRole("button", { name: /^Send/ });
+  await expect.element(toField).toHaveValue("james@agency.example");
+  await expect.element(sendBtn).toHaveTextContent("Send to james@agency.example");
+
+  // Invalid address blocks Send and shows an alert.
+  await toField.fill("not-an-email");
+  await expect.element(page.getByText("Check recipient address: not-an-email")).toBeVisible();
+  await expect.element(sendBtn).toBeDisabled();
+
+  // Switch recipient to Dave, open Cc, edit Subject, and send.
+  await toField.fill("Dave <dave@agency.example>");
+  await expect.element(sendBtn).toHaveTextContent("Send to Dave");
+  await userEvent.click(page.getByRole("button", { name: "+ Cc" }));
+  const ccField = page.getByLabelText("Cc");
+  await ccField.fill("team@afternoonumbrellafriends.com");
+  await subjectField.fill("The Trip — Umbrella Weekend 2027");
+  await userEvent.click(sendBtn);
+
+  await vi.waitFor(() =>
+    expect(acts.at(-1)).toMatchObject({
+      action: {
+        type: "send",
+        to: ["Dave <dave@agency.example>"],
+        cc: ["team@afternoonumbrellafriends.com"],
+        subject: "The Trip — Umbrella Weekend 2027",
+        text: "Hi Dave, checking avails for UW27.",
+      },
+    }),
+  );
+});
+
 it("the second click of a double click on an answer never sends the draft that opens next", async () => {
   const thread = threadWithHistory("double-click", 1);
   const { messageId: _message, ...item } = thread.items[0] as Record<string, unknown>;

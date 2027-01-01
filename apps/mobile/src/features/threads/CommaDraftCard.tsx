@@ -22,7 +22,14 @@ import {
   commaDraftFields,
   commaDraftMovedLine,
   commaDraftOriginal,
+  emailAddressListsEqual,
+  emailDraftLinkInfo,
+  emailDraftSendTarget,
+  formatEmailAddressList,
+  isEditableEmailDraft,
   isForkCommaDraftSnoozed,
+  shouldSkipCommaConversation,
+  validateEmailDraftRecipients,
 } from "@t3tools/client-runtime/state/fork-bots";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
@@ -31,6 +38,7 @@ import { refreshForkWaiting } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { Linking, Pressable, View } from "react-native";
 
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -132,6 +140,7 @@ function CommaDraft(props: {
     const sent = item.draftStatus === "sent";
     const state = forkCommaDraftState(item);
     const unnamed = state === "unknown" || state === "replied" || state === "replaced";
+    const closedLink = emailDraftLinkInfo(item);
     return (
       <View className="mb-3 gap-2 px-1">
         <View className="min-h-[44px] flex-row items-center gap-2">
@@ -146,14 +155,14 @@ function CommaDraft(props: {
               </Text>
             ) : null}
           </View>
-          {state === "unknown" ? (
+          {state === "unknown" && closedLink !== null ? (
             <Pressable
               accessibilityRole="link"
               className="min-h-[44px] min-w-[44px] items-center justify-center"
-              onPress={() => void Linking.openURL(item.url)}
+              onPress={() => void Linking.openURL(closedLink.url)}
             >
               <Text className="font-sans text-sm text-primary-text">
-                <T>Check in Comma</T>
+                {closedLink.kind === "gmail" ? <T>Check in Gmail</T> : <T>Check in Comma</T>}
               </Text>
             </Pressable>
           ) : null}
@@ -181,9 +190,31 @@ function CommaDraft(props: {
           )}
         </View>
         {sent && viewing ? (
-          <Text selectable className="pl-6 font-sans text-sm text-foreground-muted">
-            {item.text}
-          </Text>
+          <View className="gap-1 pl-6">
+            {item.fromAccount ? (
+              <Text selectable className="font-sans text-xs text-foreground-muted">
+                {m(msg`From: ${{ account: item.fromAccount }}`)}
+              </Text>
+            ) : null}
+            {item.to && item.to.length > 0 ? (
+              <Text selectable className="font-sans text-xs text-foreground-muted">
+                {m(msg`To: ${{ recipients: formatEmailAddressList(item.to) }}`)}
+              </Text>
+            ) : null}
+            {item.cc && item.cc.length > 0 ? (
+              <Text selectable className="font-sans text-xs text-foreground-muted">
+                {m(msg`Cc: ${{ recipients: formatEmailAddressList(item.cc) }}`)}
+              </Text>
+            ) : null}
+            {item.subject ? (
+              <Text selectable className="font-t3-medium text-sm text-foreground">
+                {item.subject}
+              </Text>
+            ) : null}
+            <Text selectable className="font-sans text-sm text-foreground-muted">
+              {item.text}
+            </Text>
+          </View>
         ) : null}
         {error !== null ? (
           <Text accessibilityRole="alert" className="font-sans text-sm text-danger-foreground">
@@ -233,19 +264,58 @@ function OpenDraft(props: {
   const gt = useGT();
   const edit = useAtomValue(props.edits);
   const mine = props.canAct ? edit : null;
-  const { text, subject } = commaDraftFields(item, mine);
+  const fields = commaDraftFields(item, mine);
+  const { text, subject } = fields;
+  const editableEmail = isEditableEmailDraft(item);
+  const toText = fields.toText ?? formatEmailAddressList(item.to);
+  const ccText = fields.ccText ?? formatEmailAddressList(item.cc);
+  const [ccExpanded, setCcExpanded] = useState(false);
+  const showCc = ccExpanded || ccText.trim().length > 0;
+  const recipientValidation = editableEmail ? validateEmailDraftRecipients(toText, ccText) : null;
+  const linkInfo = emailDraftLinkInfo(item);
+  const skipConversation = shouldSkipCommaConversation(item);
   const original = commaDraftOriginal(item, mine);
   const latest = () => commaDraftFields(item, appAtomRegistry.get(props.edits));
-  const update = (change: { readonly text?: string; readonly subject?: string }) => {
+  const update = (change: {
+    readonly text?: string;
+    readonly subject?: string;
+    readonly toText?: string;
+    readonly ccText?: string;
+  }) => {
     if (!props.canAct) return;
     appAtomRegistry.update(props.edits, (edit) => commaDraftEdit(item, change, edit));
   };
   const disabled = props.busy || !props.canAct;
   const sent = useRef(false);
+  const buildSaveAction = (): ForkCommaDraftAction | null => {
+    const current = latest();
+    if (current.text.trim().length === 0) return null;
+    if (editableEmail) {
+      const checked = validateEmailDraftRecipients(
+        current.toText ?? formatEmailAddressList(item.to),
+        current.ccText ?? formatEmailAddressList(item.cc),
+      );
+      if (!checked.ok) return null;
+      const changed =
+        current.text !== item.text ||
+        current.subject !== (item.subject ?? "") ||
+        !emailAddressListsEqual(checked.to, item.to) ||
+        !emailAddressListsEqual(checked.cc, item.cc);
+      if (!changed) return null;
+      return {
+        type: "save",
+        text: current.text,
+        ...(item.subject !== undefined ? { subject: current.subject } : {}),
+        to: [...checked.to],
+        cc: [...checked.cc],
+      };
+    }
+    return current.text !== item.text ? { type: "save", text: current.text } : null;
+  };
   const keepEdit = useEffectEvent(() => {
-    const body = latest().text;
-    if (page && !sent.current && props.canAct && body !== item.text && body.trim().length > 0)
-      void props.onAction({ type: "save", text: body });
+    if (!page || sent.current || !props.canAct) return;
+    const action = buildSaveAction();
+    if (action !== null) void props.onAction(action);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving a page without sending saves the edited text to Comma, as leaving the field does in a thread
   useEffect(() => () => keepEdit(), []);
@@ -258,35 +328,162 @@ function OpenDraft(props: {
   const now = Date.parse(useThreadListNow([{ snoozedUntil: item.forkSnoozedUntil ?? null }]));
   const failure = commaDraftFailureLine(item, m);
   const moved = commaDraftMovedLine(item.moved, m);
-  const recipient = shortRecipient(item.recipientName);
-  const isEdited = text !== original.text || subject !== original.subject;
+  const recipient = editableEmail
+    ? recipientValidation
+      ? emailDraftSendTarget(recipientValidation.to)
+      : null
+    : shortRecipient(item.recipientName);
+  const recipientsChanged =
+    editableEmail &&
+    recipientValidation !== null &&
+    (!emailAddressListsEqual(recipientValidation.to, item.to) ||
+      !emailAddressListsEqual(recipientValidation.cc, item.cc));
+  const isEdited = text !== original.text || subject !== original.subject || recipientsChanged;
+  const recipientError =
+    recipientValidation && !recipientValidation.ok
+      ? recipientValidation.reason === "empty_to"
+        ? m(msg("Add at least one recipient in To."))
+        : m(
+            msg`Check recipient address: ${{
+              address: recipientValidation.invalid.join(", "),
+            }}`,
+          )
+      : null;
+  const canSend =
+    !disabled && text.trim().length > 0 && (!editableEmail || recipientValidation?.ok === true);
   const undo = () => {
     update(original);
     // A page saves nothing by itself, so there the agent's words wait for the send like any edit.
-    if (!page && original.text !== item.text)
-      void props.onAction({ type: "save", text: original.text });
+    if (!page && (original.text !== item.text || recipientsChanged)) {
+      void props.onAction({
+        type: "save",
+        text: original.text,
+        ...(item.subject !== undefined ? { subject: original.subject } : {}),
+        ...(editableEmail ? { to: [...(item.to ?? [])], cc: [...(item.cc ?? [])] } : {}),
+      });
+    }
   };
   const send = () => {
+    if (!canSend) return;
     const action: ForkCommaDraftAction = {
       type: "send",
       text,
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+      ...(editableEmail && recipientValidation?.ok
+        ? { to: [...recipientValidation.to], cc: [...recipientValidation.cc] }
+        : {}),
     };
     if (page) {
       sent.current = true;
       page.onSend(action);
     } else void props.onAction(action);
   };
+  const saveOnBlur = () => {
+    typing.stop();
+    // On a page Send can follow at once, and a save would make it one for an older version.
+    if (disabled || page) return;
+    const action = buildSaveAction();
+    if (action !== null) void props.onAction(action);
+  };
 
   return (
     <View className={cn("w-full max-w-[576px]", !page && "mb-3")}>
       {/* Comma shows a conversation beside a draft, and a failed send already took this one. */}
-      {props.canAct && failure === null ? (
+      {props.canAct && failure === null && !skipConversation ? (
         <CommaConversation environmentId={props.environmentId} item={item} />
       ) : null}
       <View className="rounded-[20px] border border-border bg-card shadow-lg">
-        <DraftRecipient item={item} />
+        {editableEmail ? (
+          <>
+            {item.fromAccount ? (
+              <DraftLine label={gt({ context: "email sender account" })`From`}>
+                <View className="flex-row items-center gap-2 py-1">
+                  <CommaServiceIcon platform={item.platform} size={17} />
+                  <Text
+                    numberOfLines={1}
+                    className="min-w-0 flex-1 font-sans text-sm text-foreground-muted"
+                  >
+                    {item.fromAccount}
+                  </Text>
+                </View>
+              </DraftLine>
+            ) : null}
+            <DraftLine
+              label={gt({ context: "who a message goes to" })`To`}
+              end={
+                <View className="flex-row items-center">
+                  {!showCc && !disabled ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      className="min-h-[44px] items-center justify-center px-2 active:opacity-60"
+                      onPress={() => setCcExpanded(true)}
+                    >
+                      <Text className="font-t3-medium text-sm text-foreground-muted">
+                        <T>+ Cc</T>
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {linkInfo ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel={
+                        linkInfo.customLabel ??
+                        (linkInfo.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`)
+                      }
+                      className="-my-1.5 -mr-3 min-h-[44px] min-w-[44px] flex-row items-center justify-center px-3 active:opacity-60"
+                      onPress={() => void Linking.openURL(linkInfo.url)}
+                    >
+                      <SymbolView
+                        name="arrow.up.right"
+                        size={14}
+                        weight="medium"
+                        tintColorClassName="accent-foreground-muted"
+                      />
+                    </Pressable>
+                  ) : null}
+                </View>
+              }
+            >
+              <TextInput
+                accessibilityLabel={gt({ context: "who a message goes to" })`To`}
+                value={toText}
+                placeholder={gt`name@example.com`}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                multiline
+                submitBehavior="blurAndSubmit"
+                onChangeText={(next) => update({ toText: next.replace(/\s*\n\s*/g, ", ") })}
+                editable={!disabled}
+                className={cn(DRAFT_FIELD, "py-1")}
+                onFocus={typing.start}
+                onBlur={saveOnBlur}
+              />
+            </DraftLine>
+            {showCc ? (
+              <DraftLine label={gt({ context: "email carbon copy recipients" })`Cc`}>
+                <TextInput
+                  accessibilityLabel={gt({ context: "email carbon copy recipients" })`Cc`}
+                  value={ccText}
+                  placeholder={gt`Optional`}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  onChangeText={(next) => update({ ccText: next.replace(/\s*\n\s*/g, ", ") })}
+                  editable={!disabled}
+                  className={cn(DRAFT_FIELD, "py-1")}
+                  onFocus={typing.start}
+                  onBlur={saveOnBlur}
+                />
+              </DraftLine>
+            ) : null}
+          </>
+        ) : (
+          <DraftRecipient item={item} />
+        )}
         {item.subject !== undefined ? (
           <DraftLine label={gt`Subject`}>
             <TextInput
@@ -299,7 +496,7 @@ function OpenDraft(props: {
               editable={!disabled}
               className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
               onFocus={typing.start}
-              onBlur={typing.stop}
+              onBlur={saveOnBlur}
             />
           </DraftLine>
         ) : null}
@@ -312,15 +509,7 @@ function OpenDraft(props: {
           className={cn(DRAFT_FIELD, "min-h-24 px-4 pb-4 pt-3.5")}
           onFocus={typing.start}
           onContentSizeChange={typing.reveal}
-          onBlur={() => {
-            typing.stop();
-            // On a page Send can follow at once, and a save would make it one for an older version.
-            if (disabled || page) return;
-            const body = latest().text;
-            if (body !== item.text && body.trim().length > 0) {
-              void props.onAction({ type: "save", text: body });
-            }
-          }}
+          onBlur={saveOnBlur}
         />
         {item.attachments.length > 0 ? (
           <View className="px-4 pb-4">
@@ -331,6 +520,7 @@ function OpenDraft(props: {
         {props.editedInComma && props.error === null ? (
           <DraftNotice>{gt`Edited in Comma`}</DraftNotice>
         ) : null}
+        {recipientError !== null ? <DraftNotice urgent>{recipientError}</DraftNotice> : null}
         {failure !== null ? <DraftNotice urgent>{failure}</DraftNotice> : null}
         {props.error !== null ? <DraftNotice urgent>{props.error}</DraftNotice> : null}
         <DraftActions
@@ -343,7 +533,7 @@ function OpenDraft(props: {
                 ? gt`Send to ${{ name: recipient }}`
                 : gt`Send`
           }
-          canSend={!disabled && text.trim().length > 0}
+          canSend={canSend}
           onSend={send}
           onUndo={isEdited ? undo : undefined}
           // A page has its own snooze and dismiss, in its bar.

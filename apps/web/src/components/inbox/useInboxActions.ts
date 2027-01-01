@@ -98,13 +98,25 @@ export function useInboxActions(): InboxActions {
           recipientAddress: item.recipientAddress,
           platform: item.platform,
           ...(item.subject === undefined ? {} : { subject: item.subject }),
+          ...(item.to === undefined ? {} : { to: item.to }),
+          ...(item.cc === undefined ? {} : { cc: item.cc }),
         });
-        if (edit.text === item.text && edit.subject === undefined) return null;
+        if (
+          edit.text === item.text &&
+          edit.subject === undefined &&
+          edit.toText === undefined &&
+          edit.ccText === undefined
+        )
+          return null;
         return {
           version: item.draftUpdatedAt,
           text: edit.text,
           subject: edit.subject ?? item.subject ?? "",
           originalSubject: item.subject,
+          ...(edit.toText === undefined ? {} : { toText: edit.toText }),
+          ...(edit.ccText === undefined ? {} : { ccText: edit.ccText }),
+          originalTo: item.to,
+          originalCc: item.cc,
         };
       },
       newId: randomUUID,

@@ -56,6 +56,32 @@ it("keeps the mobile email subject only through the acknowledged body save", () 
   expect(commaDraftOriginal(saved, again)).toEqual({ text: "Original", subject: item.subject });
   expect(commaDraftOriginal({ ...saved, draftUpdatedAt: 3 }, again).text).toBe("Friday");
   expect(commaDraftFields({ ...saved, subject: "Remote" }, ack).subject).toBe("Remote");
+
+  const emailItem = {
+    ...item,
+    to: ["james@agency.com"],
+    cc: ["team@afternoonumbrellafriends.com"],
+  };
+  const emailEdit = commaDraftEdit(
+    emailItem,
+    { toText: "dave@agency.com", ccText: "booking@agency.com", subject: "The Trip UW" },
+    null,
+  );
+  expect(commaDraftFields(emailItem, emailEdit)).toEqual({
+    text: "Original",
+    subject: "The Trip UW",
+    toText: "dave@agency.com",
+    ccText: "booking@agency.com",
+  });
+  expect(commaDraftOriginal(emailItem, emailEdit)).toEqual({
+    text: "Original",
+    subject: "Original subject",
+    toText: "james@agency.com",
+    ccText: "team@afternoonumbrellafriends.com",
+  });
+  expect(commaDraftFields({ ...emailItem, to: ["other@agency.com"] }, emailEdit).toText).toBe(
+    "other@agency.com",
+  );
   expect(
     commaDraftAfterAction(
       item,

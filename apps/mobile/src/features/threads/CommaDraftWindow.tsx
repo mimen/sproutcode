@@ -1,4 +1,5 @@
 // fork: comma-drafts. The parts of the small compose window a draft is written in. They only draw.
+import { emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
 import { isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -74,24 +75,30 @@ export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
   const { platform, recipientName: name, recipientAddress: address } = item;
   const logo = <CommaServiceIcon platform={platform} size={19} />;
   const person = isPerson(name);
+  const linkInfo = emailDraftLinkInfo(item);
   return (
     <DraftLine
       label={gt({ context: "who a message goes to" })`To`}
       end={
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={gt`Open in Comma`}
-          className="-my-1.5 -mr-3 min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-3 px-3 active:opacity-60"
-          onPress={() => void Linking.openURL(item.url)}
-        >
-          {person ? logo : null}
-          <SymbolView
-            name="arrow.up.right"
-            size={14}
-            weight="medium"
-            tintColorClassName="accent-foreground-muted"
-          />
-        </Pressable>
+        linkInfo ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={
+              linkInfo.customLabel ??
+              (linkInfo.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`)
+            }
+            className="-my-1.5 -mr-3 min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-3 px-3 active:opacity-60"
+            onPress={() => void Linking.openURL(linkInfo.url)}
+          >
+            {person ? logo : null}
+            <SymbolView
+              name="arrow.up.right"
+              size={14}
+              weight="medium"
+              tintColorClassName="accent-foreground-muted"
+            />
+          </Pressable>
+        ) : undefined
       }
     >
       <View className="min-h-8 max-w-full flex-row items-center gap-1.5 self-start rounded-lg bg-foreground/5 py-1 pl-1.5 pr-2.5">
