@@ -62,10 +62,21 @@ const pay = (payee, amount, reason, method, to, more = {}) =>
 const payments = [
   pay("Juno Park", "84", "Cabinet hinges", "Venmo", "@juno-park"),
   pay("Lena Ortiz", "310.50", "Window display materials", "Zelle", "(415) 555-0118"),
-  pay("Halyard Sound", "1250", "Sound for the reading", "Zelle", "halyard.sound@newbank.example", {
-    payeeDetails: "changed",
-    payeeNote: "The last four went to pay@halyard.example. The new one came by email from Dana.",
-  }),
+  {
+    ...pay(
+      "Halyard Sound",
+      "1250",
+      "Sound for the reading",
+      "Zelle",
+      "halyard.sound@newbank.example",
+      {
+        payeeDetails: "changed",
+        payeeNote:
+          "The last four went to pay@halyard.example. The new one came by email from Dana.",
+      },
+    ),
+    outcomes: [{ label: "Paid" }, { label: "Ask Halyard to confirm it", confirms: true }],
+  },
 ];
 const main = page.locator("[data-slot=sidebar-inset]");
 const toTasks = async () => {
@@ -176,7 +187,8 @@ try {
   right(
     "one press finishes it as paid",
     (await until(() => row("Pay Juno Park").state === "done", 10)) &&
-      (await main.getByText("Paid", { exact: true }).count()) > 0,
+      (await until(async () => (await main.getByText("Paid", { exact: true }).count()) > 0, 10)),
+    row("Pay Juno Park").state,
   );
   await page.goto(`${origin}/bots/tasks`);
   await main.getByText("Lena Ortiz").waitFor({ timeout: 10_000 });

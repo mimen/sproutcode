@@ -1,7 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
-import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
+import { type ForkTaskPayment, needsPaymentLink } from "@t3tools/contracts/forkTaskPayment";
 import {
   FORK_TASK_LONG_MINUTES,
   type ForkTask,
@@ -101,6 +101,10 @@ const samePayment = (a: ForkTaskPayment | undefined, b: ForkTaskPayment) =>
   Number(a.amount) === Number(b.amount) &&
   a.currency === b.currency &&
   sameTitle(a.for, b.for);
+
+/** It ended with its bot asking the payee first, so it is meant to come back. */
+const isToConfirm = ({ outcomes, result }: ForkTask) =>
+  outcomes?.find(({ label }) => label === result?.outcome)?.confirms === true;
 
 const ENDED = { done: "done", "hand-back": "handed-back", drop: "dropped" } as const;
 type Said = Exclude<ForkTaskAction, { readonly type: "undo" | "snooze" }>;
@@ -322,6 +326,10 @@ const make = Effect.gen(function* () {
         );
     }
     const { payment } = content;
+    if (ready && payment && needsPaymentLink(payment) && !content.links?.length)
+      return yield* refuse(
+        "Say where the full details are, with a link in links: the saved payee, the invoice, a 1Password item or the payment page. If there is none, give it with ready:false and say in stopped what is missing.",
+      );
     if (payment && !before) {
       const since = DateTime.formatIso(
         DateTime.subtractDuration(yield* DateTime.now, Duration.days(PAID_DAYS)),
@@ -331,7 +339,9 @@ const make = Effect.gen(function* () {
         SELECT ${columns} FROM fork_tasks
         WHERE (${isOpen} OR (state = 'done' AND updated_at > ${since}))
           AND json_extract(content_json, '$.payment') IS NOT NULL`;
-      const same = rows.flatMap(read).find((task) => samePayment(task.payment, payment));
+      const same = rows
+        .flatMap(read)
+        .find((task) => samePayment(task.payment, payment) && !isToConfirm(task));
       if (same)
         return yield* refuse(
           same.state === "done"

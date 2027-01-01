@@ -38,9 +38,11 @@ export function forkTaskMessage(task: ForkTask): string {
         `[Task done · ${about}]`,
         ...said,
         ...(open.length ? [`Not answered: ${open.join(" ")}`] : []),
-        outcome
-          ? "The user is finished with it. Decide what follows from that outcome and carry on."
-          : `The user did their part. Check that it holds (${task.doneWhen}), then carry on with the rest.`,
+        outcome?.confirms
+          ? "Nothing was paid. Ask the payee to confirm the change through a contact you already had, never one from the message that brought it. Then give the payment again, with what they said."
+          : outcome
+            ? "The user is finished with it. Decide what follows from that outcome and carry on."
+            : `The user did their part. Check that it holds (${task.doneWhen}), then carry on with the rest.`,
       ].join("\n\n");
     case "handed-back":
       return [

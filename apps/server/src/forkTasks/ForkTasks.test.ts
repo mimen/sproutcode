@@ -408,6 +408,12 @@ it.effect("takes a payment without the numbers that could take money", () => {
       yield* refusal({ payment: { ...changed, payeeNote: "It went to account 000123456789." } }),
       "Leave out",
     );
+    const noted = { ...changed, payeeNote: "A new address, by email." };
+    const confirm = { label: "Ask Mara to confirm it", confirms: true as const };
+    assert.include(yield* refusal({ payment: noted }), "confirms:true");
+    const first = { payment: noted, outcomes: [confirm, { label: "Paid" }] };
+    assert.include(yield* refusal(first), "after the first");
+    assert.include(yield* refusal({ outcomes: [{ label: "Paid" }, confirm] }), "No other payment");
     assert.include(yield* refusal({ payment: undefined }), "needs payment");
     assert.include(yield* refusal({ kind: "computer" }), "only for the kind payment");
     const asks = [{ id: "when", label: "Sent on", question: "When did you send it?" }];
@@ -458,5 +464,58 @@ it.effect("does not ask for the same payment twice, from any bot", () => {
     });
     assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
     yield* pay("club", { ...again, method: "Venmo", for: "Invoice 2027010442, by Venmo" });
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a payment to confirm first comes back once its bot asked", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const payment = {
+      ...invoice.payment!,
+      payeeDetails: "changed" as const,
+      payeeNote: "A new address, by email. Earlier ones went to (619) 555-0100.",
+    };
+    const content = {
+      ...invoice,
+      payment,
+      outcomes: [{ label: "Paid" }, { label: "Ask Mara to confirm it", confirms: true as const }],
+    };
+    const { task } = yield* tasks.give(giver, { content, ready: true });
+    yield* tasks.act({
+      taskId: task.id,
+      version: 1,
+      action: { type: "done", outcome: "Ask Mara to confirm it" },
+    });
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[0]!, "Nothing was paid");
+    const known = { ...payment, payeeDetails: "known" as const };
+    yield* tasks.give(giver, { content: { ...invoice, payment: known }, ready: true });
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a bank transfer or a payment page is ready only with the way there", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const links = [{ label: "Invoice 88", url: "https://books.example/88" }];
+    const pay = (method: string, to: string, ready: boolean, more: Partial<ForkTaskContent> = {}) =>
+      tasks.give(giver, {
+        content: {
+          ...invoice,
+          title: `Pay by ${method}, ${ready}`,
+          payment: { ...invoice.payment!, method, to, for: `${method}, ${ready}` },
+          ...more,
+        },
+        ready,
+      });
+    for (const method of ["ACH", "Wire", "Payment link"]) {
+      const refused = yield* pay(method, "Chase ••4821", true).pipe(Effect.flip);
+      assert.include(refused.message, "where the full details are", method);
+      assert.equal((yield* pay(method, "Chase ••4821", false)).task.state, "preparing");
+      assert.equal((yield* pay(method, "Chase ••4821", true, { links })).task.state, "ready");
+    }
+    yield* pay("Check", "Mara Lind, 1200 Linden Street, Springfield 92101", true);
   }).pipe(Effect.provide(layer));
 });

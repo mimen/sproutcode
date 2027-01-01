@@ -74,6 +74,10 @@ export type ForkTaskQuestion = typeof ForkTaskQuestion.Type;
 export const ForkTaskOutcome = Schema.Struct({
   ...ForkTaskOption.fields,
   questions: Schema.optional(list(ForkTaskQuestion, 3)),
+  confirms: Schema.optional(Schema.Literal(true)).annotate({
+    description:
+      "Only for a payment with changed details, which needs exactly one. Its label is what you then do for them, such as Ask Dana to confirm it. Nobody has asked yet and nothing is paid.",
+  }),
 });
 export type ForkTaskOutcome = typeof ForkTaskOutcome.Type;
 
@@ -96,7 +100,7 @@ export const ForkTaskContentFields = {
   stopped: toldLine(500, "What keeps an agent from doing this part."),
   payment: Schema.optional(ForkTaskPayment).annotate({
     description:
-      "For a payment, and only then. One task per payee. Its first outcome is that it is paid, which asks nothing more.",
+      "For a payment, and only then. One task per payee. Its first outcome is that it is paid, which asks nothing more. ACH, a wire and a payment link need links: the saved payee, the invoice, a 1Password item or the page. Without one, use ready:false and say so in stopped.",
   }),
   person: Schema.optional(line(120)).annotate({
     description: "Who else has to be there or picks up.",
@@ -152,7 +156,10 @@ export type ForkTaskContent = typeof ForkTaskContent.Type;
 
 /** What is wrong with a payment, or null. */
 function paymentGap({ kind, payment, ...task }: ForkTaskContent): string | null {
-  if (kind !== "payment") return payment ? "payment is only for the kind payment." : null;
+  if (kind !== "payment")
+    return payment || task.outcomes?.some(({ confirms }) => confirms)
+      ? "payment and confirms are only for the kind payment."
+      : null;
   if (!payment) return "This kind needs payment: who, how much, for what and how.";
   const facts = task.facts ?? [];
   const texts = [task.title, task.part, task.doneWhen, task.stopped, task.script ?? ""].concat(
@@ -171,6 +178,9 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent): string | null 
     return "Leave out the full card or account number. The last four digits are enough. Write a phone number as people do, such as (619) 555-0100.";
   if (payment.payeeDetails !== "known" && !payment.payeeNote)
     return "Say in payeeNote what is new, where earlier payments went, and how the new details arrived.";
+  const confirming = task.outcomes?.filter(({ confirms }) => confirms).length ?? 0;
+  if (confirming !== (payment.payeeDetails === "changed" ? 1 : 0) || task.outcomes?.[0]?.confirms)
+    return "A payment with changed details needs one outcome with confirms:true, after the first: you ask the payee to confirm the change. No other payment has one.";
   if (task.outcomes?.[0]?.questions?.length)
     return "The first outcome of a payment is that it is paid, and asks nothing more.";
   return null;
