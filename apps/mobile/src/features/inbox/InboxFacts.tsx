@@ -16,7 +16,7 @@ import { AppText } from "../../components/ui/AppText";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { CommaServiceIcon } from "../threads/CommaDraftCard";
+import { CommaServiceIcon } from "../threads/CommaServiceIcon";
 
 const KINDS: Record<string, AppSymbolName> = {
   decision: "questionmark.circle",

@@ -1,6 +1,6 @@
 import { Path, Svg } from "react-native-svg";
 
-import { CommaServiceIcon } from "../threads/CommaDraftCard";
+import { CommaServiceIcon } from "../threads/CommaServiceIcon";
 
 const SIZE = 18;
 

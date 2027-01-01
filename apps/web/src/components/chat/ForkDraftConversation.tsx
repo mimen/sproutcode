@@ -1,3 +1,4 @@
+import { firstName, isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
 import { T, part, plural, useGT, useLocale, useMessages } from "gt-react";
@@ -49,30 +50,20 @@ const FACE_TONES = [
   "bg-rose-100 text-rose-700 dark:bg-rose-400/20 dark:text-rose-200",
 ];
 
-/** One person, who has initials. A channel, a group and a phone number have none. */
-export const isPerson = (name: string) => /^\p{L}/u.test(name) && !name.includes(",");
-
 export function Face({ name }: { readonly name: string }) {
-  const words = name.trim().split(/\s+/);
-  const [first = ""] = words;
-  const last = words.length > 1 ? (words.at(-1) ?? "") : "";
+  const { initials, tone } = personFace(name, FACE_TONES.length);
   return (
     <span
       aria-hidden
       className={cn(
         "flex size-5 shrink-0 items-center justify-center rounded-full text-3xs font-medium uppercase",
-        FACE_TONES[first.length % FACE_TONES.length],
+        FACE_TONES[tone],
       )}
     >
-      {Array.from(first)[0]}
-      {Array.from(last)[0]}
+      {initials}
     </span>
   );
 }
-
-/** A person's first name. An address, a number or a group stays whole. */
-export const firstName = (name: string) =>
-  /[,@\d]/.test(name) ? name : (name.trim().split(/\s+/)[0] ?? name);
 
 const HOUR_MS = 60 * 60_000;
 const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);

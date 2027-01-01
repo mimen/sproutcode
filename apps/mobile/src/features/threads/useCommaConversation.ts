@@ -31,6 +31,33 @@ function appendHistory(
   return messages.sort((a, b) => b.sentAt - a.sentAt);
 }
 
+const NOTHING_READ = {
+  messages: [] as readonly ForkCommaDraftMessage[],
+  cursor: undefined as string | undefined,
+  loading: true,
+  failed: false,
+  revision: 0,
+};
+type ReadCause = "press" | "timer" | "moved";
+
+/** The conversation after a read of its newest page, or of the one at `cursor`. Null when it failed. */
+export function afterRead(
+  previous: typeof NOTHING_READ,
+  page: ForkCommaDraftHistoryResult | null,
+  cause: ReadCause,
+  cursor?: string,
+): typeof NOTHING_READ {
+  // What was read before still stands, beside a line that says it could not be read again.
+  if (!page) return { ...previous, loading: false, failed: true };
+  return {
+    messages: appendHistory(cursor ? previous.messages : [], page),
+    cursor: page.nextCursor === cursor ? undefined : page.nextCursor,
+    loading: false,
+    failed: false,
+    revision: previous.revision + (cursor || cause === "timer" ? 0 : 1),
+  };
+}
+
 export function useCommaConversation(
   { environmentId, item }: ConversationProps,
   active: boolean,
@@ -41,18 +68,12 @@ export function useCommaConversation(
 ) {
   const { threadId, id: turnItemId, draftId, draftUpdatedAt } = item;
   const allowed = useAtomValue(getCommaDraftHistory.permissionAtom(environmentId));
-  const [state, setState] = useState({
-    messages: [] as readonly ForkCommaDraftMessage[],
-    cursor: undefined as string | undefined,
-    loading: true,
-    failed: false,
-    revision: 0,
-  });
+  const [state, setState] = useState(NOTHING_READ);
   const pending = useRef<AbortController | null>(null);
   const atLatest = useRef(true);
   const load = useCallback(
     // `timer` leaves someone reading older messages alone. `moved` takes them to the newest.
-    async (cursor?: string, cause: "press" | "timer" | "moved" = "press") => {
+    async (cursor?: string, cause: ReadCause = "press") => {
       const automatic = cause === "timer";
       if (!allowed || pending.current !== null) return;
       if (automatic && !atLatest.current) return;
@@ -78,23 +99,8 @@ export function useCommaConversation(
       pending.current = null;
       if (automatic && !atLatest.current) return;
       if (!cursor) atLatest.current = true;
-      setState((previous) => {
-        if (result._tag !== "Success") {
-          return {
-            ...previous,
-            loading: false,
-            failed: true,
-            ...(cursor ? {} : { messages: [], cursor: undefined }),
-          };
-        }
-        return {
-          messages: appendHistory(cursor ? previous.messages : [], result.value),
-          cursor: result.value.nextCursor === cursor ? undefined : result.value.nextCursor,
-          loading: false,
-          failed: false,
-          revision: previous.revision + (cursor || automatic ? 0 : 1),
-        };
-      });
+      const page = result._tag === "Success" ? result.value : null;
+      setState((previous) => afterRead(previous, page, cause, cursor));
     },
     [
       allowed,
