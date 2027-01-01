@@ -1,5 +1,5 @@
 import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
-import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
+import { ForkInboxAnswered, ForkInboxWorkLink } from "./ForkInboxJump"; // fork: inbox
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { CircleCheckIcon, CircleMinusIcon, HistoryIcon, ChevronDownIcon } from "lucide-react";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
@@ -134,10 +134,7 @@ export function ForkInboxHistory({
               ))}
             </section>
             {hasAnswer ? (
-              <ForkInboxJump
-                id={item.id}
-                completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
-              />
+              <ForkInboxAnswered item={item} />
             ) : (
               item.completedAt && (
                 <p className="text-xs">

@@ -1,8 +1,9 @@
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import { FileDiffIcon, TerminalIcon, ArrowDownIcon, ArrowUpLeftIcon } from "lucide-react";
+import { FileDiffIcon, TerminalIcon, ArrowDownIcon } from "lucide-react";
 import type { MessagesTimelineHistoryControls } from "./MessagesTimeline";
 import type { TimelineEntry } from "../../session-logic";
 import { createContext, use, useRef, useEffect } from "react";
+import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowCtx } from "./timelineRowContext";
@@ -104,49 +105,20 @@ export function useForkInboxTargets(
 }
 export const ForkInboxJumps = createContext<ReturnType<typeof useForkInboxTargets> | null>(null);
 
-export function ForkInboxJump({
-  id,
-  topic,
-  completedAt,
-}: {
-  id: string;
-  topic?: string;
-  completedAt?: string | null;
-}) {
-  const navigation = use(ForkInboxJumps);
+/** When a question was answered. */
+export function ForkInboxAnswered({ item }: { item: OrchestrationV2TurnItem }) {
   const { timestampFormat } = use(TimelineRowCtx);
   const gt = useGT();
-  const back = topic !== undefined;
-  const target = navigation?.targets.get(
-    back ? id.slice(0, -":delivery".length) : id + ":delivery",
-  );
-  if (!navigation || !target)
-    return completedAt ? (
-      <p className="text-xs tabular-nums">
-        {[gt`Answered`, formatDayAwareTimestamp(completedAt, timestampFormat)]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-    ) : null;
-  const time = formatDayAwareTimestamp(
-    back ? (navigation.targets.get(id)?.time ?? target.time) : target.time,
-    timestampFormat,
-  );
-  const label = back
-    ? gt({ context: "heading of a question the agent asks" })`Question`
-    : gt`Answered`;
-  const Icon = back ? ArrowUpLeftIcon : ArrowDownIcon;
+  if (!item.completedAt) return null;
   return (
-    <button
-      type="button"
-      className="flex max-w-full items-center gap-1.5 rounded py-1.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-      aria-label={gt`Jump to message: ${{ text: [label, topic, time].filter(Boolean).join(" · ") }}`}
-      onClick={() => navigation.jump(target.index)}
-    >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
-      <span className="truncate">{back ? topic : label}</span>
-      <span className="shrink-0 tabular-nums">{time}</span>
-    </button>
+    <p className="text-xs tabular-nums">
+      {[
+        gt`Answered`,
+        formatDayAwareTimestamp(DateTime.formatIso(item.completedAt), timestampFormat),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
   );
 }
 

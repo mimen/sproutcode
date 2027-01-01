@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it, describe } from "@effect/vitest";
 import {
   EventId,
+  MessageId,
   RunId,
   RuntimeRequestId,
   TurnItemId,
@@ -161,6 +162,77 @@ describe("V2 thread find", () => {
       // A small edit replaced it in place, so nothing shows it any more.
       assert.isEmpty((yield* find("ninety")) ?? []);
       assert.deepEqual(yield* find("the loft"), [[`${id}:v2`, 1]]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("goes through answers in the order they arrived", () =>
+    Effect.gen(function* () {
+      yield* createProject(projectId);
+      yield* commit([
+        threadCreatedEvent("thread:find-created", makeThread(threadId, at(0), { projectId })),
+        runEvent("run:find-created", "run.created", makeRun(threadId, runId, at(1))),
+      ]);
+      const projection = yield* ProjectionStore.ProjectionStoreV2;
+      const requestId = RuntimeRequestId.make("fork:inbox:demo:0");
+      const id = TurnItemId.make("item:" + requestId);
+      const text = "The loft is free.";
+      yield* commit([
+        turnItemUpdatedEvent(
+          id,
+          makeTurnItem(threadId, id, at(1), {
+            runId,
+            ordinal: 1,
+            type: "user_input_request",
+            requestId,
+            responseMode: "message",
+            questions: [
+              {
+                id: "decision-1",
+                question: "Book it?",
+                header: "Venue",
+                forkRevision: 1,
+                forkContext: text,
+                options: [],
+              },
+            ],
+            questionAnswer: {
+              requestId,
+              answers: { "decision-1": "Yes" },
+              attachmentsByQuestionId: {},
+            },
+          }),
+        ),
+        turnItemUpdatedEvent(
+          "reply",
+          makeTurnItem(threadId, TurnItemId.make("reply"), at(2), {
+            runId,
+            ordinal: 2,
+            type: "assistant_message",
+            messageId: MessageId.make("reply"),
+            text,
+            streaming: false,
+          }),
+        ),
+        turnItemUpdatedEvent(
+          "answer",
+          makeTurnItem(threadId, TurnItemId.make("answer"), at(3), {
+            runId,
+            ordinal: 3,
+            type: "user_message",
+            messageId: MessageId.make(`async-answer:${requestId}`),
+            createdBy: "user",
+            creationSource: "web",
+            inputIntent: "turn_start",
+            text,
+            attachments: [],
+          }),
+        ),
+      ]);
+      const hits = yield* projection.searchThread({ threadId, query: "loft" });
+      assert.deepEqual(
+        hits.navigation?.map(({ entryId }) => String(entryId)),
+        ["reply", String(id)],
+      );
     }).pipe(Effect.provide(layerTest)),
   );
 });

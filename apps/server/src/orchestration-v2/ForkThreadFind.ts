@@ -114,3 +114,24 @@ export const forkReplacedDocuments = Effect.fnUntraced(function* <
   }
   return documents;
 });
+
+/**
+ * Fork: an answered decision is a line where its answer arrived, so it takes the place of the answer's
+ * own message, which the chat does not show. Without that message it stays where it was asked.
+ */
+export function forkPlaceAnswered<
+  Found extends { readonly entryId: string; readonly position: number },
+>(found: Found[], payloads: readonly { readonly entryId: string; readonly position: number }[]) {
+  const shown = new Set(found.map(({ entryId }) => entryId));
+  const arrived = new Map(
+    payloads.flatMap(({ entryId, position }) =>
+      entryId.startsWith("async-answer:fork:inbox:") && !shown.has(entryId)
+        ? [["item:" + entryId.slice("async-answer:".length), position] as const]
+        : [],
+    ),
+  );
+  for (const [index, row] of found.entries()) {
+    const position = arrived.get(row.entryId);
+    if (position !== undefined) found[index] = { ...row, position };
+  }
+}

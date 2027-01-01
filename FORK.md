@@ -123,7 +123,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
-| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own, but not an open question, which only the composer shows; secure-cards: the answer's message stays behind its card |
+| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own, but not an open question, which only the composer shows, and answers in the order they arrived; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
@@ -257,7 +257,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx` | audio-seek: check the scrubber as recording duration becomes known |
 | `apps/web/src/components/files/AudioPreview.tsx` | audio-seek: the inline audio chip renders the fork scrubber between its name and its time |
 | `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to answers and linked work across history pages, and to the request that was opened, and leave out open questions, which the composer shows |
-| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put replaced decisions and a bot's opened items in the chat |
+| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put answered and replaced questions in the chat at the moment they were over, and a bot's opened items |
 | `apps/mobile/eas.json` | mobile-channel: the `fork` build and submit profiles |
 | `apps/mobile/app.config.ts` | mobile-channel: an `APP_VARIANT=fork` with its own name, bundle id, Apple team and Expo project (identity in `app.config.fork.ts`); issue #4 |
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |

@@ -1,4 +1,4 @@
-import { forkInboxDelivery, forkInboxPeers } from "./forkInboxDelivery"; // fork: inbox
+import { forkInboxPeers } from "@t3tools/client-runtime/work-log/fork-inbox-links"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { forkSecretAnswerIn } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
@@ -77,6 +77,7 @@ export type WorkLogToolLifecycleStatus =
 
 export interface WorkLogEntry {
   readonly forkLinkedWork?: boolean; // fork: inbox
+  readonly forkAsked?: boolean; // fork: inbox
   readonly forkReplaced?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2UserInputQuestion; // fork: inbox
   readonly questionAnswer?: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   readonly id: string;
@@ -629,8 +630,6 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       item.type === "user_message" &&
       forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
     ) {
-      const ask = inboxPeers.get(row);
-      if (ask) entries.push(forkInboxDelivery(row, ask)); // fork: inbox
       continue;
     }
     const createdAt = projectedItemCreatedAt(row);

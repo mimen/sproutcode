@@ -21,8 +21,6 @@ export function answerFilesOnly(
   };
 }
 
-/** A question, the link its answer leaves where it was delivered, and work linked to it. */
+/** A question, and work linked to it. */
 export const isForkInboxEntry = (entry: WorkLogEntry) =>
-  entry.forkLinkedWork === true ||
-  entry.id.startsWith("item:fork:inbox:") ||
-  isForkQuestionEntry(entry);
+  entry.forkLinkedWork === true || isForkQuestionEntry(entry);

@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 import type { ForkReadItem } from "./components/chat/forkOpenedItems";
 import { placeForkRequests } from "./forkRequestEntries";
@@ -46,7 +47,7 @@ const chat = (request: TimelineEntry) => [
 const ids = (entries: readonly TimelineEntry[]) =>
   entries.map(({ id }) => id.replace("item:fork:inbox:venue:0", "venue"));
 
-it("leaves each replaced decision where it was asked and the current one where it was rewritten", () => {
+it("puts a replaced decision where the next one was asked, and the open one there too", () => {
   const entries = chat(
     asked([
       version(1, "Book the barn?", 2),
@@ -60,35 +61,57 @@ it("leaves each replaced decision where it was asked and the current one where i
   const placed = placeForkRequests(entries);
   expect(ids(placed)).toEqual([
     "first",
-    "venue:v2",
     "second",
-    "venue:v3",
+    "venue:v2",
     "third",
+    "venue:v3",
     "venue",
     "fourth",
   ]);
-  const current = placed[5]!;
-  // It is part of the turn it was asked in, which must not be cut in two.
-  expect(current).toMatchObject({ createdAt: at(7), entry: { runId: "two" } });
+  // The open one is part of the turn it was asked in. What is over is in none.
+  expect(placed[5]).toMatchObject({ createdAt: at(7), entry: { runId: "two" } });
+  expect(placed[4]).toMatchObject({ createdAt: at(7), entry: { runId: null } });
+  expect(placeForkRequests(entries)).toBe(placed);
   // Every streamed word places them again, and an unchanged row must stay the same one.
-  expect(placeForkRequests(entries)[5]).toBe(current);
+  expect(placeForkRequests([...entries])[5]).toBe(placed[5]);
 });
 
-it("changes nothing without another decision, and lets a withdrawn request list its own versions", () => {
-  const edited = [version(1, "Book the barn?", 2), version(2, "Book the barn?", 7)];
-  const rewritten = [version(1, "Book the barn?", 2), version(2, "Book the loft?", 7)];
+const ended = (minute: number, more: object = {}) => ({
+  status: "completed",
+  completedAt: DateTime.makeUnsafe(at(minute)),
+  questionAnswer: { answers: {} },
+  ...more,
+});
+const barn = version(1, "Book the barn?", 2);
+
+it("puts a question that is over where it was over, and an open or a provider's own where it is", () => {
+  const order = (more: object, pressed?: string) =>
+    ids(placeForkRequests(chat(asked([barn], more)), [], pressed));
+  const late = ["first", "venue:asked", "second", "third", "venue", "fourth"];
+  expect(order(ended(7))).toEqual(late);
+  expect(order({ status: "cancelled", completedAt: DateTime.makeUnsafe(at(7)) })).toEqual(late);
   for (const entries of [
-    chat(asked(edited)),
-    chat(asked(rewritten, { status: "cancelled" })),
+    chat(asked([barn])),
+    chat(asked([version(1, "Deploy?", 2, { forkRevision: undefined })], ended(7))),
     chat(message("plain", 2, "one")),
   ])
     expect(placeForkRequests(entries)).toBe(entries);
 });
 
-it("places a question with a short context like any other", () => {
-  const short = version(2, "Book the loft?", 7, { forkContext: "It holds sixty." });
-  const placed = placeForkRequests(chat(asked([version(1, "Book the barn?", 2), short])));
-  expect(ids(placed)).toEqual(["first", "venue:v1", "second", "third", "venue", "fourth"]);
+it("places an answer by its press until the server has it, and does not move it then", () => {
+  const press = (iso: string) => `fork:inbox:venue:0\t${iso}`;
+  const line = (entries: readonly TimelineEntry[], pressed = "") =>
+    placeForkRequests(entries, [], pressed).find(({ id }) => id === "item:fork:inbox:venue:0")!;
+  const open = chat(asked([barn]));
+  const pressed = press(at(7));
+  expect(line(open, pressed).createdAt).toBe(at(7));
+  // Undo.
+  expect(placeForkRequests(open)).toBe(open);
+  const accepted = { completedAt: DateTime.makeUnsafe("2026-01-01T00:07:06.000Z") };
+  expect(line(chat(asked([barn], ended(7, accepted))), pressed).createdAt).toBe(at(7));
+  // Sent when the connection was back, or by a clock that runs ahead.
+  expect(line(chat(asked([barn], ended(9))), pressed).createdAt).toBe(at(9));
+  expect(line(chat(asked([barn], ended(7))), press(at(9))).createdAt).toBe(at(7));
 });
 
 it("draws a bot's item where it was opened, until the thread has it", () => {

@@ -6,6 +6,7 @@ import type { ForkCommaDraftActInput } from "@t3tools/contracts/forkCommaDrafts"
 import { ForkInboxReadError } from "@t3tools/contracts/forkInboxList";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -333,6 +334,56 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await vi.waitFor(() =>
     expect(sent()).toMatchObject([{ requestId, answers: { Fee: "Fifteen\n\nFrom May on" } }]),
   );
+});
+
+it("an answer is a line where it was given, from the press on, and Undo takes it away", async () => {
+  await page.viewport(1440, 900);
+  const name = "answer-order";
+  const { asks, thread } = threadAskingAbout(name, ["Fee"]);
+  const [message, reply] = thread.items;
+  // Asked before the reply, as agents do.
+  const asked = { ...asks[0]!.item, ordinal: 1 };
+  const chat = (ask: object) =>
+    ({ ...thread, items: [message, ask, { ...reply, ordinal: 2 }] }) as unknown as typeof thread;
+  using _environment = installFakeEnvironment([chat(asked)], { acceptCommands: true });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const line = () => document.querySelector('[data-fork-request$=":Fee"]');
+  const said = page.getByText(`Answer 0 for ${name}.`);
+  const isUnderReply = () =>
+    line() !== null &&
+    said.element().compareDocumentPosition(line()!) === Node.DOCUMENT_POSITION_FOLLOWING;
+  await expect.element(openRequest("Fee")).toBeVisible();
+  await settled();
+  await userEvent.click(choice);
+  await userEvent.click(send);
+  await vi.waitFor(() => expect(isUnderReply()).toBe(true));
+  await settled();
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(openRequest("Fee")).toBeVisible();
+  expect(line()).toBeNull();
+
+  await settled();
+  await userEvent.click(send);
+  await vi.waitFor(() => expect(isUnderReply()).toBe(true));
+  inboxSession.flush();
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+  const { at } = [...appAtomRegistry.get(inboxSession.stateAtom).submitted.values()].at(-1)!;
+  updateFakeThread(
+    chat({
+      ...asked,
+      status: "completed",
+      completedAt: DateTime.add(DateTime.makeUnsafe(at), { seconds: 5 }),
+      questionAnswer: {
+        requestId: asked.requestId,
+        answers: { Fee: "Fifteen" },
+        attachmentsByQuestionId: {},
+        questionTextById: { Fee: "Fee?" },
+      },
+    }),
+  );
+  await vi.waitFor(() => expect(line()?.textContent).toContain("Answered ·"));
+  expect(isUnderReply()).toBe(true);
+  await settled();
 });
 
 it("typed words leave a request open with its agent, whose reply brings it back", async () => {

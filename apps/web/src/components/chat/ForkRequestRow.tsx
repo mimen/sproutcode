@@ -3,7 +3,6 @@ import { forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
 import { BanIcon, CircleCheckIcon, CircleMinusIcon, CopyIcon, EllipsisIcon } from "lucide-react";
 import { use, type ReactNode } from "react";
@@ -18,7 +17,7 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkInboxHistory } from "./ForkInboxHistory";
-import { ForkInboxJump, ForkInboxWorkLink } from "./ForkInboxJump";
+import { ForkInboxAnswered, ForkInboxWorkLink } from "./ForkInboxJump";
 import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { isReportedQuestion } from "./forkOpenedItems";
@@ -83,10 +82,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
                   local={threadRef?.threadId === item.threadId}
                 />
               )}
-              <ForkInboxJump
-                id={item.id}
-                completedAt={item.completedAt && DateTime.formatIso(item.completedAt)}
-              />
+              <ForkInboxAnswered item={item} />
             </div>
           )}
         </ForkRequestLine>
