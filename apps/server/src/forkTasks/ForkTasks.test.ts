@@ -401,6 +401,16 @@ it.effect("takes a payment without the numbers that could take money", () => {
       yield* refusal({ facts: [{ label: "Routing number", value: "322271627" }] }),
       "Leave out the full card",
     );
+    for (const value of [
+      "Chase, routing 322271627, account 000123456789",
+      "Account no. 000-123-456",
+    ])
+      assert.include(
+        yield* refusal({ facts: [{ label: "Pays into", value }] }),
+        "Leave out",
+        value,
+      );
+    assert.include(yield* refusal({ did: ["Matched routing number 322271627"] }), "Leave out");
     assert.include(yield* refusal({ did: ["Saved card 4242-4242-4242-4242"] }), "Leave out");
     const changed = { ...invoice.payment!, payeeDetails: "changed" as const };
     assert.include(yield* refusal({ payment: changed }), "payeeNote");
@@ -510,9 +520,12 @@ it.effect("a bank transfer or a payment page is ready only with the way there", 
         },
         ready,
       });
-    for (const method of ["ACH", "Wire"]) {
+    for (const method of ["ACH", "Wire", "Direct deposit"]) {
       const refused = yield* pay(method, "Chase ••4821", true).pipe(Effect.flip);
       assert.include(refused.message, "where the full details are", method);
+      const open = [{ label: "Invoice 88", url: "http://books.example/88" }];
+      const plain = yield* pay(method, "Chase ••4821", true, { links: open }).pipe(Effect.flip);
+      assert.include(plain.message, "https", method);
       assert.equal((yield* pay(method, "Chase ••4821", false)).task.state, "preparing");
       assert.equal((yield* pay(method, "Chase ••4821", true, { links })).task.state, "ready");
     }

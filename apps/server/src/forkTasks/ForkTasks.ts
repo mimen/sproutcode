@@ -1,7 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
-import { type ForkTaskPayment, needsPaymentLink } from "@t3tools/contracts/forkTaskPayment";
+import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import {
   FORK_TASK_LONG_MINUTES,
   type ForkTask,
@@ -306,7 +306,7 @@ const make = Effect.gen(function* () {
   const give: ForkTasks["Service"]["give"] = Effect.fn("ForkTasks.give")(function* (input, given) {
     const giver = yield* giverOf(input);
     const { content, change, ready } = given;
-    const gap = forkTaskGap(content);
+    const gap = forkTaskGap(content, ready);
     if (gap) return yield* refuse(gap);
     const before = change ? yield* own(giver.botId, change.taskId) : null;
     if (change && before && before.version !== change.version)
@@ -326,10 +326,6 @@ const make = Effect.gen(function* () {
         );
     }
     const { payment } = content;
-    if (ready && payment && needsPaymentLink(payment) && !content.links?.length)
-      return yield* refuse(
-        "Say where the full details are, with a link in links: the saved payee, the invoice, a 1Password item or the payment page. If there is none, give it with ready:false and say in stopped what is missing.",
-      );
     if (payment && !before) {
       const since = DateTime.formatIso(
         DateTime.subtractDuration(yield* DateTime.now, Duration.days(PAID_DAYS)),

@@ -101,6 +101,7 @@ import {
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { CommaDraftToolkit } from "../../apps/server/src/mcp/toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
+import { ForkTaskContent, forkTaskGap } from "@t3tools/contracts/forkTasks"; // fork: tasks
 import { ForkTaskToolkit } from "../../apps/server/src/mcp/toolkits/forkTasks/tools.ts"; // fork: tasks
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
@@ -2879,6 +2880,9 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
   ) {
     return failed("Give `themeId`, `appearance`, or both. `theme` needs a `themeId`.");
   }
+  // fork: tasks. The server's own refusals, which carry rules the tool's text leaves out.
+  const gap = name === "t3_user_task_give" ? givenTaskGap(input) : null;
+  if (gap) return failed(gap);
   const mock = nextMock(sample, name, testCase.setup.mocks?.[name], input);
   if (isT3Name(call.name) && PREVIEW_TOOLS.has(name)) {
     if (testCase.setup.world?.browserAgentAccess === false)
@@ -3548,6 +3552,18 @@ const recordedCall = (step: number, use: typeof ToolUse.Type): Call => {
     input: claudeAgent ? { run_in_background: true, ...input } : input,
     id: use.id,
   };
+};
+
+/** fork: tasks. Why the server would not take this task, or null. */
+const decodeGivenTask = Schema.decodeUnknownOption(ForkTaskContent);
+const givenTaskGap = (input: unknown) => {
+  if (!isRecord(input)) return null;
+  // Null stands for a field left out, as the server reads it.
+  const given = JSON.parse(JSON.stringify(input), (_key, value: unknown) => value ?? undefined);
+  return Option.match(decodeGivenTask(given), {
+    onNone: () => "Invalid arguments for t3_user_task_give.",
+    onSome: (task) => forkTaskGap(task, input.ready !== false),
+  });
 };
 
 /** Records on a call what the agent saw, so graders can count failed attempts. */

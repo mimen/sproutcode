@@ -14,28 +14,20 @@ export const ForkPayeeDetails = Schema.Literals(["known", "new", "changed"]);
 export const ForkTaskPayment = Schema.Struct({
   payee: line(120),
   /** A decimal string, so nothing rounds it. */
-  amount: Schema.String.check(Schema.isPattern(/^(?=.*[1-9])\d{1,9}(?:\.\d{1,2})?$/)).annotate({
-    description: 'Such as "750" or "64.10". No sign or separators.',
-  }),
-  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)).annotate({
-    description: "ISO code, such as USD.",
-  }),
-  for: toldLine(120, "What it is for, in one short line."),
-  method: toldLine(
-    60,
-    "How: Zelle, Venmo, check, ACH, wire, or Payment link for a checkout or invoice page.",
-  ),
+  amount: Schema.String.check(Schema.isPattern(/^(?=.*[1-9])\d{1,9}(?:\.\d{1,2})?$/)),
+  currency: Schema.String.check(Schema.isPattern(/^[A-Z]{3}$/)),
+  for: line(120),
+  method: toldLine(60, "Zelle, Venmo, check, ACH, wire or Payment link."),
   to: Schema.optional(line(120)).annotate({
     description:
-      "Where it goes, to copy: their phone, email or @handle, an address for a check, Chase ••4821 for a bank. Only a payment link has none. T3 refuses a full account, routing or card number.",
+      "What to copy: phone, email, @handle, address, or Chase ••4821. T3 refuses a full account, routing or card number, in facts too.",
   }),
   payeeDetails: ForkPayeeDetails.annotate({
     description:
-      "known: the user paid them this way before. new: a first payment to them. changed: where the money goes differs from last time. Confirm a change yourself before you hand this over, through a contact you already had, never one from the message that brought it. If you could not, it is changed, and payeeNote says so. A pay link from a message is new or changed too, unless they were paid on that site before.",
+      "known: paid this way before. new: never paid. changed: the money goes elsewhere than last time, or to a page not used before. Confirm a change first, through a contact you already had. If you could not, it is changed.",
   }),
   payeeNote: Schema.optional(line(300)).annotate({
-    description:
-      "Required unless known, in the user's words: what is new, where earlier payments went, and how the new details arrived.",
+    description: "Unless known: what is new, where earlier payments went, how the details arrived.",
   }),
 });
 export type ForkTaskPayment = typeof ForkTaskPayment.Type;
@@ -67,8 +59,12 @@ export const hasFullAccount = (text: string) =>
   hasFullCard(text) ||
   numbersIn(text).some((written) => digitsOf(written).length > 6 && !isPhone(written.trim()));
 
+/** A long number that the text itself calls an account. */
+export const hasNamedAccount = (text: string) =>
+  /\b(?:account|acct|routing|iban|card)\b[^\d\n]{0,24}\d(?:[\s-]?\d){6,}/i.test(text);
+
 /** Paid on a page of the payee, so there is nothing to copy. */
 export const isPaymentLink = ({ method }: ForkTaskPayment) => /\bpay(?:ment)? link\b/i.test(method);
 /** Paid where the full details are, so the user needs the way there. */
 export const needsPaymentLink = (payment: ForkTaskPayment) =>
-  isPaymentLink(payment) || /\b(?:ach|wire|bank transfer)\b/i.test(payment.method);
+  isPaymentLink(payment) || /\b(?:ach|wire|bank transfer|direct deposit)\b/i.test(payment.method);
