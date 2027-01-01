@@ -29,6 +29,11 @@ const RowFields = {
   category: TrimmedNonEmptyString,
   /** The app a draft goes out through. */
   via: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * Where a message goes out that is not a draft to edit yet, as `via` names it, or `mass` for one to
+   * many people at once. Absent when its words don't tell.
+   */
+  sendsBy: Schema.optional(TrimmedNonEmptyString),
 };
 
 /** One line of the Inbox: what a list needs to order, fold and draw it, and nothing to answer it. */

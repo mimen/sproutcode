@@ -1,5 +1,8 @@
 import type { ForkBotItem } from "@t3tools/contracts/forkBots";
+import type { ForkInboxRow } from "@t3tools/contracts/forkInboxList";
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+
+import { type AskedOfUser, carriesForkMessage, forkMessageApp } from "./ForkInboxMessage.ts";
 
 /**
  * What an Inbox row says when its bot gave no title or category. A title says what to do, so a
@@ -171,17 +174,30 @@ export function inboxDraftTitle(draft: {
 }
 
 /**
- * Only kinds that change what the user does with a request. What it is about, such as money, is for
- * the title to say, and a question about a message is not the message itself.
+ * What a bot says it is about, as the list names it. Its `access` is not the list's: that one is a
+ * credential, which other threads and agents never see and no reply box answers.
  */
-const CATEGORY_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
+const SAID: Readonly<Record<string, string>> = {
+  choice: "decision",
+  money: "money",
+  access: "security",
+  content: "review",
+};
+
+/**
+ * For requests from before bots could say `money` or `access`. Words for money and for content were
+ * tried and left out: they fitted the requests they were written from and hardly any others.
+ */
+const OLDER_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["code", /^(?:approve|ship|land|merge|review)\b.*(?:\bPR\b|pull request|#\d+)/i],
+  [
+    "security",
+    /\b(?:passwords?|two-factor|2fa|secret key|secrets|leaked|tokens?|api keys?|recovery email|1password)\b/i,
+  ],
+  ["review", /^review\b/i],
   [
     "date",
     /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|book|schedule|reschedule)\b/i,
-  ],
-  [
-    "review",
-    /^review\b|\b(?:mockups?|flyers?|posters?|artwork|redesign|(?:art|design) direction)\b/i,
   ],
 ];
 
@@ -192,32 +208,64 @@ export function inboxCategory(input: {
   readonly command?: boolean | undefined;
   readonly pullRequest?: unknown;
   readonly title: string;
+  /** It carries a message to send. */
+  readonly message?: boolean | undefined;
 }): string {
+  const { category, title } = input;
   // What a request is made of cannot be misread, so it wins over what its bot calls it.
   if (input.command) return "command";
   if (input.access) return "access";
   if (input.task) return "task";
   if (input.pullRequest) return "code";
-  // Older requests were filed as code without naming a pull request.
-  if (input.category && input.category !== "code") return input.category;
-  return CATEGORY_WORDS.find(([, words]) => words.test(input.title))?.[0] ?? "decision";
+  if (input.message) return "message";
+  const said = category && SAID[category];
+  if (said) return said;
+  // Money and security had to be called a decision, so that word says nothing.
+  const known = category === "date" || category === "review" ? category : "decision";
+  const older = OLDER_WORDS.find(([, words]) => words.test(title))?.[0];
+  return older === "code" || older === "security" || known === "decision"
+    ? (older ?? known)
+    : known;
 }
 
-export const inboxQuestionCategory = (question: OrchestrationV2UserInputQuestion, title: string) =>
-  inboxCategory({
-    title,
-    pullRequest: question.forkFacts?.pullRequest,
-    category: question.forkFacts?.category,
-    task: question.forkTask,
-    access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
-    command: Boolean(question.forkPreparedAction),
-  });
+/** Its kind, and for one that carries a message where that goes out. */
+type InboxKind = Pick<ForkInboxRow, "category" | "sendsBy">;
+const kindOf = (category: string, asked: AskedOfUser): InboxKind => {
+  const sendsBy = category === "message" ? forkMessageApp(asked) : undefined;
+  return { category, ...(sendsBy ? { sendsBy } : {}) };
+};
 
-export const inboxItemCategory = (item: ForkBotItem, title: string) =>
-  inboxCategory({
-    title,
-    pullRequest: item.pullRequest,
-    category: item.category,
-    task: item.kind === "do",
-    access: item.manualAuth,
-  });
+export function inboxQuestionKind(
+  question: OrchestrationV2UserInputQuestion,
+  title: string,
+): InboxKind {
+  const { forkFacts } = question;
+  const asked = { ...question, title, context: question.forkContext };
+  return kindOf(
+    inboxCategory({
+      title,
+      message: carriesForkMessage(asked),
+      pullRequest: forkFacts?.pullRequest,
+      category: forkFacts?.category,
+      task: question.forkTask,
+      access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
+      command: Boolean(question.forkPreparedAction),
+    }),
+    asked,
+  );
+}
+
+export function inboxItemKind(item: ForkBotItem, title: string): InboxKind {
+  const asked = { ...item, title };
+  return kindOf(
+    inboxCategory({
+      title,
+      message: carriesForkMessage(asked),
+      pullRequest: item.pullRequest,
+      category: item.category,
+      task: item.kind === "do",
+      access: item.manualAuth,
+    }),
+    asked,
+  );
+}
