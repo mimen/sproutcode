@@ -80,17 +80,18 @@ it("narrows what is put off and deprioritized too, and keeps updates to their ow
   expect(forkInboxAt(inbox, "updates").updates).toHaveLength(1);
 });
 
-it("counts what is due today, and lists an empty part only while it is open", () => {
+it("counts what each place holds, and lists an empty part only while it is open", () => {
   const shown = (open: Parameters<typeof forkInboxFolders>[1]) =>
     forkInboxFolders(inbox, open).map(
-      ({ id, today, parts }) => `${id} ${today}: ${parts.map((part) => part.id).join(" ")}`,
+      ({ id, count, parts }) =>
+        `${id} ${count}: ${parts.map((part) => `${part.id} ${part.count}`).join(" ")}`,
     );
   expect(shown(null)).toEqual([
-    "inbox 2: decisions money access scheduling updates",
-    "drafts 1: imessage gmail mass",
-    "reviews 0: pull-requests content",
+    "inbox 12: decisions 2 money 1 access 2 scheduling 1 updates 1",
+    "drafts 4: imessage 1 gmail 1 mass 1",
+    "reviews 2: pull-requests 1 content 1",
   ]);
-  expect(shown("slack")[1]).toBe("drafts 1: imessage gmail slack mass");
+  expect(shown("slack")[1]).toBe("drafts 4: imessage 1 gmail 1 slack 0 mass 1");
 });
 
 it("gives a row the icon of the folder it is in, and of the app a message names", () => {

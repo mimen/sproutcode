@@ -127,7 +127,7 @@ function PlaceTitle() {
   const gt = useGT();
   const place = useAtomValue(inboxPlaceAtom);
   const label = forkInboxPlaceLabels(useMessages())[place];
-  const { total } = forkInboxPlaceCount(useForkInbox(), place);
+  const total = forkInboxPlaceCount(useForkInbox(), place);
   return (
     <Pressable
       accessibilityRole="button"

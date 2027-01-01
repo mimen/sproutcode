@@ -2,11 +2,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { ForkInboxView } from "./forkInboxAtoms.ts";
-import {
-  type ForkInboxEntry,
-  forkInboxSection,
-  type ForkInboxUpdateEntry,
-} from "./forkInboxList.ts";
+import { type ForkInboxEntry, type ForkInboxUpdateEntry } from "./forkInboxList.ts";
 
 /**
  * Fork: the Inbox by kind of work. A folder or a part of one is the whole Inbox narrowed to what
@@ -119,22 +115,11 @@ export const forkInboxAt = <T extends ForkInboxView>(inbox: T, place: ForkInboxP
         () => place === "updates",
       );
 
-export interface ForkInboxPlaceCount {
-  readonly total: number;
-  /** What its page lists under Today. */
-  readonly today: number;
+/** How much a place holds, as its page says at the top. Updates ask nothing, so only their own place counts them. */
+export function forkInboxPlaceCount(inbox: ForkInboxView, place: ForkInboxPlace): number {
+  const { open, updates, briefings } = forkInboxAt(inbox, place);
+  return open.length + (place === "updates" ? updates.length + briefings.length : 0);
 }
-
-export const forkInboxPlaceCount = (
-  inbox: ForkInboxView,
-  place: ForkInboxPlace,
-): ForkInboxPlaceCount => {
-  const { open, updates, briefings, nowMs } = forkInboxAt(inbox, place);
-  return {
-    total: open.length + (place === "updates" ? updates.length + briefings.length : 0),
-    today: open.filter((entry) => forkInboxSection(entry, nowMs) === "today").length,
-  };
-};
 
 /** Nothing open, put off, with a bot or to read. */
 export const isForkInboxEmpty = (inbox: ForkInboxView) =>
@@ -147,10 +132,10 @@ export const isForkInboxEmpty = (inbox: ForkInboxView) =>
 export const forkInboxFolders = (inbox: ForkInboxView, open: ForkInboxPlace | null) =>
   FORK_INBOX_FOLDERS.map(({ id, parts }) => ({
     id,
-    ...forkInboxPlaceCount(inbox, id),
+    count: forkInboxPlaceCount(inbox, id),
     parts: parts
-      .map((part) => ({ id: part, ...forkInboxPlaceCount(inbox, part) }))
-      .filter((part) => part.total > 0 || part.id === open),
+      .map((part) => ({ id: part, count: forkInboxPlaceCount(inbox, part) }))
+      .filter((part) => part.count > 0 || part.id === open),
   }));
 
 export function forkInboxPlaceLabels(m: M): Readonly<Record<ForkInboxPlace, string>> {

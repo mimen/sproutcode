@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 
 import { useForkTaskPlan, useNowMs } from "../../state/forkTaskPlan";
 import { useForkTasks } from "../../state/forkTasks";
-import { SidebarFolder, SidebarToday, type useSidebarFolders } from "../inbox/InboxFolders";
+import { SidebarFolder, SidebarCount, type useSidebarFolders } from "../inbox/InboxFolders";
 import { SidebarMenuButton } from "../ui/sidebar";
 import { taskKindIcon } from "./TaskParts";
 
@@ -26,14 +26,14 @@ function TaskRow(props: {
   icon: ReactNode;
   label: string;
   isActive: boolean;
-  today: number;
+  count: number;
   onNavigate: () => void;
 }) {
   const { kind } = props;
   return (
     <SidebarMenuButton
       isActive={props.isActive}
-      className={kind === undefined ? "pe-8" : undefined}
+      className={kind === undefined ? "pe-8" : "ps-3"}
       render={
         <Link
           to="/bots/tasks"
@@ -44,7 +44,7 @@ function TaskRow(props: {
     >
       {props.icon}
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
-      <SidebarToday count={props.today} />
+      <SidebarCount count={props.count} part={kind !== undefined} />
     </SidebarMenuButton>
   );
 }
@@ -63,7 +63,7 @@ export function TasksSidebarItem({
   const nowMs = useNowMs();
   const { awake } = splitForkTasks(useForkTasks().open, nowMs);
   const { groups } = useForkTaskPlan(awake);
-  const { today, parts } = forkTaskFolder(awake, groups, nowMs, current ?? undefined);
+  const { count, parts } = forkTaskFolder(awake, groups, current ?? undefined);
   const open = folders.isOpen(TASKS_FOLDER);
   const label = gt`Tasks`;
   // A kind that is not on the page opens all of it.
@@ -78,7 +78,7 @@ export function TasksSidebarItem({
           icon={<SquareCheckIcon aria-hidden />}
           label={label}
           isActive={current !== null && shown === undefined}
-          today={open ? 0 : today}
+          count={count}
           onNavigate={onNavigate}
         />
       }
@@ -90,7 +90,7 @@ export function TasksSidebarItem({
             icon={taskKindIcon(part.kind)}
             label={forkTaskKindLabel(part.kind, m)}
             isActive={shown === part.kind}
-            today={part.today}
+            count={part.count}
             onNavigate={onNavigate}
           />
         ),
