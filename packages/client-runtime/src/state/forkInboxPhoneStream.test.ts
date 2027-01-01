@@ -55,6 +55,14 @@ const inbox = (over: Partial<ForkInboxView> = {}): ForkInboxView => ({
   waiting: [],
   updates: [update("rig"), update("sold out", { request: "deposit" }), ...quiet],
   briefings: [{ ...scope, id: "weekly", report: "Weekly", takeaway: "", at: "" } as never],
+  deprioritized: {
+    open: [],
+    bots: [],
+    snoozed: [],
+    waiting: [],
+    updates: [],
+    briefings: [],
+  },
   more: 0,
   reach: { unreached: [], pending: false } as never,
   nowMs: NOW,
@@ -132,4 +140,24 @@ it("turns pages in the order the list reads, and keeps the quiet ones to themsel
     next: weekly,
   });
   expect(around(weekly)).toMatchObject({ previous: printer, next: undefined });
+});
+
+it("keeps deprioritized requests, updates and reports folded until opened", () => {
+  const view = inbox({
+    deprioritized: {
+      open: [request("quiet-task")],
+      bots: [],
+      snoozed: [],
+      waiting: [],
+      updates: [update("quiet-note")],
+      briefings: [],
+    },
+  });
+  const closed = rows(view);
+  expect(closed).toContain("> deprioritized 2");
+  expect(closed).not.toContain("quiet-task");
+
+  const opened = rows(view, ["deprioritized"]);
+  expect(opened).toContain("quiet-task");
+  expect(opened).toContain("quiet-note");
 });

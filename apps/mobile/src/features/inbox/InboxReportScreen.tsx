@@ -70,7 +70,9 @@ export function InboxReportItem({ id }: { readonly id: string }) {
   const { briefings } = inbox;
   const list = useArrangedInbox(inbox);
   useInboxReading(id);
-  const live = briefings.find((briefing) => forkInboxBriefingId(briefing) === id);
+  const live = [...briefings, ...inbox.deprioritized.briefings].find(
+    (briefing) => forkInboxBriefingId(briefing) === id,
+  );
   if (live && live !== seen) setSeen(live);
   const report = live ?? (seen && forkInboxBriefingId(seen) === id ? seen : null);
   const onBack = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"));

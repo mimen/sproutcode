@@ -166,4 +166,56 @@ describe("resolveForkBotsTab", () => {
     ]);
     expect(outline(resolve({ directory: true, query: "Music" }))).toEqual(["Other bots", "Music"]);
   });
+
+  it("collapses deprioritized bots into their own section by default and keeps them searchable", () => {
+    const withMuted = [
+      ...threads,
+      bot("Newsletter", { botDeprioritized: true, botChatAt: ran.completedAt }),
+      bot("ArchiveBot", { botDeprioritized: true, hasPendingUserInput: true }),
+    ];
+    const resolveWithMuted = (options: Partial<Parameters<typeof resolveForkBotsTab>[1]> = {}) =>
+      resolveForkBotsTab(withMuted, {
+        files,
+        inboxCount: () => 0,
+        open: new Set(),
+        teams: new Set(),
+        directory: false,
+        query: "",
+        lists: defaultLists,
+        routeThreadKey: null,
+        resolve: mSource,
+        nowMs: Date.parse("2026-12-01T12:00:00.000Z"),
+        ...options,
+      }).entries;
+
+    // Collapsed by default: heading shown with count 2, bots hidden until expanded.
+    const defaultRows = resolveWithMuted();
+    expect(outline(defaultRows)).toContain("Deprioritized");
+    expect(outline(defaultRows)).not.toContain("Newsletter");
+    expect(outline(defaultRows)).not.toContain("ArchiveBot");
+    expect(defaultRows.find((entry) => entry.key === "deprioritized")).toMatchObject({
+      kind: "heading",
+      count: 2,
+      expanded: false,
+    });
+
+    // Toggling "deprioritized" expands them cleanly in alphabetical order.
+    const expandedRows = resolveWithMuted({ collapsed: new Set(["deprioritized"]) });
+    expect(outline(expandedRows).slice(-3)).toEqual(["Deprioritized", "ArchiveBot", "Newsletter"]);
+
+    // Directory mode also puts them in a collapsed Deprioritized group, and search finds them.
+    expect(outline(resolveWithMuted({ directory: true }))).toEqual([
+      "Teams",
+      "Other bots",
+      "Office",
+      "Deprioritized",
+    ]);
+    expect(
+      outline(resolveWithMuted({ directory: true, teams: new Set(["team:__deprioritized__"]) })),
+    ).toContain("Newsletter");
+    expect(outline(resolveWithMuted({ directory: true, query: "News" }))).toEqual([
+      "Deprioritized",
+      "Newsletter",
+    ]);
+  });
 });

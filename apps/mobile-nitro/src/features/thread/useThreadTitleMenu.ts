@@ -1,4 +1,9 @@
-import { FORK_REGENERATE_TITLE, forkTitleMenu } from "./forkTitleMenu.ts"; // fork: title-drift
+import {
+  FORK_REGENERATE_TITLE,
+  FORK_TOGGLE_DEPRIORITIZED,
+  forkTitleMenu,
+  toggleForkBotDeprioritized,
+} from "./forkTitleMenu.ts"; // fork: title-drift
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -62,6 +67,7 @@ export function useThreadTitleMenu(
     items: items.map(({ id, title }) => ({ id, title, group: "thread", on: false })),
     onSelect: async (id: string) => {
       if (id === FORK_REGENERATE_TITLE) return void Actions.regenerateThreadTitle(thread); // fork: title-drift
+      if (id === FORK_TOGGLE_DEPRIORITIZED) return void toggleForkBotDeprioritized(thread, m); // fork: bots
       if (id === pin.id) return void Actions[pin.id](thread);
       if (id === primary.id) return void Actions[primary.id](thread);
       if (id === settle.id) return void Actions.settleThread(thread);

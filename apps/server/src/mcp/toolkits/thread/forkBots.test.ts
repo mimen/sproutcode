@@ -186,6 +186,32 @@ it.effect("set_bot and clear_bot dispatch thread.bot.set on the calling thread",
   }).pipe(Effect.provide(withServer(dispatched)));
 });
 
+it.effect("deprioritize and reprioritize toggle bot priority and reject non-bot threads", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  return Effect.gen(function* () {
+    const off = yield* organize({ action: "deprioritize" }, listing);
+    expect(off.isError).toBe(false);
+    const on = yield* organize({ action: "reprioritize" }, listing);
+    expect(on.isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      { type: "thread.bot.deprioritized.set", threadId, deprioritized: true },
+      { type: "thread.bot.deprioritized.set", threadId, deprioritized: false },
+    ]);
+  }).pipe(Effect.provide(withServer(dispatched, "needs-you")));
+});
+
+it.effect("deprioritize rejects a thread that is not a bot", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  return Effect.gen(function* () {
+    const refused = yield* organize({ action: "deprioritize" }, listing);
+    expect(declaredFailure(refused)).toMatchObject({
+      code: "invalid_request",
+      message: "Only a bot thread can be deprioritized.",
+    });
+    expect(dispatched).toEqual([]);
+  }).pipe(Effect.provide(withServer(dispatched)));
+});
+
 it.effect("set_bot refuses a missing bot file and lists the available ids", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   return Effect.gen(function* () {

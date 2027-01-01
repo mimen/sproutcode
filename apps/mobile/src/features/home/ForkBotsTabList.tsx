@@ -29,6 +29,7 @@ import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time
 import { useForkBotRanking, useForkBots } from "../../state/forkBots";
 import { useWorkspaceTabsSelector } from "../layout/workspace/WorkspaceTabsContext";
 import { ForkBotIcon } from "../threads/forkBotIcon";
+import { toggleForkBotDeprioritized } from "../threads/forkTitleMenu";
 import { useThreadRowLayout } from "../threads/thread-row-layout";
 import { ThreadRowStatus, threadRowStatusLabel } from "../threads/thread-list-items";
 import type { BulkThreadListHandlers } from "../threads/ThreadListSelectionBar";
@@ -484,6 +485,9 @@ function ForkBotRow(props: {
     ...(isForkBotChatting(thread)
       ? [{ id: "settle-chat", title: gt`Settle chat`, image: "checkmark" }]
       : []),
+    thread.botDeprioritized
+      ? { id: "reprioritize", title: gt`Restore bot priority`, image: "bell" }
+      : { id: "deprioritize", title: gt`Deprioritize bot`, image: "bell.slash" },
     entry.kept
       ? { id: "unkeep", title: gt`Stop keeping at the top`, image: "pin.slash" }
       : { id: "keep", title: gt`Keep at the top`, image: "pin" },
@@ -531,6 +535,8 @@ function ForkBotRow(props: {
   ];
   const handleAction = (id: string) => {
     if (id === "open") props.onSelectThread(thread);
+    else if (id === "deprioritize" || id === "reprioritize")
+      void toggleForkBotDeprioritized(thread, m);
     else if (["keep", "unkeep", "restore", "dismiss"].includes(id))
       void save({ transform: (current) => changeBotChoice(current, entry.key, id) });
     else if (id === "settle-chat") void props.bulkActions.settleThreads([thread]);
@@ -596,7 +602,13 @@ function ForkBotRow(props: {
           ) : null}
           <ForkBotIcon bot={props.bot} size={20} />
           <View className="min-w-0 flex-1 gap-0.5">
-            <Text className="text-base font-t3-medium text-foreground" numberOfLines={1}>
+            <Text
+              className={cn(
+                "text-base font-t3-medium",
+                thread.botDeprioritized ? "text-foreground-muted" : "text-foreground",
+              )}
+              numberOfLines={1}
+            >
               {thread.title}
             </Text>
             {subtitle ? (

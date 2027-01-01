@@ -50,6 +50,7 @@ describe("buildInboxEntryMenuItems", () => {
       "settle",
       "mark-unread",
       "bot:here",
+      "bot:deprioritize",
       "copy-thread",
       "copy",
     ]);
@@ -136,6 +137,7 @@ describe("buildInboxEntryMenuItems", () => {
       settle: true,
       "mark-unread": false,
       "bot:here": true,
+      "bot:deprioritize": true,
       "copy-thread": false,
       copy: false,
     });
@@ -154,9 +156,22 @@ describe("buildInboxEntryMenuItems", () => {
       "settle",
       "mark-unread",
       "bot:here",
+      "bot:deprioritize",
       "copy-thread",
       "copy",
     ]);
     expect(items[0]?.separatorBefore).toBeUndefined();
+  });
+
+  it("offers Restore bot priority on a deprioritized bot thread", () => {
+    const items = buildInboxEntryMenuItems({
+      canOperate: true,
+      canTriage: true,
+      thread: { ...baseThread, isBotDeprioritized: true },
+    });
+
+    expect(items.find((item) => item.id === "bot:reprioritize")?.label).toBe(
+      "Restore bot priority",
+    );
   });
 });

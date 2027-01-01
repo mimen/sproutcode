@@ -21,6 +21,15 @@ import { InboxList } from "./InboxList";
 const ENV_ID = EnvironmentId.make("environment-local");
 const NOW_MS = Date.parse("2026-12-22T20:00:00.000Z");
 
+const emptyDeprioritized = {
+  open: [],
+  bots: [],
+  snoozed: [],
+  waiting: [],
+  updates: [],
+  briefings: [],
+};
+
 const makeEntry = (key: string, overrides?: Partial<ForkInboxEntry>): ForkInboxEntry => ({
   environmentId: ENV_ID,
   key,
@@ -168,6 +177,14 @@ it("keeps a bot's updates under its name when grouped by bot", async () => {
           waiting: [],
           updates,
           briefings: [],
+          deprioritized: {
+            open: [],
+            bots: [],
+            snoozed: [],
+            waiting: [],
+            updates: [],
+            briefings: [],
+          },
           more: 0,
           nowMs: NOW_MS,
           reach: { pending: false, unreached: [] },
@@ -223,6 +240,7 @@ describe("InboxList right-click menu", () => {
             waiting: [],
             updates: [],
             briefings: [],
+            deprioritized: emptyDeprioritized,
             more: 0,
             nowMs: NOW_MS,
             reach: { pending: false, unreached: [] },
@@ -287,6 +305,7 @@ describe("InboxList right-click menu", () => {
             waiting: [waitingEntry],
             updates: [],
             briefings: [],
+            deprioritized: emptyDeprioritized,
             more: 0,
             nowMs: NOW_MS,
             reach: { pending: false, unreached: [] },
@@ -328,5 +347,58 @@ describe("InboxList right-click menu", () => {
     await userEvent.click(archiveItem);
     await expect.poll(() => onAction.mock.calls.length).toBe(2);
     expect(onAction).toHaveBeenLastCalledWith(waitingEntry, "archive");
+  });
+
+  it("shows a collapsed Deprioritized section with count and expands its entries on click", async () => {
+    const mutedEntry = makeEntry("q-muted", {
+      title: "Low-priority newsletter digest",
+      botId: "newsletter",
+    });
+    const onSelect = vi.fn();
+
+    await using screen = await render(
+      <div className="flex h-120 w-86 flex-col">
+        <InboxFoot
+          inbox={{
+            open: [],
+            bots: [],
+            snoozed: [],
+            waiting: [],
+            updates: [],
+            briefings: [],
+            deprioritized: {
+              ...emptyDeprioritized,
+              open: [mutedEntry],
+            },
+            more: 0,
+            nowMs: NOW_MS,
+            reach: { pending: false, unreached: [] },
+          }}
+          bots={bots}
+          selected={null}
+          quiet={[]}
+          asked={[]}
+          onUpdate={() => {}}
+          onReadQuiet={() => {}}
+          onSelect={onSelect}
+          onWake={() => {}}
+          onTakeBack={() => {}}
+          history={false}
+          onHistory={() => {}}
+        />
+      </div>,
+    );
+
+    const toggle = screen.getByRole("button", { name: /Deprioritized/i });
+    await expect.element(toggle).toBeVisible();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Low-priority newsletter digest").query()).toBeNull();
+
+    await userEvent.click(toggle);
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    const row = screen.getByRole("button", { name: /Low-priority newsletter digest/i });
+    await expect.element(row).toBeVisible();
+    await userEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(mutedEntry);
   });
 });

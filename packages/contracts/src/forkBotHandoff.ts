@@ -60,6 +60,7 @@ export type ForkBotHandoffSchedule = typeof ForkBotHandoffSchedule.Type;
 
 export const ForkBotHandoff = Schema.Struct({
   botId: ForkBotId,
+  botDeprioritized: Schema.optional(Schema.Boolean),
   botReport: Schema.optional(Schema.NullOr(ForkBotReport)),
   botChatAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   botInbox: Schema.optional(Schema.Array(ForkBotInboxMessage)),

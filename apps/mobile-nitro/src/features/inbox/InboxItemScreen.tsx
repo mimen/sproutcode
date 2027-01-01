@@ -4,6 +4,7 @@ import {
   forkTaskAnswer,
 } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkInboxAllEntries } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -122,7 +123,7 @@ function QueueItem({ id, fromToday }: { readonly id: string; readonly fromToday:
     readonly entry: ForkInboxEntry;
   } | null>(null);
   const [place, setPlace] = useState(0);
-  const all = [...inbox.open, ...inbox.bots, ...inbox.snoozed, ...inbox.waiting];
+  const all = forkInboxAllEntries(inbox);
   const known = seen?.id === id ? seen.entry : null;
   const { entry, replaced, remember } = followForkInboxEntry(all, id, known);
   if (remember && remember !== known) setSeen({ id, entry: remember });

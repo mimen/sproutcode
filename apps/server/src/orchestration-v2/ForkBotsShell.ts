@@ -44,6 +44,7 @@ export const forkBotShell = (
   thread: Pick<
     OrchestrationV2AppThread,
     | "botId"
+    | "botDeprioritized"
     | "botReport"
     | "botReply"
     | "botChatAt"
@@ -59,6 +60,7 @@ export const forkBotShell = (
 ) => ({
   ...(latestRunAgentSent ? { latestRunAgentSent: true } : {}),
   ...(thread.botId ? { botId: thread.botId } : {}),
+  ...(thread.botId && thread.botDeprioritized ? { botDeprioritized: true } : {}),
   ...(thread.botReport ? { botReport: forkBotShellReport(thread.botReport) } : {}),
   ...(!thread.botId && thread.lineage.relationshipToParent !== "subagent" && thread.ownerBotThreadId
     ? {
@@ -76,6 +78,7 @@ export const forkBotShell = (
 
 /** A thread as a fork of it starts: bot state and the check of its title stay with the source. */
 export const withoutForkState = ({
+  botDeprioritized: _botDeprioritized,
   botReport: _botReport,
   botReply: _botReply,
   botChatAt: _botChatAt,

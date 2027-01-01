@@ -37,6 +37,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ForkBotIcon } from "./ForkBotIcon.tsx";
 import { ForkInboxCount } from "./ForkInboxCount.tsx";
+import { toggleForkBotDeprioritized } from "../thread/forkTitleMenu.ts";
 
 type Shell = EnvironmentThreadShell;
 type Entry = PhoneBotEntry<Shell>;
@@ -605,6 +606,11 @@ function ForkBotListRow(props: ForkBotRow) {
       ? [{ id: "settle", title: m(msg("Settle chat")), systemImage: "checkmark" }]
       : []),
     {
+      id: thread.botDeprioritized ? "reprioritize" : "deprioritize",
+      title: thread.botDeprioritized ? m(msg("Restore bot priority")) : m(msg("Deprioritize bot")),
+      systemImage: thread.botDeprioritized ? "bell" : "bell.slash",
+    },
+    {
       id: entry.kept ? "unkeep" : "keep",
       title: entry.kept ? m(msg("Stop keeping at the top")) : m(msg("Keep at the top")),
       systemImage: entry.kept ? "pin.slash" : "pin",
@@ -629,7 +635,12 @@ function ForkBotListRow(props: ForkBotRow) {
     >
       <ForkBotIcon bot={props.bot} size={20} />
       <View layout={{ flex: 1, gap: 2 }}>
-        <Text fontSize={16} fontWeight="medium" color={foreground} numberOfLines={1}>
+        <Text
+          fontSize={16}
+          fontWeight="medium"
+          color={thread.botDeprioritized ? muted : foreground}
+          numberOfLines={1}
+        >
           {thread.title}
         </Text>
         {subtitle ? (
@@ -654,6 +665,8 @@ function ForkBotListRow(props: ForkBotRow) {
         onPress={() => props.onOpen(thread)}
         onSelect={(id) => {
           if (id === "settle") void settleThreads([thread]);
+          else if (id === "deprioritize" || id === "reprioritize")
+            void toggleForkBotDeprioritized(thread, m);
           else void savePreferences(changeBotChoice(readPreferences(), entry.key, id));
         }}
       />

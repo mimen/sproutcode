@@ -109,7 +109,9 @@ export function InboxUpdateItem({ id }: { readonly id: string }) {
   const inbox = useForkInbox();
   const { navigation } = useInboxNavigation();
   const turnTo = useInboxTurn();
-  const live = inbox.updates.find((update) => forkInboxUpdateTalkId(update) === id);
+  const live = [...inbox.updates, ...inbox.deprioritized.updates].find(
+    (update) => forkInboxUpdateTalkId(update) === id,
+  );
   const update = useOpenedUpdate(id, live);
   useInboxReading(id, update);
   const [was, setWas] = useState<ForkInboxPagePlace | undefined>(undefined);

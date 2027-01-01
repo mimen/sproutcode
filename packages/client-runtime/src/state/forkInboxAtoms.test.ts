@@ -19,6 +19,7 @@ import {
   forkInboxNeighbors,
   forkInboxVersionId,
 } from "./forkInboxList.ts";
+import { forkInboxPhoneLines } from "./forkInboxPhone.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 
 const NOW = Date.parse("2027-01-11T12:00:00");
@@ -193,4 +194,143 @@ it("hides what a snoozed thread asked until the thread wakes, and names it by it
   expect(open("2027-01-11T12:00:00.000Z").map(({ key }) => key)).toEqual(["hold"]);
   expect(open("2027-01-12T09:00:00.000Z")).toHaveLength(2);
   expect(forkInboxBotNames(new Map(), [shell]).name(forkInboxBotKey(entry))).toBe("Ship the fix");
+});
+
+it("hides deprioritized bots and their owned child threads from the default Inbox and restores them immediately", () => {
+  const environmentId = EnvironmentId.make("mini");
+  const activeBotId = ThreadId.make("bot-active");
+  const mutedBotId = ThreadId.make("bot-muted");
+  const mutedChildId = ThreadId.make("child-muted");
+  const coOwnedChildId = ThreadId.make("child-co-owned");
+
+  const makeShells = (deprioritized: boolean) =>
+    [
+      { environmentId, id: activeBotId, title: "Active Bot", botId: "active" },
+      {
+        environmentId,
+        id: mutedBotId,
+        title: "Muted Bot",
+        botId: "muted",
+        ...(deprioritized ? { botDeprioritized: true } : {}),
+      },
+      {
+        environmentId,
+        id: mutedChildId,
+        title: "Muted child",
+        botId: null,
+        ownerBotThreadId: mutedBotId,
+      },
+      {
+        environmentId,
+        id: coOwnedChildId,
+        title: "Co-owned child",
+        botId: null,
+        ownerBotThreadId: mutedBotId,
+        coOwnerBotThreadIds: [activeBotId],
+      },
+    ] as unknown as EnvironmentThreadShell[];
+
+  const registry = AtomRegistry.make();
+  const shellsAtom = Atom.make<readonly EnvironmentThreadShell[]>(makeShells(true));
+  const listAtom = Atom.make(
+    AsyncResult.success({
+      rows: [
+        row("active-q", { threadId: activeBotId, botId: "active" }),
+        row("muted-q", { threadId: mutedBotId, botId: "muted" }),
+        row("muted-draft", { threadId: mutedBotId, botId: "muted", type: "draft" }),
+        row("muted-child-q", { threadId: mutedChildId, botId: `thread:${mutedChildId}` }),
+        row("co-owned-q", { threadId: coOwnedChildId, botId: `thread:${coOwnedChildId}` }),
+      ],
+      updates: [
+        {
+          id: "u-active",
+          threadId: activeBotId,
+          botId: "active",
+          text: "Active update",
+          at: "2027-01-11T11:00:00.000Z",
+        },
+        {
+          id: "u-muted",
+          threadId: mutedBotId,
+          botId: "muted",
+          text: "Muted update",
+          at: "2027-01-11T11:05:00.000Z",
+        },
+      ],
+      briefings: [],
+      more: 0,
+    }),
+  );
+  const atoms = createForkInboxListAtoms({
+    queries: { inboxList: () => listAtom } as never,
+    machinesAtom: Atom.make([
+      {
+        environmentId,
+        environmentLabel: "mini",
+        connectionState: "connected",
+        isEnabled: true,
+      },
+    ]) as never,
+    shellsAtom,
+  });
+
+  const mutedView = viewForkInbox(registry.get(atoms.inboxAtom), new Set(), NOW);
+  expect(mutedView.open.map(({ key }) => key)).toEqual(["active-q", "co-owned-q"]);
+  expect(mutedView.updates.map(({ id }) => id)).toEqual(["u-active"]);
+  expect(mutedView.deprioritized.open.map(({ key }) => key)).toEqual([
+    "muted-child-q",
+    "muted-draft",
+    "muted-q",
+  ]);
+  expect(mutedView.deprioritized.updates.map(({ id }) => id)).toEqual(["u-muted"]);
+
+  // Phone lines keep deprioritized entries collapsed under their own aside and expand them on demand.
+  const collapsedPhone = forkInboxPhoneLines(mutedView, {
+    visible: mutedView.open,
+    grouping: "priority",
+    searching: false,
+    quickOnly: false,
+    unfolded: new Set(),
+    openAsides: new Set(),
+    less: null,
+  });
+  expect(collapsedPhone.find((line) => line.type === "aside")).toMatchObject({
+    type: "aside",
+    id: "deprioritized",
+    count: 4,
+    open: false,
+  });
+  expect(collapsedPhone.some((line) => line.type === "entry" && line.entry.key === "muted-q")).toBe(
+    false,
+  );
+
+  const expandedPhone = forkInboxPhoneLines(mutedView, {
+    visible: mutedView.open,
+    grouping: "priority",
+    searching: false,
+    quickOnly: false,
+    unfolded: new Set(),
+    openAsides: new Set(["deprioritized"]),
+    less: null,
+  });
+  expect(expandedPhone.some((line) => line.type === "entry" && line.entry.key === "muted-q")).toBe(
+    true,
+  );
+  expect(expandedPhone.some((line) => line.type === "update" && line.update.id === "u-muted")).toBe(
+    true,
+  );
+
+  // Turning deprioritized off immediately surfaces all pending items and updates again.
+  registry.set(shellsAtom, makeShells(false));
+  const restoredView = viewForkInbox(registry.get(atoms.inboxAtom), new Set(), NOW);
+  expect(restoredView.open.map(({ key }) => key)).toEqual([
+    "active-q",
+    "co-owned-q",
+    "muted-child-q",
+    "muted-draft",
+    "muted-q",
+  ]);
+  expect(restoredView.updates.map(({ id }) => id)).toEqual(["u-muted", "u-active"]);
+  expect(restoredView.deprioritized.open).toEqual([]);
+  expect(restoredView.deprioritized.updates).toEqual([]);
 });

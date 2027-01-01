@@ -25,6 +25,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as Orchestrator from "../src/orchestration-v2/Orchestrator.ts";
+import { isForkCommand } from "../src/orchestration-v2/ForkOrchestrator.ts"; // fork: bots
 import type { RecordedCommandOutput } from "./CommandOutputRecorder.ts";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 
@@ -136,6 +137,7 @@ export class OrchestratorV2ScenarioStepError extends Schema.TaggedError<Orchestr
 }
 
 function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<ThreadId> {
+  if (isForkCommand(command)) return [command.threadId]; // fork: bots
   switch (command.type) {
     case "thread.create":
     case "thread.stop":
@@ -157,13 +159,6 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "thread.tag.set":
     case "thread.group.set":
     case "thread.tool-overrides.set":
-    case "thread.bot.set": // fork: bots
-    case "thread.bot.report": // fork: bots
-    case "thread.bot.item.snooze": // fork: bots
-    case "thread.bot.inbox": // fork: bots
-    case "thread.owner.set": // fork: bots
-    case "thread.owner.edit": // fork: collab
-    case "thread.bot.reply": // fork: bots
     case "thread.visit":
     case "thread.mark-unread":
     case "thread.metadata.update":
@@ -194,8 +189,6 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "queued-run.cancel":
     case "queued-run.edit":
     case "runtime-request.respond":
-    case "thread.user-input.snooze": // fork: inbox
-    case "fork.inbox.act": // fork: inbox
     case "thread.user-input.dismiss":
     case "checkpoint.rollback":
     case "provider.switch":
