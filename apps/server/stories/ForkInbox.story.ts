@@ -1871,3 +1871,64 @@ it.effect("leaves an answer in a queue the user paused", () => {
     }),
   );
 });
+
+it.effect.each([
+  "resent before the queue goes on",
+  "resent after the queue went on",
+  "held offline until after the restart",
+] as const)("tells the agent once what a phone answered around a stop (%s)", (when) => {
+  const askId = CommandId.make("before-stop");
+  const requestId = forkInboxRequestId(askId, 0);
+  // A phone repeats an answer it got no reply to as the very same command.
+  const phone = Story.when({
+    _tag: "CommandBuilder",
+    threadId,
+    label: "phone answer",
+    build: (_ctx, tid) =>
+      Effect.succeed({
+        type: "runtime-request.respond" as const,
+        threadId: tid,
+        commandId: CommandId.make("phone-answer"),
+        requestId,
+        answers: { "decision-1": "The second mix" },
+      }),
+  });
+  const isQueued = when !== "held offline until after the restart";
+  const restart = (between: ReadonlyArray<ReturnType<typeof Story.when>> = []) => [
+    Story.reconcile("shutdown", { abortInFlightCalls: true }),
+    ...between,
+    Story.reconcile("startup"),
+  ];
+  return Story.make({
+    name: "fork-inbox-phone-stop",
+    continueThreadsAfterServerUpdate: true,
+    forkBots: true,
+  })(
+    Story.runningTurn(threadId, "Prepare the mix"),
+    Story.when(command(askId, { type: "ask", questions: [question] })),
+    Story.emit(Provider.turnCompleted(threadId)),
+    ...(isQueued
+      ? [
+          Story.when(Thread.send(threadId, "And the cover")),
+          Story.call(Provider.startTurn, { threadId }),
+          phone,
+        ]
+      : []),
+    ...restart(when === "resent before the queue goes on" ? [phone] : []),
+    ...(isQueued ? [] : [phone]),
+    Story.turnStarts(threadId, /The second mix/),
+    phone,
+    Story.emit(Provider.turnCompleted(threadId)),
+    // Another restart finds nothing left to send.
+    ...restart(),
+    phone,
+    Story.runs(threadId, ["completed", ...(isQueued ? ["queued:held" as const] : []), "completed"]),
+    Story.projection(threadId, (p) => {
+      const told = p.messages.filter(({ text }) => text.includes("The second mix"));
+      assert.deepEqual(
+        told.map(({ id }) => id as string),
+        [`async-answer:${requestId}`],
+      );
+    }),
+  );
+});

@@ -259,6 +259,7 @@
     "./state/fork-inbox-requests": "./src/state/forkInboxRequests.ts",
     "./state/fork-inbox-session": "./src/state/forkInboxSession.ts",
     "./state/fork-inbox-swipe": "./src/state/forkInboxSwipe.ts",
+    "./state/fork-thread-answers": "./src/state/forkThreadAnswers.ts",
     "./state/fork-inbox-text": "./src/state/forkInboxText.ts",
     "./state/fork-inbox-stream": "./src/state/forkInboxStream.ts",
     "./state/fork-inbox-updates": "./src/state/forkInboxUpdates.ts",

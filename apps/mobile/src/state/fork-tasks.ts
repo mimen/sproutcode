@@ -3,6 +3,7 @@ import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-
 import {
   createForkTaskAtoms,
   createForkTaskDrafts,
+  forkTaskDone,
   type ForkTaskEntry,
   type ForkTaskFilters,
   forkTaskKey,
@@ -82,10 +83,20 @@ export async function endForkTask(
   const result = await act(task, action);
   if (result.type === "failed") return result;
   appAtomRegistry.update(forkTaskDrafts.draftsAtom, (drafts) =>
-    forkTaskDrafts.clear(drafts, forkTaskKey(task)),
+    forkTaskDrafts.sent(drafts, forkTaskKey(task), action.type),
   );
   appAtomRegistry.set(forkTaskNoticeAtom, result);
   return null;
+}
+
+/** Checks a task off from the list, with whatever was written on it. */
+export async function checkOffForkTask(task: ForkTaskEntry) {
+  const draft = forkTaskDrafts.of(
+    appAtomRegistry.get(forkTaskDrafts.draftsAtom),
+    forkTaskKey(task),
+  );
+  const failure = await endForkTask(task, forkTaskDone(task, draft));
+  if (failure) appAtomRegistry.set(forkTaskNoticeAtom, { type: "failed", ...failure });
 }
 
 /** Opens a task again, with what the user had written on it. */

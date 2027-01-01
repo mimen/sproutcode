@@ -11,7 +11,9 @@ import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseCustomSnooze } from "../home/threadListActions.ts";
-import { dismissUserInput, whileResponding } from "../../state/threadRequests.ts";
+import { currentInput } from "../../state/forkCurrentInput.ts";
+import { dismissInThread } from "../../state/forkInboxList.ts";
+import { whileResponding } from "../../state/threadRequests.ts";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads.ts";
 
 export function setQuestionSnooze(
@@ -38,6 +40,10 @@ export function setQuestionSnooze(
       input: { threadId: ref.threadId, requestId: request.requestId, revision, snoozedUntil },
     }),
   );
+}
+
+export function dismissQuestion(ref: ScopedThreadRef, request: ThreadPendingUserInput) {
+  if (currentInput(ref, request)) dismissInThread(ref, request);
 }
 
 export function ForkRequestActions({
@@ -89,7 +95,7 @@ export function ForkRequestActions({
           accessibilityTitle={m(msg("More actions"))}
           onSelect={(id) => {
             if (id === "later") void later();
-            if (id === "dismiss") void dismissUserInput(threadRef, request);
+            if (id === "dismiss") dismissQuestion(threadRef, request);
           }}
         />
       )}

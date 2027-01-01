@@ -1032,7 +1032,9 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await option("Leila").click();
   await expect.element(send).toBeDisabled();
   await option("Leila").click();
-  await write("For an hour");
+  await write("For hour");
+  await userEvent.keyboard("{ArrowLeft>4/}an ");
+  await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
   await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "false");
   await option("Leila").click();
   await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();

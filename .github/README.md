@@ -287,7 +287,7 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 #### Tasks
 
-Some work needs a person: a call only you can make, a signature, an errand. A bot you allow under **Settings → Bots** does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as calls, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. <!-- features: tasks -->
+Some work needs a person: a call only you can make, a signature, an errand. A bot you allow under **Settings → Bots** does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. <!-- features: tasks -->
 
 #### Inbox
 
@@ -299,7 +299,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 - An open question opens by itself when its agent finishes, and when you come back to its thread, unless you're in the middle of something. Close or fold the card and it stays that way. It opens again when the agent answers what you wrote about it.
 - The Inbox page answers the same way on desktop and web. You read the request, and its question and options sit on the reply box, with one button that sends what you picked and typed. Questions in a report and on Today work like this too.
 - Picking an option only selects it. Click it again to clear it, or pick another. Nothing goes out until you press Send, and then you have a few seconds to undo.
-- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. Typed words go to the agent and leave the question open.
+- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. This works on phones too. On desktop and web, typed words go to the agent and leave the question open. On a phone they answer it.
 - A password, key or code an agent asks for has no time limit. The secure card stays open after the agent's turn, through other messages and restarts, until you answer or decline it or the agent takes it back. Your answer wakes the agent. <!-- features: secure-cards -->
 - One card covers every password, code, sign-in, phone approval, unlock and captcha. The same card changes from step to step and shows what the agent is doing. You pick where a value is saved, or use it once. If the agent never says whether a value worked, the card says **Sent, not confirmed** instead of asking again. <!-- features: access-card -->
 - Pick **Quick** in the filter for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->

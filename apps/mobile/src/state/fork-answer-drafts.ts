@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { letGoOfChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import {
   buildPendingUserInputAnswers,
@@ -41,6 +42,22 @@ export function setUserInputDraftCustomAnswer(
     const answer = setPendingUserInputCustomAnswer(question, seeded, customAnswer);
     return { ...all, [requestKey]: { ...all[requestKey], [question.id]: answer } };
   });
+}
+
+/** Lets go of a picked option when it is tapped again. False when it was not picked. */
+export function letGoOfPick(
+  requestKey: string,
+  question: ThreadUserInputQuestion,
+  value: string,
+): boolean {
+  const all = appAtomRegistry.get(userInputDraftsByRequestKeyAtom);
+  const answer = letGoOfChoice(question, all[requestKey]?.[question.id], value);
+  if (!answer) return false;
+  appAtomRegistry.set(userInputDraftsByRequestKeyAtom, {
+    ...all,
+    [requestKey]: { ...all[requestKey], [question.id]: answer },
+  });
+  return true;
 }
 
 /** One request's edits by its key, so a keystroke in another question does not redraw this one. */

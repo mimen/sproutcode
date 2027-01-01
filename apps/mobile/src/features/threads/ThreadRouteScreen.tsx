@@ -1743,6 +1743,7 @@ function ThreadRouteContent(
         respondingApprovalId={requests.respondingApprovalId}
         forkQuestions={forkQuestions} // fork: inbox
         activePendingUserInput={requests.activePendingUserInput}
+        {...(forkQuestions.typing ? { activePendingUserInput: null } : {})} // fork: inbox
         activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
         activePendingUserInputAnswers={requests.activePendingUserInputAnswers}
         respondingUserInputId={requests.respondingUserInputId}

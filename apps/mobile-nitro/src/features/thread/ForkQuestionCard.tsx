@@ -23,11 +23,7 @@ import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { forkAttachmentDraftsAtom } from "../../state/composerAttachments.ts";
 import { answerDraftPrefix } from "../../state/forkAnswerKey.ts";
-import {
-  dismissUserInput,
-  respondingRequestsAtom,
-  userInputDraftsAtom,
-} from "../../state/threadRequests.ts";
+import { respondingRequestsAtom, userInputDraftsAtom } from "../../state/threadRequests.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
@@ -37,7 +33,7 @@ import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard.tsx";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion.tsx";
 import { ForkPriorDrafts } from "./ForkPriorDrafts.tsx";
 import { reportQuestionCard } from "./ForkQuestionJump.tsx";
-import { ForkRequestActions } from "./ForkQuestionSnooze.tsx";
+import { dismissQuestion, ForkRequestActions } from "./ForkQuestionSnooze.tsx";
 import { MessageMarkdown } from "./MessageMarkdown.tsx";
 import {
   type ForkQuestions,
@@ -214,7 +210,12 @@ function QuestionCard({
       setError(failure || null),
     );
   };
-  const problem = error ?? answer.blocked;
+  const sent = !questions.done.has(request.requestId)
+    ? null
+    : questions.isHeld(request.requestId)
+      ? "held"
+      : "answered";
+  const problem = error ?? answer.blocked ?? (sent ? null : questions.errorOf(request));
   const attach = () => {
     if (!attached && !disabled) questions.onReply(request, false);
   };
@@ -243,7 +244,7 @@ function QuestionCard({
                 <ForkRequestActions threadRef={threadRef} request={request} disabled={disabled} />
               ),
               onDecline: request.dismissible
-                ? () => void dismissUserInput(threadRef, request)
+                ? () => dismissQuestion(threadRef, request)
                 : undefined,
               onDone: question.forkTask ? () => send("done") : undefined,
             }}
@@ -346,7 +347,7 @@ function QuestionCard({
                 </Pressable>
               ) : null}
               <Text fontSize={13} color={theme.muted} numberOfLines={1} layout={{ flex: 1 }}>
-                {!attached && answer.hasReply
+                {!attached && !sent && answer.hasReply
                   ? [m(msg("Not sent")), text, ...answer.files.map(({ name }) => name)]
                       .filter(Boolean)
                       .join(" · ")
@@ -373,6 +374,7 @@ function QuestionCard({
               ) : (
                 <AnswerButton
                   sending={sending}
+                  sent={sent}
                   answered={answer.ready}
                   ready={ready}
                   onPress={() => send("reply")}
@@ -389,6 +391,8 @@ function QuestionCard({
 /** Sends an answer. One not picked yet is still a button, which its muted fill alone hides here. */
 export function AnswerButton(props: {
   readonly sending: boolean;
+  /** Where an answer given in the conversation is, which stays on screen while it leaves. */
+  readonly sent?: "answered" | "held" | null;
   /** Something was picked or typed. */
   readonly answered: boolean;
   readonly ready: boolean;
@@ -405,9 +409,13 @@ export function AnswerButton(props: {
         compact
         tone={props.answered ? "primary" : "secondary"}
         label={
-          props.sending
-            ? m(msg("Submitting..."))
-            : m(msg({ context: "verb, sends the answer to a question" })`Answer`)
+          props.sent
+            ? props.sent === "held"
+              ? m(msg("Waiting to send"))
+              : m(msg("Answered"))
+            : props.sending
+              ? m(msg("Submitting..."))
+              : m(msg({ context: "verb, sends the answer to a question" })`Answer`)
         }
         disabled={!props.ready}
         onPress={props.onPress}

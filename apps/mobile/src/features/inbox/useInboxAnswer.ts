@@ -1,54 +1,28 @@
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
-  questionAnswerModel,
   takesReply,
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import type {
-  ProviderUserInputAnswers,
-  UserInputAttachments,
-} from "@t3tools/contracts/providerPolicy";
+import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useLayoutEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { scopedThreadKey } from "../../lib/scopedEntities";
-import { appAtomRegistry } from "../../state/atom-registry";
+import { letGoOfPick } from "../../state/fork-answer-drafts";
+import { prepareAnswer } from "../../state/fork-answer-files";
 import { mirrorReply, replyDraftKey } from "../../state/fork-question-replies";
-import { questionAttachmentPreparationAtom } from "../../state/question-attachments";
-import { composerDraftsAtom, setComposerDraftText } from "../../state/use-composer-drafts";
+import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { useThreadRequestsForInbox } from "../../state/use-selected-thread-requests";
 
 /** What the user typed as a task's outcome, by request, until it goes out. */
 export const inboxOutcomesAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(
   Atom.keepAlive,
 );
-
-/** The files of a draft as a server knows them, or null while one is not there yet. */
-export function uploadedFiles(
-  draftKey: string,
-  environmentId: EnvironmentId,
-): UserInputAttachments[string] | null {
-  if ((appAtomRegistry.get(questionAttachmentPreparationAtom)[draftKey] ?? 0) > 0) return null;
-  const files = appAtomRegistry.get(composerDraftsAtom)[draftKey]?.attachments ?? [];
-  if (
-    files.some((file) => !file.uploadedAttachmentId || file.uploadEnvironmentId !== environmentId)
-  )
-    return null;
-  return files.map((file) => ({
-    type: file.type,
-    id: file.uploadedAttachmentId!,
-    name: file.name,
-    mimeType: file.mimeType,
-    sizeBytes: file.sizeBytes,
-  }));
-}
 
 /** An Inbox question as the request a thread would show, with what is answered so far. */
 export function useInboxAnswer(input: {
@@ -95,6 +69,7 @@ export function useInboxAnswer(input: {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the key names the request and version, and a new object for the same one must not restart the mirror
     [draftKey],
   );
+  const outcomeKey = userInputDraftKey(environmentId, threadId, item.requestId);
   const drafts = state.activePendingUserInputDrafts;
   const draft = single ? drafts[single.id] : undefined;
   const blocked = request.questions.some(({ id }) => drafts[id]?.attachmentsBlocked);
@@ -108,10 +83,11 @@ export function useInboxAnswer(input: {
     answers: state.activePendingUserInputAnswers,
     answerable,
     blocked,
-    outcomeKey: userInputDraftKey(environmentId, threadId, item.requestId),
+    outcomeKey,
     typed: draft?.customAnswer?.trim() ?? "",
     files: draft?.attachmentCount ?? 0,
     select: (question: ThreadPendingUserInput["questions"][number], value: string) => {
+      if (letGoOfPick(outcomeKey, question, value)) return;
       state.onSelectUserInputOption(item.requestId, question, value);
       if (draftKey) setComposerDraftText(draftKey, "");
     },
@@ -119,29 +95,13 @@ export function useInboxAnswer(input: {
       state.onChangeUserInputCustomAnswer(item.requestId, questionId, value),
     /** The answer with its files, as data that can be stored and sent later. */
     prepare(answers: ProviderUserInputAnswers) {
-      const attachments: Record<string, UserInputAttachments[string]> = {};
-      for (const { id } of request.questions) {
-        const files = uploadedFiles(
-          replyDraftKey(threadRef, { requestId: item.requestId, questionId: id }),
-          environmentId,
+      const prepared = prepareAnswer(threadRef, request, answers, thread?.modelSelection);
+      if (!prepared)
+        Dialog.alert(
+          gt`Attachments are not ready`,
+          gt`Wait for uploads to finish, or retry failed uploads.`,
         );
-        if (files === null) {
-          Dialog.alert(
-            gt`Attachments are not ready`,
-            gt`Wait for uploads to finish, or retry failed uploads.`,
-          );
-          return null;
-        }
-        if (files.length > 0) attachments[id] = files;
-      }
-      const pick =
-        appAtomRegistry.get(composerDraftsAtom)[scopedThreadKey(environmentId, threadId)]
-          ?.modelSelection;
-      return {
-        answers,
-        ...(Object.keys(attachments).length ? { attachmentsByQuestionId: attachments } : {}),
-        ...questionAnswerModel(request, thread?.modelSelection, pick),
-      };
+      return prepared;
     },
   };
 }

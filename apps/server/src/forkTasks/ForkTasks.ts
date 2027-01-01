@@ -5,11 +5,12 @@ import {
   type ForkTask,
   type ForkTaskAction,
   type ForkTaskActInput,
-  ForkTaskContent,
+  type ForkTaskContent,
   ForkTaskError,
   forkTaskGap,
   ForkTaskId,
   ForkTaskResult,
+  ForkTaskSaved,
   type ForkTasksSnapshot,
   type ForkTaskState,
   isForkTaskOpen,
@@ -40,7 +41,7 @@ const TELL_AGAIN_AFTER = Duration.minutes(5);
 const RECENT_DAYS = 14;
 const RECENT_LIMIT = 30;
 
-const ContentJson = Schema.fromJsonString(ForkTaskContent);
+const ContentJson = Schema.fromJsonString(ForkTaskSaved);
 const ResultJson = Schema.fromJsonString(ForkTaskResult);
 const encodeContent = Schema.encodeEffect(ContentJson);
 const encodeResult = Schema.encodeEffect(ResultJson);
@@ -172,7 +173,7 @@ const make = Effect.gen(function* () {
       readonly id: ForkTaskId;
       readonly giver: { readonly threadId: ThreadId; readonly botId: ForkBotId };
       readonly state: ForkTaskState;
-      readonly content: ForkTaskContent;
+      readonly content: ForkTaskSaved;
       readonly result?: ForkTaskResult | undefined;
       readonly byUser: boolean;
       readonly tellAt: string | null;

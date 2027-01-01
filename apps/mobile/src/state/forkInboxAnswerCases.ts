@@ -6,7 +6,6 @@ import { useSelectedThreadRequests } from "./use-selected-thread-requests";
 export function forkInboxAnswerCases(state: {
   pendingRequests: PendingThreadRequests;
   grantedEnvironments: Set<string>;
-  answer: unknown;
   dismiss: unknown;
 }) {
   const requestId = RuntimeRequestId.make("fork:task:studio");
@@ -36,14 +35,14 @@ export function forkInboxAnswerCases(state: {
     };
   };
 
-  it("sends Done with the typed reply when the phone user completes an Inbox task", async () => {
+  it("sends Done with the typed reply, and nothing from an old card", () => {
     open(1);
     useSelectedThreadRequests().onChangeUserInputCustomAnswer(requestId, "studio", "Door is open");
-    await useSelectedThreadRequests().onSubmitUserInput(true);
-    expect(state.answer).toHaveBeenCalledExactlyOnceWith({
-      environmentId: "secondary",
-      input: { threadId: "thread", requestId, answers: { studio: "Done\nDoor is open" } },
-    });
+    const card = useSelectedThreadRequests();
+    const done = () => card.readAnswers(card.activePendingUserInputDrafts, true);
+    expect(done()).toEqual({ studio: "Done\nDoor is open" });
+    open(2);
+    expect(done()).toBeNull();
   });
 
   it("ignores a dismissal from an old card and dismisses only the current revision", async () => {

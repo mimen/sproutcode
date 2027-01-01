@@ -11,11 +11,12 @@ import { useGT } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useProject, useThreadShell } from "../../state/entities";
+import { uploadedFiles } from "../../state/fork-answer-files";
 import { inboxActions } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import { useInboxExchange } from "./InboxTalk";
-import { inboxOutcomesAtom, uploadedFiles, useInboxAnswer } from "./useInboxAnswer";
+import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 
 export function useWorkspaceRoot(ref: ScopedThreadRef) {
   const thread = useThreadShell(ref);
