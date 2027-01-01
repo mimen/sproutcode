@@ -56,7 +56,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
 | `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` |
-| `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay indexed; agent-messages: a message to another agent stays out of deferred work |
+| `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
 | `apps/mobile-nitro/src/features/thread/ComposerCommandMenu.tsx` | bots: show bot icons on @ results; settle-command: offers `/settle` |

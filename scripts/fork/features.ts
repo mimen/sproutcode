@@ -407,7 +407,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/chat/ForkAgentMessages.browser.test.tsx`,
-      `${v2}/ProjectionStore.test.ts`,
+      `${v2}/forkAgentSends.test.ts`,
       `${runtime}/work-log/forkAgentMessages.test.ts`,
       "apps/mobile/src/lib/filePreview.test.ts",
     ],
