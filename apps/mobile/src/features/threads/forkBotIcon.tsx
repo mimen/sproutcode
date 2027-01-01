@@ -74,7 +74,7 @@ function OwnerChip(props: OwnerProps & { readonly overlaps: boolean }) {
   return owner === null ? null : (
     <View
       className="h-5 w-5 items-center justify-center rounded-full border border-foreground/15 bg-background"
-      style={props.overlaps ? { marginLeft: -10 } : undefined}
+      style={props.overlaps ? { marginLeft: -12 } : undefined}
     >
       <ForkBotIcon bot={owner.bot} size={12} />
     </View>
