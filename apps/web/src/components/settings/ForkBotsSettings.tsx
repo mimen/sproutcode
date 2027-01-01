@@ -4,6 +4,7 @@ import { useRef } from "react";
 
 import { Input } from "../ui/input";
 import { ForkBotFallbacksRow } from "./ForkBotFallbacks";
+import { ForkTaskBotsRow } from "./ForkTaskBots";
 import { useForkBotsEnvironmentId } from "~/state/forkBots";
 import { ForkBotsMap } from "./ForkBotsMap";
 import {
@@ -90,6 +91,7 @@ function ForkBotsSettingsSection() {
           />
         }
       />
+      <ForkTaskBotsRow />
       <ForkBotFallbacksRow />
       <ForkBotHubRow
         settingKey="forkBotHubUrl"

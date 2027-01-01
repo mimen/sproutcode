@@ -9,6 +9,13 @@ export const FORK_BOTS_SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("bots bot briefs folder path standing job agent")],
   },
   {
+    id: "fork-task-bots",
+    title: msg("Bots that hand you tasks"),
+    to: "/settings/bots",
+    scope: "environment-defaults",
+    searchTerms: [msg("tasks page human errand call allow bots")],
+  },
+  {
     id: "fork-bot-fallbacks",
     title: msg("When a subscription runs out"),
     to: "/settings/bots",
