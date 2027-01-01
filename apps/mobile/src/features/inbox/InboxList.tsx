@@ -10,16 +10,13 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
-  type ForkInboxGrouping,
   type ForkInboxUpdateEntry,
-  matchesForkInboxSearch,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { FORK_GOOD_TO_KNOW } from "@t3tools/client-runtime/state/fork-inbox-stream";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
-import * as Atom from "effect/reactivity/Atom";
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
@@ -29,6 +26,7 @@ import { withUniwind } from "uniwind";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { environmentCatalog } from "../../connection/catalog";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
@@ -39,14 +37,19 @@ import {
   inboxReadingAtom,
   useForkInbox,
   useInboxBots,
-  usePlacedInbox,
 } from "../../state/fork-inbox-list";
+import { inboxView, useArrangedInbox } from "../../state/fork-inbox-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
-import { InboxReportIcon, useInboxKinds, useInboxMoment, useInboxTime } from "./InboxFacts";
-import { type InboxFilter, InboxListControls } from "./InboxListControls";
+import {
+  InboxKindIcon,
+  InboxReportIcon,
+  useInboxKinds,
+  useInboxMoment,
+  useInboxTime,
+} from "./InboxFacts";
 import {
   InboxEntryRow,
   InboxFold,
@@ -56,11 +59,10 @@ import {
   InboxPill,
   InboxReportRow,
 } from "./InboxRow";
+import { InboxFilterSheet } from "./InboxFilterSheet";
+import { InboxFilterIcon, InboxListChips, InboxListTools } from "./InboxListTools";
 import { InboxListToast } from "./InboxToast";
 import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
-
-/** How the list is grouped, which is also the order the arrows on an entry follow. */
-export const inboxGroupingAtom = Atom.make<ForkInboxGrouping>("priority").pipe(Atom.keepAlive);
 
 const FOOT_ICONS: Record<ForkInboxFoot, AppSymbolName> = {
   quiet: "newspaper",
@@ -77,6 +79,8 @@ const ServerOff = withUniwind(IconServerOff);
 /** Everything bots need the user for, in one list. Its host brings the bar and the search. */
 export function InboxList(props: {
   readonly search: string;
+  /** Its host has no room for them in a bar. */
+  readonly tools?: boolean;
   readonly topInset: number;
   readonly bottomInset: number;
   readonly initialScrollOffset?: number;
@@ -94,11 +98,9 @@ export function InboxList(props: {
   const formatTime = useInboxTime();
   const { width } = useWindowDimensions();
   const { colors } = useControlTheme();
-  const inbox = useForkInbox();
+  const whole = useForkInbox();
   const bots = useInboxBots();
   const kinds = useInboxKinds();
-  const [grouping, setGrouping] = useAtom(inboxGroupingAtom);
-  const [chosen, setFilter] = useState<InboxFilter>("all");
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [openFoot, setOpenFoot] = useState<ReadonlySet<ForkInboxFoot>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
@@ -113,50 +115,26 @@ export function InboxList(props: {
   });
   const retryNow = useAtomCommand(environmentCatalog.retryNow, "environment retry");
 
-  const { nowMs } = inbox;
+  const { nowMs } = whole;
   const moment = useInboxMoment(nowMs);
   const { layout } = useAdaptiveWorkspaceLayout();
   const reading = useAtomValue(inboxReadingAtom);
   const selected = layout.usesSplitView ? reading?.id : undefined;
   const search = props.search.trim();
-  const standing = forkInboxStanding(inbox);
-  // The Reports chip goes with the last report, and with the requests it sets reports apart from.
-  if (chosen === "reports" && inbox.briefings.length === 0) setFilter("all");
-  const filter = chosen === "reports" && standing !== "open" ? "all" : chosen;
-  const quickOnly = filter === "quick";
-  const quick = inbox.open.filter((entry) => entry.quick);
-  const visible = (quickOnly ? quick : inbox.open).filter(
-    (entry) =>
-      search === "" || matchesForkInboxSearch(entry, bots.name(forkInboxBotKey(entry)), search),
+  const standing = forkInboxStanding(whole);
+  const { inbox, placed, places, filters, group, arranged } = useArrangedInbox(whole, search);
+  const reports = inbox.briefings.filter(
+    (briefing) =>
+      search === "" ||
+      matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), search),
   );
-  const plain = search === "" && !quickOnly;
-  const words = search.toLowerCase();
-  const placed = usePlacedInbox(inbox, {
-    open: visible,
-    updates: quickOnly
-      ? []
-      : search === ""
-        ? inbox.updates
-        : inbox.updates.filter((update) =>
-            `${update.text}\n${bots.name(forkInboxBotKey(update))}`.toLowerCase().includes(words),
-          ),
-  });
-  const reports = quickOnly
-    ? []
-    : inbox.briefings.filter(
-        (briefing) =>
-          search === "" ||
-          matchesForkInboxBriefing(briefing, bots.name(forkInboxBotKey(briefing)), search),
-      );
   const rows = forkInboxPhoneRows(inbox, {
-    visible,
+    arranged,
     reports,
     placed,
-    grouping,
     searching: search !== "",
     unfolded,
     open: openFoot,
-    only: filter === "all" ? undefined : filter,
   });
   const toggle = <T extends string>(
     set: (update: (current: ReadonlySet<T>) => ReadonlySet<T>) => void,
@@ -179,10 +157,18 @@ export function InboxList(props: {
   };
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
-    if (key === "other") return gt({ context: "group of single items" })`Other`;
-    if (grouping === "kind") return kinds(key).many;
-    if (grouping === "bot") return bots.name(key);
+    if (group === "kind") return kinds(key).many;
+    if (group === "bot") return bots.name(key);
+    if (group === "project") return places.label({ level: "project", key });
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
+  };
+
+  const groupIcon = (key: string) => {
+    if (key === FORK_GOOD_TO_KNOW) return null;
+    if (group === "kind") return <InboxKindIcon category={key} size={14} />;
+    return group === "bot" || group === "project" ? (
+      <InboxFilterIcon filter={{ level: group, key }} places={places} bots={bots} size={15} />
+    ) : null;
   };
 
   /** Only the time says it for today. */
@@ -193,13 +179,25 @@ export function InboxList(props: {
       : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
   };
 
-  const listKey = JSON.stringify([filter, search, visible.length > 0]);
+  const listKey = JSON.stringify([
+    filters,
+    arranged.byDue || group,
+    search,
+    arranged.groups.length > 0,
+  ]);
   const [firstKey] = useState(listKey);
 
   const renderRow = (line: ForkInboxPhoneRow) => {
     switch (line.type) {
       case "group":
-        return <InboxHeading label={groupLabel(line.key)} count={line.count} />;
+        return (
+          <InboxHeading
+            label={groupLabel(line.key)}
+            count={line.count}
+            icon={groupIcon(line.key)}
+            nested={line.depth === 1}
+          />
+        );
       case "fold":
         return (
           <InboxFold
@@ -219,6 +217,7 @@ export function InboxList(props: {
             bots={bots}
             working={inbox.bots.includes(line.entry)}
             selected={line.id === selected}
+            aged={group === "bot"}
             nowMs={nowMs}
             width={width}
             backgroundColor={colors["--color-screen"]}
@@ -320,13 +319,26 @@ export function InboxList(props: {
     }
   };
 
+  const isEmpty = !rows.some(
+    ({ type }) => type === "entry" || type === "update" || type === "report",
+  );
+  const narrowed = search !== "" || filters.length > 0;
   const nothing =
-    reports.length > 0 ? null : standing === "loading" ? (
+    isEmpty && narrowed ? (
+      <>
+        <AppText className="text-foreground-muted">
+          {filters.length > 0 ? gt`No requests match` : gt`No results`}
+        </AppText>
+        {filters.length > 0 ? (
+          <Button size="compact" label={gt`Clear filters`} onPress={inboxView.unfilter} />
+        ) : null}
+      </>
+    ) : whole.briefings.length > 0 ? null : standing === "loading" ? (
       <AppActivityIndicator
         colorClassName="accent-icon-muted"
         accessibilityLabel={gt`Loading inbox…`}
       />
-    ) : standing === "clear" && inbox.briefings.length === 0 ? (
+    ) : standing === "clear" ? (
       <>
         <SymbolView
           name="checkmark"
@@ -336,27 +348,17 @@ export function InboxList(props: {
         />
         <AppText textRole="title" className="font-t3-medium">{gt`Inbox cleared`}</AppText>
       </>
-    ) : (standing === "open" || inbox.briefings.length > 0) &&
-      !plain &&
-      !rows.some(({ type }) => type === "entry" || type === "update") ? (
-      <AppText className="text-foreground-muted">{gt`No results`}</AppText>
     ) : null;
-  const controls = standing === "open" || quickOnly;
 
   return (
     <View className="flex-1 bg-screen">
       <View style={{ paddingTop: props.topInset }}>
-        {controls ? (
-          <InboxListControls
-            total={inbox.open.length}
-            quick={quick.length}
-            reports={inbox.briefings.length}
-            filter={filter}
-            onFilter={setFilter}
-            grouping={grouping}
-            onGrouping={setGrouping}
-          />
+        {props.tools ? (
+          <View className="px-4">
+            <InboxListTools />
+          </View>
         ) : null}
+        <InboxListChips places={places} bots={bots} />
       </View>
       {rows.length === 0 ? null : (
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
@@ -371,7 +373,7 @@ export function InboxList(props: {
               estimatedItemSize={56}
               drawDistance={400}
               recycleItems
-              extraData={[nowMs, unfolded, openFoot, inbox, selected]}
+              extraData={[nowMs, unfolded, openFoot, inbox, selected, group]}
               stickyHeaderIndices={rows.flatMap((row, index) =>
                 row.type === "group" ? [index] : [],
               )}
@@ -391,7 +393,7 @@ export function InboxList(props: {
       )}
       {nothing ? (
         <View
-          pointerEvents="none"
+          pointerEvents="box-none"
           className="absolute inset-x-0 items-center justify-center gap-3.5"
           style={{ top: props.topInset + 40, bottom: props.bottomInset }}
         >
@@ -399,6 +401,7 @@ export function InboxList(props: {
         </View>
       ) : null}
       <InboxListToast bottom={props.bottomInset} />
+      <InboxFilterSheet open={whole.open} places={places} bots={bots} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}

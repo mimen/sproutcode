@@ -38,15 +38,14 @@ import {
   useForkInbox,
   useForkInboxUpdate,
   useInboxBots,
-  usePlacedInbox,
   warmForkInboxItem,
 } from "../../state/fork-inbox-list";
+import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useEnvironmentScope } from "../../state/session";
 import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
-import { inboxGroupingAtom } from "./InboxList";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { usePageColumnWidth } from "./InboxPageHeader";
 import { InboxMessageReply } from "./InboxReplyBox";
@@ -108,14 +107,14 @@ function useOpenedUpdate(id: string, live: ForkInboxUpdateEntry | undefined) {
 export function InboxUpdateItem({ id }: { readonly id: string }) {
   const gt = useGT();
   const inbox = useForkInbox();
-  const grouping = useAtomValue(inboxGroupingAtom);
   const { navigation } = useInboxNavigation();
   const turnTo = useInboxTurn();
   const live = inbox.updates.find((update) => forkInboxUpdateTalkId(update) === id);
   const update = useOpenedUpdate(id, live);
   useInboxReading(id, update);
   const [was, setWas] = useState<ForkInboxPagePlace | undefined>(undefined);
-  const around = forkInboxPagesAround(inbox, usePlacedInbox(inbox), grouping, id, was);
+  const list = useArrangedInbox(inbox);
+  const around = forkInboxPagesAround(list.inbox, list.placed, list.arranged, id, was);
   if (around.place.at !== was?.at || around.place.order !== was.order) setWas(around.place);
   const onBack = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Home"));
   const ahead = around.next;
@@ -404,7 +403,7 @@ function UpdateTray(props: {
   readonly onChoose: (choice: InboxUpdateChoice) => void;
 }) {
   const choices = useInboxUpdateChoices();
-  // Text this large needs the room the icons take.
+  // Names this large would cover a third of what they are about. The menu has them too.
   const large = useWindowDimensions().fontScale >= 1.5;
   return (
     <View
@@ -424,22 +423,23 @@ function UpdateTray(props: {
           accessibilityLabel={label}
           disabled={props.disabled}
           className={cn(
-            "min-h-[46px] w-1/2 flex-row items-center gap-2.5 rounded-xl px-3 active:bg-subtle",
+            "min-h-[46px] flex-row items-center gap-2.5 rounded-xl px-3 active:bg-subtle",
+            large ? "w-1/4 justify-center" : "w-1/2",
             props.disabled && "opacity-45",
           )}
           onPress={() => props.onChoose(id)}
         >
+          <SymbolView
+            name={icon}
+            size={large ? 26 : 17}
+            weight="medium"
+            tintColorClassName={large ? "accent-foreground" : "accent-foreground-muted"}
+          />
           {large ? null : (
-            <SymbolView
-              name={icon}
-              size={17}
-              weight="medium"
-              tintColorClassName="accent-foreground-muted"
-            />
+            <AppText textRole="body" numberOfLines={2} className="shrink">
+              {label}
+            </AppText>
           )}
-          <AppText textRole="body" numberOfLines={2} className="shrink">
-            {label}
-          </AppText>
         </Pressable>
       ))}
     </View>

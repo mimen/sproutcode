@@ -255,4 +255,8 @@ describe("the phone's rows for agents' messages", () => {
 it("remembers Just me on the device, and nothing else under its name", () => {
   expect(forkPreferences({ forkJustMe: true })).toEqual({ forkJustMe: true });
   expect(forkPreferences({ forkJustMe: "yes" as never })).toEqual({});
+  // The Inbox has a name for each way to arrange it, and none for one it does not know.
+  const arranged = { forkInboxGroup: "bot", forkInboxSort: "newest" } as const;
+  expect(forkPreferences(arranged)).toEqual(arranged);
+  expect(forkPreferences({ forkInboxGroup: "mood", forkInboxSort: 2 } as never)).toEqual({});
 });

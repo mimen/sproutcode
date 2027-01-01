@@ -23,7 +23,8 @@ import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { useNowMinuteMs } from "../../lib/clock";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useInboxBots } from "../../state/fork-inbox-list";
-import { forkTaskFiltersAtom, useForkTaskPlaces, useForkTasks } from "../../state/fork-tasks";
+import { useForkInboxPlaces } from "../../state/fork-inbox-view";
+import { forkTaskFiltersAtom, useForkTasks } from "../../state/fork-tasks";
 import { QUESTION_CARD } from "../threads/forkQuestionPlaces";
 import { ForkTaskFilters } from "./ForkTaskFilters";
 import { FORK_TASK_KIND_ICONS, ForkTaskEndedRow, ForkTaskRow } from "./ForkTaskRow";
@@ -39,7 +40,7 @@ export function ForkTasksScreen() {
   const bottomInset = useUnadjustedBottomInset();
   const nowMs = useNowMinuteMs();
   const { open, recent, reach, loading } = useForkTasks();
-  const places = useForkTaskPlaces();
+  const places = useForkInboxPlaces();
   const bots = useInboxBots();
   const [filters, setFilters] = useAtom(forkTaskFiltersAtom);
   const shown = filterForkTasks(open, places, filters);

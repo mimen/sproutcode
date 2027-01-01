@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createForkInboxPlaces } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import {
   createForkTaskAtoms,
   createForkTaskDrafts,
@@ -14,14 +13,10 @@ import { type ForkTaskAction, ForkTaskError } from "@t3tools/contracts/forkTasks
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
-import { useMessages } from "gt-react-native";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "./atom-registry";
-import { useProjects, useThreadShells } from "./entities";
-import { inboxBotsAtom } from "./fork-inbox-list";
 import { environmentSummariesAtom } from "./presentation";
-import { useMobileProjectGroupingSettings } from "./project-grouping";
 
 /** fork: tasks. What bots hand the user on every machine, and what the user does with it. */
 
@@ -37,17 +32,6 @@ export const useForkTasks = () => useAtomValue(tasks.listAtom);
 export const useForkTaskCount = () => useAtomValue(countAtom);
 export const useCanActOnForkTasks = (environmentId: EnvironmentId) =>
   useAtomValue(tasks.act.permissionAtom(environmentId));
-
-/** Which bot and department each task comes from. */
-export function useForkTaskPlaces() {
-  const shells = useThreadShells();
-  const bots = useAtomValue(inboxBotsAtom);
-  const projects = useProjects();
-  const projectGrouping = useMobileProjectGroupingSettings();
-  const machines = useAtomValue(environmentSummariesAtom);
-  const m = useMessages();
-  return createForkInboxPlaces({ shells, bots, projects, projectGrouping, machines, m });
-}
 
 export interface ForkTaskFailure {
   /** Missing when the server never said. */
