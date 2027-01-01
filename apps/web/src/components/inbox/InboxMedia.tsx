@@ -209,14 +209,24 @@ function StageVideo(
 
 /** A small one in the strip. A video shows its first picture, and no player runs for it. */
 function Small(props: Shown) {
-  const { src } = useFile(props);
+  const { src, failed } = useFile(props);
   const { kind } = props;
+  const [isBroken, setIsBroken] = useState(false);
   return (
     <span aria-hidden className="flex size-full items-center justify-center bg-muted">
       {kind === "page" ? (
         <FileTextIcon className="size-5 text-muted-foreground" />
+      ) : failed || isBroken ? (
+        <ImageOffIcon className="size-5 text-muted-foreground" />
       ) : src === null ? null : kind === "picture" ? (
-        <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setIsBroken(true)}
+          className="size-full object-cover"
+        />
       ) : (
         <>
           <video
@@ -225,6 +235,7 @@ function Small(props: Shown) {
             playsInline
             preload="metadata"
             tabIndex={-1}
+            onError={() => setIsBroken(true)}
             className="pointer-events-none size-full object-cover"
           />
           <PlayIcon className="absolute inset-0 m-auto size-4 fill-white text-white drop-shadow" />
@@ -309,7 +320,13 @@ export function InboxMediaViewer(props: {
         )}
       >
         {isPage ? (
-          <div className="max-h-[70dvh] w-full overflow-y-auto bg-card px-2">
+          // The arrows stand beside a page, never on its words.
+          <div
+            className={cn(
+              "max-h-[70dvh] w-full overflow-y-auto bg-card",
+              count > 1 ? "px-12" : "px-2",
+            )}
+          >
             <HtmlRenderFrame
               key={piece.attachmentId}
               environmentId={environmentId}
