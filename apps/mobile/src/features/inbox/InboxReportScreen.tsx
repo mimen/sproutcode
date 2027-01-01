@@ -8,14 +8,12 @@ import {
   forkInboxBriefingReply,
   forkInboxBriefingSubject,
   groupForkInboxBriefings,
-  forkInboxStopId,
-  forkInboxStopsAround,
 } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
-  forkInboxBotKey,
-  forkInboxEntryId,
-  groupForkInbox,
-} from "@t3tools/client-runtime/state/fork-inbox-list";
+  type ForkInboxPage,
+  forkInboxPagesAround,
+} from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
+import { forkInboxBotKey, forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useLocale } from "gt-react-native";
@@ -27,7 +25,6 @@ import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { COMPOSER_BOTTOM_GUTTER, useComposerBottomInset } from "../../components/ComposerSurface";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { AppText } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useControlTheme } from "../../components/ui/useControlTheme";
@@ -39,6 +36,7 @@ import {
   useForkPastReports,
   useForkReportRequests,
   useInboxBots,
+  usePlacedInbox,
 } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
@@ -52,7 +50,8 @@ import { InboxHeading, InboxReportRow } from "./InboxRow";
 import { InboxToast } from "./InboxToast";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { InboxSwipe } from "./InboxSwipe";
-import { useInboxStep, useInboxTurn } from "./useInboxStep";
+import { useInboxReading } from "./InboxUpdateItem";
+import { useInboxSteps, useInboxTurn } from "./useInboxStep";
 import { useReportPlaces } from "./useReportPlaces";
 
 /** What a page keeps clear at each side of its own accord. */
@@ -67,12 +66,13 @@ export function InboxReportItem({ id }: { readonly id: string }) {
   const gt = useGT();
   const inbox = useForkInbox();
   const grouping = useAtomValue(inboxGroupingAtom);
-  const step = useInboxStep();
   const turnTo = useInboxTurn();
   const { navigation, openPastReports } = useInboxNavigation();
   // One finished elsewhere, or followed by a newer issue, stays open to read.
   const [seen, setSeen] = useState<ForkInboxBriefingEntry | null>(null);
   const { briefings } = inbox;
+  const placed = usePlacedInbox(inbox);
+  useInboxReading(id);
   const live = briefings.find((briefing) => forkInboxBriefingId(briefing) === id);
   if (live && live !== seen) setSeen(live);
   const report = live ?? (seen && forkInboxBriefingId(seen) === id ? seen : null);
@@ -94,22 +94,23 @@ export function InboxReportItem({ id }: { readonly id: string }) {
         )}
       </InboxPageFrame>
     );
-  const requests = groupForkInbox(inbox.open, grouping, inbox.nowMs).flatMap(
-    ({ entries }) => entries,
-  );
-  const { previous, next } = forkInboxStopsAround(requests, briefings, report);
+  // One finished elsewhere has no place any more, and leads back to the unread ones.
+  const around = forkInboxPagesAround(inbox, placed, grouping, id);
+  const first = briefings[0];
+  const { previous, next } = live
+    ? around
+    : {
+        previous: undefined,
+        next: first && { id: forkInboxBriefingId(first), report: true as const },
+      };
   return (
     <InboxSwipe id={id} previous={previous} next={next} onOpen={turnTo}>
       <Report
         key={id}
         report={report}
         nowMs={inbox.nowMs}
-        actions={[step("previous", previous), step("next", next)]}
-        version={JSON.stringify([
-          id,
-          previous && forkInboxStopId(previous),
-          next && forkInboxStopId(next),
-        ])}
+        around={{ previous, next }}
+        version={JSON.stringify([id, previous?.id, next?.id])}
         onBack={onBack}
         onPast={() => openPastReports(report)}
         onDone={
@@ -118,7 +119,7 @@ export function InboxReportItem({ id }: { readonly id: string }) {
             Keyboard.dismiss();
             inboxActions.finishBriefing(live);
             // The next one down, as after an answer. After the last one, the list.
-            if (next) turnTo(next);
+            if (next) turnTo(next, "answer");
             else onBack();
           })
         }
@@ -131,7 +132,11 @@ export function InboxReportItem({ id }: { readonly id: string }) {
 function Report(props: {
   readonly report: ForkInboxBriefingEntry;
   readonly nowMs: number;
-  readonly actions?: readonly AppBarAction[];
+  /** Left out for a past one, which has no place in the list. */
+  readonly around?: {
+    readonly previous: ForkInboxPage | undefined;
+    readonly next: ForkInboxPage | undefined;
+  };
   readonly version: string;
   readonly onBack: () => void;
   readonly onPast?: () => void;
@@ -163,21 +168,27 @@ function Report(props: {
   const [focusedBox, setFocusedBox] = useState<string | null>(null);
   const onFocusChange = (focused: boolean) => setFocusedBox(focused ? box : null);
   const subject = forkInboxBriefingSubject(report);
+  const steps = useInboxSteps(props.around ?? { previous: undefined, next: undefined });
   return (
     <InboxPageFrame
+      source={{
+        name: bot,
+        bot: bots.of(forkInboxBotKey(report)),
+        onPress: () => openThread({ environmentId, threadId }),
+      }}
       bot={bot}
       kind={gt({ context: "a page a bot wrote to be read" })`Report`}
       title={report.report}
       version={props.version}
       scrollRef={jump.ref}
       onScroll={jump.onScroll}
-      {...(props.actions ? { actions: props.actions } : {})}
       menus={[
         {
           title: gt`More actions`,
           icon: "ellipsis",
           separateBackground: true,
           items: [
+            ...(props.around ? [steps] : []),
             {
               id: "thread",
               title: gt`Open thread`,

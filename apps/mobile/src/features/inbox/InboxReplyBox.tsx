@@ -33,6 +33,8 @@ export type InboxEditorRef = RefObject<ComposerEditorHandle | null>;
 export function InboxReplyBox(props: {
   readonly thread: EnvironmentThreadShell;
   readonly bot: string;
+  /** What the empty box says. Left out, it replies to the bot. */
+  readonly placeholder?: string | undefined;
   readonly draftKey: string;
   readonly ready: boolean;
   readonly disabled: boolean;
@@ -57,7 +59,7 @@ export function InboxReplyBox(props: {
     <ThreadComposer
       editorRef={editor}
       canOperateThread={!props.disabled}
-      placeholder={gt`Reply to ${{ bot: props.bot }}`}
+      placeholder={props.placeholder ?? gt`Reply to ${{ bot: props.bot }}`}
       promptSuggestion={null}
       bottomInset={useComposerBottomInset()}
       connectionState={presentation?.connection.phase ?? "offline"}
@@ -110,6 +112,7 @@ export function InboxReplyBox(props: {
 export function InboxMessageReply(props: {
   readonly entry: ForkInboxSubject;
   readonly bot: string;
+  readonly placeholder?: string;
   readonly onSent?: () => void;
   /** How the message names what it is about. */
   readonly write?: (reply: string) => string;
@@ -146,6 +149,7 @@ export function InboxMessageReply(props: {
     <InboxReplyBox
       thread={thread}
       bot={props.bot}
+      placeholder={props.placeholder}
       draftKey={draftKey}
       ready={!sending && (draft.text.trim() !== "" || draft.attachments.length > 0)}
       disabled={!canOperate}

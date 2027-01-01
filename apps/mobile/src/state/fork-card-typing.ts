@@ -1,7 +1,22 @@
-import { type ComponentRef, type RefObject, useEffect, useRef } from "react";
-import { Keyboard, type EmitterSubscription, type View } from "react-native";
+import {
+  type ComponentRef,
+  createContext,
+  type RefObject,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from "react";
+import { Keyboard, type EmitterSubscription, TextInput, type View } from "react-native";
 import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "./atom-registry";
+import { HEADER } from "./forkFieldInView";
+
+/** How a page around a card scrolls, and how much of its lower edge a bar on the keyboard covers. */
+export const PageScroller = createContext<{
+  readonly scroll: (by: number) => void;
+  readonly covered: number;
+} | null>(null);
 
 /** The card in a thread's conversation whose text the person is editing. */
 export const typingCardAtom = Atom.family((_threadKey: string) =>
@@ -18,13 +33,22 @@ const stopTyping = (threadKey: string, cardId: string) => {
 
 /**
  * While a card's own text has the keyboard, the thread's composer and jump pill make room for it,
- * and `keepVisible`, its main button, stays above the keyboard.
+ * and `keepVisible`, its main button, stays above the keyboard. On a page it does as far as the
+ * text being typed stays in view.
  */
 export function useCardTyping(
   threadKey: string,
   cardId: string,
   keepVisible: RefObject<ComponentRef<typeof View> | null>,
 ) {
+  const page = use(PageScroller);
+  const scroll = useEffectEvent((by: number) => {
+    if (!page) return feedScrollers.get(threadKey)?.(by);
+    TextInput.State.currentlyFocusedInput()?.measureInWindow((_x, top) => {
+      const shift = Math.min(by, top - HEADER);
+      if (shift > 0) page.scroll(shift);
+    });
+  });
   const shownRef = useRef<EmitterSubscription | null>(null);
   const clearShown = () => {
     shownRef.current?.remove();
@@ -36,7 +60,7 @@ export function useCardTyping(
     if (!keyboard) return;
     keepVisible.current?.measureInWindow((_x, y, _width, height) => {
       const hidden = y + height + 12 - keyboard.screenY;
-      if (hidden > 0) feedScrollers.get(threadKey)?.(hidden);
+      if (hidden > 0) scroll(hidden);
     });
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a card that closes while focused never reports a blur

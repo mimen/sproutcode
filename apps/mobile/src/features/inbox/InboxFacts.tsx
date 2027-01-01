@@ -1,7 +1,9 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
+import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxDueLabel,
+  forkInboxDueSentence,
   forkInboxKindLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
@@ -69,6 +71,30 @@ export function useInboxTime() {
     new Date(iso).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 }
 
+/** When something happened: the time today, the day before that. */
+export function useInboxMoment(nowMs: number) {
+  const locale = useLocale();
+  const formatTime = useInboxTime();
+  return (iso: string) =>
+    new Date(iso).toDateString() === new Date(nowMs).toDateString()
+      ? formatTime(iso)
+      : forkInboxBriefingDate(iso, { nowMs, locale });
+}
+
+/** The date of a request as the bar of its page says it. */
+export function useInboxDueHeading(nowMs: number) {
+  const m = useMessages();
+  const locale = useLocale();
+  const formatTime = useInboxTime();
+  return (due: string | undefined, expired = false) =>
+    due === undefined
+      ? {}
+      : {
+          when: forkInboxDueSentence(due, { nowMs, locale, formatTime, m, expired }),
+          tone: expired ? ("far" as const) : forkInboxTone(due, nowMs),
+        };
+}
+
 const TONES = {
   late: ["text-danger-foreground", "accent-danger-foreground"],
   soon: ["text-warning-foreground", "accent-warning-foreground"],
@@ -92,7 +118,9 @@ export function InboxDue(props: {
   const [text, accent] = TONES[forkInboxTone(due, nowMs)];
   return (
     <View className="flex-row items-center gap-1">
-      <SymbolView name="hourglass" size={12} weight="medium" tintColorClassName={accent} />
+      {full ? (
+        <SymbolView name="hourglass" size={12} weight="medium" tintColorClassName={accent} />
+      ) : null}
       <AppText textRole="footnote" className={cn("tabular-nums", full && "font-t3-medium", text)}>
         {props.expired
           ? gt`Expired ${{ date }}`
@@ -110,7 +138,7 @@ export function InboxQuick(props: { readonly label?: boolean }) {
     <View
       accessible
       accessibilityLabel={gt`Quick`}
-      className="h-[19px] flex-row items-center gap-1.5"
+      className="min-h-[19px] flex-row items-center gap-1.5"
     >
       <View className="opacity-70">
         <SymbolView name="bolt.fill" size={12} tintColorClassName="accent-foreground" />

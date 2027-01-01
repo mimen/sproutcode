@@ -127,6 +127,22 @@ it("keeps a refused reply when the app quits, and sends it again only when asked
   expect((await start()).state().outgoing).toEqual([]);
 });
 
+it("says in plain words that an agent's model is off, without the ids the server names", async () => {
+  const { start, refusals } = device();
+  const { phone, state } = await start();
+  refusals.push('Provider instance "codex_2" is disabled for project 0cb9df79-1f0e.');
+  phone.actions.say(
+    { ...ref, key: "draft", version: "1", title: "Reply to Erin" },
+    { type: "comma_draft", id: "draft", text: "Hi" } as never,
+    "Shorter",
+    { text: "Shorter", attachments: [] },
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(state().outgoing[0]?.error).toBe(
+    "This agent's model is turned off for its project. Turn it on, then try again.",
+  );
+});
+
 it("sends an answer given in a thread once, though the app quit without a connection", async () => {
   const { start, sent } = device();
   const first = await start(false);

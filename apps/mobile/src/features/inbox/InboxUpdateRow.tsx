@@ -1,213 +1,248 @@
-import type { ForkInboxLess } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import type { ForkInboxUpdateEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { forkInboxLessReasons } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { useAtomValue } from "@effect/atom-react";
+import { forkInboxUnsent, forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import {
+  forkInboxBotKey,
+  type ForkInboxUpdateEntry,
+} from "@t3tools/client-runtime/state/fork-inbox-list";
+import {
+  forkInboxUpdateItem,
+  forkInboxUpdateTalkId,
+} from "@t3tools/client-runtime/state/fork-inbox-updates";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { forkInboxNewsLabel } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { useGT, useMessages } from "gt-react-native";
-import { type Dispatch, type ReactNode, type SetStateAction, useState } from "react";
+import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
-import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import ReanimatedSwipeable, {
+  SwipeDirection,
+  type SwipeableMethods,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppText, AppTextInput } from "../../components/ui/AppText";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
+import { AppText } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
-import { inboxActions } from "../../state/fork-inbox-list";
-import { ThreadSwipeable } from "../home/thread-swipe-actions";
-import { InboxPill } from "./InboxRow";
+import { RowPressable } from "../../components/ui/RowPressable";
+import { cn } from "../../lib/cn";
+import { type InboxBots, inboxSession, warmForkInboxItem } from "../../state/fork-inbox-list";
+import { useEnvironmentScope } from "../../state/session";
+import { ForkBotIcon } from "../threads/forkBotIcon";
+import { InboxLine } from "./InboxRow";
+import { InboxNews } from "./InboxTalk";
+import {
+  chooseInboxUpdate,
+  type InboxUpdateChoice,
+  useInboxUpdateChoices,
+} from "./useInboxUpdateChoice";
 
-type SetLess = Dispatch<SetStateAction<ForkInboxLess | null>>;
+/** Off while the list scrolls, when a sideways drift is not a swipe. */
+export const InboxRowsSwipe = createContext(true);
 
-/** An update under the finger: swipe clears it, touch and hold offers the rest, and thumbs rate it. */
+const ACTION_WIDTH = 84;
+/** How far Got it has to be pulled. It acts when the finger lets go. */
+const GOT_IT_AT = 96;
+const FAIL_OFFSET_Y: [number, number] = [-10, 10];
+
+/** An update: whose it is, what happened, and when. Right is Got it, left is the rest. */
 export function InboxUpdateRow(props: {
   readonly update: ForkInboxUpdateEntry;
+  readonly bots: InboxBots;
+  readonly when: string;
+  /** Under the request it belongs to. */
+  readonly beside?: boolean;
+  /** Its bot has it, or is about to. */
+  readonly working?: boolean;
+  readonly selected?: boolean;
   readonly backgroundColor: string;
-  readonly children: ReactNode;
-  /** Sits beside the thumbs, or under them in a corner. */
-  readonly thumbs: "beside" | "corner";
-  readonly onPress?: (() => void) | undefined;
-  readonly onReply: () => void;
-  readonly onRead: () => void;
-  readonly onRate: (rating: "more" | "less") => void;
+  readonly onOpen: (id: string) => void;
+  readonly onOpenThread: (update: ForkInboxUpdateEntry) => void;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
 }) {
-  const { update, onReply, onRead, onRate } = props;
-  const gt = useGT();
-  const { width } = useWindowDimensions();
-  const id = forkInboxUpdateId(update);
-  const run = (action: string) => (action === "reply" ? onReply() : onRead());
-  // Beside the menu's own view, not in it, so a tap on a thumb never waits on the long press.
-  const thumbs = (
-    <View className={props.thumbs === "corner" ? "absolute bottom-0 right-2 flex-row" : "flex-row"}>
-      <InboxThumb
-        icon="hand.thumbsup"
-        label={gt`More like this`}
-        hint={update.text}
-        onPress={() => onRate("more")}
-      />
-      <InboxThumb
-        icon="hand.thumbsdown"
-        label={gt`Less like this`}
-        hint={update.text}
-        onPress={() => onRate("less")}
-      />
-    </View>
-  );
-  return (
-    <ThreadSwipeable
-      threadKey={id}
-      resetKey={id}
-      threadTitle={update.text}
-      backgroundColor={props.backgroundColor}
-      fullSwipeAction="primary"
-      fullSwipeWidth={width}
-      listAnimatesLayout
-      onDelete={onRead}
-      onSwipeableWillOpen={props.onSwipeableWillOpen}
-      primaryAction={{
-        accessibilityLabel: gt`Got it`,
-        icon: "checkmark",
-        label: gt`Got it`,
-        onPress: onRead,
-      }}
-      secondaryAction={null}
-    >
-      {() => (
-        <View className="flex-row items-center">
-          <View className="min-w-0 flex-1">
-            <Menu
-              shouldOpenOnLongPress
-              actions={[
-                { id: "reply", title: gt`Reply`, image: "arrow.turn.down.right" },
-                { id: "read", title: gt`Got it`, image: "checkmark" },
-              ]}
-              onPressAction={({ nativeEvent }) => run(nativeEvent.event)}
-            >
-              <Pressable
-                accessibilityRole={props.onPress ? "button" : "text"}
-                accessibilityActions={[
-                  { name: "read", label: gt`Got it` },
-                  { name: "reply", label: gt`Reply` },
-                ]}
-                onAccessibilityAction={({ nativeEvent }) => run(nativeEvent.actionName)}
-                onPress={props.onPress}
-              >
-                {props.children}
-              </Pressable>
-            </Menu>
-          </View>
-          {thumbs}
-        </View>
-      )}
-    </ThreadSwipeable>
-  );
-}
-
-function InboxThumb(props: {
-  readonly icon: "hand.thumbsup" | "hand.thumbsdown";
-  readonly label: string;
-  readonly hint: string;
-  readonly onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      className="size-11 items-center justify-center active:opacity-50"
-      onPress={props.onPress}
-    >
-      <SymbolView
-        name={props.icon}
-        size={19}
-        weight="medium"
-        tintColorClassName="accent-icon-muted"
-      />
-    </Pressable>
-  );
-}
-
-/** An update marked less: already cleared, with a moment to say what of it, or to take it back. */
-export function InboxLessRow(props: { readonly less: ForkInboxLess; readonly onLess: SetLess }) {
-  const { less, onLess } = props;
-  const { update, reason } = less;
+  const { update, bots, working = false } = props;
   const gt = useGT();
   const m = useMessages();
-  const { offered, typed } = forkInboxLessReasons(less, m);
-  const [words, setWords] = useState<string | null>(null);
-  const choose = (next: string | undefined) => {
-    setWords(null);
-    if (next === reason) return;
-    inboxActions.rate(update, "less", next);
-    onLess((current) => (current?.update === update ? { update, reason: next } : current));
-  };
-  const undo = () =>
-    void inboxActions.unrate(update).then((undone) => {
-      if (undone) onLess((current) => (current?.update === update ? null : current));
-    });
-  const check = (
-    <SymbolView name="checkmark" size={12} weight="semibold" tintColorClassName="accent-screen" />
+  const swipes = use(InboxRowsSwipe);
+  const { fontScale } = useWindowDimensions();
+  const choices = useInboxUpdateChoices();
+  const canOperate = useEnvironmentScope(update.environmentId, AuthOrchestrationOperateScope);
+  const swipeable = useRef<SwipeableMethods | null>(null);
+  const id = forkInboxUpdateTalkId(update);
+  const unsent = useAtomValue(
+    inboxSession.stateAtom,
+    (state) => state.errors.has(forkInboxUpdateId(update)) || forkInboxUnsent(state).has(id),
   );
-  return (
-    <View className="gap-2.5 bg-subtle px-4 py-3">
-      <View className="flex-row items-start gap-3">
-        <View className="h-[23px] justify-center">
-          <SymbolView
-            name="hand.thumbsdown"
-            size={18}
-            weight="medium"
-            tintColorClassName="accent-icon-muted"
-          />
-        </View>
-        <AppText textRole="body" numberOfLines={2} className="flex-1 text-foreground-muted">
-          {update.text}
-        </AppText>
-        <InboxPill
-          label={gt`Undo`}
-          icon={
-            <SymbolView
-              name="arrow.uturn.backward"
-              size={13}
-              weight="medium"
-              tintColorClassName="accent-foreground"
-            />
-          }
-          onPress={undo}
-        />
-      </View>
-      <AppText textRole="footnote" className="text-foreground-muted">
-        {gt({ context: "label before kinds of news" })`Less of`}
-      </AppText>
-      <View className="flex-row flex-wrap gap-2">
-        {offered.map((kind) => (
-          <InboxPill
-            key={kind}
-            label={kind}
-            selected={kind === reason}
-            icon={kind === reason ? check : undefined}
-            onPress={() => choose(kind === reason ? undefined : kind)}
-          />
-        ))}
-        {words === null ? (
-          <InboxPill
-            label={typed ?? gt`Something else`}
-            selected={typed !== undefined}
-            icon={typed === undefined ? undefined : check}
-            onPress={() => setWords(typed ?? "")}
+  // The list gives this row to another update, which must not start half open.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the swipe keeps its place on the UI thread, out of React's reach
+  useLayoutEffect(() => {
+    swipeable.current?.reset();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each update the row is given
+  }, [id]);
+
+  const offered = canOperate && !working ? choices : [];
+  const run = (action: string) => {
+    swipeable.current?.close();
+    if (action === "open-thread") return props.onOpenThread(update);
+    if (offered.some((choice) => choice.id === action))
+      chooseInboxUpdate(update, action as InboxUpdateChoice);
+  };
+  const openThread = {
+    id: "open-thread",
+    title: gt`Show in chat`,
+    image: "arrow.up.right",
+  };
+  const menu = (left: readonly (typeof choices)[number][]) => [
+    ...left.map(({ id, label, icon }) => ({ id, title: label, image: icon as string })),
+    openThread,
+  ];
+  const key = forkInboxBotKey(update);
+  const news = update.talk?.news;
+  const mark = unsent ? gt`Not sent` : undefined;
+  const line = (
+    <Menu
+      shouldOpenOnLongPress
+      actions={menu(offered)}
+      onPressAction={({ nativeEvent }) => run(nativeEvent.event)}
+    >
+      <RowPressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: props.selected === true }}
+        accessibilityLabel={[
+          update.text,
+          mark ?? (working ? gt`Waiting on agent` : forkInboxNewsLabel(news, m)),
+          bots.name(key),
+          props.when,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityActions={offered.map(({ id, label }) => ({ name: id, label }))}
+        onAccessibilityAction={({ nativeEvent }) => run(nativeEvent.actionName)}
+        className={cn("active:bg-subtle", props.selected && "bg-primary/10")}
+        onPressIn={() => warmForkInboxItem(forkInboxUpdateItem(update))}
+        onPress={() => props.onOpen(id)}
+      >
+        {props.beside ? (
+          <View
+            pointerEvents="none"
+            className="absolute left-[29px] w-4 rounded-bl-lg border-b border-l border-foreground/20"
+            // Down to the middle of the first line.
+            style={{ top: -7, height: 14 + 12 * fontScale }}
           />
         ) : null}
-      </View>
-      {words === null ? null : (
-        <AppTextInput
-          autoFocus
-          maxLength={200}
-          returnKeyType="done"
-          accessibilityLabel={gt`Something else`}
-          placeholder={gt`Something else`}
-          value={words}
-          onChangeText={setWords}
-          // Done, a tap elsewhere and leaving the page all end the edit.
-          onEndEditing={() => choose(words.trim() || (typed === undefined ? reason : undefined))}
-        />
+        <View className={props.beside ? "pl-8" : undefined}>
+          <InboxLine
+            quiet={!news}
+            icon={<ForkBotIcon bot={{ icon: bots.of(key)?.icon }} size={18} />}
+            title={update.text}
+            end={
+              mark ? (
+                <AppText textRole="footnote" className="text-danger-foreground">
+                  {mark}
+                </AppText>
+              ) : working ? (
+                <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+              ) : (
+                <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+                  {props.when}
+                </AppText>
+              )
+            }
+            source={news ? <InboxNews news={news} /> : undefined}
+          />
+        </View>
+      </RowPressable>
+    </Menu>
+  );
+  if (offered.length === 0) return line;
+  const [gotIt, lower, ...rest] = choices;
+  const more = gt({ context: "button that opens the rest of the actions" })`More`;
+  return (
+    <ReanimatedSwipeable
+      ref={swipeable}
+      enabled={swipes}
+      friction={1}
+      overshootFriction={4}
+      failOffsetY={FAIL_OFFSET_Y}
+      dragOffsetFromLeft={12}
+      dragOffsetFromRight={-12}
+      leftThreshold={GOT_IT_AT}
+      rightThreshold={ACTION_WIDTH * 0.7}
+      enableTrackpadTwoFingerGesture
+      containerStyle={{ backgroundColor: props.backgroundColor }}
+      childrenContainerStyle={{ backgroundColor: props.backgroundColor }}
+      onSwipeableWillOpen={(direction) => {
+        // Named for where the finger went: right uncovers what is on the left.
+        if (direction === SwipeDirection.RIGHT) run(gotIt.id);
+        else if (swipeable.current) props.onSwipeableWillOpen(swipeable.current);
+      }}
+      renderLeftActions={() => (
+        <View
+          className="h-full items-center justify-center bg-primary"
+          style={{ width: GOT_IT_AT }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <SwipeLabel icon={gotIt.icon} label={gotIt.label} primary />
+        </View>
       )}
+      renderRightActions={() => (
+        <View className="h-full flex-row">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={lower.label}
+            className="h-full items-center justify-center bg-secondary active:opacity-70"
+            style={{ width: ACTION_WIDTH }}
+            onPress={() => run(lower.id)}
+          >
+            <SwipeLabel
+              icon={lower.icon}
+              label={gt({ context: "lower the priority, on a small button" })`Lower`}
+            />
+          </Pressable>
+          <Menu actions={menu(rest)} onPressAction={({ nativeEvent }) => run(nativeEvent.event)}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={more}
+              className="h-full items-center justify-center border-l border-border bg-secondary active:opacity-70"
+              style={{ width: ACTION_WIDTH }}
+            >
+              <SwipeLabel icon="ellipsis" label={more} />
+            </Pressable>
+          </Menu>
+        </View>
+      )}
+    >
+      {line}
+    </ReanimatedSwipeable>
+  );
+}
+
+function SwipeLabel(props: {
+  readonly icon: AppSymbolName;
+  readonly label: string;
+  readonly primary?: boolean;
+}): ReactNode {
+  return (
+    // As tall as a row of one line has room for.
+    <View className="items-center px-1">
+      <SymbolView
+        name={props.icon}
+        size={15}
+        weight="medium"
+        tintColorClassName={
+          props.primary ? "accent-primary-foreground" : "accent-secondary-foreground"
+        }
+      />
+      <AppText
+        textRole="caption"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.1}
+        className={cn(
+          "text-center",
+          props.primary ? "text-primary-foreground" : "text-secondary-foreground",
+        )}
+      >
+        {props.label}
+      </AppText>
     </View>
   );
 }

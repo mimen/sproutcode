@@ -1,33 +1,50 @@
-import {
-  forkInboxStopId,
-  isForkInboxBriefing,
-  type ForkInboxStop,
-} from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import type { ForkInboxPage } from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { Keyboard } from "react-native";
 
-import type { AppBarAction } from "../../components/ui/AppBar.types";
+import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useInboxNavigation } from "./useInboxNavigation";
 
-/** Turns the page to a request or a report, by an arrow, a swipe or because one was closed. */
+/** The next item comes up under the finger that dealt with the last one, so it waits this long. */
+const SETTLE_MS = 500;
+export const inboxSettlingAtom = Atom.make(false).pipe(Atom.keepAlive);
+let settling: ReturnType<typeof setTimeout> | undefined;
+function settle() {
+  clearTimeout(settling);
+  appAtomRegistry.set(inboxSettlingAtom, true);
+  settling = setTimeout(() => appAtomRegistry.set(inboxSettlingAtom, false), SETTLE_MS);
+}
+
+/** Turns the page to a request, an update or a report, by the menu, a swipe or after an answer. */
 export function useInboxTurn() {
   const { openEntry, openReport } = useInboxNavigation();
-  return (to: ForkInboxStop) => {
+  return (to: ForkInboxPage, by?: "answer") => {
     Keyboard.dismiss();
-    if (isForkInboxBriefing(to)) openReport(forkInboxStopId(to));
-    else openEntry(forkInboxStopId(to));
+    if (by) settle();
+    if (to.report) openReport(to.id);
+    else openEntry(to.id);
   };
 }
 
-/** The arrows of a page, which follow the list: the requests, and then the reports. */
-export function useInboxStep() {
+/** What a swipe on the page does, for the menu: a screen reader and a keyboard cannot swipe. */
+export function useInboxSteps(around: {
+  readonly previous: ForkInboxPage | undefined;
+  readonly next: ForkInboxPage | undefined;
+}): AppBarMenuItem {
   const gt = useGT();
   const turnTo = useInboxTurn();
-  return (way: "previous" | "next", to: ForkInboxStop | undefined): AppBarAction => ({
-    icon: way === "previous" ? "chevron.up" : "chevron.down",
-    accessibilityLabel: way === "previous" ? gt`Previous item` : gt`Next item`,
-    disabled: !to,
-    separateBackground: false,
-    onPress: () => to && turnTo(to),
-  });
+  const item = (id: "previous" | "next", title: string, icon: string): AppBarMenuItem => {
+    const to = around[id];
+    return { id, title, icon, disabled: !to, onPress: () => to && turnTo(to) };
+  };
+  return {
+    id: "steps",
+    inline: true,
+    items: [
+      item("previous", gt`Previous item`, "chevron.up"),
+      item("next", gt`Next item`, "chevron.down"),
+    ],
+  };
 }

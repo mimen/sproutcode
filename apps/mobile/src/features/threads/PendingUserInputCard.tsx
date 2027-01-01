@@ -47,6 +47,7 @@ import {
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 import { ForkFormAction, ForkFormExtras, forkFormQuestions } from "./ForkFormCard"; // fork: inbox
 import { useQuestionImages } from "./forkQuestionImages"; // fork: inbox
+import { forkLargeText } from "./forkQuestionPlaces"; // fork: inbox-updates
 import { deriveQuestionTextMaxHeight } from "./pendingUserInputLayout";
 
 export interface PendingUserInputCardProps {
@@ -95,6 +96,7 @@ export function QuestionText(props: {
   readonly workspaceRoot: string | null;
   readonly setDirection: TextDirection | undefined;
   readonly preserveSoftBreaks?: boolean;
+  readonly forkLarge?: boolean; // fork: inbox-updates
 }) {
   const styles = useMarkdownPreviewStyles();
   const markdown = useLiveThreadLinkLabels(props.markdown, props.environmentId);
@@ -127,6 +129,7 @@ export function QuestionText(props: {
       renderImage={images.renderImage} // fork: inbox
       markdown={markdown}
       textStyle={styles.nativeTextStyle}
+      {...(props.forkLarge ? { textStyle: forkLargeText(styles.nativeTextStyle) } : {})} // fork: inbox-updates
       writingDirection={markdownProseDirection(markdown)}
       // Android's renderer aligns relative to each paragraph's direction.
       textAlign={

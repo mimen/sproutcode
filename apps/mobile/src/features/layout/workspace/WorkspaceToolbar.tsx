@@ -22,7 +22,7 @@ import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
-import { useForkInboxHistoryButton } from "../../inbox/ForkInboxTab"; // fork: inbox
+import { useForkTodayButton } from "../../inbox/ForkInboxTab"; // fork: inbox
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
 import { useRememberThreadSearch } from "../../home/useThreadSearchHistory";
 import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
@@ -175,7 +175,7 @@ export function WorkspaceToolbar(props: {
         onPress={compose.onPress}
       />
     ) : null;
-  const forkInboxHistory = useForkInboxHistoryButton(selectedTab); // fork: inbox
+  const forkToday = useForkTodayButton(selectedTab); // fork: inbox
   const searchButton = foldedSearch ? (
     <Toolbar.Button
       identifier="workspace-search"
@@ -262,7 +262,7 @@ export function WorkspaceToolbar(props: {
           {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {nativeToolbarCompose ? composeButton : null}
           {headerComposeButton}
-          {forkInboxHistory /* fork: inbox */}
+          {forkToday /* fork: inbox */}
           {NATIVE_LIQUID_GLASS_SUPPORTED ? null : (
             <Toolbar.Button
               accessibilityLabel={searchLabel}

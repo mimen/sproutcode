@@ -1,7 +1,4 @@
-import {
-  isForkInboxBriefing,
-  type ForkInboxStop,
-} from "@t3tools/client-runtime/state/fork-inbox-briefings";
+import type { ForkInboxPage } from "@t3tools/client-runtime/state/fork-inbox-phone-stream";
 import {
   FORK_INBOX_SWIPE_ARRIVE,
   FORK_INBOX_SWIPE_EDGE,
@@ -63,9 +60,9 @@ const InboxSwipeContext = createContext<Swipe | null>(null);
 export function InboxSwipe(props: {
   /** The entry on the page. When it changes, the new one comes in from where it was pulled. */
   readonly id: string;
-  readonly previous: ForkInboxStop | undefined;
-  readonly next: ForkInboxStop | undefined;
-  readonly onOpen: (entry: ForkInboxStop) => void;
+  readonly previous: ForkInboxPage | undefined;
+  readonly next: ForkInboxPage | undefined;
+  readonly onOpen: (entry: ForkInboxPage) => void;
   readonly children: ReactNode;
 }) {
   const { id, previous, next } = props;
@@ -102,8 +99,7 @@ export function InboxSwipe(props: {
   }, [id]);
 
   const warm = useEffectEvent(() => {
-    for (const stop of [next, previous])
-      if (stop && !isForkInboxBriefing(stop)) warmForkInboxItem(stop);
+    for (const page of [next, previous]) if (page?.item) warmForkInboxItem(page.item);
   });
   const open = useEffectEvent((way: ForkInboxSwipeWay) => {
     const entry = way === "next" ? next : previous;
@@ -170,12 +166,20 @@ export function InboxSwipe(props: {
 }
 
 /** What moves under the finger: everything below the bar. On a page with no neighbors, nothing. */
-export function InboxSwipedPage({ children }: { readonly children: ReactNode }) {
+export function InboxSwipedPage({
+  settling,
+  children,
+}: {
+  /** It just came up in place of another, and takes no taps yet. */
+  readonly settling: boolean;
+  readonly children: ReactNode;
+}) {
   const swipe = use(InboxSwipeContext);
   if (!swipe) return children;
   return (
     <Animated.View
       className="flex-1"
+      pointerEvents={settling ? "none" : "auto"}
       style={swipe.style}
       onLayout={({ nativeEvent }) => swipe.width.set(nativeEvent.layout.width)}
     >

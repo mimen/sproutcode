@@ -237,6 +237,17 @@ export const commaDraftErrorMessage = (failure: unknown): string | null =>
     ? failure.message
     : null;
 
+/** The server names an agent's model setup and project by their ids, which tell the user nothing. */
+const MODEL_OFF = /^Provider instance ".+" is disabled for project /;
+
+/** Why the server did not take something, in words for the user. */
+function forkInboxRefusal(failure: unknown, m: M): string {
+  const message = thrownErrorMessage(failure, m);
+  if (message !== null && MODEL_OFF.test(message))
+    return m(msg("This agent's model is turned off for its project. Turn it on, then try again."));
+  return message ?? m(msg("Failed to send the answer."));
+}
+
 const SENT: ForkInboxOutcome = { type: "sent" };
 const refused = (error: string): ForkInboxOutcome => ({ type: "refused", error });
 
@@ -259,8 +270,7 @@ async function runForkInboxJob(
   sendBy?: number,
 ): Promise<ForkInboxOutcome> {
   const m = client.messages;
-  const explain = (failure: unknown) =>
-    thrownErrorMessage(failure, m) ?? m(msg("Failed to send the answer."));
+  const explain = (failure: unknown) => forkInboxRefusal(failure, m);
   switch (job.type) {
     case "answer": {
       const { environmentId, type: _type, dismisses: _dismisses, ...input } = job;
@@ -470,12 +480,7 @@ export function createForkInboxActions(
 
   /** Why a command did not go through, or null when it did. */
   const failure = (result: AtomCommandResult<unknown, unknown>) =>
-    failureOf(
-      forkInboxOutcomeOf(
-        result,
-        (cause) => thrownErrorMessage(cause, m) ?? m(msg("Failed to send the answer.")),
-      ),
-    );
+    failureOf(forkInboxOutcomeOf(result, (cause) => forkInboxRefusal(cause, m)));
   const failureOf = (outcome: ForkInboxOutcome) => (outcome.type === "sent" ? null : outcome.error);
   const settled = sessionSet(settledBySession, session);
   /** Updates whose rating the server has, so taking back a later change of it is not enough. */
@@ -539,7 +544,7 @@ export function createForkInboxActions(
             client.onSent?.(job, subject.closes);
           }
         } catch (cause) {
-          outcome = refused(thrownErrorMessage(cause, m) ?? m(msg("Failed to send the answer.")));
+          outcome = refused(forkInboxRefusal(cause, m));
         }
         await options.settled?.(outcome);
         return outcome;
