@@ -1,3 +1,4 @@
+import IconArrowDownLeft from "@tabler/icons-react-native/IconArrowDownLeft";
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
 import IconCalendar from "@tabler/icons-react-native/IconCalendar";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
@@ -17,10 +18,11 @@ import IconTerminal2 from "@tabler/icons-react-native/IconTerminal2";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import IconWalk from "@tabler/icons-react-native/IconWalk";
 
-/** Fork: Android's icons for the SF Symbols only the Inbox and Tasks use. */
+/** Fork: Android's icons for the SF Symbols only the Inbox, Tasks and agents' messages use. */
 export const FORK_INBOX_SYMBOLS = {
   "questionmark.circle": IconHelpCircle,
   "apple.terminal": IconTerminal2,
+  "arrow.down.left": IconArrowDownLeft,
   "arrow.triangle.turn.up.right.diamond": IconDirectionSign,
   "bolt.fill": IconBoltFilled,
   calendar: IconCalendar,

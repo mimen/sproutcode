@@ -51,6 +51,7 @@ import { InboxPastReportsScreen } from "./features/inbox/InboxReportScreen"; // 
 import { InboxRouteScreen } from "./features/inbox/ForkInboxTab"; // fork: inbox
 import { InboxUpdatesScreen } from "./features/inbox/InboxUpdatesScreen"; // fork: inbox
 import { TodayScreen } from "./features/inbox/TodayScreen"; // fork: today
+import { ForkAgentConversation } from "./features/threads/ForkAgentConversation"; // fork: agent-messages
 import { IssueRouteScreen } from "./features/issues/IssueRouteScreen";
 import {
   RenderErrorBoundary,
@@ -845,6 +846,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
     // fork: tasks. Reached from Chats, the command palette or a link.
     ForkTasks: createNativeStackScreen({ ...forkTaskScreens.list, options: pageRoute() }),
     ForkTask: createNativeStackScreen({ ...forkTaskScreens.task, options: pageRoute() }),
+    // fork: agent-messages
+    ForkAgentConversation: createNativeStackScreen({
+      screen: ForkAgentConversation,
+      options: pageRoute(),
+    }),
     IssueLabels: createNativeStackScreen({
       screen: IssueLabelsScreen,
       options: SEARCH_SHEET_ROUTE,

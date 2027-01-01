@@ -13,6 +13,7 @@ import { MediaVideoPlayer } from "../components/MediaVideoPlayer";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { acquireAudioSession, activateAudioSession, releaseAudioSession } from "./audioSession";
 import { ThreadFeed } from "../features/threads/ThreadFeed";
+import { forkAgentFeedCases } from "../features/threads/testing/forkAgentFeedCases"; // fork: agent-messages
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import type { MarkdownImageRenderer } from "../native/SelectableMarkdownText";
 import type { FilePreviewItem, FilePreviewSource } from "../components/ui/FilePreviewModal.types";
@@ -214,6 +215,7 @@ vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () 
 vi.mock("../features/threads/ForkQuestionCard", () => ({
   ForkQuestionMark: () => null,
   ForkQuestionRow: ({ children }: { children: unknown }) => children,
+  QuestionMarkdown: ({ value }: { value: string }) => value,
 }));
 vi.mock("../features/threads/forkQuestionPlaces", () => ({
   useForkQuestionPlaces: () => ({
@@ -362,10 +364,48 @@ vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchNote
 vi.mock("../features/threads/ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
 vi.mock("../features/threads/CommaDraftCard", () => ({})); // fork: inbox
 vi.mock("../features/threads/ForkAccessCard", () => ({})); // fork: access-card
+// fork: agent-messages. The later mock of a module counts.
+vi.mock(
+  "../state/atom-registry",
+  async () => (await import("../features/threads/testing/forkAgentFeedState")).atomRegistryModule,
+);
+vi.mock(
+  "../state/preferences",
+  async () => (await import("../features/threads/testing/forkAgentFeedState")).preferencesModule,
+);
+vi.mock(
+  "../state/threads",
+  async () => (await import("../features/threads/testing/forkAgentFeedState")).threadsModule,
+);
+vi.mock(
+  "../state/forkBots",
+  async () => (await import("../features/threads/testing/forkAgentFeedState")).forkBotsModule,
+);
+vi.mock(
+  "../state/entities",
+  async () => (await import("../features/threads/testing/forkAgentFeedState")).threadEntitiesModule,
+);
+vi.mock("../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("../state/v2-item-support", () => ({ useV2ItemSupport: () => ({ canFork: false }) }));
+vi.mock("../features/threads/useForkFromRun", () => ({
+  useForkFromRun: () => ({ fork: vi.fn() }),
+}));
+vi.mock("../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
+vi.mock("../state/use-thread-detail", async () => {
+  const { forkAgentFeedItems } = await import("../features/threads/testing/forkAgentFeedCases");
+  return { useTimelineVisibleTurnItems: (ref: unknown) => (ref ? forkAgentFeedItems : []) };
+});
 vi.mock("../features/threads/LinkRequestCard", () => ({ LinkRequestCard: () => null }));
 vi.mock("../features/threads/worktree-setup-card", () => ({}));
 vi.mock("../features/threads/CopyTextButton", () => ({ CopyTextButton: () => null }));
 vi.mock("../features/threads/thread-work-log", () => ({ THREAD_DISCLOSURE_TRANSITION_MS: 100 }));
+// fork: agent-messages
+vi.mock("../features/threads/thread-work-log", () => ({
+  THREAD_DISCLOSURE_TRANSITION_MS: 100,
+  ThreadDisclosureChevron: () => null,
+  ThreadWorkGroupToggle: () => null,
+  ThreadWorkLog: () => null,
+}));
 vi.mock("../features/threads/thread-subagent-group", () => ({ ThreadSubagentGroup: () => null }));
 vi.mock("../features/threads/CollapsibleUserMessageBody", () => ({
   CollapsibleUserMessageBody: (props: { children: ReactNode }) => props.children,
@@ -692,3 +732,5 @@ describe("ThreadFeed previews", () => {
     }
   });
 });
+
+forkAgentFeedCases(ThreadFeed, audio.navigate); // fork: agent-messages

@@ -85,7 +85,8 @@ import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
-import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts
+import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts, agent-messages
+import { type ForkAgentFeed, useForkAgentFeed, useForkAgentRows } from "./useForkAgentFeed"; // fork: agent-messages
 import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
 import { expandForkFeedJump, useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
@@ -492,6 +493,7 @@ export interface ThreadFeedHistoryControls {
 }
 
 export interface ThreadFeedProps {
+  readonly forkAgents?: ForkAgentFeed; // fork: agent-messages
   readonly childThreadInputs?: ThreadFeedDisplay["childThreadInputs"];
   readonly onOpenAgents?: (() => void) | undefined;
   /** The cached messages can be out of date while the thread checks in; they dim until it is current. */
@@ -3586,6 +3588,8 @@ function useThreadFeedPresentation(
     props.queuedMessages,
   );
   const failedRunIds = failedFeedRunIds(props.feed, props.latestRun, feedCache);
+  const arranged = useForkAgentRows(presentation, props, expandedWorkGroups); // fork: agent-messages
+  if (arranged !== presentation) return { presentation: arranged, failedRunIds }; // fork: agent-messages
   return { presentation, failedRunIds };
 }
 
@@ -3692,7 +3696,7 @@ function PerfContentMark(props: { readonly probe: PerfProbe; readonly thread: st
 }
 
 export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
-  const props = useForkFeedJump(given); // fork: inbox
+  const props = useForkFeedJump(useForkAgentFeed(given)); // fork: inbox, agent-messages
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
@@ -5442,7 +5446,7 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
-  const renderFeedEntry = renderForkFeedRow(forkPassages, renderBaseFeedEntry); // fork: inbox, comma-drafts
+  const renderFeedEntry = renderForkFeedRow(forkPassages, renderBaseFeedEntry); // fork: inbox, comma-drafts, agent-messages
 
   const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
     <DisclosureRow

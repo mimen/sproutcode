@@ -4,6 +4,8 @@ export interface ForkPreferences {
   readonly forkDismissedBots?: readonly string[];
   /** fork: scratch-machine. Where the last scratch thread was started. */
   readonly forkScratchEnvironmentId?: string;
+  /** fork: agent-messages. Threads open without what agents send each other. */
+  readonly forkJustMe?: boolean;
 }
 
 const uniqueKeys = (keys: readonly unknown[]) => [
@@ -12,12 +14,13 @@ const uniqueKeys = (keys: readonly unknown[]) => [
 
 /** The fork's settings out of a saved file, without any that hold something else. */
 export function forkPreferences(parsed: ForkPreferences): ForkPreferences {
-  const { forkKeptBots, forkDismissedBots, forkScratchEnvironmentId } = parsed;
+  const { forkKeptBots, forkDismissedBots, forkScratchEnvironmentId, forkJustMe } = parsed;
   return {
     ...(Array.isArray(forkKeptBots) ? { forkKeptBots: uniqueKeys(forkKeptBots) } : {}),
     ...(Array.isArray(forkDismissedBots)
       ? { forkDismissedBots: uniqueKeys(forkDismissedBots) }
       : {}),
     ...(typeof forkScratchEnvironmentId === "string" ? { forkScratchEnvironmentId } : {}),
+    ...(typeof forkJustMe === "boolean" ? { forkJustMe } : {}),
   };
 }
