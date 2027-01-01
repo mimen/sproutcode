@@ -37,7 +37,6 @@ export function CommaConversation(props: ConversationProps) {
   const { messages, loading, failed, hasOlder } = history;
   const latest = messages.find(({ isFromMe }) => !isFromMe) ?? messages[0];
   if (!history.allowed || (!latest && !loading && !failed && !hasOlder)) return null;
-  const retry = messages.length > 0 ? history.loadOlder : history.refresh;
   return (
     <View className="-mb-4 mx-2.5 rounded-t-[20px] bg-foreground/5 pb-4">
       <Pressable
@@ -88,7 +87,7 @@ export function CommaConversation(props: ConversationProps) {
             accessibilityRole="button"
             className="min-h-[44px] justify-center active:opacity-60"
             disabled={loading}
-            onPress={retry}
+            onPress={history.refresh}
           >
             <Text className="font-t3-medium text-sm text-foreground">{gt`Try again`}</Text>
           </Pressable>
