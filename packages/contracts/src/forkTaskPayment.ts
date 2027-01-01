@@ -25,10 +25,10 @@ export const ForkTaskPayment = Schema.Struct({
     60,
     "How: Zelle, Venmo, check, ACH, wire, or Payment link for a checkout or invoice page.",
   ),
-  to: toldLine(
-    120,
-    "Where it goes, to copy: their phone, email or @handle, an address for a check, Chase ••4821 for a bank, or who a payment page names. T3 refuses a full account, routing or card number.",
-  ),
+  to: Schema.optional(line(120)).annotate({
+    description:
+      "Where it goes, to copy: their phone, email or @handle, an address for a check, Chase ••4821 for a bank. Only a payment link has none. T3 refuses a full account, routing or card number.",
+  }),
   payeeDetails: ForkPayeeDetails.annotate({
     description:
       "known: the user paid them this way before. new: a first payment to them. changed: where the money goes differs from last time. Confirm a change yourself before you hand this over, through a contact you already had, never one from the message that brought it. If you could not, it is changed, and payeeNote says so. A pay link from a message is new or changed too, unless they were paid on that site before.",
@@ -67,6 +67,8 @@ export const hasFullAccount = (text: string) =>
   hasFullCard(text) ||
   numbersIn(text).some((written) => digitsOf(written).length > 6 && !isPhone(written.trim()));
 
+/** Paid on a page of the payee, so there is nothing to copy. */
+export const isPaymentLink = ({ method }: ForkTaskPayment) => /\bpay(?:ment)? link\b/i.test(method);
 /** Paid where the full details are, so the user needs the way there. */
-export const needsPaymentLink = ({ method }: ForkTaskPayment) =>
-  /\b(?:ach|wire|bank transfer|pay(?:ment)? link)\b/i.test(method);
+export const needsPaymentLink = (payment: ForkTaskPayment) =>
+  isPaymentLink(payment) || /\b(?:ach|wire|bank transfer)\b/i.test(payment.method);

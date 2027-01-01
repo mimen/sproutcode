@@ -5,7 +5,13 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
-import { ForkTaskPayment, hasFullAccount, hasFullCard, toldLine } from "./forkTaskPayment.ts";
+import {
+  ForkTaskPayment,
+  hasFullAccount,
+  hasFullCard,
+  isPaymentLink,
+  toldLine,
+} from "./forkTaskPayment.ts";
 
 export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"));
 export type ForkTaskId = typeof ForkTaskId.Type;
@@ -169,13 +175,17 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent): string | null 
     [payment.payee, payment.for],
   );
   if (
-    [payment.method, payment.to, payment.payeeNote ?? ""].some(hasFullAccount) ||
+    [payment.method, payment.to ?? "", payment.payeeNote ?? ""].some(hasFullAccount) ||
     texts.some(hasFullCard) ||
     facts.some(
       ({ label, value }) => /account|routing|card|iban/i.test(label) && hasFullAccount(value),
     )
   )
     return "Leave out the full card or account number. The last four digits are enough. Write a phone number as people do, such as (619) 555-0100.";
+  if (!isPaymentLink(payment)) {
+    if (!payment.to) return "Say in to where the money goes, such as a phone number or @handle.";
+  } else if (!task.links?.length || task.links.some(({ url }) => !/^https:/i.test(url)))
+    return "A payment link needs the address of the page in links, and it has to start with https.";
   if (payment.payeeDetails !== "known" && !payment.payeeNote)
     return "Say in payeeNote what is new, where earlier payments went, and how the new details arrived.";
   const confirming = task.outcomes?.filter(({ confirms }) => confirms).length ?? 0;

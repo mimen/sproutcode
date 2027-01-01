@@ -510,12 +510,25 @@ it.effect("a bank transfer or a payment page is ready only with the way there", 
         },
         ready,
       });
-    for (const method of ["ACH", "Wire", "Payment link"]) {
+    for (const method of ["ACH", "Wire"]) {
       const refused = yield* pay(method, "Chase ••4821", true).pipe(Effect.flip);
       assert.include(refused.message, "where the full details are", method);
       assert.equal((yield* pay(method, "Chase ••4821", false)).task.state, "preparing");
       assert.equal((yield* pay(method, "Chase ••4821", true, { links })).task.state, "ready");
     }
+    const { to: _to, ...page } = { ...invoice.payment!, method: "Payment link" };
+    const byLink = (url?: string) =>
+      pay("Payment link", "", false, {
+        payment: page,
+        ...(url ? { links: [{ label: "Invoice 88", url }] } : {}),
+      });
+    assert.include((yield* byLink().pipe(Effect.flip)).message, "needs the address");
+    const open = yield* byLink("http://pay.example/88").pipe(Effect.flip);
+    assert.include(open.message, "https");
+    yield* byLink("https://pay.example/88");
+    const { to: _none, ...nowhere } = invoice.payment!;
+    const refused = yield* pay("Zelle", "", true, { payment: nowhere }).pipe(Effect.flip);
+    assert.include(refused.message, "where the money goes");
     yield* pay("Check", "Mara Lind, 1200 Linden Street, Springfield 92101", true);
   }).pipe(Effect.provide(layer));
 });
