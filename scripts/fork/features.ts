@@ -395,7 +395,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "tasks",
-    does: "Bots the user allowed hand over the part only a person can do, and hear what came of it.",
+    does: "Bots hand over the part only a person can do, and hear what came of it.",
     labels: ["tasks"],
     jobs: ["ForkTasks"],
     tests: [

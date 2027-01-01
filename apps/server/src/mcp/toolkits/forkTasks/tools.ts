@@ -32,7 +32,7 @@ export const ForkTaskToolkit = Toolkit.make(
   Tool.make("t3_user_task_give", {
     ...common,
     description:
-      "Hand the user the one part of your work that only a person can do, on their Tasks page. Only for bots the user allowed. First do everything else. Being stuck, a failed tool or a missing login is never a reason. If a yes, an answer, a code or a sign-in is enough, use t3_ask_user or request_secret instead. One job per task. To change one, pass its taskId and version with every field again. ready:false while you still prepare it. The result arrives as a message.",
+      "Hand the user the one part of your work that only a person can do, on their Tasks page. Only for bots. First do everything else. Being stuck, a failed tool or a missing login is never a reason. If a yes, an answer, a code or a sign-in is enough, use t3_ask_user or request_secret instead. One job per task. To change one, pass its taskId and version with every field again. ready:false while you still prepare it. The result arrives as a message.",
     parameters: Schema.Struct({
       ...ForkTaskContentFields,
       ready: Schema.optional(Schema.Boolean),

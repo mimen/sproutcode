@@ -70,14 +70,19 @@ export const ForkTaskContentFields = {
   }),
   place: Schema.optional(
     Schema.Struct({ name: line(120), address: Schema.optional(line(300)) }),
-  ).annotate({ description: "Required for errand and hands." }),
+  ).annotate({
+    description:
+      "Where to be. Required for errand and hands. Only the user sees it, so give the full address.",
+  }),
   hours: Schema.optional(line(200)).annotate({
     description: 'When it can be done, such as "Weekdays 8 AM to 4:30 PM Pacific".',
   }),
   deadline: Schema.optional(Schema.Struct({ date: Day, lost: line(300) })).annotate({
     description: "Only a real date set by someone outside, and what is lost after it.",
   }),
-  notBefore: Schema.optional(Day),
+  notBefore: Schema.optional(Day).annotate({
+    description: "The first day it can be done. Without a date, say what it waits for in hours.",
+  }),
   contact: Schema.optional(
     Schema.Struct({
       name: line(120),

@@ -61,7 +61,7 @@ const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolea
   const layer = ForkTasks.layer.pipe(
     Layer.provideMerge(threads),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
-    Layer.provideMerge(ServerSettings.layerTest({ forkTaskBots: [giver.botId] })),
+    Layer.provideMerge(ServerSettings.layerTest({ forkTaskBotsOff: ["social"] })),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provideMerge(NodeServices.layer),
   );
@@ -71,34 +71,37 @@ const list = Effect.fn("test.list")(function* (tasks: ForkTasks.ForkTasks["Servi
   return Option.getOrThrow(yield* Stream.runHead(tasks.snapshots));
 });
 
-it.effect("takes a task only from an allowed bot, with what the user needs, and only once", () => {
-  const { layer } = setup();
-  return Effect.gen(function* () {
-    const tasks = yield* ForkTasks.ForkTasks;
-    const refusal = (from: ForkTasks.ForkTaskGiver, content: ForkTaskContent) =>
-      tasks.give(from, { content, ready: true }).pipe(
-        Effect.flip,
-        Effect.map(({ message }) => message),
+it.effect(
+  "takes a task from any bot not turned off, with what the user needs, and only once",
+  () => {
+    const { layer } = setup();
+    return Effect.gen(function* () {
+      const tasks = yield* ForkTasks.ForkTasks;
+      const refusal = (from: ForkTasks.ForkTaskGiver, content: ForkTaskContent) =>
+        tasks.give(from, { content, ready: true }).pipe(
+          Effect.flip,
+          Effect.map(({ message }) => message),
+        );
+      assert.include(yield* refusal({ ...giver, botId: "social" }, refund), "may not hand");
+      assert.include(yield* refusal({ ...giver, botId: null }, refund), "may not hand");
+      assert.include(
+        yield* refusal(giver, { ...refund, contact: { name: "Dana Whitlock" } }),
+        "how to reach them",
       );
-    assert.include(yield* refusal({ ...giver, botId: "social" }, refund), "may not hand");
-    assert.include(yield* refusal({ ...giver, botId: null }, refund), "may not hand");
-    assert.include(
-      yield* refusal(giver, { ...refund, contact: { name: "Dana Whitlock" } }),
-      "how to reach them",
-    );
-    const { contact: _contact, ...errand } = refund;
-    assert.include(yield* refusal(giver, { ...errand, kind: "errand" }), "place");
-    assert.deepEqual(yield* list(tasks), { open: [], recent: [] });
+      const { contact: _contact, ...errand } = refund;
+      assert.include(yield* refusal(giver, { ...errand, kind: "errand" }), "place");
+      assert.deepEqual(yield* list(tasks), { open: [], recent: [] });
 
-    // Talking in person needs a place, not a number.
-    const inPerson = { ...errand, title: "Talk to Dana", place: { name: "The water office" } };
-    yield* tasks.give(giver, { content: { ...inPerson, person: "Dana" }, ready: true });
-    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
-    assert.include(yield* refusal(giver, refund), task.id);
-    yield* tasks.act({ taskId: task.id, version: 1, action: { type: "drop" } });
-    assert.include(yield* refusal(giver, refund), "dropped");
-  }).pipe(Effect.provide(layer));
-});
+      // Talking in person needs a place, not a number.
+      const inPerson = { ...errand, title: "Talk to Dana", place: { name: "The water office" } };
+      yield* tasks.give(giver, { content: { ...inPerson, person: "Dana" }, ready: true });
+      const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+      assert.include(yield* refusal(giver, refund), task.id);
+      yield* tasks.act({ taskId: task.id, version: 1, action: { type: "drop" } });
+      assert.include(yield* refusal(giver, refund), "dropped");
+    }).pipe(Effect.provide(layer));
+  },
+);
 
 it.effect("tells the bot what the user did, unless they undo it first", () => {
   const { layer, sent } = setup();

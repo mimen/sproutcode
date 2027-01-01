@@ -1,4 +1,4 @@
-// Checks what a bot hands the user: only an allowed bot can, the user finishes it on the Tasks page,
+// Checks what a bot hands the user: any bot not turned off can, the user finishes it on the Tasks page,
 // and the bot's own thread hears of it (proof job tasks). Leaves the pictures a pull request needs.
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
@@ -169,31 +169,32 @@ const goTasks = () =>
 
 try {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open("expense-organizer");
-  await say(`use t3_user_task_give ${JSON.stringify(refund)}`);
-  await until(async () => (await job.words()).includes("may not hand the user tasks"), 20);
-  right("a bot nobody allowed is refused", saved() === 0, saved());
-
   await page.goto(`${origin}/bots/tasks`);
   right("the page says when there are no tasks", await see("No tasks"));
   await shot("tasks-empty");
 
   await page.goto(`${origin}/settings/bots`);
-  await page.getByRole("button", { name: "None", exact: true }).click({ timeout: 10_000 });
-  await page.getByRole("menuitemcheckbox", { name: "Expense Organizer" }).click();
-  await page.waitForTimeout(700);
-  if (!(await page.getByRole("menuitemcheckbox", { name: "Invoice Sender" }).isVisible()))
-    await page.getByRole("button", { name: "Expense Organizer", exact: true }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Invoice Sender" }).click();
+  await page.getByRole("button", { name: "All", exact: true }).first().click({ timeout: 10_000 });
+  await page.getByRole("menuitemcheckbox", { name: "Bot Doctor" }).click();
   await page.waitForTimeout(700);
   await shot("tasks-setting");
   await page.keyboard.press("Escape");
+  await open("bot-doctor");
+  await say(`use t3_user_task_give ${JSON.stringify(refund)}`);
+  await until(async () => (await job.words()).includes("may not hand the user tasks"), 20);
+  right("a bot the user turned off is refused", saved() === 0, saved());
 
   await open("expense-organizer");
-  right("an allowed bot can hand over a task", await give(refund), await job.words());
+  right("any other bot can hand over a task", await give(refund), await job.words());
   await say(`use t3_user_task_give ${JSON.stringify(refund)}`);
   await until(async () => (await job.words()).includes("already have this task"), 20);
   right("but not the same one twice", saved() === 1, saved());
+  const reported = { id: "EO-1", kind: "do", summary: "Call Dana", context: "Ask for it back." };
+  await say(`use t3_bot_status ${JSON.stringify({ items: [reported], status: "Waiting" })}`);
+  right(
+    "a bot can't put a task in its status report instead",
+    await until(async () => (await job.words()).includes("goes on the user's Tasks page"), 20),
+  );
   for (const task of expenses) await give(task);
   await open("invoice-sender");
   for (const task of invoices) await give(task);

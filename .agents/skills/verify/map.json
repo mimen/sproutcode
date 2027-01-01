@@ -36,7 +36,7 @@
       "expect": ["+5"]
     },
     "tasks": {
-      "what": "An allowed bot hands the user a task, the user finishes it, and the bot hears of it",
+      "what": "A bot hands the user a task, the user finishes it, and the bot hears of it",
       "cmd": [
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/tasks.mjs > \"$WORK/said\""
       ],
