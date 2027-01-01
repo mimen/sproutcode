@@ -32,6 +32,31 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
       };
     }),
   ),
+  t3_gmail_draft: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const drafts = yield* CommaDrafts.CommaDrafts;
+      const result = yield* drafts
+        .prepareGmail(input, {
+          threadId: scope.thread?.threadId,
+          subagent: scope.thread?.subagent,
+        })
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+          ),
+        );
+      return {
+        ...result,
+        note: result.card
+          ? input.wakeOnSend === true
+            ? "The Gmail draft is on an editable card in this thread. The user sends it; a run will be queued with the sent email when it goes out."
+            : "The Gmail draft is on an editable card in this thread. You are told when it goes out. Nothing was sent."
+          : "The Gmail draft was saved in Gmail. Open it from this thread's active run to show a card.",
+      };
+    }),
+  ),
   t3_comma_draft: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
