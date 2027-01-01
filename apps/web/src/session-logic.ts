@@ -1,4 +1,3 @@
-import { forkInboxPeers } from "@t3tools/client-runtime/work-log/fork-inbox-links"; // fork: inbox
 import { forkInboxAnswerVisibleOnCard } from "@t3tools/contracts/forkInbox"; // fork: inbox
 import { forkSecretAnswerIn } from "@t3tools/contracts/forkSecretCards"; // fork: secure-cards
 import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
@@ -76,9 +75,7 @@ export type WorkLogToolLifecycleStatus =
   | "stopped";
 
 export interface WorkLogEntry {
-  readonly forkLinkedWork?: boolean; // fork: inbox
   readonly forkAsked?: boolean; // fork: inbox
-  readonly forkReplaced?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2UserInputQuestion; // fork: inbox
   readonly questionAnswer?: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;
@@ -612,9 +609,6 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     const answerId = forkSecretAnswerIn(item);
     if (answerId) foldedAnswerRunIdByMessageId.set(answerId, item.runId);
   }
-  const inboxPeers = forkInboxPeers(
-    foldedAnswerRunIdByMessageId.size ? input.visibleTurnItems : [],
-  ); // fork: inbox
   for (const row of input.visibleTurnItems) {
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item) && !item.deferredWork) continue;
@@ -629,9 +623,8 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     if (
       item.type === "user_message" &&
       forkInboxAnswerVisibleOnCard(foldedAnswerRunIdByMessageId, item.messageId, item.runId) // fork: inbox
-    ) {
+    )
       continue;
-    }
     const createdAt = projectedItemCreatedAt(row);
     const attempt = resolveAttempt(item);
     const attemptMetadata = attempt === undefined ? {} : { attempt };
@@ -788,18 +781,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
       id: item.id,
       kind: "work",
       createdAt,
-      // fork: inbox
       entry:
-        inboxPeers.has(row) &&
-        (row.item.type === "command_execution" || row.item.type === "file_change")
-          ? {
-              ...projectedWorkEntry(row, input.resolve ?? mSource, input.locale),
-              forkLinkedWork: true,
-            }
-          : reusableWorkEntries?.get(row)?.forkLinkedWork
-            ? projectedWorkEntry(row, input.resolve ?? mSource, input.locale)
-            : (reusableWorkEntries?.get(row) ??
-              projectedWorkEntry(row, input.resolve ?? mSource, input.locale)),
+        reusableWorkEntries?.get(row) ??
+        projectedWorkEntry(row, input.resolve ?? mSource, input.locale),
       ...attemptMetadata,
     });
 

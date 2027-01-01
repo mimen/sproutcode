@@ -1,4 +1,4 @@
-import { forkInboxDecisions, forkReplacedId } from "@t3tools/contracts/forkInbox";
+import { forkInboxDecisions } from "@t3tools/contracts/forkInbox";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
@@ -11,12 +11,12 @@ type WorkEntry = Extract<TimelineEntry, { kind: "work" }>;
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
 interface Placed {
-  /** What stands where the request was first asked. */
-  readonly here: readonly WorkEntry[];
-  /** What was asked later, by when. It is part of the turn it was asked in. */
-  readonly later: readonly WorkEntry[];
-  /** What is over, by when that was. */
-  readonly over: readonly WorkEntry[];
+  /** Where its agent asked what it asks now. */
+  readonly asked: WorkEntry;
+  /** That is later than where the request first was. */
+  readonly isLater: boolean;
+  /** Where it was over. Null while it is open. */
+  readonly line: WorkEntry | null;
 }
 
 const placedByEntry = new WeakMap<
@@ -59,47 +59,23 @@ const lineAt = (entry: WorkEntry, createdAt: string): WorkEntry => {
   return { ...rest, createdAt, entry: { ...entry.entry, createdAt, runId: null } };
 };
 
-const latest = (a: string, b: string | null | undefined) => (b && b > a ? b : a);
-
 function place(entry: WorkEntry, item: QuestionItem, pressedAt: string | undefined): Placed | null {
   const endedAt = overAt(item, pressedAt);
-  // One that was withdrawn or dismissed lists its versions itself.
-  const listsItself = item.status !== "waiting" && !item.questionAnswer;
-  const decisions = forkInboxDecisions(item).slice(listsItself ? -1 : 0);
-  if (!endedAt && decisions.length < 2) return null;
-  const here: WorkEntry[] = [];
-  const later: WorkEntry[] = [];
-  const over: WorkEntry[] = [];
-  for (const [index, { question, at }] of decisions.entries()) {
-    const next = decisions[index + 1];
-    if (next) {
-      const id = forkReplacedId(entry.id, question);
-      const createdAt = latest(entry.createdAt, next.at);
-      over.push({
-        id,
-        kind: "work",
-        createdAt,
-        entry: {
-          id,
-          createdAt,
-          runId: null,
-          tone: "info",
-          label: question.question,
-          forkReplaced: question,
-        },
-      });
-      continue;
-    }
-    const isLater = index > 0 && at !== undefined && at > entry.createdAt;
-    const asked = isLater ? { ...entry, createdAt: at } : entry;
-    (isLater ? later : here).push(
-      endedAt
-        ? { ...asked, id: entry.id + ASKED, entry: { ...entry.entry, forkAsked: true } }
-        : asked,
-    );
-    if (endedAt) over.push(lineAt(entry, latest(asked.createdAt, endedAt)));
-  }
-  return { here, later, over };
+  const decisions = forkInboxDecisions(item);
+  const askedAt = decisions.length > 1 ? decisions.at(-1)!.at : undefined;
+  const isLater = askedAt !== undefined && askedAt > entry.createdAt;
+  if (!endedAt && !isLater) return null;
+  const asked = isLater ? { ...entry, createdAt: askedAt } : entry;
+  if (!endedAt) return { asked, isLater, line: null };
+  return {
+    asked: {
+      ...asked,
+      id: `${entry.id}:asked`,
+      entry: { ...entry.entry, forkAsked: true },
+    },
+    isLater,
+    line: lineAt(entry, endedAt > asked.createdAt ? endedAt : asked.createdAt),
+  };
 }
 
 /** A bot's reported item, which only this device draws until it is answered. */
@@ -149,14 +125,6 @@ function joinTurn(entry: WorkEntry, before: TimelineEntry | undefined): WorkEntr
   return joined;
 }
 
-const ASKED = ":asked";
-
-/** What replaced a decision was asked at the same moment, and comes under it. */
-const isAfter = (line: WorkEntry, entry: TimelineEntry) =>
-  line.createdAt > entry.createdAt ||
-  (line.createdAt === entry.createdAt &&
-    !(line.entry.forkReplaced && line.id.startsWith(`${entry.id.replace(ASKED, "")}:v`)));
-
 const NOTHING_READ: readonly ForkReadItem[] = [];
 const placedChats = new WeakMap<
   readonly TimelineEntry[],
@@ -169,7 +137,7 @@ const placedChats = new WeakMap<
 
 /**
  * The chat in the order things happened: a question that is over is a line at the moment it was over,
- * and an open one is where its agent asked it. The same array when nothing moves, and the same one
+ * and an open one is where its agent last asked it. The same array when nothing moves, and the same one
  * again for the same input, since every row is made anew for another.
  *
  * `pressed` has a line for each request the user dealt with on this device: its id, a tab, and when.
@@ -206,9 +174,9 @@ function placeAll(
     const placed = placeOf(entry, pressedAt);
     if (placed) {
       next ??= entries.slice(0, index);
-      next.push(...placed.here);
-      later.push(...placed.later);
-      over.push(...placed.over);
+      if (placed.isLater) later.push(placed.asked);
+      else next.push(placed.asked);
+      if (placed.line) over.push(placed.line);
     } else next?.push(entry);
   }
   for (const read of reported)
@@ -227,7 +195,7 @@ function placeAll(
   over.sort(byTime);
   const chat: TimelineEntry[] = [];
   for (const entry of next.toReversed()) {
-    while (over.length > 0 && isAfter(over.at(-1)!, entry)) chat.push(over.pop()!);
+    while (over.length > 0 && over.at(-1)!.createdAt >= entry.createdAt) chat.push(over.pop()!);
     chat.push(entry);
   }
   return [...over, ...chat.reverse()];

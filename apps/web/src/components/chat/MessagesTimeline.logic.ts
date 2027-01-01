@@ -1,4 +1,4 @@
-import { isForkInboxEntry, isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import { isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
 import { selectOpenQuestionReplyIds } from "@t3tools/client-runtime/turn-fold-replies"; // fork: inbox
 import * as DateTime from "effect/DateTime";
 import { type M, mSource, msg, plural, part } from "gt-react";
@@ -1556,7 +1556,6 @@ function deriveTurnFolds(input: {
       if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity) {
         continue;
       }
-      if (entry.kind === "work" && entry.entry.forkLinkedWork) continue; // fork: inbox
       if (entry.kind === "work" && isForkQuestionEntry(entry.entry)) continue; // fork: inbox
       if (
         entry.id === visibleCompactionId ||
@@ -1871,7 +1870,7 @@ function workShownAsFinalAnswerOnly(
   return (
     (item?.type === "approval_request" &&
       pendingApprovalRequestIds?.has(item.requestId) === true) ||
-    isForkInboxEntry(work) || // fork: inbox
+    isForkQuestionEntry(work) || // fork: inbox
     work.questionAnswer !== undefined ||
     timelineEntryIsCompaction(entry) ||
     timelineEntryStartsResponse(entry) ||
@@ -1989,7 +1988,6 @@ function timelineRowEntries(
     shown = entries.filter(
       (entry) =>
         entry.kind !== "work" ||
-        entry.entry.forkLinkedWork || // fork: inbox
         !workEntryHiddenByToolCallVisibility(entry.entry, visibility) ||
         // Keep deferred-turn anchors so their fold stays reachable even when tool calls are hidden.
         entry.entry.projectedItem?.item.deferredWork?.deferredTurn === true,
@@ -2289,7 +2287,7 @@ export function deriveMessagesTimelineRows(
     workEntryHiddenByToolCallVisibility(entry, input.toolCallVisibility);
 
   const isStandaloneNotification = (entry: WorkLogEntry) =>
-    isForkInboxEntry(entry) || // fork: inbox
+    isForkQuestionEntry(entry) || // fork: inbox
     (entry.itemType === "notification" &&
       !(
         input.isWorking &&

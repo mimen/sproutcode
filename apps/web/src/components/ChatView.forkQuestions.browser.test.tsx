@@ -717,11 +717,12 @@ it.each(["is opened", "comes after an answer"] as const)(
   },
 );
 
-it("an answered or replaced question is one line that a press or find opens, and an open one is not in the chat", async () => {
+it("a question that is over is one line with what it last asked, and an open one is not in the chat", async () => {
   await page.viewport(1440, 900);
   const name = "folded-contexts";
-  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue"]);
-  const [fee, venue] = asks.map(({ item }) => item) as [
+  const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue", "Crew"]);
+  const [fee, venue, crew] = asks.map(({ item }) => item) as [
+    (typeof asks)[number]["item"],
     (typeof asks)[number]["item"],
     (typeof asks)[number]["item"],
   ];
@@ -737,10 +738,25 @@ it("an answered or replaced question is one line that a press or find opens, and
       questionTextById: { Fee: "Fee?" },
     },
   };
-  const later = "2030-01-01T00:00:00.000Z";
+  const prior = (ask: typeof fee) => [
+    {
+      ...ask.questions[0]!,
+      id: "prior",
+      question: "Book the barn?",
+      forkContext: "It has no heating.",
+    },
+  ];
+  const withdrawn = {
+    ...crew,
+    status: "cancelled" as const,
+    title: "The crew is complete.",
+    completedAt: crew.updatedAt,
+    questions: [{ ...crew.questions[0]!, forkRevision: 2 }],
+    forkPriorQuestions: prior(crew),
+  };
   const rewritten = {
     ...venue,
-    forkPriorQuestions: [{ ...venue.questions[0]!, forkContext: long("The barn has no heating.") }],
+    forkPriorQuestions: prior(venue),
     questions: [
       {
         ...venue.questions[0]!,
@@ -748,7 +764,7 @@ it("an answered or replaced question is one line that a press or find opens, and
         question: "Book the loft?",
         forkRevision: 2,
         forkContext: long("The loft has heating."),
-        forkAuthor: { driver: "codex", at: later } as never,
+        forkAuthor: { driver: "codex", at: "2030-01-01T00:00:00.000Z" } as never,
       },
     ],
   };
@@ -756,8 +772,8 @@ it("an answered or replaced question is one line that a press or find opens, and
     [
       {
         ...thread,
-        items: [...thread.items.slice(0, 2), answered, rewritten],
-        runtimeRequests: thread.runtimeRequests.slice(1),
+        items: [...thread.items.slice(0, 2), answered, rewritten, withdrawn],
+        runtimeRequests: thread.runtimeRequests.slice(1, 2),
       },
     ],
     { acceptCommands: true },
@@ -770,12 +786,14 @@ it("an answered or replaced question is one line that a press or find opens, and
   expect(line(passage("Fee")).textContent).toBe("FeeFifteen");
   expect(passage("Fee").offsetHeight).toBeLessThan(40);
   expect(passage("Venue")).toBeNull();
-  const replaced = document.querySelector<HTMLElement>("[data-fork-replaced]")!;
-  expect(line(replaced).textContent).toContain("Replaced");
-  expect(replaced.offsetHeight).toBeLessThan(40);
+  expect(line(passage("Crew")).textContent).toBe("Crew?Withdrawn");
+  expect(passage("Crew").offsetHeight).toBeLessThan(40);
   await settled();
-  await userEvent.click(line(replaced));
-  await expect.element(page.getByText("The barn has no heating.")).toBeVisible();
+  await userEvent.click(line(passage("Crew")));
+  await expect.element(page.getByText("The crew is complete.")).toBeVisible();
+  // Nothing says what a request was before.
+  expect(document.body.textContent).not.toContain("Book the barn?");
+  expect(document.body.textContent).not.toContain("It has no heating.");
 
   const container = document.body;
   expect(collectThreadFindRanges(container, "The loft has heating")).toEqual([]);

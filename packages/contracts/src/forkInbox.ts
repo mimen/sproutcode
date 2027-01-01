@@ -258,10 +258,6 @@ const isSameDecision = (a: Asked, b: Asked) =>
   a.options.length === b.options.length &&
   a.options.every(({ label }, at) => label === b.options[at]!.label);
 
-/** The row of a version that another decision replaced. The current one keeps the request's own. */
-export const forkReplacedId = (itemId: string, question: Pick<Asked, "forkRevision">) =>
-  `${itemId}:v${question.forkRevision}`;
-
 export function forkInboxHistory(item: OrchestrationV2TurnItem) {
   if (item.type !== "user_input_request") return undefined;
   const q = item.questions[0];

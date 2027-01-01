@@ -47,7 +47,7 @@ const chat = (request: TimelineEntry) => [
 const ids = (entries: readonly TimelineEntry[]) =>
   entries.map(({ id }) => id.replace("item:fork:inbox:venue:0", "venue"));
 
-it("puts a replaced decision where the next one was asked, and the open one there too", () => {
+it("puts an open decision where its agent last asked it, and nothing where it was before", () => {
   const entries = chat(
     asked([
       version(1, "Book the barn?", 2),
@@ -59,21 +59,12 @@ it("puts a replaced decision where the next one was asked, and the open one ther
     ]),
   );
   const placed = placeForkRequests(entries);
-  expect(ids(placed)).toEqual([
-    "first",
-    "second",
-    "venue:v2",
-    "third",
-    "venue:v3",
-    "venue",
-    "fourth",
-  ]);
-  // The open one is part of the turn it was asked in. What is over is in none.
-  expect(placed[5]).toMatchObject({ createdAt: at(7), entry: { runId: "two" } });
-  expect(placed[4]).toMatchObject({ createdAt: at(7), entry: { runId: null } });
+  expect(ids(placed)).toEqual(["first", "second", "third", "venue", "fourth"]);
+  // It is part of the turn it was asked in.
+  expect(placed[3]).toMatchObject({ createdAt: at(7), entry: { runId: "two" } });
   expect(placeForkRequests(entries)).toBe(placed);
   // Every streamed word places them again, and an unchanged row must stay the same one.
-  expect(placeForkRequests([...entries])[5]).toBe(placed[5]);
+  expect(placeForkRequests([...entries])[3]).toBe(placed[3]);
 });
 
 const ended = (minute: number, more: object = {}) => ({

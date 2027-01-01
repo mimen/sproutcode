@@ -3,7 +3,6 @@ import type { UserInputAttachmentAnswerPayload } from "@t3tools/contracts/provid
 import type { ComponentType } from "react";
 
 import type { WorkLogEntry } from "../../session-logic";
-import { ForkReplacedRow } from "./ForkReplacedRow";
 import { ForkRequestRow } from "./ForkRequestRow";
 import { answerFilesOnly, isForkQuestionEntry } from "./forkQuestionRows";
 import { findRevealRef } from "./markdownFindContext";
@@ -18,7 +17,6 @@ export function forkWorkRow(
     revealRef: ReturnType<typeof findRevealRef>;
   }>,
 ) {
-  if (entry.forkReplaced) return <ForkReplacedRow id={entry.id} question={entry.forkReplaced} />;
   const item = entry.projectedItem?.item;
   if (item?.type !== "user_input_request" || !isForkQuestionEntry(entry)) return null;
   return (

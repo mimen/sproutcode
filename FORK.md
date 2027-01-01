@@ -116,14 +116,14 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/TimelineWorkEntryRow.tsx` | inbox: draw a question where it was asked |
 | `apps/web/src/components/chat/ThreadDetailsCard.tsx` | inbox: draws `forkBelow`, the Requests box, after the inline card |
 | `apps/web/src/components/chat/ThreadDetailsPanel.tsx` | inbox: passes the thread's open requests to the box under its card |
-| `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions, the message before an open one, and linked work visible in folds |
 | `apps/web/src/components/CommandPalette.tsx` | inbox: open Inbox from the palette; today: open Today; tasks: open Tasks |
+| `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions and the message before an open one visible in folds |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open requests to the conversation, the composer and the Requests box, give the composer back for what only a message can carry, run the key for the first request, and let Escape leave a request before it stops the agent; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle` |
 | `apps/server/testkit/story/Runner.ts` | bots: `forkBots` runs `ForkBotRetryReactor` in a story and rebuilds it on a restart; title-drift: `forkTitleModel` answers the title check |
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
-| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers, and replaced decisions on rows of their own, but not an open question, which only the composer shows, and answers in the order they arrived; secure-cards: the answer's message stays behind its card |
+| `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers in the order the answers arrived, but not an open question, which only the composer shows; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts` |
@@ -256,8 +256,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/settings/SidebarRowLayoutRow.tsx` | owner-item, pin-chip: icons for the Collaborators and Pin items |
 | `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx` | audio-seek: check the scrubber as recording duration becomes known |
 | `apps/web/src/components/files/AudioPreview.tsx` | audio-seek: the inline audio chip renders the fork scrubber between its name and its time |
-| `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to answers and linked work across history pages, and to the request that was opened, and leave out open questions, which the composer shows |
-| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put answered and replaced questions in the chat at the moment they were over, and a bot's opened items |
+| `apps/web/src/components/chat/MessagesTimeline.tsx` | bots: an unseen reply on a bot thread opens in view; inbox: jump to the request that was opened, also on an earlier history page, and leave out open questions, which the composer shows |
+| `apps/web/src/components/chat/ThreadTimeline.tsx` | inbox: put questions in the chat at the moment they were over, and a bot's opened items |
 | `apps/mobile/eas.json` | mobile-channel: the `fork` build and submit profiles |
 | `apps/mobile/app.config.ts` | mobile-channel: an `APP_VARIANT=fork` with its own name, bundle id, Apple team and Expo project (identity in `app.config.fork.ts`); issue #4 |
 | `apps/server/src/orchestration-v2/ThreadSearch.ts` | fleet-search: an agent's search reads archived threads, sent-in messages, question-card answers, picker answers and the messages of title-matched threads, tags each hit's author, and ranks the user's words first; inbox: include Inbox decisions in thread search |
@@ -272,7 +272,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/state/server.ts` | comma-drafts: adds the commands of `forkCommaDraftCommand.ts` |
 | `packages/client-runtime/src/work-log/threadFeed.ts` | comma-drafts: `comma_draft` is standalone, with icon, title, preview, and `isCommaDraftActivityGroup`; inbox: link and date replies to visible decision cards; inbox: match decision IDs in collapsed work; inbox: link delayed answers to their original question; secure-cards: the answer's message stays behind its card; access-card: an access card's preview is its own line |
 | `packages/shared/src/turnFoldReplies.ts` | comma-drafts: `comma_draft` counts as an interactive card; inbox: keep the message before an open question |
-| `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: keep linked work visible, and leave out the message of an answer whose question is loaded; secure-cards: the answer's message stays behind its card |
+| `apps/web/src/session-logic.ts` | comma-drafts: `comma_draft` is a standalone, persistent card; inbox: leave out the message of an answer whose question is loaded; secure-cards: the answer's message stays behind its card |
 | `apps/web/src/components/chat/TimelineV2EventRow.tsx` | comma-drafts: draws `ForkCommaDraftRow`; access-card: draws `ForkAccessCard` for secret requests |
 | `apps/mobile/src/features/threads/ThreadFeed.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: draws `ForkQuestionRow`, marks the message a question follows, tracks cards off screen, keeps a jump to a question until it has landed (`forkFeedJump.ts`), and expands the matched decision; access-card: draws `ForkAccessCard` for secret requests |
 | `packages/client-runtime/src/turnFoldReplies.ts` | inbox: export the rule that keeps the message before an open question |

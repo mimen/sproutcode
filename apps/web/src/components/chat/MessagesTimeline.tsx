@@ -7,7 +7,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
-import { ForkInboxJumps, useForkInboxTargets } from "./ForkInboxJump"; // fork: inbox
+import { useForkInboxTargets } from "./useForkInboxTargets"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
 import { useForkChatRows } from "./forkComposerRequests"; // fork: inbox
 import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
@@ -1898,9 +1898,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <ForkInboxJumps value={jumps}>
-              <TimelineRowContent row={item} />
-            </ForkInboxJumps>
+            <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
         </div>
       </div>

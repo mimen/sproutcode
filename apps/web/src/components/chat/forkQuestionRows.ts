@@ -4,7 +4,6 @@ import type { WorkLogEntry } from "../../session-logic";
 
 /** An async question keeps its own row, open or closed. A provider form stays in the composer. */
 export function isForkQuestionEntry(entry: WorkLogEntry) {
-  if (entry.forkReplaced) return true;
   const item = entry.projectedItem?.item;
   return item !== undefined && isForkQuestionItem(item);
 }
@@ -20,7 +19,3 @@ export function answerFilesOnly(
     questionTextById: Object.fromEntries(ids.flatMap(Object.keys).map((id) => [id, ""])),
   };
 }
-
-/** A question, and work linked to it. */
-export const isForkInboxEntry = (entry: WorkLogEntry) =>
-  entry.forkLinkedWork === true || isForkQuestionEntry(entry);
