@@ -33,7 +33,7 @@ function OwnerChip(props: OwnerProps) {
           <span
             role="img"
             aria-label={label}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-foreground/15 bg-background transition-[margin] duration-150 not-first:-ms-1 group-hover/owners:not-first:ms-1 motion-reduce:transition-none"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-foreground/15 bg-background transition-[margin] duration-150 not-first:-ms-2.5 group-hover/owners:not-first:ms-1 motion-reduce:transition-none"
           />
         }
       >
