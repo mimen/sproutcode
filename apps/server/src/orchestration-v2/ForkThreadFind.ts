@@ -1,4 +1,9 @@
-import { forkInboxDecisions, forkInboxHistory, forkReplacedId } from "@t3tools/contracts/forkInbox";
+import {
+  forkInboxDecisions,
+  forkInboxHistory,
+  forkReplacedId,
+  isAnsweredOnCard,
+} from "@t3tools/contracts/forkInbox";
 import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
@@ -20,10 +25,12 @@ const passage = (
   question: OrchestrationV2UserInputQuestion,
   title: string,
   shown: readonly string[],
+  isOpen = false,
 ) => [
   title,
-  ...shown,
+  ...(isOpen ? shown : []),
   question.question === title ? "" : question.question,
+  ...(isOpen ? [] : shown),
   question.header === title ? "" : question.header,
   ...question.options.map(({ label, description }) => label + " · " + description),
 ];
@@ -31,7 +38,10 @@ const passage = (
 const isPassage = (item: OrchestrationV2TurnItem) =>
   item.type === "user_input_request" && (item.status === "waiting" || Boolean(item.questionAnswer));
 
-/** Fork: a decision card as thread find reads it, or undefined for an ordinary question. */
+/**
+ * Fork: a decision as thread find reads it, or undefined for an ordinary question. An open one that
+ * the composer shows is not in the chat, so there is nothing to find.
+ */
 export const forkInboxDocument = Effect.fnUntraced(function* <Document, E, R>(
   { item, payload }: Row,
   document: Document,
@@ -39,16 +49,20 @@ export const forkInboxDocument = Effect.fnUntraced(function* <Document, E, R>(
 ) {
   const inbox = forkInboxHistory(item);
   if (inbox === undefined || item.type !== "user_input_request") return undefined;
-  const context = yield* parse(item, inbox.context);
   const question = item.questions[0]!;
+  const isOpen = item.status === "waiting";
+  if (isOpen && !isAnsweredOnCard(question))
+    return { ...document, segments: [], sourceLength: payload.length };
+  const context = yield* parse(item, inbox.context);
   return {
     ...document,
     segments: isPassage(item)
-      ? passage(question, question.forkFacts?.title ?? inbox.topic ?? inbox.question, [
-          ...context,
-          inbox.answer,
-          inbox.work?.summary ?? "",
-        ])
+      ? passage(
+          question,
+          question.forkFacts?.title ?? inbox.topic ?? inbox.question,
+          [...context, inbox.answer, inbox.work?.summary ?? ""],
+          isOpen,
+        )
       : [
           inbox.question,
           inbox.answer,

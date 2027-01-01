@@ -6,6 +6,8 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } fro
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
+import ChatMarkdown from "../ChatMarkdown";
+import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { InboxNews } from "../inbox/InboxTalk";
 import { Button } from "../ui/button";
@@ -13,8 +15,8 @@ import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
 import { useForkInputColor } from "./forkInputColor";
-import { skipsChat } from "./forkRequestPlace";
 import { ForkPriorDrafts } from "./ForkPriorDrafts";
+import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestActions } from "./ForkRequestRow";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
 import { sendsChoice } from "./useForkThreadAnswers";
@@ -22,7 +24,7 @@ import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
 
-/** The request the composer has open, on top of it: its question, its options and the way around. */
+/** The request the composer has open, on top of it: all there is to it, and the way around. */
 export function ForkAnswerPanel({ questions }: { questions: Questions }) {
   const { current, request, isBlocked } = questions;
   const undo = <ForkAnswerUndo />;
@@ -39,6 +41,7 @@ export function ForkAnswerPanel({ questions }: { questions: Questions }) {
               key={request.questions[0]!.id}
               questions={questions}
               request={request}
+              about={<About questions={questions} request={request} />}
             />
           ) : (
             current && <Elsewhere item={current} />
@@ -67,22 +70,30 @@ function Header({ questions }: { questions: Questions }) {
   const category = current?.entry.category ?? "decision";
   const topic = current?.topic || question?.header || kinds(category).one;
   const answered = items.find((item) => item.news && item.key !== current?.key);
+  const heading = (
+    <>
+      <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
+      <span dir="auto" className="truncate">
+        {topic}
+      </span>
+    </>
+  );
   return (
     <div data-fork-answer-line className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
-      <button
-        type="button"
-        aria-label={gt`Show ${{ topic }} in the chat`}
-        onClick={() => current && questions.onOpen(current)}
-        className={cn(
-          "flex min-w-0 shrink items-center gap-1.5 rounded font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          color,
+      <h3 className={cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color)}>
+        {current?.itemId ? (
+          <button
+            type="button"
+            aria-label={gt`Show ${{ topic }} in the chat`}
+            onClick={() => questions.onOpen(current)}
+            className="flex min-w-0 items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            {heading}
+          </button>
+        ) : (
+          heading
         )}
-      >
-        <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
-        <span dir="auto" className="truncate">
-          {topic}
-        </span>
-      </button>
+      </h3>
       {isShelved && (
         <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
           {question?.question ?? current?.entry.title}
@@ -100,7 +111,7 @@ function Header({ questions }: { questions: Questions }) {
             <InboxNews news={answered.news} />
           </Button>
         )}
-        {request && question && !isShelved && questions.canOperate && skipsChat(question) && (
+        {request && current?.onComposer && !isShelved && questions.canOperate && (
           <ForkRequestActions questions={questions} request={request} />
         )}
         {items.length > 1 && (
@@ -184,11 +195,33 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
+/** What was said about the question, what it is about, and the pull request it would ship. */
+function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.threadRef!;
+  const item = questions.answers.itemOf(request);
+  const context = request.questions[0]!.forkContext;
+  return (
+    <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
+      <ForkRequestExchange questions={questions} request={request} item={item} />
+      {context && (
+        <ChatMarkdown
+          text={context}
+          cwd={questions.cwd}
+          threadRef={threadRef}
+          lineBreaks
+          className="text-sm text-foreground/85 tabular-nums"
+        />
+      )}
+      <ForkPullRequestCard threadRef={threadRef} item={item} />
+    </div>
+  );
+}
+
 /** The question, its options and what of it goes out. The Inbox page draws the same one. */
 export function ForkAnswerQuestion({
   questions,
   request,
-  readingContext = false,
+  about,
   ...props
 }: {
   questions: Pick<
@@ -200,8 +233,8 @@ export function ForkAnswerQuestion({
     readonly onNext?: () => void;
   };
   request: PendingUserInput;
-  /** The page around it shows the context, however short. */
-  readingContext?: boolean;
+  /** What goes under the question. The Inbox page has it around the box. */
+  about?: ReactNode;
   /** Whether the box shows words that would go out, where that is not all the draft holds. */
   hasWords?: boolean;
 }) {
@@ -226,7 +259,7 @@ export function ForkAnswerQuestion({
     >
       <ComposerPendingUserInputPanel
         forkBare
-        forkReadingContext={readingContext}
+        forkAbout={about}
         pendingUserInputs={[{ ...request, dismissible: false }]}
         cwd={questions.cwd}
         threadRef={threadRef}

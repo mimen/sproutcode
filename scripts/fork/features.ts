@@ -138,7 +138,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-conversation",
-    does: "A question stays in the conversation where it was asked, and never folds away.",
+    does: "An answered question is a line in the conversation where it was asked, and never folds away.",
     labels: ["inbox"],
     paths: /threadFeed|turnFoldReplies|MessagesTimeline\.logic|session-logic|threadHistoryPaging/,
     tests: [
@@ -151,7 +151,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
   },
   {
     id: "inbox-web",
-    does: "A request is read in the conversation and answered on the composer, on the web and desktop.",
+    does: "A question is read and answered on a card above the composer, which opens by itself, on the web and desktop.",
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [

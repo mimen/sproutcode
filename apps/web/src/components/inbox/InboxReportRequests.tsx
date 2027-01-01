@@ -12,7 +12,7 @@ import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import type { useInboxBots } from "../../state/forkInbox";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
 import { ForkCardChromeContext } from "../chat/ForkDecisionPrompt";
-import { isAnsweredOnCard } from "../chat/forkRequestPlace";
+import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import { QuestionBody } from "../chat/ForkQuestionBody";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
