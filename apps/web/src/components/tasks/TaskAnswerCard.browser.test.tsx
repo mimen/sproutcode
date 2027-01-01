@@ -198,7 +198,6 @@ it("asks what the picked outcome brings, one after the other, and sends it all a
   await settled();
   await userEvent.keyboard("{Enter}");
   await expect.element(line(/^Miles a year 12000$/)).toBeVisible();
-  await userEvent.keyboard("{Alt>}2{/Alt}");
   await settled();
   await userEvent.keyboard("{Alt>}2{/Alt}");
   await expect.element(option(/^No, I stopped/)).toHaveAttribute("aria-pressed", "true");
@@ -249,7 +248,6 @@ it("skips an empty question, and leaves it out of what goes to the bot", async (
   await userEvent.click(next);
   await expect.element(line(/^Miles a year Skipped$/)).toBeVisible();
   await settled();
-  // Bare numbers pick, as the box was never in use for this one.
   await userEvent.click(option(/^Yes/));
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() =>
