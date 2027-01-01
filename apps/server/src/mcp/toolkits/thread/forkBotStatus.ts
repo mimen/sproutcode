@@ -40,12 +40,13 @@ const refuseNewDo = Effect.fn("ForkBotStatus.refuseNewDo")(function* (
 
 export const ForkBotStatusTool = Tool.make("t3_bot_status", {
   description: [
-    "End every bot run with this, on your own bot thread.",
+    "Bots: end every run with this, on your own bot thread.",
     "`items`: omit to keep the open ones (preferred on narrow wakes). Otherwise pass everything open for the user, or `[]` with `clearItems: true`. Each has your `id`, a `summary` (<=120 chars) and a `title` naming the act. Add only true facts: ISO `due` with `afterDue` (what happens then; closes unanswered), `waiting` {who,by?} if another person is blocked, `quick` for a glance and a tap.",
     "A `decide` is in the user's Inbox at once, like a t3_ask_user question, so never raise one both ways. Include question, Markdown context (up to 2000 characters) and 2 to 4 options with label and description. Refresh facts under the same id and drop stale items.",
     "Work only the user can do is never a new item here. Hand it over with t3_user_task_give. A `do` already open stays until you gave it there. Omit credentials and private links.",
     "If access blocks you, ask only for the minimum unlock: t3_ask_user with signInInstanceId, or request_secret for any other sign-in or secret.",
     "`updates`: one line of news the user does not already expect, without PR numbers or ids. Most runs send none. Send one when someone answered or confirmed, something from outside they were waiting on happened, their calendar or money changed in a way they did not set up, or approved work failed or came out different. Never approved work that went as planned, upkeep, progress, anything pending, or anything they must act on: that is a request.",
+    "A review is an update on work you merged that the user has not seen, when their instructions let you merge without asking. Any thread sends it, and one that is no bot passes only `updates`. One review covers all that shipped together. Its `body`, in plain words: what was wrong, what is different for them now, how it was tested and what was not, when it is live and whether to restart anything, how to undo it. `url` is the change, `media` its screenshots, before then after. Never one for what they saw and approved, unless it went wrong or differs from that.",
     "First read `updateRatings` from t3_list_requests. Never send a kind the user rated `less`, whichever bot sent it. Ratings never permit an action.",
     "`reports`: only a recurring page the user signed up for, which they read in full in their Inbox. Publish it with html_render first. Routine status is never a report.",
     "`status`: one line, under 80 characters, on where your area stands, shown on your sidebar row.",
@@ -64,7 +65,9 @@ export const ForkBotStatusTool = Tool.make("t3_bot_status", {
       description:
         "Only the bot assigned Today. Replace the day in its IANA timeZone (YYYY-MM-DD, schedule HH:mm). Stable line ids. Link each insight to real Inbox items by owning threadId and key (report item id, request id or draft turn item id), or to a bot threadId. Omit to keep, null to withdraw.",
     }),
-    status: Schema.String.check(Schema.isMaxLength(2000)),
+    status: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))).annotate({
+      description: "Every bot passes it",
+    }),
   }),
   success: Schema.Struct({
     ...OrchestrationV2DispatchCommandResult.fields,
@@ -90,7 +93,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
     readonly updates?: typeof ForkBotUpdateInputs.Type | undefined;
     readonly today?: ForkTodayInput | null | undefined;
     readonly reports?: typeof ForkBriefingInputs.Type | undefined;
-    readonly status: string;
+    readonly status?: string | undefined;
   }) =>
     Effect.gen(function* () {
       const { threads, scope, projection } = yield* readThread();
@@ -105,6 +108,13 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "This thread has no bot. Only a bot thread reports its status.",
+        });
+      }
+      const { status } = input;
+      if (status === undefined) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Pass status: one line on where your area stands.",
         });
       }
       if (input.items === undefined && input.clearItems === true) {
@@ -137,7 +147,7 @@ export const forkBotStatusHandler = McpToolAccess.actsAsCaller(
           session: scope.thread.providerSessionId,
           // The report reads asks, owed and due from the items.
           asks: 0,
-          status: input.status,
+          status,
           due: false,
           ...(updates.length ? { updates } : {}),
           ...(today !== undefined ? { today } : {}),

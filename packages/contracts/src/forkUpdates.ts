@@ -47,8 +47,9 @@ export type ForkUpdateDetailInput = typeof ForkUpdateDetailInput.Type;
 export const ForkBotUpdateInput = Schema.Struct({
   text: text(160),
   url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
-  body: Schema.optional(text(1200)).annotate({
-    description: "Only if your own instructions ask for one, or to answer the user about it",
+  body: Schema.optional(text(2400)).annotate({
+    description:
+      "Only for a review, if your own instructions ask for one, or to answer the user about it",
   }),
   kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
     description: 'Kinds of news the user could want less of, main one first, such as "Refunds"',
@@ -58,6 +59,13 @@ export const ForkBotUpdateInput = Schema.Struct({
   /** The open `decide` id or requestId it belongs beside. */
   request: Schema.optional(text(256)),
   detail: Schema.optional(ForkUpdateDetailInput),
+  /** Shown in this order, as one set. */
+  media: Schema.optional(
+    Schema.Array(Schema.Struct({ path: text(4096), alt: text(300) })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(6),
+    ),
+  ),
 });
 export type ForkBotUpdateInput = typeof ForkBotUpdateInput.Type;
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));

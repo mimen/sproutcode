@@ -42,7 +42,7 @@ interface Prepared {
   readonly notes: readonly string[];
 }
 
-const bare = ({ body: _body, detail: _detail, ...sent }: ForkBotUpdateInput) => sent;
+const bare = ({ body: _body, detail: _detail, media: _media, ...sent }: ForkBotUpdateInput) => sent;
 
 export class ForkUpdateContents extends Context.Reference<{
   readonly prepare: (
