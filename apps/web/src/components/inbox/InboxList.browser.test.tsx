@@ -171,6 +171,7 @@ it("keeps a bot's updates under its name when grouped by bot", async () => {
   const list = (grouping: "bot" | "kind") => (
     <div className="flex h-120 w-86 flex-col">
       <InboxList
+        mixed
         inbox={{
           open,
           bots: [],
@@ -234,6 +235,7 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxList
+          mixed
           inbox={{
             open: [openEntry],
             bots: [],
@@ -299,6 +301,7 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxFoot
+          news={false}
           inbox={{
             open: [],
             bots: [],
@@ -360,6 +363,7 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxFoot
+          news={false}
           inbox={{
             open: [],
             bots: [],

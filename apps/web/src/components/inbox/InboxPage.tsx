@@ -12,6 +12,14 @@ import {
   toggleForkInboxFilter,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
 import {
+  forkInboxAt,
+  type ForkInboxPlace,
+  forkInboxPlaceCount,
+  forkInboxPlaceLabels,
+  isForkInboxEmpty,
+  isInForkInboxPlace,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
+import {
   type ForkInboxBriefingEntry,
   forkInboxBriefingHistory,
   forkInboxBriefingId,
@@ -41,7 +49,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ServerOffIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -172,10 +180,19 @@ function RetryMachine({ environmentId }: { environmentId: EnvironmentId }) {
   );
 }
 
-/** Fork: one list of everything agents need the user for. */
-export function InboxPage({ initial }: { initial?: string | undefined }) {
+/** Fork: one list of everything agents need the user for, or of what belongs in one place of it. */
+export function InboxPage(props: { initial?: string | undefined; place: ForkInboxPlace }) {
+  // Above the key, so an answer can still be taken back from another place.
+  useInboxUndoKeys();
+  useInboxPageKeys();
+  return <InboxAt key={props.place} {...props} />;
+}
+
+function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   const gt = useGT();
   const inbox = useForkInbox();
+  const here = forkInboxAt(inbox, place);
+  const placeName = forkInboxPlaceLabels(useMessages())[place];
   const bots = useInboxBots();
   const places = useInboxPlaces();
   const actions = useInboxActions();
@@ -197,15 +214,13 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
   const returned = useAtomValue(inboxSession.stateAtom, (state) => state.returned);
   const [seenReturn, setSeenReturn] = useState(returned);
   const [quietReturns, setQuietReturns] = useState(false);
-  useInboxUndoKeys();
-  useInboxPageKeys();
 
   const all = forkInboxAllEntries(inbox);
   const allUpdates = [...inbox.updates, ...inbox.deprioritized.updates];
   const allBriefings = [...inbox.briefings, ...inbox.deprioritized.briefings];
-  const count = inbox.open.length;
+  const count = here.open.length;
   const words = search.trim();
-  const shown = filterForkInbox(inbox, places, filters);
+  const shown = filterForkInbox(here, places, filters);
   const visible = filterInbox(shown.open, bots, words);
   const held = forkInboxHeld(useAtomValue(inboxSession.stateAtom));
   const placed = placeForkInbox(
@@ -564,9 +579,11 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
       <>
         <CheckIcon aria-hidden className="size-6 text-success-foreground" />
         <h2 className="text-xl font-medium tracking-tight">
-          {inbox.briefings.length > 0 || inbox.updates.length > 0 || inbox.bots.length > 0
-            ? gt`No requests left`
-            : gt`Inbox cleared`}
+          {place !== "inbox"
+            ? gt`Nothing in ${{ place: placeName }}`
+            : inbox.briefings.length > 0 || inbox.updates.length > 0 || inbox.bots.length > 0
+              ? gt`No requests left`
+              : gt`Inbox cleared`}
         </h2>
       </>
     );
@@ -596,8 +613,9 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             <InboxListTop
               alone={narrow}
               history={view === "history"}
-              {...{ bots, places, filters, grouping, sort, search }}
-              open={inbox.open}
+              {...{ bots, places, filters, grouping, sort, search, place }}
+              total={forkInboxPlaceCount(inbox, place).total}
+              open={here.open}
               onToggle={(filter) => setFilters(toggleForkInboxFilter(filters, filter))}
               onClear={() => {
                 setFilters([]);
@@ -628,11 +646,15 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
                   onSelect={setPast}
                   onReport={(briefing) => showPastReports(briefing, "history")}
                   onContextMenu={entryMenu.openThreadMenu}
-                  keep={(rows) => filterForkInboxRows(rows, places, filters)}
+                  keep={(rows) =>
+                    filterForkInboxRows(rows, places, filters).filter((row) =>
+                      isInForkInboxPlace(row, place),
+                    )
+                  }
                   {...{ bots, search, nowMs: inbox.nowMs }}
                 />
               </>
-            ) : narrow && all.length === 0 && allUpdates.length === 0 ? (
+            ) : narrow && isForkInboxEmpty(here) ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6">
                 {state}
               </div>
@@ -640,6 +662,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
               <InboxList
                 inbox={shown}
                 {...{ bots, places, filters, sort, grouping, settled }}
+                mixed={place === "inbox"}
                 search={words}
                 selected={selectedLine}
                 onSelect={(chosenEntry) => show(chosenEntry)}
@@ -656,6 +679,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
             )}
             {notice}
             <InboxFoot
+              news={place === "updates"}
               inbox={shown}
               bots={bots}
               selected={selectedLine}

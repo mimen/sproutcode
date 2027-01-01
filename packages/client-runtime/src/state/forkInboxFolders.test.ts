@@ -1,0 +1,91 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { expect, it } from "vite-plus/test";
+
+import type { ForkInboxView } from "./forkInboxAtoms.ts";
+import {
+  FORK_INBOX_FOLDERS,
+  forkInboxAt,
+  forkInboxFolders,
+  forkInboxPlace,
+} from "./forkInboxFolders.ts";
+import type { ForkInboxEntry } from "./forkInboxList.ts";
+
+const NOW = Date.parse("2027-01-11T12:00:00");
+const row = (key: string, category: string, facts: Partial<ForkInboxEntry> = {}) =>
+  ({
+    environmentId: EnvironmentId.make("mini"),
+    threadId: ThreadId.make("bot"),
+    botId: "bot",
+    key,
+    type: "question",
+    title: key,
+    category,
+    createdAt: "2027-01-01T12:00:00.000Z",
+    ...facts,
+  }) as ForkInboxEntry;
+const nothing = { open: [], bots: [], snoozed: [], waiting: [], updates: [], briefings: [] };
+const inbox = {
+  ...nothing,
+  open: [
+    row("pick", "decision"),
+    row("when", "date"),
+    row("made-up", "kind-of-a-later-server"),
+    row("pay", "money", { due: "2027-01-11" }),
+    row("password", "security"),
+    row("login", "access", { type: "secret" }),
+    row("text", "message", { type: "draft", via: "imessage", due: "2027-01-11" }),
+    // Its bot asks something first, so the server calls it a question.
+    row("held-mail", "decision", { type: "draft", sendsBy: "gmail" }),
+    row("blast", "message", { sendsBy: "mass" }),
+    row("whatsapp", "message", { sendsBy: "whatsapp" }),
+    row("pr", "code"),
+    row("flyer", "review"),
+  ],
+  snoozed: [row("later", "money")],
+  updates: [{ id: "u" }],
+  deprioritized: { ...nothing, open: [row("quiet-pr", "code")] },
+  nowMs: NOW,
+} as unknown as ForkInboxView;
+const keys = (place: string) => forkInboxAt(inbox, forkInboxPlace(place)).open.map((e) => e.key);
+
+it("files every open item in one part, except a message whose app is not known", () => {
+  const parts = FORK_INBOX_FOLDERS.flatMap((folder) => [...folder.parts] as string[]);
+  expect(Object.fromEntries(parts.map((part) => [part, keys(part)]))).toEqual({
+    decisions: ["pick", "when", "made-up"],
+    money: ["pay"],
+    access: ["password", "login"],
+    updates: [],
+    imessage: ["text"],
+    gmail: ["held-mail"],
+    slack: [],
+    instagram: [],
+    mass: ["blast"],
+    "pull-requests": ["pr"],
+    content: ["flyer"],
+  });
+  expect(keys("drafts")).toEqual(["text", "held-mail", "blast", "whatsapp"]);
+  expect(keys("reviews")).toEqual(["pr", "flyer"]);
+  expect(keys("inbox")).toHaveLength(12);
+  expect(keys("a-later-place")).toHaveLength(12);
+});
+
+it("narrows what is put off and deprioritized too, and keeps updates to their own place", () => {
+  expect(forkInboxAt(inbox, "money").snoozed).toHaveLength(1);
+  expect(forkInboxAt(inbox, "drafts").snoozed).toHaveLength(0);
+  expect(forkInboxAt(inbox, "pull-requests").deprioritized.open).toHaveLength(1);
+  expect(forkInboxAt(inbox, "money").updates).toHaveLength(0);
+  expect(forkInboxAt(inbox, "updates").updates).toHaveLength(1);
+});
+
+it("counts what is due today, and lists an empty part only while it is open", () => {
+  const shown = (open: Parameters<typeof forkInboxFolders>[1]) =>
+    forkInboxFolders(inbox, open).map(
+      ({ id, today, parts }) => `${id} ${today}: ${parts.map((part) => part.id).join(" ")}`,
+    );
+  expect(shown(null)).toEqual([
+    "inbox 2: decisions money access updates",
+    "drafts 1: imessage gmail mass",
+    "reviews 0: pull-requests content",
+  ]);
+  expect(shown("slack")[1]).toBe("drafts 1: imessage gmail slack mass");
+});

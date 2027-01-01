@@ -32,7 +32,9 @@ export function forkInboxKindLabels(m: M) {
     code: { one: m(msg("PR review")), many: m(msg("PR reviews")) },
     command: { one: m(msg("Command")), many: m(msg("Commands")) },
     access: { one: m(msg("Credential")), many: m(msg("Credentials")) },
-    review: { one: m(msg("Design review")), many: m(msg("Design reviews")) },
+    review: { one: m(msg("Content review")), many: m(msg("Content reviews")) },
+    money: { one: m(msg("Money")), many: m(msg("Money")) },
+    security: { one: m(msg("Account access")), many: m(msg("Account access")) },
     task: { one: m(msg("Task for you")), many: m(msg("Tasks for you")) },
   };
   // A kind this version does not know is still a question.

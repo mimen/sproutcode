@@ -253,6 +253,7 @@
     "./state/fork-task-plan-text": "./src/state/forkTaskPlanText.ts",
     "./state/fork-inbox-briefings": "./src/state/forkInboxBriefings.ts",
     "./state/fork-inbox-filter": "./src/state/forkInboxFilter.ts",
+    "./state/fork-inbox-folders": "./src/state/forkInboxFolders.ts",
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
     "./state/fork-answering": "./src/state/forkAnswering.ts",
     "./state/fork-request-places": "./src/state/forkRequestPlaces.ts",
