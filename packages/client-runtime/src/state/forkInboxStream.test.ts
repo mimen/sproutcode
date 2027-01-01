@@ -2,7 +2,11 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { mSource } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
-import { arrangeForkInbox, createForkInboxPlaces } from "./forkInboxFilter.ts";
+import {
+  arrangeForkInbox,
+  createForkInboxPlaces,
+  type ForkInboxGroupBy,
+} from "./forkInboxFilter.ts";
 import {
   type ForkInboxEntry,
   forkInboxLines,
@@ -52,14 +56,19 @@ const names = (lines: readonly ForkInboxStreamLine<ForkInboxEntry>[]) =>
 const stream = (
   open: readonly ForkInboxEntry[],
   updates: readonly ForkInboxUpdateEntry[],
-  group: "priority" | "kind" = "priority",
+  group: ForkInboxGroupBy = "priority",
 ) =>
   forkInboxStream(
-    forkInboxLines(groupForkInbox(open, "priority", NOW), {
-      nowMs: NOW,
-      unfolded: new Set(),
-      fold: true,
-    }),
+    forkInboxLines(
+      group === "none"
+        ? [{ key: "none", entries: open, bare: true }]
+        : groupForkInbox(open, "priority", NOW),
+      {
+        nowMs: NOW,
+        unfolded: new Set(),
+        fold: true,
+      },
+    ),
     placeForkInbox({ open, updates }, NOW),
     { group },
   );
@@ -80,7 +89,15 @@ it("reads as one list: due today, good to know, then the rest, with news under i
   // Nothing is due today, only what is due today, and an order that is not by date.
   expect(names(stream(open.slice(1), updates.slice(0, 1)))[0]).toBe("# good-to-know 1");
   expect(names(stream(open.slice(0, 1), updates)).at(-1)).toBe("rig is up");
-  expect(names(stream(open, updates, "kind"))[0]).toBe("# good-to-know 1");
+  for (const group of ["kind", "project"] as const)
+    expect(names(stream(open, updates, group))[0]).toBe("# good-to-know 1");
+  // Without groups nothing has a heading, and the order is the same.
+  expect(names(stream(open, updates, "none"))).toEqual([
+    "rig is up",
+    "deposit",
+    "  sold out",
+    "printer",
+  ]);
 });
 
 it("puts each bot's updates under its own heading, every one of them once", () => {
