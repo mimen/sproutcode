@@ -1,6 +1,15 @@
 // fork: comma-drafts. What a draft card knows and can do, with nothing about how it looks.
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useAtomValue } from "@effect/atom-react";
+import {
+  emailAddressListsEqual,
+  emailDraftLinkInfo,
+  emailDraftSendTarget,
+  formatEmailAddressList,
+  isEditableEmailDraft,
+  shouldSkipCommaConversation,
+  validateEmailDraftRecipients,
+} from "@t3tools/client-runtime/state/fork-bots";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
 import {
   isAtomCommandInterrupted,
@@ -69,14 +78,31 @@ export function useCommaDraft(props: CommaDraftProps) {
     recipientAddress: item.recipientAddress,
     platform: item.platform,
     subject: item.subject,
+    to: item.to,
+    cc: item.cc,
   };
+  const editableEmail = isEditableEmailDraft(item);
   const edit = commaDraftEdit(edits, source);
   const { text } = edit;
   const subject = edit.subject ?? item.subject ?? "";
+  const toText = edit.toText ?? formatEmailAddressList(item.to);
+  const ccText = edit.ccText ?? formatEmailAddressList(item.cc);
+  const recipientValidation = editableEmail ? validateEmailDraftRecipients(toText, ccText) : null;
+  const linkInfo = emailDraftLinkInfo(item);
+  const skipConversation = shouldSkipCommaConversation(item);
   /** What the agent wrote, which a save has replaced in Comma. */
   const original = originals.get(commaDraftKey(source)) ?? item.text;
   const disabled = busy || !canAct || props.held === true;
-  const canSend = !disabled && props.lead !== "off" && text.trim().length > 0;
+  const recipientsChanged =
+    editableEmail &&
+    recipientValidation !== null &&
+    (!emailAddressListsEqual(recipientValidation.to, item.to) ||
+      !emailAddressListsEqual(recipientValidation.cc, item.cc));
+  const canSend =
+    !disabled &&
+    props.lead !== "off" &&
+    text.trim().length > 0 &&
+    (!editableEmail || recipientValidation?.ok === true);
 
   const run = async (action: ForkCommaDraftAction) => {
     if (inFlight.current) return;
@@ -101,9 +127,26 @@ export function useCommaDraft(props: CommaDraftProps) {
       if (action.type === "save" && result.value.outcome === "saved" && result.value.savedVersion) {
         const { edits, originals } = useCommaDraftEdits.getState();
         const previous = commaDraftEdit(edits, source);
-        const next = { ...source, text: action.text, version: result.value.savedVersion };
-        if (previous.subject !== undefined && !edits.has(commaDraftKey(next)))
-          editCommaDraft(next, { subject: previous.subject });
+        const next = {
+          ...source,
+          text: action.text,
+          ...(action.subject !== undefined ? { subject: action.subject } : {}),
+          ...(action.to !== undefined ? { to: action.to } : {}),
+          ...(action.cc !== undefined ? { cc: action.cc } : {}),
+          version: result.value.savedVersion,
+        };
+        if (
+          (previous.subject !== undefined ||
+            previous.toText !== undefined ||
+            previous.ccText !== undefined) &&
+          !edits.has(commaDraftKey(next))
+        ) {
+          editCommaDraft(next, {
+            ...(previous.subject !== undefined ? { subject: previous.subject } : {}),
+            ...(previous.toText !== undefined ? { toText: previous.toText } : {}),
+            ...(previous.ccText !== undefined ? { ccText: previous.ccText } : {}),
+          });
+        }
         keepCommaDraftOriginal(next, originals.get(commaDraftKey(source)) ?? item.text);
       }
       if (action.type === "snooze" && result.value.outcome === "snoozed") {
@@ -121,21 +164,49 @@ export function useCommaDraft(props: CommaDraftProps) {
 
   const send = () => {
     if (!canSend) return;
-    const action = {
+    const action: ForkCommaDraftAction = {
       type: "send" as const,
       text,
       seenMovedAt: item.moved?.at ?? null,
       ...(item.subject !== undefined && subject !== item.subject ? { subject } : {}),
+      ...(editableEmail && recipientValidation?.ok
+        ? { to: [...recipientValidation.to], cc: [...recipientValidation.cc] }
+        : {}),
     };
     if (onSend) onSend(action);
     else void run(action);
+  };
+
+  const buildSaveAction = (): ForkCommaDraftAction | null => {
+    if (text.trim().length === 0) return null;
+    if (editableEmail) {
+      if (!recipientValidation?.ok) return null;
+      const changed = text !== item.text || subject !== (item.subject ?? "") || recipientsChanged;
+      if (!changed) return null;
+      return {
+        type: "save",
+        text,
+        ...(item.subject !== undefined ? { subject } : {}),
+        to: [...recipientValidation.to],
+        cc: [...recipientValidation.cc],
+      };
+    }
+    return text !== item.text ? { type: "save", text } : null;
   };
 
   return {
     text,
     /** Null for a message that has no subject line. */
     subject: item.subject === undefined ? null : subject,
-    edited: text !== original || subject !== (item.subject ?? ""),
+    editableEmail,
+    toText,
+    ccText,
+    recipientValidation,
+    sendTarget:
+      editableEmail && recipientValidation ? emailDraftSendTarget(recipientValidation.to) : null,
+    linkInfo,
+    skipConversation,
+    edited: text !== original || subject !== (item.subject ?? "") || recipientsChanged,
     failed: item.draftDelivery?.state === "failed",
     snoozedUntil: snoozedDraftUntil(item, Date.parse(now)),
     now,
@@ -145,12 +216,15 @@ export function useCommaDraft(props: CommaDraftProps) {
     canSend,
     setText: (next: string) => editCommaDraft(source, { text: next }),
     setSubject: (next: string) => editCommaDraft(source, { subject: next }),
-    /** For the message field. Moving within the card, or to nothing worth keeping, saves nothing. */
+    setToText: (next: string) => editCommaDraft(source, { toText: next }),
+    setCcText: (next: string) => editCommaDraft(source, { ccText: next }),
+    /** For editable fields. Moving within the card, or to nothing worth keeping, saves nothing. */
     onBlur: (event: FocusEvent<HTMLElement>) => {
       // On an Inbox page, Send/Dismiss/Snooze can follow immediately; blur-saving bumps draftUpdatedAt first.
       if (onSend) return;
       if (event.currentTarget.closest("section")?.contains(event.relatedTarget)) return;
-      if (text !== item.text && text.trim().length > 0) void run({ type: "save", text });
+      const saveAction = buildSaveAction();
+      if (saveAction !== null) void run(saveAction);
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -161,7 +235,12 @@ export function useCommaDraft(props: CommaDraftProps) {
     undo: () => {
       // A page saves nothing on its own, so there the agent's words wait for the send like any edit.
       if (undoCommaDraftEdit(source, original) && !onSend)
-        void run({ type: "save", text: original });
+        void run({
+          type: "save",
+          text: original,
+          ...(item.subject !== undefined ? { subject: item.subject } : {}),
+          ...(editableEmail ? { to: [...(item.to ?? [])], cc: [...(item.cc ?? [])] } : {}),
+        });
     },
     send,
     snooze: (until: string | null) => void run({ type: "snooze", snoozedUntil: until }),

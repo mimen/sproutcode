@@ -13,11 +13,15 @@ export interface CommaDraftSource {
   readonly recipientAddress: string;
   readonly platform: string;
   readonly subject?: string | undefined;
+  readonly to?: readonly string[] | undefined;
+  readonly cc?: readonly string[] | undefined;
 }
 
 export interface CommaDraftEdit {
   readonly text: string;
   readonly subject?: string;
+  readonly toText?: string;
+  readonly ccText?: string;
 }
 
 /** Everything that would make an edit belong to another message: who it goes to, and its version. */
@@ -31,6 +35,8 @@ export const commaDraftKey = (draft: CommaDraftSource) =>
     draft.platform,
     draft.recipientAddress,
     draft.subject,
+    draft.to,
+    draft.cc,
   ]);
 
 /** What the user changed in a draft and has not sent, shared by its thread and the Inbox. */

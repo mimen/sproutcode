@@ -140,7 +140,7 @@ export type ForkInboxJob =
       /** The draft as it was on screen, for the user's words to go back into it. */
       readonly written?: Pick<
         ForkInboxDraftItem,
-        "text" | "subject" | "recipientAddress" | "platform"
+        "text" | "subject" | "to" | "cc" | "recipientAddress" | "platform"
       >;
     })
   | (Target & {
@@ -734,6 +734,8 @@ export function createForkInboxActions(
             recipientAddress: item.recipientAddress,
             platform: item.platform,
             ...(item.subject === undefined ? {} : { subject: item.subject }),
+            ...(item.to === undefined ? {} : { to: item.to }),
+            ...(item.cc === undefined ? {} : { cc: item.cc }),
           },
         }
       : {}),

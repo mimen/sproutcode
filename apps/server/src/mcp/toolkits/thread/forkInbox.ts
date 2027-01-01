@@ -87,6 +87,10 @@ export const draftsToHandle = (
         ...(shown
           ? {
               conversationId: item.conversationId,
+              draftId: item.draftId,
+              ...(item.fromAccount ? { fromAccount: item.fromAccount } : {}),
+              ...(item.to ? { toAddresses: [...item.to] } : {}),
+              ...(item.cc ? { cc: [...item.cc] } : {}),
               ...(item.subject ? { subject: item.subject } : {}),
               text: item.text,
               ...(item.forkContext ? { context: item.forkContext } : {}),
@@ -243,6 +247,10 @@ export const inboxTools = [
             to: Schema.String,
             revision: Schema.Number,
             conversationId: Schema.optional(Schema.String),
+            draftId: Schema.optional(Schema.String),
+            fromAccount: Schema.optional(Schema.String),
+            toAddresses: Schema.optional(Schema.Array(Schema.String)),
+            cc: Schema.optional(Schema.Array(Schema.String)),
             subject: Schema.optional(Schema.String),
             text: Schema.optional(Schema.String),
             context: Schema.optional(Schema.String),

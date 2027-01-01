@@ -16,7 +16,7 @@ import { useForkInputColor } from "../chat/forkInputColor";
 import { Button } from "../ui/button";
 import { InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import { InboxReply } from "./InboxReply";
-import { GroupBefore, GroupNext, type QuestionGroupRows } from "./QuestionGroup";
+import type { QuestionGroupPlace } from "./QuestionGroup";
 import type { useInboxQuestion } from "./useInboxQuestion";
 
 interface QuestionReplyProps {
@@ -88,8 +88,11 @@ export type AnsweredItem = Pick<
 > &
   Pick<ComponentProps<typeof ForkAnswerQuestion>, "under" | "sends" | "onPage"> & {
     /** Set where it is one of several, answered one after the other. */
-    readonly rows?: QuestionGroupRows | undefined;
+    readonly place?: QuestionGroupPlace | undefined;
   };
+
+/** Beside a question of several lines, in the middle of the first. */
+const FIRST_LINE = "flex h-5 shrink-0 items-center";
 
 /** What the box answers: its topic, and under it the question and its options. */
 export function AnswerPanel({
@@ -106,25 +109,44 @@ export function AnswerPanel({
   const gt = useGT();
   const color = useForkInputColor();
   const [isFolded, setFolded] = useState(false);
-  const { shown, step, onReplyBox, picked, onPage = false, rows } = question;
+  const { shown, step, onReplyBox, picked, onPage = false, place } = question;
   const heading = (
     <>
-      {icon}
+      {onPage ? <span className={FIRST_LINE}>{icon}</span> : icon}
       <span dir="auto" className={onPage ? "wrap-anywhere" : "truncate"}>
         {topic}
       </span>
     </>
   );
-  const headingClassName = cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color);
+  const headingClassName = cn(
+    "flex min-w-0 shrink gap-1.5 font-medium",
+    onPage ? "items-start" : "items-center",
+    color,
+  );
   return (
     <div data-inbox-question>
-      {rows && !isFolded && <GroupBefore {...rows} />}
       <div
         className={cn(
           "flex min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
-          onPage ? "min-h-9 py-1.5" : "h-9",
+          onPage ? "min-h-9 items-start py-2" : "h-9",
         )}
       >
+        {place && !isFolded && (
+          <span className={FIRST_LINE}>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost-muted"
+              className="-ms-1.5"
+              aria-label={gt`Previous question`}
+              // Pressed with the pointer, it leaves the caret for the answer that is opened again.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={place.onBack}
+            >
+              <ChevronLeftIcon className="rtl:rotate-180" />
+            </Button>
+          </span>
+        )}
         {pointed ? (
           <button
             type="button"
@@ -148,7 +170,15 @@ export function AnswerPanel({
             </span>
           </span>
         )}
-        <span className="ms-auto flex shrink-0 items-center gap-0.5">
+        <span className={cn("ms-auto flex shrink-0 items-center gap-0.5", onPage && "h-5")}>
+          {place && (
+            <span
+              aria-live="polite"
+              className="pe-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+            >
+              {gt`${{ at: place.at }} of ${{ total: place.of }}`}
+            </span>
+          )}
           {step && (
             <>
               <Button
@@ -217,7 +247,6 @@ export function AnswerPanel({
           }}
         />
       )}
-      {rows && !isFolded && <GroupNext {...rows} />}
     </div>
   );
 }

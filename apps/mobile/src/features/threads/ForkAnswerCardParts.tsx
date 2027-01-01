@@ -1,5 +1,4 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -14,7 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useBarOverlap } from "../../components/ui/useBarInset";
-import { cn } from "../../lib/cn";
 import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
 import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
 
@@ -130,90 +128,6 @@ export const AnswerCardError = ({ children }: { readonly children: string }) => 
   </AppText>
 );
 
-function AnswerCardNext({ names }: { readonly names: readonly string[] }) {
-  const gt = useGT();
-  return (
-    <View className="min-h-9 flex-row items-center gap-3 border-t border-border px-4 py-1.5">
-      <AppText textRole="footnote" className="text-foreground-muted">
-        {gt({ context: "the questions that come after this one" })`Next`}
-      </AppText>
-      <AppText
-        textRole="footnote"
-        numberOfLines={1}
-        className="min-w-0 flex-1 text-foreground-muted"
-      >
-        {names.join(", ")}
-      </AppText>
-    </View>
-  );
-}
-
-/** The questions answered before this one, a line each, which lead back to them. */
-export function AnswerCardBefore(props: {
-  readonly lines: readonly {
-    readonly key: string;
-    readonly label: string | null;
-    readonly answer: string | null;
-  }[];
-  readonly isTyping: boolean;
-  /** Of the card, so that a few lines of large text leave room for the question. */
-  readonly maxHeight: number;
-  readonly onOpen: (key: string) => void;
-}) {
-  const gt = useGT();
-  if (props.lines.length === 0) return null;
-  return (
-    <ScrollView
-      className="border-b border-border"
-      style={{ flexGrow: 0, maxHeight: props.maxHeight * 0.4 }}
-      alwaysBounceVertical={false}
-      keyboardShouldPersistTaps="always"
-    >
-      {props.lines.map(({ key, label, answer }) => {
-        const said = answer ?? gt({ context: "a question left without an answer" })`Skipped`;
-        return (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityLabel={label === null ? said : `${label}: ${said}`}
-            accessibilityHint={gt`Changes this answer`}
-            className={cn(
-              "flex-row items-center gap-2 px-4 active:opacity-60",
-              props.isTyping ? "min-h-9" : "min-h-[44px]",
-            )}
-            onPress={() => props.onOpen(key)}
-          >
-            <SymbolView
-              name={answer === null ? "minus" : "checkmark"}
-              size={12}
-              weight="semibold"
-              tintColorClassName={
-                answer === null ? "accent-foreground-muted" : "accent-adaptive-emerald-600-400"
-              }
-            />
-            {label === null ? null : (
-              <AppText
-                textRole="footnote"
-                numberOfLines={1}
-                className="w-[36%] text-foreground-muted"
-              >
-                {label}
-              </AppText>
-            )}
-            <AppText
-              textRole="footnote"
-              numberOfLines={1}
-              className={cn("min-w-0 flex-1", answer === null && "text-foreground-muted")}
-            >
-              {said}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
 /** One question, what it rests on, its options, and what of it goes out. */
 export function AnswerCardBody(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
@@ -236,8 +150,6 @@ export function AnswerCardBody(props: {
   readonly sends: string | null;
   /** The option the ones after it stand apart from. */
   readonly lastOutcome?: string | undefined;
-  /** The names of the questions that follow this one. */
-  readonly next?: readonly string[];
 }) {
   const { question, isTyping, about } = props;
   const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
@@ -314,7 +226,6 @@ export function AnswerCardBody(props: {
           />
         </View>
         {props.sends ? <AnswerCardNote>{props.sends}</AnswerCardNote> : null}
-        {props.next?.length ? <AnswerCardNext names={props.next} /> : null}
       </View>
       <View className="h-px bg-border" />
     </ScrollView>

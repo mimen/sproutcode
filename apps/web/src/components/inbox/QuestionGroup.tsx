@@ -5,19 +5,16 @@ import {
   readForkGroup,
   startForkGroup,
 } from "@t3tools/client-runtime/state/fork-question-group";
-import { useGT } from "gt-react";
-import { CheckIcon, MinusIcon } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { cn } from "../../lib/utils";
 import { spendInboxClicks } from "./inboxClicks";
 
-type Reading = ReturnType<typeof readForkGroup>;
-
-/** What the card draws of a group around its open question. */
-export interface QuestionGroupRows extends Pick<Reading, "before" | "next"> {
-  readonly onOpen: (key: string) => void;
+/** Where the card is in a group, from its second question on. */
+export interface QuestionGroupPlace {
+  readonly at: number;
+  readonly of: number;
+  readonly onBack: () => void;
 }
 
 const PICKED_OPTION = '[data-inbox-question] [role="group"] button[aria-pressed="true"]';
@@ -60,8 +57,8 @@ export function useQuestionGroup(input: {
   };
   /** Up and down from the edges of the box, which answers and sends nothing. */
   const step = (by: 1 | -1) => {
-    const to = by === -1 ? reading.before.at(-1)?.key : on?.type === "next" ? on.to : undefined;
-    if (to === undefined || isTooLong) return false;
+    const to = by === -1 ? reading.back : on?.type === "next" ? on.to : null;
+    if (to === null || isTooLong) return false;
     open(to);
     return true;
   };
@@ -95,77 +92,9 @@ export function useQuestionGroup(input: {
     focusesBox,
     enter,
     step,
-    rows: { before: reading.before, next: reading.next, onOpen: open } satisfies QuestionGroupRows,
+    place:
+      reading.back === null || reading.count === null
+        ? undefined
+        : ({ ...reading.count, onBack: () => open(reading.back!) } satisfies QuestionGroupPlace),
   };
-}
-
-const ROW = "mx-2 flex min-h-8 items-center gap-1.5 rounded-md px-2 py-1 text-start text-sm";
-const NAME = "w-32 shrink-0 truncate text-muted-foreground max-sm:w-28";
-
-/** What was answered so far, a line each, to go back to. */
-export function GroupBefore({ before, onOpen }: QuestionGroupRows): ReactNode {
-  const gt = useGT();
-  if (before.length === 0) return null;
-  return (
-    <ul
-      aria-label={gt`Your answers so far`}
-      data-group-before
-      className="border-b border-border/60 py-1"
-    >
-      {before.map(({ key, label, answer }) => {
-        const Mark = answer === null ? MinusIcon : CheckIcon;
-        return (
-          <li key={key} className="flex">
-            <button
-              type="button"
-              onClick={() => onOpen(key)}
-              className={cn(
-                ROW,
-                "min-w-0 flex-1 cursor-pointer outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              )}
-            >
-              <Mark
-                aria-hidden
-                className={cn(
-                  "size-3.5 shrink-0",
-                  answer === null ? "text-muted-foreground" : "text-success-foreground",
-                )}
-              />
-              {label !== null && (
-                <span dir="auto" className={NAME}>
-                  {label}
-                </span>
-              )}
-              <span
-                dir="auto"
-                className={cn(
-                  "min-w-0 flex-1 truncate tabular-nums",
-                  answer === null && "text-muted-foreground",
-                )}
-              >
-                {answer ?? gt`Skipped`}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** What is asked after the open question, by name. */
-export function GroupNext({ next }: QuestionGroupRows): ReactNode {
-  const gt = useGT();
-  if (next.length === 0) return null;
-  return (
-    <div data-group-next className="mt-1 border-t border-border/60 py-1">
-      <p className={cn(ROW, "text-muted-foreground")}>
-        <span aria-hidden className="size-3.5 shrink-0" />
-        <span className={NAME}>{gt({ context: "the questions that follow" })`Next`}</span>
-        <span dir="auto" className="min-w-0 flex-1 truncate">
-          {next.join(", ")}
-        </span>
-      </p>
-    </div>
-  );
 }
