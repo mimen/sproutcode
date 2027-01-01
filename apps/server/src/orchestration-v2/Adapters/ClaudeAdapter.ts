@@ -3337,6 +3337,7 @@ export function makeClaudeQueryOptions(input: {
     systemPrompt: {
       type: "preset" as const,
       preset: "claude_code" as const,
+      ...(input.botInstructions ? { snapshot: false } : {}), // fork: bots. Refreshing bot briefs requires live append rendering across resumes.
       append: [
         buildRuntimeInstructions({
           harness: "Claude Code",
