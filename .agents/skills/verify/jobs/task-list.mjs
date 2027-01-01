@@ -8,7 +8,9 @@ import { startApp } from "./drive.mjs";
 const job = await startApp();
 const { page, right, until, open, say, shot, home } = job;
 const origin = new URL(page.url()).origin;
-const database = new NodeSqlite.DatabaseSync(NodePath.join(home, "userdata", "statev2.sqlite"));
+const database = new NodeSqlite.DatabaseSync(NodePath.join(home, "userdata", "statev2.sqlite"), {
+  readOnly: true,
+});
 const all = () => database.prepare("SELECT * FROM fork_tasks").all();
 const row = (title) => all().find(({ content_json }) => JSON.parse(content_json).title === title);
 const task = (title, kind, more) => ({
@@ -55,14 +57,24 @@ try {
     await until(() => all().length > before, 20);
   }
   right("four tasks were handed over", all().length === 4, all().length);
-  // The open task's page will do these two. Until then they are set where they are saved.
-  const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
-  const set = (column, value, title) =>
-    database
-      .prepare(`UPDATE fork_tasks SET ${column} = ? WHERE task_id = ?`)
-      .run(value, row(title).task_id);
-  set("snoozed_until", later, "Renew the market permit");
-  set("waiting_since", new Date().toISOString(), "Ask Priya to hold the shop rent");
+  const openTask = async (title) => {
+    await toTasks();
+    await main.locator('a[href*="task="]').filter({ hasText: title }).first().click();
+    // The card takes no click in its first half second.
+    await page.waitForTimeout(700);
+  };
+  const snooze = async (title) => {
+    await openTask(title);
+    await main.getByRole("button", { name: "Snooze" }).first().click();
+    await page.getByRole("menuitem").first().click();
+    return until(() => row(title).snoozed_until !== null, 10);
+  };
+  await snooze("Renew the market permit");
+  await openTask("Ask Priya to hold the shop rent");
+  await main.getByTestId("composer-editor").click();
+  await page.keyboard.type("Until when?");
+  await main.getByRole("button", { name: "Send reply" }).click();
+  await until(() => row("Ask Priya to hold the shop rent").waiting_since !== null, 10);
   await toTasks();
   const away = main.getByRole("region", { name: "Snoozed" });
   right(
@@ -99,7 +111,7 @@ try {
     row("Get the double charge refunded").state === "ready",
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  set("snoozed_until", later, "Renew the market permit");
+  await snooze("Renew the market permit");
   await toTasks();
   await away.scrollIntoViewIfNeeded();
   await shot("list-snoozed-narrow");
