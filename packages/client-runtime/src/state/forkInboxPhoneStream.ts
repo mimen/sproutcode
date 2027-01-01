@@ -1,3 +1,4 @@
+import type { ForkInboxGroupBy } from "./forkInboxFilter.ts";
 import type { ForkInboxView } from "./forkInboxAtoms.ts";
 import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import {
@@ -65,8 +66,8 @@ const reportRow = (briefing: ForkInboxBriefingEntry): ForkInboxPhoneRow => ({
 /** The open requests under their headings, as the user arranged them. */
 export interface ForkInboxArrangement {
   readonly groups: readonly ForkInboxGroup<ForkInboxEntry>[];
-  /** What is due today leads, and updates come after it. In any other order updates lead. */
-  readonly byDue: boolean;
+  /** What the headings are, which also says where updates go. */
+  readonly group: ForkInboxGroupBy;
   /** One bot's many requests fold. Not where the user narrowed or ordered the list. */
   readonly fold: boolean;
 }
@@ -126,7 +127,7 @@ export function forkInboxPhoneRows(
       ];
   return [
     ...forkInboxUnreachedLine(inbox.reach.unreached),
-    ...forkInboxStream(requests, placed, { byDue: arranged.byDue }),
+    ...forkInboxStream(requests, placed, { group: arranged.group }),
     ...(inbox.more > 0 ? [{ type: "more" as const, id: "more", count: inbox.more }] : []),
     ...end.map((row, index) =>
       index === 0 && row.type === "foot" ? { ...row, first: true as const } : row,
@@ -173,7 +174,7 @@ export function forkInboxPagesAround(
   });
   const orders: readonly (readonly ForkInboxPage[])[] = [
     [
-      ...forkInboxStream(requests, placed, { byDue: arranged.byDue }).flatMap(
+      ...forkInboxStream(requests, placed, { group: arranged.group }).flatMap(
         (line): readonly ForkInboxPage[] =>
           line.type === "entry"
             ? [{ id: line.id, item: line.entry }]

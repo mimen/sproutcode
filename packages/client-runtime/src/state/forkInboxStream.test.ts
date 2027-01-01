@@ -1,6 +1,8 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { mSource } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
+import { arrangeForkInbox, createForkInboxPlaces } from "./forkInboxFilter.ts";
 import {
   type ForkInboxEntry,
   forkInboxLines,
@@ -50,7 +52,7 @@ const names = (lines: readonly ForkInboxStreamLine<ForkInboxEntry>[]) =>
 const stream = (
   open: readonly ForkInboxEntry[],
   updates: readonly ForkInboxUpdateEntry[],
-  byDue = true,
+  group: "priority" | "kind" = "priority",
 ) =>
   forkInboxStream(
     forkInboxLines(groupForkInbox(open, "priority", NOW), {
@@ -59,7 +61,7 @@ const stream = (
       fold: true,
     }),
     placeForkInbox({ open, updates }, NOW),
-    { byDue },
+    { group },
   );
 
 const open = [request("deposit", { due: "2027-01-11" }), request("printer")];
@@ -78,7 +80,89 @@ it("reads as one list: due today, good to know, then the rest, with news under i
   // Nothing is due today, only what is due today, and an order that is not by date.
   expect(names(stream(open.slice(1), updates.slice(0, 1)))[0]).toBe("# good-to-know 1");
   expect(names(stream(open.slice(0, 1), updates)).at(-1)).toBe("rig is up");
-  expect(names(stream(open, updates, false))[0]).toBe("# good-to-know 1");
+  expect(names(stream(open, updates, "kind"))[0]).toBe("# good-to-know 1");
+});
+
+it("puts each bot's updates under its own heading, every one of them once", () => {
+  const bot = (botId: string) => ({ botId, threadId: ThreadId.make(botId) });
+  const shells = [
+    { ...scope, id: ThreadId.make("rooftop"), botId: "tickets", projectId: "shop" },
+    {
+      ...scope,
+      id: ThreadId.make("errand"),
+      botId: null,
+      projectId: "shop",
+      ownerBotThreadId: ThreadId.make("rooftop"),
+    },
+  ] as never;
+  const places = createForkInboxPlaces({
+    shells,
+    bots: new Map(),
+    projects: [],
+    projectGrouping: {
+      sidebarProjectGroupingMode: "repository",
+      sidebarProjectGroupingOverrides: {},
+    },
+    machines: [],
+    m: mSource,
+  });
+  const tickets = { botId: "tickets", threadId: ThreadId.make("rooftop") };
+  const asked = [
+    request("hold", { ...tickets, due: "2027-01-11" }),
+    request("price", { ...tickets, createdAt: "2027-01-11T11:30:00.000Z" }),
+    request("errand", { botId: "thread:errand", threadId: ThreadId.make("errand") }),
+    request("stage plot", { ...bot("stage"), createdAt: "2027-01-11T11:45:00.000Z" }),
+  ];
+  const told = [
+    update("sold out", { ...tickets, request: "hold" }),
+    update("refunds fell", tickets),
+    update("payout", bot("money")),
+    update("fees", { ...bot("money"), at: "2027-01-11T09:00:00.000Z" }),
+    update("old news", { ...bot("money"), at: "2027-01-02T09:00:00.000Z" }),
+  ];
+  const byBot = (
+    requests: readonly ForkInboxEntry[],
+    news: readonly ForkInboxUpdateEntry[],
+    sort: "due" | "newest" = "due",
+  ) =>
+    names(
+      forkInboxStream(
+        forkInboxLines(arrangeForkInbox(requests, { group: "bot", sort, places, nowMs: NOW }), {
+          nowMs: NOW,
+          unfolded: new Set(),
+          fold: false,
+        }),
+        placeForkInbox({ open: requests, updates: news }, NOW),
+        { group: "bot" },
+      ),
+    ).map((name) => name.replace("m5\n", ""));
+  const ticketing = [
+    "# tickets 4",
+    "hold",
+    "  sold out",
+    "price",
+    "refunds fell",
+    "# thread:errand 1",
+    "errand",
+  ];
+  // Nothing is left for Good to know, and what is quiet stays out of sight.
+  expect(byBot(asked, told)).toEqual([
+    ...ticketing,
+    "# stage 1",
+    "stage plot",
+    "# money 2",
+    "payout",
+    "fees",
+  ]);
+  // The newest request leads. A bot that only tells something still comes after those that ask.
+  expect(byBot(asked, told, "newest").filter((name) => name.startsWith("#"))).toEqual([
+    "# stage 1",
+    "# tickets 4",
+    "# thread:errand 1",
+    "# money 2",
+  ]);
+  expect(byBot([], told.slice(2))).toEqual(["# money 2", "payout", "fees"]);
+  expect(byBot(asked.slice(3), [])).toEqual(["# stage 1", "stage plot"]);
 });
 
 it("keeps every line in its place under the pointer, and brings one back that was undone", () => {

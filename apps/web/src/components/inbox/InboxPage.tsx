@@ -225,7 +225,7 @@ export function InboxPage({ initial }: { initial?: string | undefined }) {
         },
       ),
       placed,
-      { byDue: grouping === "priority" },
+      { group: grouping },
     ).filter((line) => line.type === "entry" || line.type === "update"),
     ...shown.briefings
       .filter((briefing) =>

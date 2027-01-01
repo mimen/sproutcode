@@ -18,7 +18,7 @@ import { forkInboxUpdateTalkId, placeForkInbox } from "./forkInboxUpdates.ts";
 
 const arranged = (view: ForkInboxView, by: "priority" | "bot" = "priority") => ({
   groups: groupForkInbox(view.open, by, NOW),
-  byDue: by === "priority",
+  group: by,
   fold: false,
 });
 
@@ -125,11 +125,11 @@ it("turns pages in the order the list reads, and keeps the quiet ones to themsel
   expect(around(ids("sold out"), without, soldOut.place).next).toBe(ids("rig"));
   expect(around(ids("fees"))).toMatchObject({ previous: undefined, next: ids("old") });
   expect(around(ids("old")).next).toBeUndefined();
-  // Under any other heading updates lead, and the pages follow.
-  expect(around(ids("rig"), inbox(), undefined, "bot")).toMatchObject({
-    previous: undefined,
-    next: deposit,
-  });
+  // Grouped by bot its updates follow what it asks, and the pages with them.
   const weekly = around(printer).next!;
+  expect(around(ids("rig"), inbox(), undefined, "bot")).toMatchObject({
+    previous: printer,
+    next: weekly,
+  });
   expect(around(weekly)).toMatchObject({ previous: printer, next: undefined });
 });
