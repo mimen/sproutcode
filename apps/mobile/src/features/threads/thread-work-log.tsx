@@ -1722,14 +1722,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         >
           {/* fork: inbox */}
           {decision ? (
-            <ForkDecisionBody
-              key={row.id}
-              row={row}
-              environmentId={props.environmentId}
-              entries={history?.entries ?? []}
-            >
-              {decision.context ? props.renderReasoning(decision.context) : null}
-            </ForkDecisionBody>
+            <ForkDecisionBody row={row} entries={history?.entries} log={props} />
           ) : history ? (
             <QuestionAnswerHistory environmentId={props.environmentId} entries={history.entries} />
           ) : null}

@@ -106,17 +106,19 @@ export function ForkDecisionLink({ row, environmentId }: Props) {
 
 export function ForkDecisionBody({
   row,
-  environmentId,
-  entries,
-  children,
-}: Props & {
-  entries: ReturnType<typeof getQuestionAnswerHistory>["entries"];
-  children: ReactNode;
+  entries = [],
+  log: { environmentId, renderReasoning },
+}: Pick<Props, "row"> & {
+  entries: ReturnType<typeof getQuestionAnswerHistory>["entries"] | undefined;
+  log: Pick<Props, "environmentId"> & {
+    renderReasoning: (markdown: string) => ReactNode;
+  };
 }) {
   const gt = useGT();
   const { item } = row.projectedItem;
   if (item.type !== "user_input_request") return null;
   const answer = item.questionAnswer?.requestId === item.requestId;
+  const context = item.questions[0]?.forkContext;
   const files = entries
     .filter((entry) => entry.attachments.length)
     .map((entry) => ({ ...entry, question: undefined, text: "" }));
@@ -147,7 +149,7 @@ export function ForkDecisionBody({
       {files.length > 0 ? (
         <QuestionAnswerHistory environmentId={environmentId} entries={files} />
       ) : null}
-      {answer && children ? <View className="ms-8">{children}</View> : null}
+      {answer && context ? <View className="ms-8">{renderReasoning(context)}</View> : null}
     </View>
   );
 }
