@@ -139,6 +139,74 @@ it("moves the underline with the active Inbox filter", async () => {
   expect(underlined(all.element())).toBe(false);
 });
 
+it("keeps a bot's updates under its name when grouped by bot", async () => {
+  const open = [
+    makeEntry("hold", { title: "Hold the rooftop", botId: "tickets" }),
+    makeEntry("plot", { title: "Approve the stage plot", botId: "stage" }),
+  ];
+  const told = (id: string, botId: string, request?: string) => ({
+    environmentId: ENV_ID,
+    threadId: ThreadId.make(request ? `thread:${request}` : `bot:${botId}`),
+    botId,
+    id,
+    text: id,
+    at: "2026-12-22T18:00:00.000Z",
+    ...(request ? { request } : {}),
+  });
+  const updates = [
+    told("The rooftop sold out", "tickets", "hold"),
+    told("Refunds fell", "tickets"),
+    told("The payout arrived", "deposits"),
+  ];
+  const list = (grouping: "bot" | "kind") => (
+    <div className="flex h-120 w-86 flex-col">
+      <InboxList
+        inbox={{
+          open,
+          bots: [],
+          snoozed: [],
+          waiting: [],
+          updates,
+          briefings: [],
+          more: 0,
+          nowMs: NOW_MS,
+          reach: { pending: false, unreached: [] },
+        }}
+        bots={{ of: () => undefined, name: (key: string) => key.split("\n")[1]! } as never}
+        search=""
+        grouping={grouping}
+        sort="due"
+        places={places}
+        filters={[]}
+        selected={null}
+        settled={null}
+        onSelect={() => {}}
+        placed={placeForkInbox({ open, updates }, NOW_MS)}
+        onUpdate={() => {}}
+      />
+    </div>
+  );
+  await using screen = await render(list("bot"));
+  await expect.element(screen.getByText("Refunds fell")).toBeVisible();
+  const text = () => screen.getByTestId("inbox-list").element().textContent;
+  const order = (...words: string[]) => words.map((word) => text().indexOf(word));
+  const at = order(
+    "tickets2",
+    "Hold the rooftop",
+    "The rooftop sold out",
+    "Refunds fell",
+    "stage1",
+    "Approve the stage plot",
+    "deposits1",
+    "The payout arrived",
+  );
+  expect(at).not.toContain(-1);
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
+  expect(text()).not.toContain("Good to know");
+  await screen.rerender(list("kind"));
+  await expect.element(screen.getByText("Good to know")).toBeVisible();
+});
+
 describe("InboxList right-click menu", () => {
   it("shows Snooze presets plus thread actions on open rows and dispatches the chosen action", async () => {
     using _menu = openContextMenuGuard();

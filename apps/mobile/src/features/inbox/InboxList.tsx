@@ -122,7 +122,8 @@ export function InboxList(props: {
   const selected = layout.usesSplitView ? reading?.id : undefined;
   const search = props.search.trim();
   const standing = forkInboxStanding(whole);
-  const { inbox, placed, places, filters, group, arranged } = useArrangedInbox(whole, search);
+  const { inbox, placed, places, filters, arranged } = useArrangedInbox(whole, search);
+  const { group } = arranged;
   const reports = inbox.briefings.filter(
     (briefing) =>
       search === "" ||
@@ -179,12 +180,7 @@ export function InboxList(props: {
       : forkInboxStamp(iso, { nowMs, locale, formatTime, m });
   };
 
-  const listKey = JSON.stringify([
-    filters,
-    arranged.byDue || group,
-    search,
-    arranged.groups.length > 0,
-  ]);
+  const listKey = JSON.stringify([filters, arranged.group, search, arranged.groups.length > 0]);
   const [firstKey] = useState(listKey);
 
   const renderRow = (line: ForkInboxPhoneRow) => {

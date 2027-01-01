@@ -97,10 +97,9 @@ export function useArrangedInbox(whole: ForkInbox, search = "") {
     placed,
     places,
     filters,
-    group,
     arranged: {
       groups: arrangeForkInbox(visible, { group, sort, places, nowMs }),
-      byDue: group === "priority",
+      group,
       fold: words === "" && filters.length === 0 && group !== "bot" && sort === "due",
     },
   };
