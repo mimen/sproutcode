@@ -30,7 +30,6 @@ const group: ForkQuestionGroup = {
   first: {
     key: "how",
     id: "how",
-    label: null,
     card: {
       id: "how",
       header: "",
@@ -79,23 +78,20 @@ it("sends words without a pick at once, and nothing at all never", () => {
   expect(enter({ how: pick("done", "On page two") })).toEqual({ type: "next", to: "done:miles" });
 });
 
-it("names what follows only once something is picked that brings it", () => {
-  const next = (draft: ForkGroupDraft, at = "how") => readForkGroup(group, draft, at).next;
-  expect(next({})).toEqual([]);
-  expect(next({ how: pick("switched") })).toEqual([]);
-  expect(next({ how: pick("done") })).toEqual(["Miles a year", "Renting it out"]);
-  expect(next({ how: pick("done") }, "done:miles")).toEqual(["Renting it out"]);
-  expect(next({ how: pick("done") }, "done:rent")).toEqual([]);
+it("counts from the second question on, and goes back one at a time", () => {
+  const read = (draft: ForkGroupDraft, at: string) => {
+    const { back, count } = readForkGroup(group, draft, at);
+    return [back, count && `${count.at} of ${count.of}`];
+  };
+  // How many follow depends on the first answer, so it has no count.
+  expect(read({ how: pick("done") }, "how")).toEqual([null, null]);
+  expect(read({ how: pick("done") }, "done:miles")).toEqual(["how", "2 of 3"]);
+  expect(read({ how: pick("done") }, "done:rent")).toEqual(["done:miles", "3 of 3"]);
+  expect(read({ how: pick("partly") }, "partly:miles")).toEqual(["how", "2 of 2"]);
 });
 
-it("stacks the answers, says which were skipped, and sends only the others", () => {
+it("sends only what was answered, as picked or typed", () => {
   const draft = { how: pick("done", "On page two"), "done:rent": pick("Yes", "Until\nMay") };
-  const { open, before } = readForkGroup(group, draft, "done:rent");
-  expect(open.id).toBe("rent");
-  expect(before).toEqual([
-    { key: "how", label: null, answer: "done" },
-    { key: "done:miles", label: "Miles a year", answer: null },
-  ]);
   expect(forkGroupAnswers(group, draft)).toEqual({ rent: "Yes\n\nUntil\nMay" });
   // Words answer a question with options as well.
   expect(forkGroupAnswers(group, { ...draft, "done:rent": words("Sometimes") })).toEqual({

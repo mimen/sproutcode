@@ -136,7 +136,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
     onStep: () => {},
     onNext: () => {},
     onReplyBox: true,
-    rows: group.rows,
+    place: group.place,
     isFirst,
     /** What the open question is picked as, as the card calls it. */
     picked: normalizeSelectedOptionValues(card, stored[open.key]?.selectedOptionValues).flatMap(

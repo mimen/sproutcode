@@ -80,7 +80,7 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
     question: card,
     /** The same with the questions each outcome brings. */
     group: {
-      first: { key: QUESTION, id: QUESTION, label: null, card },
+      first: { key: QUESTION, id: QUESTION, card },
       followsOf: (picked) => {
         const { questions = [] } = outcomes.find(({ label }) => label === picked) ?? {};
         return questions.map((asked) =>

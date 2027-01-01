@@ -21,7 +21,9 @@ import Animated, { useSharedValue } from "react-native-reanimated";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
+import { cn } from "../../lib/cn";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { useThreadShell } from "../../state/entities";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -32,7 +34,6 @@ import { adoptTaskWords, forkTaskCard } from "../../state/fork-tasks";
 import { InboxReplyBox } from "../inbox/InboxReplyBox";
 import { ANSWER_CARD_HEAD, answerCardStartsFolded } from "../threads/forkAnswerCardLayout";
 import {
-  AnswerCardBefore,
   AnswerCardBody,
   AnswerCardControl,
   AnswerCardError,
@@ -66,7 +67,7 @@ export function ForkTaskAnswerCard(props: {
   const stored = useAtomValue(userInputDraftsByRequestKeyAtom, (all) => all[requestKey]) ?? NOTHING;
   /** The question that is open, by its key. */
   const [at, setAt] = useState(() => startForkGroup(group, stored));
-  const { open, isFirst, before, next } = readForkGroup(group, stored, at);
+  const { open, isFirst, back, count } = readForkGroup(group, stored, at);
   const question = open.card;
   // The box edits a draft of its own, and the card reads the answer, so the two follow each other.
   const mirror = useStableCallback((key: string) => {
@@ -156,6 +157,7 @@ export function ForkTaskAnswerCard(props: {
   // Folded, the card still says what Send would send.
   const folded = sends ?? (isFirst ? label : undefined);
   const toggle = () => setFolded(!isFolded);
+  const hasBack = back !== null && !isFolded;
   const fold = isFolded ? gt`Show answers` : gt`Hide answers`;
   return (
     <InboxReplyBox
@@ -182,15 +184,18 @@ export function ForkTaskAnswerCard(props: {
       onSend={enter}
       target={
         <Animated.View testID="fork-answer-card" style={style}>
-          {isFolded ? null : (
-            <AnswerCardBefore
-              lines={before}
-              isTyping={isTyping}
-              maxHeight={resting}
-              onOpen={moved}
-            />
-          )}
-          <View className="flex-row items-start pl-4 pr-1" style={{ minHeight: ANSWER_CARD_HEAD }}>
+          <View
+            className={cn("flex-row items-start pr-1", hasBack ? "pl-1" : "pl-4")}
+            style={{ minHeight: ANSWER_CARD_HEAD }}
+          >
+            {hasBack ? (
+              <AnswerCardControl
+                icon="chevron.left"
+                label={gt`Previous question`}
+                width={36}
+                onPress={() => moved(back)}
+              />
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={question.question}
@@ -212,6 +217,17 @@ export function ForkTaskAnswerCard(props: {
                 whole={!isFolded}
               />
             </Pressable>
+            {count ? (
+              <View className="h-[44px] justify-center pl-2">
+                <AppText
+                  accessibilityLiveRegion="polite"
+                  textRole="footnote"
+                  className="tabular-nums text-foreground-muted"
+                >
+                  {gt`${{ at: count.at }} of ${{ total: count.of }}`}
+                </AppText>
+              </View>
+            ) : null}
             <AnswerCardControl
               icon={isFolded ? "chevron.up" : "chevron.down"}
               label={fold}
@@ -246,7 +262,6 @@ export function ForkTaskAnswerCard(props: {
               error={props.error}
               sends={sends}
               lastOutcome={isFirst ? lastOutcome : undefined}
-              next={next}
             />
           )}
         </Animated.View>

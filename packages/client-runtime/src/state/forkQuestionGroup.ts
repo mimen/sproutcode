@@ -16,7 +16,7 @@ type CardQuestion = ThreadPendingUserInput["questions"][number];
 /** A question an option brings, as a bot gives it. */
 export interface ForkFollowUp {
   readonly id: string;
-  /** What it is called once it is answered. An old task has the whole question here. */
+  /** Its name in a few words. An old task has the whole question here. */
   readonly label: string;
   readonly question: string;
   readonly options?:
@@ -28,8 +28,6 @@ export interface ForkGroupQuestion {
   /** Where its answer is kept. Two options can bring the same question and mean another. */
   readonly key: string;
   readonly id: string;
-  /** Null for a first question without a name of its own, whose answer says enough. */
-  readonly label: string | null;
   /** As the card draws it. */
   readonly card: CardQuestion;
 }
@@ -52,7 +50,6 @@ export const forkGroupFollowUp = (
 ): ForkGroupQuestion => ({
   key,
   id,
-  label,
   card: {
     id: key,
     header: label,
@@ -92,20 +89,10 @@ export function readForkGroup(group: ForkQuestionGroup, draft: ForkGroupDraft, a
   return {
     open: asked[index]!,
     isFirst: index === 0,
-    /** The answered ones, a line each, to go back to. */
-    before: asked.slice(0, index).map((question) => ({
-      key: question.key,
-      label: question.label,
-      /** Null for one that was skipped. */
-      answer:
-        (question.key === group.first.key
-          ? (question.card.options.find(
-              (option) => (option.value ?? option.label) === pickedOf(question, draft),
-            )?.label ?? null)
-          : answerOf(question, draft).replace(/\s+/g, " ")) || null,
-    })),
-    /** The names of those that follow. None before something is picked that brings them. */
-    next: asked.slice(index + 1).flatMap(({ label }) => (label === null ? [] : [label])),
+    /** The question to go back to, with its answer still on it. Null on the first. */
+    back: asked[index - 1]?.key ?? null,
+    /** Where it is among them. Not on the first, whose answer decides how many follow. */
+    count: index === 0 ? null : { at: index + 1, of: asked.length },
   };
 }
 

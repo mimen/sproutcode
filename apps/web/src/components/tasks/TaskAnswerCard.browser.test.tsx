@@ -75,8 +75,8 @@ const send = page.getByRole("button", { name: "Send reply" });
 const next = page.getByRole("button", { name: "Next question" });
 /** A press that comes with the one that moved on does nothing. */
 const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
-const line = (name: RegExp) =>
-  page.getByRole("list", { name: "Your answers so far" }).getByRole("button", { name });
+const back = page.getByRole("button", { name: "Previous question" });
+const count = (words: string) => page.getByText(words, { exact: true });
 
 /** The card of a task on a machine that takes what is sent, apart from the app around it. */
 async function openCard(given: ForkTask) {
@@ -183,30 +183,36 @@ it("asks what the picked outcome brings, one after the other, and sends it all a
   await expect.element(page.getByText("Goes to Bill Watcher. The task stays open.")).toBeVisible();
   await expect.element(send).toBeEnabled();
 
-  // A number picks and never moves on. Only then is it said what follows.
+  // A number picks and never moves on.
   await userEvent.keyboard("{Alt>}1{/Alt}");
   await expect.element(option(/^Done, PDF/)).toHaveAttribute("aria-pressed", "true");
-  await expect.element(page.getByText("Miles a year, Renting out")).toBeVisible();
+  await expect.element(back).not.toBeInTheDocument();
   await expect.element(next).toBeEnabled();
   await userEvent.keyboard("{Enter}{Enter}");
   await expect.element(page.getByText("How many miles a year do you drive?").first()).toBeVisible();
-  await expect.element(line(/^Done, PDF attached$/)).toBeVisible();
+  await expect.element(count("2 of 3")).toBeVisible();
+  await expect.element(option(/^Done, PDF/)).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("");
   expect(acts).toEqual([]);
   // The caret is there for the next answer.
   await userEvent.keyboard("12000");
   await settled();
   await userEvent.keyboard("{Enter}");
-  await expect.element(line(/^Miles a year 12000$/)).toBeVisible();
+  await expect.element(count("3 of 3")).toBeVisible();
   await settled();
   await userEvent.keyboard("{Alt>}2{/Alt}");
   await expect.element(option(/^No, I stopped/)).toHaveAttribute("aria-pressed", "true");
 
   // Another first answer brings its own questions. The others stay, should it change back.
-  await userEvent.click(line(/^Done, PDF attached$/));
+  await userEvent.click(back);
+  await expect.element(editor).toHaveTextContent("12000");
+  await settled();
+  await userEvent.click(back);
+  await expect.element(option(/^Done, PDF/)).toHaveAttribute("aria-pressed", "true");
+  await expect.element(editor).toHaveTextContent("See page two");
   await settled();
   await userEvent.click(option(/^It doesn't show/));
-  await expect.element(page.getByText("Where it says so")).toBeVisible();
+  await expect.element(next).toBeEnabled();
   await userEvent.click(option(/^I've switched/));
   await expect.element(send).toBeEnabled();
   await userEvent.click(option(/^Done, PDF/));
@@ -246,7 +252,7 @@ it("skips an empty question, and leaves it out of what goes to the bot", async (
   await userEvent.click(next);
   await settled();
   await userEvent.click(next);
-  await expect.element(line(/^Miles a year Skipped$/)).toBeVisible();
+  await expect.element(count("3 of 3")).toBeVisible();
   await settled();
   await userEvent.click(option(/^Yes/));
   await userEvent.keyboard("{Enter}");
