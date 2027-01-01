@@ -7,6 +7,7 @@ import {
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxShownDraft } from "@t3tools/contracts/forkInboxTalk";
 import {
   type ForkInboxCommand,
   forkInboxItemRequestId,
@@ -87,6 +88,7 @@ const types = (
     requestId?: RuntimeRequestId;
     itemId?: string;
     draftText?: string;
+    draft?: ForkInboxShownDraft;
     undo?: true;
   } = {},
   queued = false,
@@ -573,6 +575,7 @@ it.effect("asks a reported item for the words typed on it, also after its wordin
 
 it.effect("carries the exchange from a draft to the one that replaces it", () => {
   const draftKey = (name: string) => RuntimeRequestId.make(`comma-draft:${name}`);
+  const saw = { draftId: "one", draftUpdatedAt: 1, text: "Hi" };
   const draft = (
     name: string,
     draftStatus: "open" | "superseded",
@@ -622,7 +625,7 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     Story.when(becomesBot),
     Story.when(draft("one", "open", "Hi")),
     Story.emit(Provider.turnCompleted(bot)),
-    Story.when(types("offer", "offer another show", { requestId: draftKey("one") })),
+    Story.when(types("offer", "offer another show", { requestId: draftKey("one"), draft: saw })),
     Story.turnStarts(
       bot,
       `[Inbox reply · Email Baptiste · v1 · comma-draft:one · still open]\noffer another show`,
@@ -636,6 +639,8 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
       ),
     ),
     card("one", (found) => {
+      // What was on screen stays with the words, since a go-ahead is about that text only.
+      assert.deepEqual(found.forkTalk?.messages[0]?.draft, saw);
       assert.equal(found.forkQuestion?.question, asked.question);
       assert.equal(found.forkTalk?.news, "changed");
     }),
@@ -664,7 +669,11 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     ),
     // A phone that still shows the first card reaches the second, with an edit it had not saved.
     Story.when(
-      types("call", "hold off, I'll call", { requestId: draftKey("one"), draftText: "Hey B" }),
+      types("call", "hold off, I'll call", {
+        requestId: draftKey("one"),
+        draftText: "Hey B",
+        draft: { ...saw, text: "Hey B" },
+      }),
     ),
     Story.turnStarts(
       bot,
@@ -672,6 +681,7 @@ it.effect("carries the exchange from a draft to the one that replaces it", () =>
     ),
     Story.when(update("settle", { revision: 2, settledAs: "You'll call him" }, draftKey("two"))),
     card("two", (found) => {
+      assert.isUndefined(found.forkTalk?.messages.at(-1)?.draft);
       assert.equal(found.forkSettledAs, "You'll call him");
       // Settled is not discarded. The draft stays in Comma, unsent.
       assert.equal(found.draftStatus, "open");
