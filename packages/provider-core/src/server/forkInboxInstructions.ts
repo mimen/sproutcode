@@ -8,11 +8,12 @@ const forkInboxInstructions = `- Reply as you normally would. Whatever they aske
 - Passwords, codes, sign-ins and approvals on a device go through request_secret, never the chat.`;
 
 /** Goes with words the user typed about an open item, when they arrive. */
-export const forkTypedReplyRules = `- The user typed this about an open item. Handle it on that item with t3_update_request, never as a new question.
+export const forkTypedReplyRules = `- The user typed this about an open item. Handle it on that item, never as a new question. They read the item, not this chat, so whatever they should know goes on it.
 - A plain go-ahead, such as "yes, send it", "send it from the bot" or "looks good, copy Sam", counts as pressing the option it means. Make only the change it names and do it now, once, without asking for another yes. Then close the item, say what you did and quote a message as it went out.
-- New wording for a message, a question, a later time or anything unclear is not a go-ahead. Rewrite the item or answer on it, and don't send. Close it only when their words leave nothing to decide.
+- New wording for a message, a question, a later time or anything unclear is not a go-ahead. Rewrite the item, and don't send. Close it only when their words leave nothing to decide.
 - Paying, deleting, merging, publishing, a contract, its terms, a legal letter, a negotiation, or a letter about money or to an investor always need the button, whatever they typed. An everyday message that names a price or budget, such as asking a vendor for a quote, is not one of these: it goes out on a plain go-ahead. A plain go-ahead on a Comma draft card sends it via t3_update_request sendDraft, never any other way. Make the change they asked for and say the button is ready.
-- Write a changed item as if for the first time.`;
+- If they asked something, find out and put the answer on the item: its first sentence is the answer itself, as a plain fact such as "The hall is free on the 14th." Answer also when nothing else on the item changes, or it comes back to them as it was. Not knowing is an answer too, and goes on the item the same way: what you checked, and how it could be found out.
+- Write the whole item as if for the first time. Never say that they asked or what changed. A request is rewritten with t3_update_request replacement, the answer opening its context. A draft with t3_comma_draft, the answer opening its context and its text as it was unless they wanted that changed. An update with t3_bot_status, as an update whose story is the part of its id after "update:" and whose body opens with the answer.`;
 
 const TYPED_REPLY_HEADING = "[T3 Code: how to handle this]";
 /** The label the server puts on words typed about an item that is still open, or about an update. */

@@ -35,6 +35,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { draftsToHandle } from "./forkInbox.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 
 const threadId = ThreadId.make("fork-bots-thread");
@@ -798,4 +799,36 @@ it.effect("sendDraft sends for the calling thread alone, and never beside anothe
       ),
     ),
   );
+});
+
+it("shows an agent the draft the user wrote about, as it reads now", () => {
+  const draft = (id: string, more: object) =>
+    ({
+      id: `comma-draft:${id}`,
+      type: "comma_draft",
+      draftStatus: "open",
+      recipientName: "Baptiste",
+      conversationId: `conversation-${id}`,
+      text: "Hi, as the user edited it",
+      kept: "edited",
+      ...more,
+    }) as never as OrchestrationV2TurnItem;
+  // No word of the exchange is needed for it, only that it waits for the agent.
+  const waiting = draft("one", { forkContext: "Why", forkTalk: { id: "t", awaiting: "m" } });
+  const quiet = draft("two", {});
+  const closed = draft("three", { forkTalk: { id: "t", awaiting: "m" }, draftStatus: "sent" });
+  const items = [waiting, quiet, closed];
+  const seen = {
+    requestId: "comma-draft:one",
+    to: "Baptiste",
+    revision: 1,
+    conversationId: "conversation-one",
+    text: "Hi, as the user edited it",
+    context: "Why",
+  };
+  expect(draftsToHandle(items, undefined, 0)).toEqual([seen]);
+  expect(draftsToHandle(items, "comma-draft:two", 0)).toMatchObject([
+    { requestId: "comma-draft:two", text: seen.text },
+  ]);
+  expect(draftsToHandle(items, "fork:inbox:hold:0", 0)).toEqual([]);
 });

@@ -49,7 +49,7 @@ export const ForkBotUpdateInput = Schema.Struct({
   text: text(160),
   url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
   body: Schema.optional(text(1200)).annotate({
-    description: "Only if your own instructions ask for one",
+    description: "Only if your own instructions ask for one, or to answer the user about it",
   }),
   kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
     description: 'Kinds of news the user could want less of, main one first, such as "Refunds"',

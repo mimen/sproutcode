@@ -18,6 +18,7 @@ import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -53,6 +54,47 @@ export const refuseInboxAnswer = (
       })
     : Effect.succeed({});
 
+/**
+ * Open message drafts with something for the agent to do. One the user wrote about, or that is asked
+ * for, comes as it reads now with their own edits, since it is rewritten as a whole.
+ */
+export const draftsToHandle = (
+  items: ReadonlyArray<OrchestrationV2TurnItem>,
+  requestId: string | undefined,
+  nowMs: number,
+) =>
+  items.flatMap((item) => {
+    if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs) return [];
+    if (requestId && item.id !== requestId) return [];
+    const replyConversationId =
+      item.forkThreadId || (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
+        ? undefined
+        : item.forkQuestion?.forkFacts?.replyConversationId;
+    const shown = requestId !== undefined || item.forkTalk?.awaiting !== undefined;
+    if (!shown && !replyConversationId) return [];
+    return [
+      {
+        requestId: item.id,
+        to: item.recipientName,
+        revision: talkRevision(item),
+        ...(shown
+          ? {
+              conversationId: item.conversationId,
+              ...(item.subject ? { subject: item.subject } : {}),
+              text: item.text,
+              ...(item.forkContext ? { context: item.forkContext } : {}),
+            }
+          : {}),
+        ...(item.forkQuestion && (shown || replyConversationId)
+          ? { question: item.forkQuestion.question }
+          : {}),
+        ...(replyConversationId
+          ? { replyConversationId, replySince: item.forkQuestion?.forkFacts?.replySince }
+          : {}),
+      },
+    ];
+  });
+
 const common = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
@@ -68,8 +110,9 @@ const ask = Schema.Struct({
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
+const { reply: _reply, ...updateFields } = ForkInboxUpdate.fields;
 const Update = Schema.Struct({
-  ...ForkInboxUpdate.fields,
+  ...updateFields,
   sendDraft: Schema.optional(Schema.Literal(true)).annotate({
     description: "Sends that comma-draft now. Goes alone with requestId and revision.",
   }),
@@ -96,7 +139,7 @@ export const inboxTools = [
       elsewhere: Schema.optional(Schema.Literal(true)),
     }),
     description:
-      "List open requests, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
+      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
       elsewhere: Schema.optional(
         Schema.Array(
@@ -191,11 +234,14 @@ export const inboxTools = [
           Schema.Struct({
             requestId: Schema.String,
             to: Schema.String,
-            unanswered: Schema.optional(Schema.String),
+            revision: Schema.Number,
+            conversationId: Schema.optional(Schema.String),
+            subject: Schema.optional(Schema.String),
+            text: Schema.optional(Schema.String),
+            context: Schema.optional(Schema.String),
             question: Schema.optional(Schema.String),
             replyConversationId: Schema.optional(Schema.String),
             replySince: Schema.optional(Schema.Number),
-            revision: Schema.optional(Schema.Number),
           }),
         ),
       ),
@@ -225,7 +271,7 @@ export const inboxTools = [
     ...common,
     parameters: Update,
     description:
-      'Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them; reply alone answers and leaves it open. Add a one-sentence reply to the first two. requestId may be a comma-draft or update: id, or a request_secret card\'s: settledAs once it worked, else withdrawReason. Its text changes via t3_comma_draft. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets. sendDraft:true sends an open comma-draft, the one case where typed words replace its Send button: only when the [Inbox reply] on that very draft plainly says to send it now ("yes, send it", "looks good"), as it is or with a change it names. Make just that change first via t3_comma_draft, then sendDraft in the same turn. It closes the card, so no settledAs. Never send on a question, criticism, a later time, a wish to see it first, or words about something else. Never send a contract, terms, a legal letter, a negotiation, or a letter about money or to an investor, whatever they typed: reply that its Send button is ready. An everyday message that mentions a price is fine. In doubt, do not send. If refused, never send it another way.',
+      'Use replacement (keeps task, due and facts you omit; due null clears it) or withdrawReason while open. After an [Inbox reply], do one: replacement rewrites the request, its context opening with the answer to anything they asked, or asks the user something back on it; settledAs closes it when their words settle it, saying in one plain sentence how you read them. requestId may be a comma-draft or update: id, or a request_secret card\'s: settledAs once it worked, else withdrawReason. A draft changes via t3_comma_draft, an update via t3_bot_status. After an answer, link work once via work {itemId from t3_list_requests, summary}. Public summaries only, no logs or secrets. sendDraft:true sends an open comma-draft, the one case where typed words replace its Send button: only when the [Inbox reply] on that very draft plainly says to send it now ("yes, send it", "looks good"), as it is or with a change it names. Make just that change first via t3_comma_draft, then sendDraft in the same turn. It closes the card, so no settledAs. Never send on a question, criticism, a later time, a wish to see it first, or words about something else. Never send a contract, terms, a legal letter, a negotiation, or a letter about money or to an investor, whatever they typed: reply that its Send button is ready. An everyday message that mentions a price is fine. In doubt, do not send. If refused, never send it another way.',
     success: Schema.Struct({
       requestId: RuntimeRequestId,
       open: Schema.Boolean,
@@ -475,32 +521,7 @@ export const inboxHandlers = {
         const recentMessages = input.requestId
           ? []
           : recentUserMessages(projection.thread.id, projection.turnItems);
-        const drafts = projection.turnItems.flatMap((item) => {
-          if (item.type !== "comma_draft" || item.draftStatus !== "open" || item.forkSettledAs)
-            return [];
-          const unanswered = unansweredWords(item);
-          const replyConversationId =
-            item.forkThreadId ||
-            (item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > nowMs)
-              ? undefined
-              : item.forkQuestion?.forkFacts?.replyConversationId;
-          if (!unanswered && !replyConversationId) return [];
-          return [
-            {
-              requestId: item.id,
-              to: item.recipientName,
-              ...(unanswered ? { unanswered } : {}),
-              ...(replyConversationId && item.forkQuestion
-                ? {
-                    replyConversationId,
-                    question: item.forkQuestion.question,
-                    revision: talkRevision(item),
-                    replySince: item.forkQuestion.forkFacts?.replySince,
-                  }
-                : {}),
-            },
-          ];
-        });
+        const drafts = draftsToHandle(projection.turnItems, input.requestId, nowMs);
         const secrets = openSecretCards(projection.turnItems, nowMs).filter(
           (card) => !input.requestId || card.requestId === input.requestId,
         );
