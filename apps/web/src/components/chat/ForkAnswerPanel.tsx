@@ -1,5 +1,9 @@
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkItemLead, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
+import {
+  forkItemLead,
+  forkItemTopic,
+  forkShipRepeats,
+} from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { Link } from "@tanstack/react-router";
@@ -83,7 +87,7 @@ function Header({ questions }: { questions: Questions }) {
   const { current, request, items, isShelved } = questions;
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
-  const topic = current?.topic || question?.header || kinds(category);
+  const topic = current?.topic || (request && forkItemTopic(request)) || kinds(category);
   const owner = current?.entry.answeredIn
     ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
     : request && questions.answers.isShown(request.requestId)

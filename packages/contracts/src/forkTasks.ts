@@ -96,7 +96,8 @@ export const ForkTaskContentFields = {
     description:
       "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work. payment: pay one person one amount.",
   }),
-  part: toldLine(500, "The one thing left for the user."),
+  /** Left out of a payment that says it all. Any other task is refused without it. */
+  part: Schema.optional(toldLine(500, "The one thing left for the user.")),
   doneWhen: toldLine(300, "How they know it is finished."),
   minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
   did: list(line(300), 10)
@@ -171,7 +172,13 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent, ready: boolean)
       : null;
   if (!payment) return "This kind needs payment: who, how much, for what and how.";
   const facts = task.facts ?? [];
-  const texts = [task.title, task.part, task.doneWhen, task.stopped, task.script ?? ""].concat(
+  const texts = [
+    task.title,
+    task.part ?? "",
+    task.doneWhen,
+    task.stopped,
+    task.script ?? "",
+  ].concat(
     task.did,
     facts.map(({ value }) => value),
     // An invoice has a long number of its own.
@@ -204,6 +211,7 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent, ready: boolean)
 export function forkTaskGap(task: ForkTaskContent, ready = true): string | null {
   const payment = paymentGap(task, ready);
   if (payment) return payment;
+  if (!task.payment && !task.part) return "Say in part the one thing left for the user.";
   const { contact, person, place, links } = task;
   if (task.kind === "conversation" && !contact && !person)
     return "A conversation needs contact or person: who the user talks to.";
@@ -246,6 +254,8 @@ export type ForkTaskResult = typeof ForkTaskResult.Type;
 export const ForkTaskSaved = Schema.Struct({
   ...ForkTaskContentFields,
   kind: TrimmedNonEmptyString,
+  /** Always there. One task without it makes the whole list unreadable to an older app. */
+  part: TrimmedNonEmptyString,
   /** From before outcomes: each had an answer box of its own. Bots no longer send these. */
   questions: Schema.optional(Schema.Array(Schema.String)),
 });
@@ -346,3 +356,15 @@ export const forkTaskOutcomes = (
       })),
     },
   ];
+
+/** What a payment without a part is saved with. Plain, so every app and server writes it the same. */
+export const forkPaymentPart = ({
+  payee,
+  amount,
+  currency,
+}: Pick<ForkTaskPayment, "payee" | "amount" | "currency">) =>
+  `Pay ${payee} ${currency === "USD" ? "$" : `${currency} `}${amount.replace(/\.00?$/, "")}.`;
+
+/** What the page says above a task's card. Null where a payment's card says all of it. */
+export const forkTaskPart = ({ part, payment }: Pick<ForkTaskSaved, "part" | "payment">) =>
+  payment && part === forkPaymentPart(payment) ? null : part;

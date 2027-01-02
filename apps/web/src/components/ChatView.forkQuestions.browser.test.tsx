@@ -1392,7 +1392,7 @@ it("a thread's card ships by its own button, and never with words still in the c
     { acceptCommands: true },
   );
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
-  await expect.element(openRequest("Fee")).toBeVisible();
+  await expect.element(openRequest("Pull requests")).toBeVisible();
   await settled();
   const ship = page.getByRole("button", { name: "Ship today", exact: true });
   await expect.element(ship).toBeEnabled();

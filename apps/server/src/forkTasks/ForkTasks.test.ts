@@ -3,7 +3,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type ForkTaskContent, forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
+import {
+  ForkTask,
+  type ForkTaskContent,
+  forkTaskOutcomes,
+  forkTaskPart,
+} from "@t3tools/contracts/forkTasks";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -12,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -438,6 +444,53 @@ it.effect("takes a payment without the numbers that could take money", () => {
         ready: true,
       });
     }
+  }).pipe(Effect.provide(layer));
+});
+
+/**
+ * What the apps of 2027-01-01 require of a task. Written out, so that a change of today's shape does
+ * not change it: one task they cannot read makes their whole list unreadable.
+ */
+const readAsOlderApps = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    ...Object.fromEntries(
+      [
+        "id",
+        "threadId",
+        "botId",
+        "state",
+        "title",
+        "kind",
+        "part",
+        "doneWhen",
+        "why",
+        "stopped",
+      ].map((field) => [field, Schema.NonEmptyString]),
+    ),
+    version: Schema.Int,
+    minutes: Schema.Int,
+    did: Schema.NonEmptyArray(Schema.String),
+    createdAt: Schema.String,
+    updatedAt: Schema.String,
+  }),
+);
+const encodeTask = Schema.encodeEffect(ForkTask);
+
+it.effect("takes a payment without a part, and no other task", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { part: _, ...bare } = invoice;
+    const { task } = yield* tasks.give(giver, { content: bare, ready: true });
+    assert.strictEqual(task.part, "Pay Mara Lind $750.");
+    assert.isNull(forkTaskPart(task));
+    const sent = JSON.stringify(yield* encodeTask(task));
+    yield* readAsOlderApps(JSON.parse(sent));
+    const { payment: _payment, ...other } = bare;
+    const refused = yield* tasks
+      .give(giver, { content: { ...other, kind: "computer", title: "Export it" }, ready: true })
+      .pipe(Effect.flip);
+    assert.include(refused.message, "Say in part");
   }).pipe(Effect.provide(layer));
 });
 

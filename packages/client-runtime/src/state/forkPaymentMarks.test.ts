@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { forkPaymentIcon, forkPaymentLink, forkPaymentWords } from "./forkPaymentMarks.ts";
+import { forkPaymentIcon, forkPaymentLink } from "./forkPaymentMarks.ts";
 
 const shown = (said: string, link?: string) => {
   const icon = forkPaymentIcon(said, link);
@@ -54,14 +54,4 @@ it("believes the address of a link, not the name beside it", () => {
   expect(forkPaymentLink("paypal.com")).toBeNull();
   expect(forkPaymentLink("https://p\u0430ypal.com/1")).toBeNull();
   expect(shown("Wire", "https://bank.example/invoice")).toBe("bank");
-});
-
-it("does not say a name twice beside a mark that spells it", () => {
-  const words = (said: string) => {
-    const icon = forkPaymentIcon(said);
-    return forkPaymentWords(typeof icon === "string" ? null : icon, said);
-  };
-  expect(
-    ["Venmo", "Venmo, friends and family", "venmo payout", "Zelle", "Wire"].map(words),
-  ).toEqual([null, "friends and family", "payout", "Zelle", "Wire"]);
 });

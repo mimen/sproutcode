@@ -4,7 +4,13 @@ import { expect, it } from "vite-plus/test";
 import { readForkPayment } from "./forkPaymentCard.ts";
 import { forkTaskRequest } from "./forkTaskAnswer.ts";
 
-const words = { question: "", off: "If something's off", done: "", handBack: "", drop: "" };
+const words = {
+  question: "",
+  off: "If something's off",
+  done: "",
+  handBack: "Scout should do it",
+  drop: "I won't do it",
+};
 const paying = (payeeDetails: string, more: Partial<ForkTask> = {}) =>
   ({
     id: "pay",
@@ -28,23 +34,22 @@ it("leads to paying only where the money goes to a place that was not changed", 
   expect(leads(paying("known", { state: "preparing" }))).toBe(null);
   expect(readForkPayment(paying("changed"))).toMatchObject({
     care: "changed",
-    paid: { action: { type: "done", outcome: "Paid it" } },
+    paid: { type: "done", outcome: "Paid it" },
     asks: { action: { type: "done", outcome: "Ask Dana to confirm it" } },
   });
   // Without outcomes the server takes no name for how it turned out.
-  expect(readForkPayment(paying("known", { outcomes: undefined }))!.paid).toEqual({
-    label: null,
-    action: { type: "done" },
-  });
+  expect(readForkPayment(paying("known", { outcomes: undefined }))!.paid).toEqual({ type: "done" });
 });
 
-it("leaves paying and asking out of the answers", () => {
+it("leaves paying, asking and what no bot can do out of the answers", () => {
   const labels = (task: ForkTask) =>
-    forkTaskRequest(task, words)
-      .question.options.map(({ label }) => label)
-      .filter(Boolean);
-  expect(labels(paying("changed"))).toEqual(["The amount is wrong"]);
-  expect(labels(paying("known"))).toEqual(["Ask Dana to confirm it", "The amount is wrong"]);
+    forkTaskRequest(task, words).question.options.map(({ label }) => label);
+  expect(labels(paying("changed"))).toEqual(["The amount is wrong", "I won't do it"]);
+  expect(labels(paying("known"))).toEqual([
+    "Ask Dana to confirm it",
+    "The amount is wrong",
+    "I won't do it",
+  ]);
 });
 
 it("names a page by its address, and opens none that hides it", () => {

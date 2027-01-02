@@ -190,7 +190,7 @@ it("is read beside its list, and its page takes the answer or pays", async () =>
   await settled();
   await userEvent.click(page.getByRole("link", { name: /Halyard Sound/ }));
   // Paying and asking are buttons of its card, and neither is an answer as well.
-  const paid = page.getByRole("button", { name: "I paid it" });
+  const paid = page.getByRole("button", { name: "Mark $1,250 paid" });
   const asks = page.getByRole("button", { name: "Ask Dana to confirm it" });
   await expect.element(asks).toBeEnabled();
   expect([paid.elements().length, asks.elements().length]).toEqual([1, 1]);

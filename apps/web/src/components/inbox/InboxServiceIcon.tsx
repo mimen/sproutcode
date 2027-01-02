@@ -2,7 +2,6 @@ import {
   FORK_CHECK_ICON,
   type ForkPaymentMark,
   forkPaymentIcon,
-  forkPaymentWords,
 } from "@t3tools/client-runtime/state/fork-payment-marks";
 import { CreditCardIcon, LandmarkIcon, LinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -29,19 +28,15 @@ const MARKS: Readonly<Record<string, ReactNode>> = {
   openrouter: <OpenRouterIcon {...LOOK} />,
 };
 
-/** How someone is paid, drawn as the company draws itself. One that spells its name is its name. */
+/** How someone is paid, drawn as the company draws itself. */
 function PaymentMark({ mark }: { mark: ForkPaymentMark }) {
   const { onDark, paths, viewBox } = mark;
   const isTiled = onDark === "tile";
   return (
     <svg
       viewBox={viewBox.join(" ")}
-      {...(mark.isName ? { role: "img", "aria-label": mark.name } : { "aria-hidden": true })}
-      className={cn(
-        "shrink-0",
-        mark.isName ? "h-3 w-auto" : "size-4",
-        isTiled && "dark:rounded-xs dark:bg-white dark:p-px",
-      )}
+      aria-hidden
+      className={cn("size-4 shrink-0", isTiled && "dark:rounded-xs dark:bg-white dark:p-px")}
     >
       {paths.map(({ d, fill }) => (
         <path
@@ -107,22 +102,18 @@ export function InboxService({
   otherwise?: "bank" | null;
 }) {
   const icon = forkPaymentIcon(service, link) ?? otherwise;
-  const mark = icon === null || typeof icon === "string" ? null : icon;
-  const words = forkPaymentWords(mark, service);
   return (
     <span className="flex items-center gap-2 font-medium">
-      {mark ? (
-        <PaymentMark mark={mark} />
+      {icon === null ? (
+        serviceMark(service)
       ) : typeof icon === "string" ? (
         PLAIN[icon]
       ) : (
-        serviceMark(service)
+        <PaymentMark mark={icon} />
       )}
-      {words && (
-        <span dir="auto" className="min-w-0 wrap-anywhere">
-          {words}
-        </span>
-      )}
+      <span dir="auto" className="min-w-0 wrap-anywhere">
+        {service.trim()}
+      </span>
     </span>
   );
 }

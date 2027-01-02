@@ -9,24 +9,19 @@ export interface ForkPaymentMark {
   readonly paths: readonly { readonly fill: string; readonly d: string }[];
   /** On a dark page: every path in this color, or on a white tile. As it is where neither is set. */
   readonly onDark?: string;
-  /** It spells the name, which then does not stand beside it again. */
-  readonly isName?: true;
 }
 
 const MARKS = {
-  // paypalobjects.com/paypal-ui/logos/svg/venmo-color.svg. venmo.com/about/brand asks for the
-  // wordmark, blue on light and white on dark, and never the "V" in its place.
+  // paypalobjects.com/paypal-ui/logos/svg/venmo-mark-color.svg
   venmo: {
     name: "Venmo",
-    viewBox: [0, 0, 236, 48],
+    viewBox: [0, 0, 48, 48],
     paths: [
       {
         fill: "#008CFF",
-        d: "M26.5 4.8c.8 1.8 1.4 4 1.4 7.2 0 5.8-4.1 14.4-7.5 19.9L16.8 3 2 4.4 8.8 45h16.9c7.5-9.8 16.6-23.7 16.6-34.4 0-3.3-.7-6-2.3-8.6L26.5 4.8zm54.2 8.8c0-6.6-4.8-11.4-13.3-11.4-15.5 0-23 13.4-23 26.1C44.4 38 49 45.8 62 45.8c5.1 0 10.3-1.1 13.7-2.7l1.8-12.2c-4.8 2.5-8.5 3.4-12.3 3.4-3.6 0-6.2-1.9-6.2-6.7 7.9-.1 21.7-3.3 21.7-14zm-21.4 6.3c.4-4.7 3.9-8 6.7-8 1.6 0 2.9.9 2.9 2.8 0 4-6.9 5.2-9.6 5.2zm54.3-17.7c-5.5 0-9.4 2.1-12.4 4.1l-.2-3.4H88.4L81.8 45h14.5l4.7-29.5c1.3-.7 3.1-1.5 5-1.5 1.4 0 2.6.4 2.6 2.3 0 .8-.2 2.2-.3 2.9L104.2 45h14.4l4.4-28.2c.3-1.5.5-3.7.5-5.3 0-5.6-2.6-9.3-9.9-9.3zm66.2 0c-5.3 0-9.3 1.6-13.4 4.6-1.5-2.7-4.5-4.6-9.1-4.8-5.2 0-9.1 2.1-12 4.2l-.4-3.5h-12.4l-6.6 42.1h14.5l4.6-29.5c1.3-.7 3.1-1.5 5-1.5 1.4 0 2.6.5 2.6 2.6 0 .5-.1 1.4-.2 2.1l-4.1 26.4h14.4l4.6-29.5c1.3-.7 3.1-1.5 4.9-1.5 1.4 0 2.6.5 2.6 2.6 0 .5-.1 1.4-.2 2.1L170.5 45h14.4l4.4-28.1c.3-1.5.5-3.7.5-5.3 0-5.6-2.6-9.4-10-9.4zm37 0c-16.2 0-23.2 12.4-23.2 25.7 0 10.1 4 18.1 16.3 18.1 16.6 0 23.5-13.6 23.5-26.7 0-9.9-4.4-17.1-16.6-17.1zm-4.9 32.5c-2.5 0-3.6-2.4-3.6-6.3 0-5.1 1.2-15.2 6.9-15.2 2.6 0 3.4 2.4 3.4 5.8 0 5.2-1.3 15.8-6.7 15.7z",
+        d: "M42.3 2L28.5 4.8c.8 1.9 1.4 4.1 1.4 7.4 0 6-4.2 14.8-7.7 20.4L18.5 3 3.3 4.5l7 41.5h17.4c7.7-10 17-24.3 17-35.2 0-3.4-.8-6.1-2.4-8.8z",
       },
     ],
-    onDark: "#FFFFFF",
-    isName: true,
   },
   // paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg
   paypal: {
@@ -172,16 +167,3 @@ export const FORK_CHECK_ICON = [
   "M6 14.5h3",
   "M13 14.5c.8-1.6 1.7-1.6 1.9 0 .1 1 .9 1 1.4 0 .4-.8 1-.8 1.7 0",
 ] as const;
-
-/**
- * A mark and the words beside it. A mark that spells the name takes its place, so "Venmo, friends and
- * family" keeps only the rest. Null where nothing is left to say.
- */
-export function forkPaymentWords(mark: ForkPaymentMark | null, said: string): string | null {
-  if (!mark?.isName) return said.trim();
-  const rest = said
-    .replace(new RegExp(mark.name, "i"), "")
-    .replace(/^[\s,:;·()-]+|[\s,:;·(-]+$/g, "")
-    .replace(/\s+/g, " ");
-  return rest || null;
-}

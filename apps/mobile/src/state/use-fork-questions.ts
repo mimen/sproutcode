@@ -29,11 +29,11 @@ import {
 import {
   forkItemLead,
   splitForkShips,
+  forkItemTopic,
   withoutForkShips,
 } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  forkInboxLabel,
   type PendingThreadRequests,
   snoozedQuestionUntil,
   splitQuestions,
@@ -261,7 +261,7 @@ export function useForkQuestions(
       entry,
       request,
       onComposer,
-      topic: (request && forkInboxLabel(request)) ?? "",
+      topic: request ? forkItemTopic(request) : "",
       itemId: question
         ? onComposer
           ? null

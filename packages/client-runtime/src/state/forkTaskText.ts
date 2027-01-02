@@ -39,7 +39,7 @@ export function forkTaskMinutesLabel(minutes: number, m: M) {
 }
 
 /** What the one outcome of a task without any is called. */
-export const forkTaskDoneLabel = (kind: string, m: M) =>
+const forkTaskDoneLabel = (kind: string, m: M) =>
   kind === "payment" ? m(msg("Paid")) : m(msg("Done"));
 
 /** "$750.00" in a list, where they line up. `short` leaves out empty cents, as on a button: "$750". */

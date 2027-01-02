@@ -2,7 +2,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkTaskMinutesLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
-import { forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
+import { forkTaskOutcomes, forkTaskPart } from "@t3tools/contracts/forkTasks";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowUpRightIcon,
@@ -262,6 +262,7 @@ export function TaskView(props: {
 }) {
   const { task, bots } = props;
   const { script } = task;
+  const part = forkTaskPart(task);
   const gt = useGT();
   const bot = bots.name(forkInboxBotKey(task));
   // Needed while they talk, before there is an outcome to pick. The likely one comes first.
@@ -283,8 +284,8 @@ export function TaskView(props: {
         }
       >
         <TaskTimeCard task={task} />
-        <div className="flex flex-col gap-2">
-          <InboxProse text={task.part} threadRef={inboxThreadRef(task)} />
+        <div className="flex flex-col gap-2 empty:hidden">
+          {part && <InboxProse text={part} threadRef={inboxThreadRef(task)} />}
           {!task.payment && (
             <p dir="auto" className="text-sm text-muted-foreground wrap-anywhere">
               {gt`Done when: ${{ state: task.doneWhen }}`}

@@ -1,11 +1,8 @@
 import { useNavigation } from "@react-navigation/native";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
+import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
-import {
-  forkInboxLabel,
-  type ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -73,8 +70,8 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
   const category = current?.entry.category ?? "decision";
   const topic =
     current?.topic ||
-    (request && forkInboxLabel(request)) ||
-    current?.entry.title ||
+    (request && forkItemTopic(request)) ||
+    (!request && current?.entry.title) ||
     kinds(category);
   const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (

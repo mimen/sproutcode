@@ -3,7 +3,6 @@ import {
   type ForkPaymentIcon,
   type ForkPaymentMark,
   forkPaymentIcon,
-  forkPaymentWords,
 } from "@t3tools/client-runtime/state/fork-payment-marks";
 import { View } from "react-native";
 import { Path, Svg } from "react-native-svg";
@@ -15,22 +14,16 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { CommaServiceIcon } from "../threads/CommaServiceIcon";
 
 const SIZE = 18;
-const NAME_HEIGHT = 13;
 const TILE = 2;
 
-/** How someone is paid, drawn as the company draws itself. One that spells its name is its name. */
+/** How someone is paid, drawn as the company draws itself. */
 function PaymentMark({ mark }: { readonly mark: ForkPaymentMark }) {
   const isDark = useAppearancePreferences().themeAppearance === "dark";
-  const { isName, onDark, paths, viewBox } = mark;
+  const { onDark, paths, viewBox } = mark;
   const isTiled = isDark && onDark === "tile";
-  const height = isName ? NAME_HEIGHT : isTiled ? SIZE - 2 * TILE : SIZE;
+  const height = isTiled ? SIZE - 2 * TILE : SIZE;
   const drawn = (
-    <Svg
-      width={(height * viewBox[2]) / viewBox[3]}
-      height={height}
-      viewBox={viewBox.join(" ")}
-      {...(isName ? { accessible: true, accessibilityLabel: mark.name } : {})}
-    >
+    <Svg width={(height * viewBox[2]) / viewBox[3]} height={height} viewBox={viewBox.join(" ")}>
       {paths.map(({ d, fill }) => (
         <Path key={d} d={d} fill={isDark && onDark && !isTiled ? onDark : fill} />
       ))}
@@ -95,8 +88,6 @@ export function InboxService({
   readonly otherwise?: "bank" | null;
 }) {
   const icon = forkPaymentIcon(service, link) ?? otherwise;
-  const mark = icon === null || typeof icon === "string" ? null : icon;
-  const words = forkPaymentWords(mark, service);
   return (
     <View className="flex-row items-center gap-2">
       {icon ? (
@@ -104,11 +95,9 @@ export function InboxService({
       ) : /^\s*slack\b/i.test(service) ? (
         <CommaServiceIcon platform="slack" size={SIZE} />
       ) : null}
-      {words ? (
-        <AppText textRole="body" className="shrink">
-          {words}
-        </AppText>
-      ) : null}
+      <AppText textRole="body" className="shrink">
+        {service.trim()}
+      </AppText>
     </View>
   );
 }

@@ -68,7 +68,10 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
             label,
             description: description ?? label,
           })),
-          { value: HAND_BACK, label: words.handBack, description: words.handBack },
+          // No bot can pay.
+          ...(task.payment
+            ? []
+            : [{ value: HAND_BACK, label: words.handBack, description: words.handBack }]),
           { value: DROP, label: words.drop, description: words.drop },
         ],
       },

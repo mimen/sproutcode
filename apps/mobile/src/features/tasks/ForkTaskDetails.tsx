@@ -1,6 +1,7 @@
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskDayLabel } from "@t3tools/client-runtime/state/fork-task-text";
+import { forkTaskPart } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -318,6 +319,7 @@ export function ForkTaskDetails({
   readonly payment: ReactNode;
 }) {
   const { task } = about;
+  const part = forkTaskPart(task);
   const gt = useGT();
   const { workspaceRoot } = useWorkspaceRoot(task);
   const { group } = forkTaskCard(task, useMessages()).asked;
@@ -326,19 +328,23 @@ export function ForkTaskDetails({
   const find = task.kind === "conversation" ? group.followsOf(likely) : [];
   return (
     <>
-      <View className="gap-2 px-1 pb-4">
-        <QuestionMarkdown
-          value={task.part}
-          environmentId={task.environmentId}
-          threadId={task.threadId}
-          workspaceRoot={workspaceRoot}
-        />
-        {task.payment ? null : (
-          <AppText selectable textRole="footnote" className="text-foreground-muted">
-            {gt`Done when: ${{ state: task.doneWhen }}`}
-          </AppText>
-        )}
-      </View>
+      {part || !task.payment ? (
+        <View className="gap-2 px-1 pb-4">
+          {part ? (
+            <QuestionMarkdown
+              value={part}
+              environmentId={task.environmentId}
+              threadId={task.threadId}
+              workspaceRoot={workspaceRoot}
+            />
+          ) : null}
+          {task.payment ? null : (
+            <AppText selectable textRole="footnote" className="text-foreground-muted">
+              {gt`Done when: ${{ state: task.doneWhen }}`}
+            </AppText>
+          )}
+        </View>
+      ) : null}
       {payment}
       {/* The card has the links of a payment, by their real address. */}
       <Needs {...about} task={task.payment ? { ...task, links: [] } : task} />

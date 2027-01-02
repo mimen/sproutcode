@@ -97,8 +97,6 @@ export function PaymentCard(props: {
   /** Only the button to press next is filled, and only as long as no answer is picked. */
   const leadOf = (button: typeof leads): ForkItemLead =>
     lead === "filled" && button !== leads ? "quiet" : lead;
-  const paidLabel =
-    paid.label ?? gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`;
   const more = (task.links ?? []).slice(1).flatMap(({ url }) => {
     const link = forkPaymentLink(url);
     return link ? [{ url, domain: link.domain }] : [];
@@ -165,14 +163,8 @@ export function PaymentCard(props: {
           )
         )}
         <ItemActionHint lead={lead} />
-        <ItemActionButton
-          lead={leadOf("paid")}
-          disabled={disabled}
-          onPress={() => press(paid.action)}
-        >
-          <span dir="auto" className="min-w-0 truncate">
-            {paidLabel}
-          </span>
+        <ItemActionButton lead={leadOf("paid")} disabled={disabled} onPress={() => press(paid)}>
+          {gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`}
           <CheckIcon aria-hidden />
         </ItemActionButton>
         {asks && (

@@ -376,6 +376,7 @@ function OpenCard({
         link={view.link}
         error={error}
         errorId={errorId}
+        page={page}
         start={
           view.snooze && !page && item.forkRevision !== undefined ? (
             <CardSnooze

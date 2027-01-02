@@ -1,4 +1,4 @@
-import type { ThreadPendingUserInput } from "./threadRequests.ts";
+import { forkInboxLabel, type ThreadPendingUserInput } from "./threadRequests.ts";
 
 /**
  * Fork: an open item has one action at most, and answers beside it. An answer is words to the bot. The
@@ -72,3 +72,10 @@ export function forkShipRepeats(question: Question, title: string): boolean {
       known.some((one) => one === word || one === `${word}s` || `${one}s` === word),
   );
 }
+
+/**
+ * What a bot calls its question beside the title. Of a pull request that is "Ship it", which only
+ * repeats the button, so there it is empty and the folder's name stands in its place.
+ */
+export const forkItemTopic = (request: ThreadPendingUserInput): string =>
+  request.questions[0]?.forkFacts?.pullRequest ? "" : (forkInboxLabel(request) ?? "");

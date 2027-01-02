@@ -683,6 +683,7 @@ function QuestionItem(
                 disabled={!answerable}
                 place={{
                   titled: true,
+                  page: true,
                   onDone: () => finish(true),
                   onDecline: () => {
                     actions.dismiss(entry, item);

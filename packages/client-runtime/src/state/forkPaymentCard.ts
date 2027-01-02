@@ -38,8 +38,8 @@ export function readForkPayment(task: Task) {
   return {
     /** Null where the payee was paid this way before. */
     care: care === "known" ? null : care,
-    /** Without a label the app says it, with the amount. */
-    paid: { label: paid?.label ?? null, action: done(paid?.label) },
+    /** The app names its button, with the amount, whatever the bot calls the outcome. */
+    paid: done(paid?.label),
     asks: asks ? { label: asks.label, action: done(asks.label) } : null,
     /** The button to press next. None while something is missing or its link is not safe. */
     leads:

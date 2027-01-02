@@ -78,9 +78,9 @@ export function ForkPaymentCard(props: {
       fullWidth
       icon="checkmark"
       tone={toneOf("paid")}
-      label={paid.label ?? gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`}
+      label={gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`}
       disabled={isOff}
-      onPress={() => onPress?.(paid.action)}
+      onPress={() => onPress?.(paid)}
     />
   );
   return (

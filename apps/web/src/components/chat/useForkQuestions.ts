@@ -13,7 +13,11 @@ import {
   putAwayIds,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
-import { splitForkShips, withoutForkShips } from "@t3tools/client-runtime/state/fork-item";
+import {
+  splitForkShips,
+  forkItemTopic,
+  withoutForkShips,
+} from "@t3tools/client-runtime/state/fork-item";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -25,7 +29,6 @@ import {
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
-  forkInboxLabel,
   splitQuestions,
   takesReply,
   userInputDraftKey,
@@ -219,7 +222,7 @@ export function useForkQuestions(
         ? !isAnsweredOnCard(question)
         : (isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
           !CARD_KINDS.has(entry.category),
-      topic: (request && forkInboxLabel(request)) ?? "",
+      topic: request ? forkItemTopic(request) : "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
       itemId: question
         ? isAnsweredOnCard(question)
