@@ -465,7 +465,7 @@ it("words dictated for a request that closes elsewhere are still there to use", 
   await expect.element(editor).not.toHaveTextContent("Book");
 });
 
-const option = (topic: string) => page.getByRole("button", { name: new RegExp(`${topic} yes`) });
+const option = (topic: string) => page.getByRole("button", { name: new RegExp(`^${topic} yes`) });
 
 /** Picks an option, and tells which timers that started, so that no clock says nothing was sent. */
 async function pickedDelays(button: ReturnType<typeof option>) {
