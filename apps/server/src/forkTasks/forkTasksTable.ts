@@ -68,10 +68,11 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       tell_at TEXT
     )`;
   // `asked_json`: the block as the scheduler was last told of it, until it says how that went.
-  yield* addColumns(sql, "fork_task_blocks", ["asked_json", "asked_at"]);
+  // `picked_over`: whether something lay there when the user picked it, so they saw it.
+  yield* addColumns(sql, "fork_task_blocks", ["asked_json", "asked_at", "picked_over"]);
   yield* sql`
     CREATE INDEX IF NOT EXISTS fork_task_blocks_state_idx ON fork_task_blocks(state, updated_at)`;
-  // One row: the calendar as the scheduler last read it. Nothing older is kept.
+  // One row: the calendar as the scheduler or T3 last read it. Nothing older is kept.
   yield* sql`
     CREATE TABLE IF NOT EXISTS fork_task_week (
       id INTEGER PRIMARY KEY CHECK (id = 1),

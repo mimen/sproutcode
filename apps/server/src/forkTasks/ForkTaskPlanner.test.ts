@@ -16,6 +16,7 @@ import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as ForkCalendarReader from "./ForkCalendarReader.ts";
 import * as ForkTaskPlanner from "./ForkTaskPlanner.ts";
 import * as ForkTasks from "./ForkTasks.ts";
 import { testPeers } from "./forkTaskPeers.testkit.ts";
@@ -82,6 +83,10 @@ const withLayer = <A, E>(
     sent: string[],
     /** The scheduler's thread, as a run of it goes on or ends. */
     thread: { activeRunId: string | null },
+    /** What T3 reads itself. Null where it can't. */
+    google: {
+      read: ForkCalendarReader.ForkCalendarReader["Service"]["read"];
+    },
   ) => Effect.Effect<
     A,
     E,
@@ -106,11 +111,16 @@ const withLayer = <A, E>(
         if (threadId === scheduler.threadId) sent.push(text);
       }) as never,
   });
-  return test(sent, thread).pipe(
+  const google = { read: () => Effect.succeed(null) } as Parameters<typeof test>[2];
+  const reader = Layer.succeed(ForkCalendarReader.ForkCalendarReader, {
+    read: (input) => google.read(input),
+  });
+  return test(sent, thread, google).pipe(
     Effect.provide(
       ForkTaskPlanner.layer.pipe(
         Layer.provideMerge(ForkTasks.layer),
         Layer.provideMerge(threads),
+        Layer.provideMerge(reader),
         Layer.provideMerge(testPeers()),
         Layer.provideMerge(DocumentText.layer),
         Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "fork-plan-" })),
@@ -501,6 +511,130 @@ it.effect("a second thought that is taken back changes nothing about the first r
       yield* later;
       assert.include(sent.at(-1)!, "[Book the time");
       assert.notInclude(sent.at(-1)!, "event-1");
+    }),
+  ),
+);
+
+const dentist = {
+  id: "dentist",
+  title: "Dentist",
+  start: "2040-01-03T14:00:00-08:00",
+  end: "2040-01-03T15:00:00-08:00",
+};
+/** Lets what goes on in the background end. */
+const settle = TestClock.adjust("1 millis");
+
+it.effect("reads the calendar when the days are opened, and only once the copy is old", () =>
+  withLayer((_sent, _thread, google) =>
+    Effect.gen(function* () {
+      const { planner, say } = yield* setup;
+      const asked: string[] = [];
+      google.read = ({ from, until }) =>
+        Effect.sync(() => {
+          asked.push(`${from} ${until}`);
+          return [...calendar.events, dentist];
+        });
+      const open = Stream.runHead(planner.weeks).pipe(
+        Effect.map(Option.getOrThrow),
+        Effect.tap(() => settle),
+      );
+      // Nobody reads for a scheduler that never did.
+      assert.isNull(yield* open);
+      yield* say({ calendar });
+      yield* open;
+      assert.deepEqual(asked, []);
+
+      yield* TestClock.adjust("1 day");
+      // The last copy is there at once, and the new one follows.
+      assert.equal((yield* open)!.events.length, 1);
+      const read = (yield* open)!;
+      assert.deepEqual(asked, ["2040-01-02 2040-01-18"]);
+      assert.deepInclude(read, { from: "2040-01-03", to: "2040-01-16" });
+      assert.deepEqual(
+        read.events.map(({ id }) => id),
+        ["lunch", "dentist"],
+      );
+
+      // What the scheduler read before that is older, whenever it arrives.
+      const { readAt } = yield* say({ calendar });
+      assert.equal(readAt, read.readAt);
+      assert.equal((yield* open)!.events.length, 2);
+      const newer = { ...calendar, readAt: "2040-01-03T17:02:00Z" };
+      yield* TestClock.adjust("2 minutes");
+      yield* say({ calendar: newer });
+      assert.equal((yield* open)!.events.length, 1);
+    }),
+  ),
+);
+
+it.effect("keeps the last copy when a reading fails or comes back empty", () =>
+  withLayer((sent, _thread, google) =>
+    Effect.gen(function* () {
+      const { planner, say } = yield* setup;
+      yield* say({ calendar });
+      const answers: Array<typeof google.read> = [
+        () => Effect.fail(new ForkCalendarReader.CalendarUnread({ reason: "refused" })),
+        () => Effect.succeed([]),
+        () => Effect.succeed(null),
+      ];
+      for (const read of answers) {
+        google.read = read;
+        yield* TestClock.adjust("4 minutes");
+        yield* Stream.runHead(planner.weeks);
+        yield* settle;
+        const week = Option.getOrThrow(yield* Stream.runHead(planner.weeks))!;
+        assert.equal(week.events.length, 1);
+        assert.equal(Date.parse(week.readAt), NOW);
+      }
+      assert.deepEqual(sent, []);
+      // Read again still reaches the scheduler then, once.
+      for (let press = 0; press < 2; press++) {
+        yield* planner.plan({ type: "refresh" });
+        yield* settle;
+      }
+      assert.equal(sent.length, 1);
+      assert.include(sent[0]!, "Read the calendar");
+      google.read = () => Effect.succeed([dentist]);
+      yield* TestClock.adjust("10 minutes");
+      yield* planner.plan({ type: "refresh" });
+      yield* settle;
+      assert.equal(sent.length, 1);
+    }),
+  ),
+);
+
+it.effect("a time that was taken meanwhile goes back to the user, not to the scheduler", () =>
+  withLayer((sent, _thread, google) =>
+    Effect.gen(function* () {
+      const { planner, brackets, lantern, say, shown, later } = yield* setup;
+      yield* say({ calendar });
+      google.read = () => Effect.succeed([...calendar.events, dentist]);
+      yield* TestClock.adjust("1 minute");
+      const pick = (task: typeof brackets, time: ReturnType<typeof at>) =>
+        planner.plan({ type: "schedule", taskIds: [task.id], ...time });
+      const { block } = yield* pick(brackets, at("14:30", "14:45"));
+      yield* settle;
+      // Undo is still the user's until then.
+      assert.deepInclude((yield* shown)![0], { state: "booking" });
+      yield* later;
+      assert.deepEqual(sent, []);
+      assert.deepInclude((yield* shown)![0], {
+        id: block!.id,
+        state: "failed",
+        problem: "Something new is on your calendar at that time.",
+      });
+      // Now they see it, so picking it again is a choice.
+      yield* planner.plan({
+        type: "schedule",
+        taskIds: [brackets.id],
+        ...at("14:30", "14:45"),
+        block: { blockId: block!.id, version: block!.version + 1 },
+      });
+      yield* later;
+      assert.include(sent[0]!, "The user saw that and chose it");
+      yield* pick(lantern, at("16:00", "16:15"));
+      yield* later;
+      assert.notInclude(sent[1]!, "The user saw that");
     }),
   ),
 );

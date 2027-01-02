@@ -455,6 +455,25 @@ function parseInternalDate(raw: string | undefined, fallbackMs: number): number 
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackMs;
 }
 
+/** The command of this machine: the one in the user's own folder, or whichever is on the path. */
+export const resolveGogCommand = Effect.fn("GogGmailDrafts.resolveCommand")(function* (
+  fileSystem: FileSystem.FileSystem,
+  path: Path.Path,
+) {
+  const home = yield* Config.option(Config.String("HOME")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  if (Option.isSome(home) && home.value) {
+    const localBroker = path.join(home.value, ".local", "bin", "gog");
+    const exists = yield* fileSystem.access(localBroker).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (exists) return localBroker;
+  }
+  return "gog";
+});
+
 export const makeGogGmailClient = Effect.fn("GogGmailDrafts.make")(function* (options?: {
   readonly gogCommand?: string | undefined;
 }) {
@@ -463,21 +482,8 @@ export const makeGogGmailClient = Effect.fn("GogGmailDrafts.make")(function* (op
   const path = yield* Path.Path;
   const nowMillis = Effect.map(DateTime.now, DateTime.toEpochMillis);
 
-  const resolveCommand = Effect.fn("GogGmailDrafts.resolveCommand")(function* () {
-    if (options?.gogCommand) return options.gogCommand;
-    const home = yield* Config.option(Config.String("HOME")).pipe(
-      Effect.orElseSucceed(() => Option.none<string>()),
-    );
-    if (Option.isSome(home) && home.value) {
-      const localBroker = path.join(home.value, ".local", "bin", "gog");
-      const exists = yield* fileSystem.access(localBroker).pipe(
-        Effect.as(true),
-        Effect.orElseSucceed(() => false),
-      );
-      if (exists) return localBroker;
-    }
-    return "gog";
-  });
+  const resolveCommand = () =>
+    options?.gogCommand ? Effect.succeed(options.gogCommand) : resolveGogCommand(fileSystem, path);
 
   const runGogJson = Effect.fn("GogGmailDrafts.run")(function* (
     account: string,

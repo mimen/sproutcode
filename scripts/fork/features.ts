@@ -513,6 +513,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/forkTasks/ForkTasks.test.ts`,
       `${server}/forkTasks/forkTasksTable.test.ts`,
       `${server}/forkTasks/ForkTaskPlanner.test.ts`,
+      `${server}/forkTasks/ForkCalendarReader.test.ts`,
       `${server}/forkTasks/forkTasksMove.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
