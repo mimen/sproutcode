@@ -748,7 +748,7 @@ export function useForkQuestions(
 }
 
 /** A password, a code or a sign-in. It is done on its card alone, and has no words to type. */
-export const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret">) =>
+const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret">) =>
   secret !== null || (request !== null && asksForAccess(request.questions[0]!));
 
 const takesComposer = (request: PendingUserInput) => {
