@@ -130,11 +130,7 @@ const readRows = (sql: SqlClient.SqlClient, where: Statement.Fragment, limit: nu
   );
 
 /** What the user thought of one item, or undefined. */
-export const readForkItemFeedback = (
-  sql: SqlClient.SqlClient,
-  threadId: ThreadId,
-  itemId: string,
-) =>
+const readForkItemFeedback = (sql: SqlClient.SqlClient, threadId: ThreadId, itemId: string) =>
   readRows(sql, sql`thread_id = ${threadId} AND item_id = ${itemId}`, 1).pipe(
     Effect.map(([row]) => row?.feedback),
   );

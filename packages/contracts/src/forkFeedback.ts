@@ -11,7 +11,6 @@ import { ForkUpdateRating, ForkUpdateRowFields } from "./forkUpdates.ts";
 /** Why the user wants less of a request. Agents read these words, so they are not translated. */
 export const FORK_NOT_WORTH_ASKING = "Not worth asking";
 export const FORK_EXPLAIN_BETTER = "Explain it better";
-export const FORK_REQUEST_REASONS = [FORK_NOT_WORTH_ASKING, FORK_EXPLAIN_BETTER] as const;
 
 export const FORK_FEEDBACK_WORDS_MAX = 1000;
 

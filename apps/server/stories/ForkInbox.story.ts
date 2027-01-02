@@ -1658,11 +1658,11 @@ it.effect("hands off an open Comma draft card to a user thread and clears it on 
       getMessagesById: () => Effect.die("unused"),
       getRuntimeResponseContext: () => Effect.die("unused"),
       getNextTurnItemOrdinal: () => Effect.succeed(2),
-      itemFeedback: {
+      itemFeedback: Effect.succeed({
         read: () => Effect.die("unused"),
         save: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),
-      },
+      }),
     };
 
     const handOffEvents = yield* actOnInbox(

@@ -24,7 +24,7 @@ type Store = Pick<
 type About = Pick<ForkItemFeedback, "itemId" | "type" | "title" | "at" | "url" | "kinds">;
 
 /** What feedback on a request or draft is filed under, which stays when its bot words it anew. */
-export const feedbackItemId = (item: TalkItem) =>
+const feedbackItemId = (item: TalkItem) =>
   item.type === "comma_draft"
     ? (item.forkTalk?.id ?? item.id)
     : (item.questions[0]?.forkReportItemId ?? item.requestId);
@@ -63,6 +63,7 @@ export const rateItem = Effect.fn("ForkItemFeedback.rate")(function* (
   now: DateTime.Utc,
 ): Effect.fn.Return<readonly Event[], Effect.Error<ReturnType<Store["getThread"]>>> {
   const thread = yield* store.getThread(threadId);
+  const feedback = yield* store.itemFeedback;
   const { botReport: report } = thread;
   const { updateId: key, rating, reason, scope, words } = change;
   const botSet = (next: OrchestrationV2AppThread): Event => ({
@@ -74,8 +75,8 @@ export const rateItem = Effect.fn("ForkItemFeedback.rate")(function* (
   });
   const given = ({ itemId, type, title, at, url, kinds }: About) =>
     rating === null
-      ? store.itemFeedback.remove(threadId, itemId)
-      : store.itemFeedback.save(threadId, {
+      ? feedback.remove(threadId, itemId)
+      : feedback.save(threadId, {
           itemId,
           type,
           title,
@@ -124,7 +125,7 @@ export const rateItem = Effect.fn("ForkItemFeedback.rate")(function* (
   const item = yield* findItem(threadId, key, store);
   if (!item) {
     // An update that its report let go of since.
-    if (rating === null) yield* store.itemFeedback.remove(threadId, key);
+    if (rating === null) yield* feedback.remove(threadId, key);
     return [];
   }
   yield* given(aboutItem(item));

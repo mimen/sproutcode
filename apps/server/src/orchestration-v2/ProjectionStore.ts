@@ -1385,7 +1385,7 @@ export interface ProjectionStoreV2Shape {
   readonly pendingReportItems: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlySet<string>, ProjectionStoreV2Error>; // fork: inbox
-  readonly itemFeedback: ForkItemFeedbackStore<ProjectionStoreV2Error>; // fork: item-feedback
+  readonly itemFeedback: Effect.Effect<ForkItemFeedbackStore<ProjectionStoreV2Error>>; // fork: item-feedback
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
@@ -16245,7 +16245,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       pendingReportItems: readOnReader((threadId: ThreadId) =>
         pendingReportItems(sql, threadId).pipe(Effect.mapError(controlReadError(threadId))),
       ), // fork: inbox
-      itemFeedback: forkItemFeedbackStore(sql, controlReadError), // fork: item-feedback
+      itemFeedback: Effect.succeed(forkItemFeedbackStore(sql, controlReadError)), // fork: item-feedback
       getRunningTurnContext: readOnReader(getRunningTurnContext),
       getThreadProviderContext: readOnReader(getThreadProviderContext),
       getRuntimeResponseContext: readOnReader(getRuntimeResponseContext),
