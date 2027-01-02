@@ -485,11 +485,7 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
       }}
     />
   );
-  return days ? (
-    <ForkDraftBesideDays days={days} nowMs={questions.nowMs} renderDraft={draw} />
-  ) : (
-    draw(null, false)
-  );
+  return days ? <ForkDraftBesideDays days={days} renderDraft={draw} /> : draw(null, false);
 }
 
 /** Times to offer, an invite or a clash, with the same days, answers and button as on its page. */
