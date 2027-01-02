@@ -91,7 +91,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { pickForkShowingThread } from "./ForkShowInThread";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
-import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
+import { InboxCalendar, OfferTimes, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxClash } from "./InboxClash";
@@ -590,11 +590,18 @@ function QuestionItem(
             times={times}
             nowMs={nowMs}
             disabled={!answerable}
-            lead={question.lead}
-            onWrite={(windows, labels) => {
-              actions.offerTimes(entry, item, windows, labels);
-              props.onClosed(entry);
-            }}
+            offer={
+              <OfferTimes
+                calendar={calendar}
+                windows={times.windows}
+                disabled={!answerable}
+                lead={question.lead}
+                onWrite={(windows, labels) => {
+                  actions.offerTimes(entry, item, windows, labels);
+                  props.onClosed(entry);
+                }}
+              />
+            }
           />
         )
       }

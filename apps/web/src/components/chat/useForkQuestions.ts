@@ -17,6 +17,7 @@ import { asksWords } from "@t3tools/client-runtime/state/fork-answering";
 import {
   splitForkShips,
   forkItemTopic,
+  withForkTimes,
   withoutForkShips,
 } from "@t3tools/client-runtime/state/fork-item";
 import {
@@ -28,6 +29,7 @@ import {
   isForkAnsweredHere,
   isForkShownOpen,
 } from "@t3tools/client-runtime/state/fork-shown-requests";
+import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -37,7 +39,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import * as DateTime from "effect/DateTime";
@@ -64,6 +65,7 @@ import { hasActiveVoiceInput } from "../../speech/voiceInputSession";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
+import { isOnCard } from "./forkComposerRequests";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
 import { type ForkDraftItem, selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
@@ -116,7 +118,7 @@ const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
 const openedNews = new Set<string>();
 
 /** What an entry whose question is not read yet is answered on, by its category. */
-const CARD_KINDS: ReadonlySet<string> = new Set(["task", "access", "date"]);
+const CARD_KINDS: ReadonlySet<string> = new Set(["task", "access"]);
 
 export function useForkQuestions(
   input: {
@@ -180,7 +182,7 @@ export function useForkQuestions(
     ...openShown.flatMap(({ request }) => request ?? []),
   ];
   // The pull request's card has the button that ships it, so nothing else here offers that.
-  const inline = requested.map(withoutForkShips);
+  const inline = requested.map(withoutForkShips).map(withForkTimes);
   const state = useAnswering((all): Answering<PendingUserInput> =>
     threadKey === null ? NOT_ANSWERING : (all[threadKey] ?? NOT_ANSWERING),
   );
@@ -236,16 +238,12 @@ export function useForkQuestions(
       entry,
       request,
       onComposer: question
-        ? !isAnsweredOnCard(question)
+        ? !isOnCard(question)
         : (isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
           !CARD_KINDS.has(entry.category),
       topic: request ? forkItemTopic(request) : "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
-      itemId: question
-        ? isAnsweredOnCard(question)
-          ? `item:${entry.key}`
-          : null
-        : (card?.id ?? null),
+      itemId: question ? (isOnCard(question) ? `item:${entry.key}` : null) : (card?.id ?? null),
     };
   });
 
@@ -552,7 +550,7 @@ export function useForkQuestions(
         ({ item, request }) =>
           item.status !== "waiting" ||
           answers.doneAs(request) !== null ||
-          isAnsweredOnCard(request.questions[0]!),
+          isOnCard(request.questions[0]!),
       ),
       ...drawn,
     ],
@@ -628,6 +626,22 @@ export function useForkQuestions(
       answers.sendDraft(request, action);
       spendInboxClicks(view, true);
     }),
+    /** Accepts the invite as it stands on screen, and never with words still in the composer. */
+    accept: useStableCallback((request: PendingUserInput) => {
+      if (isInboxSettling(view) || holdsWords(request)) return;
+      guard.onSend();
+      answers.accept(request);
+      spendInboxClicks(view, true);
+    }),
+    /** Hands the picked times to the bot, which writes the message. */
+    offerTimes: useStableCallback(
+      (request: PendingUserInput, windows: ForkWindows, labels: readonly string[]) => {
+        if (isInboxSettling(view) || holdsWords(request)) return;
+        guard.onSend();
+        answers.offerTimes(request, windows, labels);
+        spendInboxClicks(view, true);
+      },
+    ),
     dismiss: (requestId: RuntimeRequestId) => {
       const isOurs = answers.dismiss(requestId);
       if (isOurs) spendInboxClicks(view, true);
@@ -681,7 +695,7 @@ export function useForkQuestions(
 
 /** A sign-in is done on its card alone, and has no words to type. */
 const takesComposer = (request: PendingUserInput) =>
-  takesReply(request) || !isAnsweredOnCard(request.questions[0]!);
+  takesReply(request) || !isOnCard(request.questions[0]!);
 
 export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
   readonly cwd: string | undefined;

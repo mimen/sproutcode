@@ -1,6 +1,6 @@
 import { forkAnswerOutcome, splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxKind, forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
-import { forkInboxHistory, isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
+import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
@@ -28,6 +28,7 @@ import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { isReportedQuestion } from "./forkOpenedItems";
 import { useForkInputColor } from "./forkInputColor";
+import { isOnCard } from "./forkComposerRequests";
 import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestIcon } from "./ForkRequestIdentity";
 import { ForkOpenLine, ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
@@ -51,7 +52,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   const left = request && (questions?.answers.doneAs(request) ?? null);
   const wakes =
     questions && request ? snoozedQuestionUntil(question, Date.parse(questions.now)) : null;
-  if (questions && request && !left && !wakes && !isAnsweredOnCard(question))
+  if (questions && request && !left && !wakes && !isOnCard(question))
     return <OpenQuestion item={item} request={request} questions={questions} />;
   if (questions && request && !left && !wakes)
     return <OpenCard item={item} request={request} questions={questions} />;

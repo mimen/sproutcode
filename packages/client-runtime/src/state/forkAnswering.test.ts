@@ -19,6 +19,11 @@ import {
   typeWords,
   withClosedAnswering,
 } from "./forkAnswering.ts";
+import { withForkTimes } from "./forkItem.ts";
+import {
+  buildPendingUserInputAnswers,
+  type PendingUserInputDraftAnswer,
+} from "./pendingUserInput.ts";
 
 const request = (key: string, version = 1) => ({
   requestId: RuntimeRequestId.make(key),
@@ -169,4 +174,15 @@ it("says why typed words can no longer be sent", () => {
     "answered",
   );
   expect(answeringConflict(request("a"), { ...open, live: null, isDone: true })).toBeNull();
+});
+
+it("takes no checked time as no answer, and words as one", () => {
+  const time = { label: "Tuesday, 10 AM", description: "" };
+  const times = { id: "q", options: [time], multiSelect: true, forkFacts: { category: "date" } };
+  const answered = (draft: PendingUserInputDraftAnswer) =>
+    buildPendingUserInputAnswers(withForkTimes({ questions: [times] as never }).questions, {
+      q: draft,
+    });
+  expect(answered({})).toBeNull();
+  expect(answered({ customAnswer: "After lunch" })).toEqual({ q: "After lunch" });
 });

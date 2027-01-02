@@ -7,7 +7,7 @@ import type { ForkClash } from "@t3tools/contracts/forkClash";
 import { useGT } from "gt-react";
 
 import { useCalendarWords } from "./InboxCalendar";
-import { InboxDayCard } from "./InboxInvite";
+import { InboxDayCard, roomIn } from "./InboxInvite";
 
 /** Hours that fit: fewer look empty, and with more the answers leave the page. */
 const ROOM = { least: 6.5, most: 9 };
@@ -21,11 +21,17 @@ export function InboxClash(props: {
   /** The answer that is picked, by its label. */
   pick: string | undefined;
   nowMs: number;
+  /** What the composer has for the hours, in pixels. A page takes the height it needs. */
+  space?: number | undefined;
 }) {
-  const { clash, pick, nowMs } = props;
+  const { clash, pick, nowMs, space } = props;
   const gt = useGT();
   const words = useCalendarWords();
-  const { calendar, days, hours, moved } = forkClashCalendar(clash, pick, ROOM);
+  const { calendar, days, hours, moved } = forkClashCalendar(
+    clash,
+    pick,
+    space ? roomIn(space) : ROOM,
+  );
   const { lines, warning, note } = forkClashSays(clash, pick, words);
   return (
     <InboxDayCard
@@ -37,6 +43,7 @@ export function InboxClash(props: {
       moved={moved}
       nowMs={nowMs}
       words={words}
+      onComposer={space && space / hours.count}
       lead={
         // Above the calendar: the answers can cover what is below it.
         <div role="status" className="flex min-h-11 min-w-0 flex-col text-sm leading-5">
