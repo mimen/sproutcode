@@ -199,6 +199,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
+      "apps/web/src/hooks/useSettledMinute.browser.test.tsx",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/ChatView.forkDraftCard.browser.test.tsx`,
@@ -389,6 +390,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
       `${v2}/runtimeLayer.test.ts`,
+      `${web}/sidebar/SidebarHostPressureWarning.browser.test.tsx`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
