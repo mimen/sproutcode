@@ -18,6 +18,7 @@ import {
   threadWithHistory,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
+import { isInboxSettling } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
@@ -74,6 +75,8 @@ const item = {
     },
   ],
 };
+/** What was sent before, also by the test before this one, uses up clicks for a moment. */
+const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
 const answers = () =>
   dispatchedCommands().flatMap((command) =>
     command.type === "runtime-request.respond" ? [command.answers] : [],
@@ -124,6 +127,7 @@ it("accepts an invite as a press, which words can never be", async () => {
   await page.viewport(1280, 900);
   await using _app = await openApp("/bots/questions");
   await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
   await userEvent.click(page.getByText("Accept the walkthrough").first());
 
   const accept = page.getByRole("button", { name: "Accept", exact: true });
@@ -200,6 +204,7 @@ it("shows what an answer to a clash would move, and sends nothing until it is se
   await page.viewport(1280, 900);
   await using _app = await openApp("/bots/questions");
   await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
   await userEvent.click(page.getByText("Two meetings clash").first());
   await expect.element(page.getByText("At the same time, 3 to 3:30 PM")).toBeVisible();
 
@@ -242,6 +247,7 @@ it("ships by its own button, and never with words still in the box", async () =>
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");
   await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
   await userEvent.click(page.getByText("Ship the refund fee").first());
 
   const ship = page.getByRole("button", { name: "Ship today", exact: true });
