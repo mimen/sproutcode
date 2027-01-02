@@ -535,8 +535,8 @@ export function useForkQuestions(
     draftKey,
     /** Someone is in the middle of a word, so a form that takes the composer's place waits. */
     typing,
-    /** When a snooze last ended, or the thread was opened. What names a time follows the clock itself. */
-    nowMs,
+    /** When a snooze last ended, or the thread was opened. It is not the time: that is `useNowMinuteMs`. */
+    lastWokenMs: nowMs,
     cards: asked.openDrafts,
     /** Everything the thread asks, and what of it is put off. */
     items,
