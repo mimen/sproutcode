@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type ForkBotsListResult, forkBotReport } from "@t3tools/contracts/forkBots";
+import type { ForkInboxFollower } from "@t3tools/contracts/forkInbox";
 import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2ServerCommand,
@@ -372,6 +373,99 @@ it.effect("asks with the files T3 keeps, and once however often it is sent", () 
   );
 });
 
+it.effect("lets a second question about a pull request wait, and posts it when asked again", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const pullRequest = { repository: "acme/app", number: 12 };
+  const first = {
+    asker: "PR Review",
+    askerGone: false,
+    item: {
+      threadId: ThreadId.make("reviewer"),
+      requestId: RuntimeRequestId.make("fork:inbox:first:0"),
+      questions: [
+        {
+          question: "Ship the referral list?",
+          options: [{ label: "Ship it" }, { label: "Not yet" }],
+          forkFacts: { pullRequest },
+        },
+      ],
+    },
+  };
+  /** As the server keeps it: whoever follows stands on the request. */
+  const asked = () => {
+    let forkFollowers: ReadonlyArray<ForkInboxFollower> = [];
+    for (const command of dispatched) {
+      if (command.type !== "fork.inbox.act") continue;
+      if (command.change.type === "follow") forkFollowers = [command.change.follower];
+      if (command.change.type === "followed") forkFollowers = [];
+    }
+    return [{ ...first, item: { ...first.item, forkFollowers } }] as never;
+  };
+  const open = ForkOpenRequests.of({
+    list: Effect.succeed([]),
+    related: () => Effect.succeed([]),
+    askedAbout: () => Effect.sync(asked),
+    followedBy: () => Effect.sync(asked),
+  });
+  const question = (text: string, more: object = {}) => ({
+    header: "Referral list",
+    question: text,
+    context: "Every check passes.",
+    options: [],
+    ...more,
+  });
+  const wording = question("Which wording should the list use?", {
+    pullRequest: { ...pullRequest, repository: "Acme/App", host: "github.com", ships: [] },
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const ask = (...questions: ReadonlyArray<object>) =>
+      server
+        .callTool({ name: "t3_ask_user", arguments: { questions, clientRequestId: "one" } })
+        .pipe(
+          Effect.map(
+            ({ structuredContent }) =>
+              structuredContent as { requestIds: ReadonlyArray<string>; note: string },
+          ),
+        );
+    const posted = () =>
+      dispatched.flatMap((command) =>
+        command.type === "fork.inbox.record" && command.change.type === "ask"
+          ? [command.change.questions.map((one) => one.question)]
+          : [],
+      );
+    const other = question("When should the site open?");
+    const both = yield* ask(wording, other);
+    expect(both.requestIds).toHaveLength(1);
+    expect(both.note).toMatch(/^NOT POSTED: your question about github\.com\/acme\/app#12\./);
+    expect(both.note).toContain('"Ship the referral list?" Options: Ship it, Not yet.');
+    expect(both.note).toContain("The other questions are posted.");
+    expect(posted()).toEqual([["When should the site open?"]]);
+    expect(dispatched[0]).toMatchObject({
+      threadId: "reviewer",
+      change: { type: "follow", follower: { threadId, about: "github.com/acme/app#12" } },
+    });
+    const listed = yield* server.callTool({ name: "t3_list_requests", arguments: {} });
+    expect(listed.structuredContent).toMatchObject({
+      waitingFor: [{ thread: "PR Review", question: "Ship the referral list?" }],
+    });
+
+    // The same words with the same key: asking again is how an agent says that it is another question.
+    const again = yield* ask(wording);
+    expect(again.note).toMatch(/^Posted\./);
+    expect(posted().at(-1)).toEqual(["Which wording should the list use?"]);
+    expect(dispatched.at(-1)).toMatchObject({
+      threadId: "reviewer",
+      change: { type: "followed", followerId: threadId, now: "gone" },
+    });
+  }).pipe(
+    Effect.provideService(ForkOpenRequests, open),
+    Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provide(withServer(dispatched)),
+  );
+});
+
 it.effect("lists what other threads ask and shows it here, in order, without any say in it", () => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const row = (key: string, owner: string, more: object = {}) =>
@@ -393,6 +487,8 @@ it.effect("lists what other threads ask and shows it here, in order, without any
       row("fork:inbox:login:0", "Payouts", { category: "access" }),
     ] as never),
     related: () => Effect.succeed([]),
+    askedAbout: () => Effect.succeed([]),
+    followedBy: () => Effect.succeed([]),
   });
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

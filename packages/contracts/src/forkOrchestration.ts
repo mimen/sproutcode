@@ -27,6 +27,7 @@ import { ForkBriefingIssue } from "./forkBriefings.ts";
 import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts";
 import {
+  ForkInboxFollower,
   ForkInboxAct,
   ForkInboxCommand,
   ForkInboxSnooze,
@@ -109,6 +110,7 @@ export const InboxItemFields = {
   forkOffered: Schema.optional(ForkOffered),
   ...ForkInboxTalkFields,
   forkReopenedAs: Schema.optional(RuntimeRequestId),
+  forkFollowers: Schema.optional(Schema.Array(ForkInboxFollower)),
 };
 
 export const CommaDraftFields = { ...ForkCommaDraftFields, ...ForkInboxTalkFields };

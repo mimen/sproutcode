@@ -58,6 +58,18 @@ export const ForkShownRequest = Schema.Struct({
 });
 export type ForkShownRequest = typeof ForkShownRequest.Type;
 
+/** A thread that asked about the pull request a request already asks about, and waits for its answer. */
+export const ForkInboxFollower = Schema.Struct({
+  threadId: ThreadId,
+  /** Its title when it began to wait. */
+  name: TrimmedNonEmptyString,
+  /** The pull request it asked about, as `host/repository#number`. */
+  about: TrimmedNonEmptyString,
+  /** It heard how the request ended. The user can still take that answer back. */
+  told: Schema.optional(Schema.Literal(true)),
+});
+export type ForkInboxFollower = typeof ForkInboxFollower.Type;
+
 /** What else happens to an Inbox entry besides an answer. The server checks each against its state. */
 export const ForkInboxAct = Schema.Struct({
   type: Schema.Literal("fork.inbox.act"),
@@ -130,6 +142,19 @@ export const ForkInboxAct = Schema.Struct({
       requests: Schema.Array(ForkShownRef).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
     }),
     Schema.Struct({ type: Schema.Literal("unshow"), requestId: RuntimeRequestId }),
+    /** Another thread waits for the answer. It gets no say, and the answer approves nothing there. */
+    Schema.Struct({
+      type: Schema.Literal("follow"),
+      requestId: RuntimeRequestId,
+      follower: ForkInboxFollower,
+    }),
+    /** Where a follower stands: it heard the end, it waits again, or it follows no more. */
+    Schema.Struct({
+      type: Schema.Literal("followed"),
+      requestId: RuntimeRequestId,
+      followerId: ThreadId,
+      now: Schema.Literals(["told", "waiting", "gone"]),
+    }),
     /** Brings an item back from its bot once the run that had it is over. */
     Schema.Struct({ type: Schema.Literal("return"), requestId: RuntimeRequestId }),
   ]),
