@@ -819,7 +819,7 @@ it.effect("a machine that sleeps or hangs keeps the answer, and the task says so
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("an answer an older build could not deliver follows its bot once it is moved", () => {
+it.effect("what an older build left of a deleted thread is told, and refuses a repeat", () => {
   const there = machines();
   const { layer } = setup({ moved: laptop, deleted: true }, there.layer);
   return Effect.gen(function* () {
@@ -829,22 +829,45 @@ it.effect("an answer an older build could not deliver follows its bot once it is
       const now = DateTime.formatIso(yield* DateTime.now);
       return yield* sql.withTransaction(moveForkTasks(sql, now));
     });
+    const left = sql`SELECT item_id AS id, state FROM fork_items ORDER BY state`;
     // Only which threads are deleted matters here: the one left behind is.
     yield* sql`DROP TABLE orchestration_v2_projection_threads`;
     yield* sql`CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, deleted_at TEXT)`;
     yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES (${giver.threadId}, 'x')`;
     // At the first move, and when an older build was used again after it.
     for (const first of [true, false]) {
+      const name = first ? "first" : "again";
+      const bill = {
+        ...invoice,
+        title: `Pay Mara, ${name}`,
+        payment: { ...invoice.payment!, for: `Invoice ${name}` },
+      };
+      const unwanted = { ...refund, title: `Call the bank, ${name}` };
+      there.state.answers = "always";
+      const { task: paid } = yield* tasks.give(giver, { content: bill, ready: true });
+      yield* tasks.act({ taskId: paid.id, version: 1, action: { type: "done" } });
+      const { task: dropped } = yield* tasks.give(giver, { content: unwanted, ready: true });
+      yield* tasks.act({ taskId: dropped.id, version: 1, action: { type: "drop" } });
+      yield* TestClock.adjust("11 seconds");
+      assert.isNull(yield* tasks.tellDue);
+
       there.state.answers = "never";
       there.state.got.length = 0;
-      const task = yield* answered(tasks, first ? refund : { ...refund, title: "Call the bank" });
+      const stuck = yield* answered(tasks, { ...refund, title: `Call Dana, ${name}` });
       yield* TestClock.adjust("11 seconds");
       yield* tasks.tellDue;
-      // What is left is what an older build has: its own tables, with the answer still due.
+      // What is left is what an older build has: its own tables, with that answer still due.
       yield* sql`DELETE FROM fork_items`;
       yield* sql`DELETE FROM fork_item_history`;
       if (first) yield* sql`DELETE FROM fork_item_moves`;
-      assert.deepEqual((yield* move).added, [task.id]);
+      const moved = yield* move;
+      assert.sameMembers(moved.added, [paid.id, dropped.id, stuck.id]);
+      assert.sameMembers(moved.ended, [paid.id, dropped.id]);
+      const records = [
+        { id: paid.id, state: "paid" },
+        { id: dropped.id, state: "refused" },
+      ];
+      assert.deepEqual(yield* left, [{ id: stuck.id, state: "done" }, ...records]);
       assert.isTrue(yield* untold(tasks));
 
       there.state.answers = "always";
@@ -853,8 +876,16 @@ it.effect("an answer an older build could not deliver follows its bot once it is
       assert.equal(there.state.got.length, 1);
       assert.include(there.state.got[0]!, "On the 20th.");
       // Told in both tables, so its thread takes it along at the next start.
-      assert.deepEqual((yield* move).ended, [task.id]);
+      assert.deepEqual((yield* move).ended, [stuck.id]);
+      const { added, taken, ended } = yield* move;
+      assert.deepEqual([added, taken, ended], [[], [], []]);
+      assert.deepEqual(yield* left, records);
       assert.deepEqual(yield* sql`SELECT task_id FROM fork_tasks`, []);
+      const repeat = (content: ForkTaskContent) =>
+        tasks.give(giver, { content, ready: true }).pipe(Effect.flip);
+      const other = { ...bill, title: "Mara's invoice" };
+      assert.include((yield* repeat(other)).message, "already finished");
+      assert.include((yield* repeat(unwanted)).message, "dropped");
     }
   }).pipe(Effect.provide(layer));
 });

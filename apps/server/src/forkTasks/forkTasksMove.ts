@@ -10,7 +10,6 @@ interface Kept {
   readonly version: number;
   readonly content: string;
   readonly result: string | null;
-  readonly tellAt: string | null;
 }
 const isEnded = (state: string) => state !== "preparing" && state !== "ready";
 
@@ -27,13 +26,13 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
   const before = new Map(
     (yield* sql<Kept>`
       SELECT task_id AS "id", thread_id AS "threadId", state, version, content_json AS "content",
-        result_json AS "result", tell_at AS "tellAt"
+        result_json AS "result"
       FROM fork_tasks`).map((row) => [row.id, row]),
   );
   const items = new Map(
     (yield* sql<Kept>`
       SELECT item_id AS "id", thread_id AS "threadId", state, version, content_json AS "content",
-        result_json AS "result", tell_at AS "tellAt"
+        result_json AS "result"
       FROM fork_items WHERE type = 'task' AND state NOT IN ('paid', 'refused')`).map((row) => [
       row.id,
       row,
@@ -54,14 +53,11 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
   const taken: string[] = [];
   const paymentKept: string[] = [];
   const differ: { id: string; kept: number; old: number }[] = [];
-  const stale: string[] = [];
   for (const old of before.values()) {
     const item = items.get(old.id);
     if (!item) {
-      // One that ended and went with its thread must not come back. Nobody has the others yet.
-      if (mark && deleted.has(old.threadId) && isEnded(old.state) && !old.tellAt)
-        stale.push(old.id);
-      else added.push(old.id);
+      // Also of a deleted thread: what ended there leaves its record below.
+      added.push(old.id);
     } else if (old.version > item.version) {
       const [byBot] = yield* sql`
         SELECT 1 FROM fork_task_history
@@ -154,10 +150,9 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
   yield* sql`
     DELETE FROM fork_items WHERE type = 'task' AND state = 'paid'
       AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', ${now}, '-60 days')`;
-  const forget = [...stale, ...over];
-  if (forget.length) {
-    yield* sql`DELETE FROM fork_tasks WHERE task_id IN ${sql.in(forget)}`;
-    yield* sql`DELETE FROM fork_task_history WHERE task_id IN ${sql.in(forget)}`;
+  if (over.length) {
+    yield* sql`DELETE FROM fork_tasks WHERE task_id IN ${sql.in(over)}`;
+    yield* sql`DELETE FROM fork_task_history WHERE task_id IN ${sql.in(over)}`;
   }
 
   const missing = [...items.keys()].filter((id) => !before.has(id) && !over.includes(id));
