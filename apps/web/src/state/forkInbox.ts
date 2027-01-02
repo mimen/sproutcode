@@ -181,6 +181,8 @@ export const useForkInboxHistory = () => useAtomValue(atoms.historyAtom);
 /** Reads the list again. Resolves false when it could not be read. */
 export const refreshForkInbox = (environmentId: EnvironmentId) =>
   atoms.refresh(appAtomRegistry, environmentId);
+export const refreshForkInboxHistory = (environmentId: EnvironmentId) =>
+  atoms.refreshHistory(appAtomRegistry, environmentId);
 
 /** A request or an update as the list last read has it. */
 export const readForkInboxRow = (entry: Parameters<typeof forkInboxEntryId>[0]) => {

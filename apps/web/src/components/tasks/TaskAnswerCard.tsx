@@ -1,6 +1,7 @@
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
-import { useGT } from "gt-react";
+import { forkRequestReasons } from "@t3tools/client-runtime/state/fork-item-feedback";
+import { type ForkTaskEntry, forkTaskKey } from "@t3tools/client-runtime/state/fork-tasks";
+import { useGT, useMessages } from "gt-react";
 import { AlarmClockOffIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -9,6 +10,7 @@ import { useForkTaskAct } from "../../state/forkTasks";
 import { SnoozeMenu } from "../chat/ForkInboxSnooze";
 import { AnswerPanel } from "../inbox/InboxQuestionReply";
 import { InboxReply } from "../inbox/InboxReply";
+import { ItemThumb } from "../inbox/ItemThumb";
 import { Button } from "../ui/button";
 import { type Bots, TaskKindIcon } from "./TaskParts";
 import { useTaskAnswer } from "./useTaskAnswer";
@@ -71,6 +73,29 @@ export function TaskAnswerCard(props: {
         }
       />
     </div>
+  );
+}
+
+/** What the user thinks of being given such a task. The task stays as it is. */
+export function TaskThumb({ task }: { task: ForkTaskEntry }) {
+  const m = useMessages();
+  const { act, disabled } = useForkTaskAct(task);
+  if (!task.rates) return null;
+  return (
+    <ItemThumb
+      key={forkTaskKey(task)}
+      given={task.feedback}
+      reasons={forkRequestReasons(m)}
+      disabled={disabled}
+      onGive={(given) =>
+        act({
+          type: "rate",
+          rating: given?.rating ?? null,
+          ...(given?.reason ? { reason: given.reason } : {}),
+          ...(given?.words ? { words: given.words } : {}),
+        })
+      }
+    />
   );
 }
 

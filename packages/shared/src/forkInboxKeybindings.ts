@@ -1,7 +1,7 @@
 import type { KeybindingRule } from "@t3tools/contracts/keybindings";
 
 const onPage = "inboxPageOpen && !editableFocus";
-/** Only an update has these. On a request the same keys do nothing. */
+/** Only an update has these. On a request the same keys do nothing. Feedback goes for both. */
 const onUpdate = "inboxUpdateOpen && !editableFocus";
 
 export const FORK_INBOX_KEYBINDINGS: readonly KeybindingRule[] = [
@@ -10,7 +10,8 @@ export const FORK_INBOX_KEYBINDINGS: readonly KeybindingRule[] = [
   { key: "z", command: "inbox.undo", when: onPage },
   { key: "space", command: "inbox.gotIt", when: onUpdate },
   { key: "p", command: "inbox.lowerPriority", when: onUpdate },
-  { key: "l", command: "inbox.lessLikeThis", when: onUpdate },
+  { key: "l", command: "inbox.lessLikeThis", when: onPage },
   { key: "mod+alt+r", command: "inbox.openRequest", when: "!terminalFocus && !previewFocus" },
-  { key: "m", command: "inbox.moreLikeThis", when: onUpdate },
+  { key: "m", command: "inbox.moreLikeThis", when: onPage },
+  { key: "r", command: "inbox.feedback", when: onPage },
 ];

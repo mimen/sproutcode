@@ -22,6 +22,10 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import {
+  forkRequestReasons,
+  takesForkFeedback,
+} from "@t3tools/client-runtime/state/fork-item-feedback";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -65,7 +69,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 
 import { useThreadShell } from "../../state/entities";
-import { inboxThreadRef, type useInboxBots } from "../../state/forkInbox";
+import { inboxThreadRef, refreshForkInboxHistory, type useInboxBots } from "../../state/forkInbox";
 import { useForkTimes } from "../../state/forkTimes";
 import { useEnvironmentScope } from "../../state/session";
 import { moveDraftAttachments, usePendingUserInputAnswers } from "../../questionAttachments";
@@ -106,7 +110,9 @@ import {
 } from "./InboxReader";
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
+import { setInboxUpdateDone } from "./inboxUpdateDone";
 import { ShipAction } from "./ItemAction";
+import { ItemThumb } from "./ItemThumb";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -415,12 +421,17 @@ function ItemActions(props: {
   onDismiss?: (() => void) | undefined;
   /** The message that asked, where no card has a link to it. */
   askedIn?: string | undefined;
+  /** What the user thinks of being asked this. Left out on a password or a sign-in. */
+  onFeedback?: InboxActions["giveFeedback"] | undefined;
 }) {
   const gt = useGT();
   const [starting, setStarting] = useState(false);
   const { onSnooze, onTakeBack, onThread, onDismiss } = props;
   return (
     <div className="flex shrink-0 items-center gap-0.5">
+      {props.onFeedback && (
+        <EntryThumb entry={props.entry} disabled={props.disabled} onGive={props.onFeedback} />
+      )}
       {onSnooze && props.entry.snoozedUntil && (
         <Button
           size="xs"
@@ -603,6 +614,7 @@ function QuestionItem(
         <ItemActions
           entry={entry}
           askedIn={onReplyBox ? item.id : undefined}
+          onFeedback={isAccess(item) ? undefined : actions.giveFeedback}
           disabled={!canOperate || request.responseCapability === "not_resumable"}
           onSnooze={
             single?.forkRevision
@@ -912,6 +924,7 @@ function OtherItem(
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }
             askedIn={draft?.id}
+            onFeedback={draft ? actions.giveFeedback : undefined}
             onThread={
               (draft && entry.startedThreadId) || isForkInboxThreadSource(entry.botId)
                 ? undefined
@@ -1054,6 +1067,38 @@ function DraftQuestion(props: {
   );
 }
 
+/** More or less like this on a request, open or from the history. */
+function EntryThumb(props: {
+  entry: ForkInboxEntry | ForkInboxHistoryEntry;
+  disabled: boolean;
+  onGive: InboxActions["giveFeedback"];
+}) {
+  const { entry, onGive } = props;
+  const m = useMessages();
+  if (!takesForkFeedback(entry)) return null;
+  return (
+    <ItemThumb
+      key={forkInboxEntryId(entry)}
+      given={entry.feedback}
+      reasons={forkRequestReasons(m)}
+      disabled={props.disabled}
+      keys="all"
+      onGive={async (given) => {
+        // Z is this one's now, not the update's before it.
+        setInboxUpdateDone(null);
+        const saved = await onGive(entry, given);
+        if ("outcome" in entry) refreshForkInboxHistory(entry.environmentId);
+        return saved;
+      }}
+    />
+  );
+}
+
+/** A password or a sign-in is no question, so there is nothing to ask more or less of. */
+const isAccess = (item: ForkInboxQuestionItem) =>
+  item.questions.length === 1 &&
+  Boolean(item.questions[0]!.forkSignInInstanceId || item.questions[0]!.forkManualAuth);
+
 /** How its bot read the words that closed an item, and the way back. */
 function SettledAs(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -1099,6 +1144,7 @@ export function SettledDraft(props: {
   actions: InboxActions;
   onBack: (() => void) | undefined;
 }) {
+  const canOperate = useEnvironmentScope(props.entry.environmentId, AuthOrchestrationOperateScope);
   const { entry, item, bots } = props;
   const gt = useGT();
   const threadRef = inboxThreadRef(entry);
@@ -1108,6 +1154,9 @@ export function SettledDraft(props: {
       entry={entry}
       bots={bots}
       onBack={props.onBack}
+      actions={
+        <EntryThumb entry={entry} disabled={!canOperate} onGive={props.actions.giveFeedback} />
+      }
       talk={
         <InboxTalk
           entry={entry}
@@ -1275,20 +1324,25 @@ export function ClosedItem(props: {
       onBack={props.onBack}
       report={props.report}
       actions={
-        canTakeBack && (
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={!canOperate || undoing}
-            onClick={() => {
-              setUndoing(true);
-              void props.actions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
-            }}
-          >
-            <Undo2Icon />
-            {gt`Undo`}
-          </Button>
-        )
+        <>
+          {canTakeBack && (
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={!canOperate || undoing}
+              onClick={() => {
+                setUndoing(true);
+                void props.actions.takeBackAnswer(entry, item).finally(() => setUndoing(false));
+              }}
+            >
+              <Undo2Icon />
+              {gt`Undo`}
+            </Button>
+          )}
+          {!isAccess(item) && (
+            <EntryThumb entry={entry} disabled={!canOperate} onGive={props.actions.giveFeedback} />
+          )}
+        </>
       }
       talk={
         <InboxTalk
@@ -1368,12 +1422,16 @@ export function ClosedDraft(props: {
   actions: InboxActions;
   onBack: (() => void) | undefined;
 }) {
+  const canOperate = useEnvironmentScope(props.entry.environmentId, AuthOrchestrationOperateScope);
   const { entry, item } = props;
   return (
     <InboxFrame
       entry={entry}
       bots={props.bots}
       onBack={props.onBack}
+      actions={
+        <EntryThumb entry={entry} disabled={!canOperate} onGive={props.actions.giveFeedback} />
+      }
       reply={
         <MessageReply
           entry={entry}

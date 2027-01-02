@@ -61,6 +61,7 @@ import { type ForkInboxBriefingEntry, forkInboxBriefingId } from "./forkInboxBri
 import { forkInboxUpdateId } from "./forkInboxAtoms.ts";
 import { forkInboxUpdateItem, forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
+import type { ForkFeedbackInput } from "./forkItemFeedback.ts";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -1389,6 +1390,8 @@ export function createForkInboxActions(
       reason?: string,
       /** About everything its bot sends. */
       scope?: "bot",
+      /** The user's own, for the bots to read. */
+      words?: string,
     ) {
       const id = forkInboxUpdateId(update);
       session.undo(id);
@@ -1403,6 +1406,7 @@ export function createForkInboxActions(
           rating,
           reason,
           scope,
+          words,
         }),
       };
       submit(
@@ -1411,6 +1415,32 @@ export function createForkInboxActions(
         { type: "acknowledge", batches: [{ read }] },
         { onSent: () => void rated.add(id) },
       );
+    },
+
+    /** What the user thought of a request, or null to take that back. The request stays as it is. */
+    async giveFeedback(entry: ForkInboxSubject, given: ForkFeedbackInput | null) {
+      const { environmentId, threadId } = entry;
+      const error = failure(
+        await client.actOnInbox({
+          environmentId,
+          input: {
+            threadId,
+            change: {
+              type: "rate",
+              updateId: entry.key,
+              ...(given ? withoutUndefined(given) : { rating: null }),
+            },
+          },
+        }),
+      );
+      if (error !== null)
+        client.notify({
+          type: "error",
+          title: m(msg("Your feedback was not saved")),
+          description: error,
+        });
+      await client.refresh(environmentId);
+      return error === null;
     },
 
     /** Lower priority: it leaves now, stays unread, and comes back among the quiet ones. */

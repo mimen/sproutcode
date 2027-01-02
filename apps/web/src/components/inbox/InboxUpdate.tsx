@@ -11,6 +11,10 @@ import {
   forkUpdateChoices,
   forkUpdateOutcome,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
+import {
+  type ForkFeedbackInput,
+  forkUpdateReasons,
+} from "@t3tools/client-runtime/state/fork-item-feedback";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { useGT, useMessages } from "gt-react";
@@ -20,8 +24,6 @@ import {
   CheckIcon,
   type LucideIcon,
   NewspaperIcon,
-  ThumbsDownIcon,
-  ThumbsUpIcon,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 
@@ -49,6 +51,7 @@ import { InboxMedia } from "./InboxMedia";
 import { InboxTalk } from "./InboxTalk";
 import { type InboxUpdateDone, setInboxUpdateDone } from "./inboxUpdateDone";
 import { InboxUpdateDetail } from "./InboxUpdateDetail";
+import { ItemThumb } from "./ItemThumb";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxSeen } from "./useInboxSeen";
 
@@ -73,18 +76,11 @@ function UpdateChoices(props: {
   const all: readonly (readonly [Choice, LucideIcon, string, KeybindingCommand])[] = [
     ["gotIt", CheckIcon, gt`Got it`, "inbox.gotIt"],
     ["lower", ArrowDownIcon, gt`Lower priority`, "inbox.lowerPriority"],
-    ["less", ThumbsDownIcon, gt`Less like this`, "inbox.lessLikeThis"],
-    ["more", ThumbsUpIcon, gt`More like this`, "inbox.moreLikeThis"],
   ];
   const choices = all.filter(([choice]) => props.offered.includes(choice));
   return (
     <div className="@container/choices">
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-0.5 p-1.5 @xl/choices:flex",
-          choices.length > 2 && "@xl/choices:justify-between",
-        )}
-      >
+      <div className={cn("grid grid-cols-2 gap-0.5 p-1.5 @xl/choices:flex")}>
         {choices.map(([choice, Icon, label, command]) => {
           const key = inboxShortcut(keybindings, command);
           return (
@@ -190,12 +186,13 @@ export function InboxUpdate(props: {
     less: gt`Less like this`,
     more: gt`More like this`,
   };
-  const choose = (choice: Choice) => {
+  const choose = (choice: Choice, said?: ForkFeedbackInput) => {
     if (!canOperate || !isSettled() || !offered.includes(choice)) return;
+    const { reason, scope, words } = said ?? {};
     const run = {
       gotIt: () => actions.acknowledge([update], update.text),
       lower: () => actions.lower(update),
-      less: () => actions.rate(update, "less"),
+      less: () => actions.rate(update, "less", reason, scope, words),
       more: () => actions.rate(update, "more"),
     }[choice];
     run();
@@ -203,7 +200,7 @@ export function InboxUpdate(props: {
       choice,
       // Another item is on screen by then. Without a kind to name, the headline says which it was.
       ...(choice !== "gotIt" && !update.review && update.kinds?.length
-        ? { text: forkUpdateOutcome(choice, update, { m }) }
+        ? { text: forkUpdateOutcome(choice, update, { m, reason, ...(scope ? { bot } : {}) }) }
         : { text: labels[choice], about: update.text }),
       closes: [id],
       undo: async () => {
@@ -250,6 +247,23 @@ export function InboxUpdate(props: {
         <time dateTime={update.at} className="tabular-nums">
           {formatDayAwareTimestamp(update.at, timestampFormat, nowMs)}
         </time>
+      }
+      actions={
+        offered.includes("less") &&
+        !working && (
+          <ItemThumb
+            key={id}
+            given={undefined}
+            reasons={forkUpdateReasons(update, bot, m)}
+            disabled={!canOperate}
+            clears
+            keys="open"
+            onGive={(given) => {
+              if (given) choose(given.rating, given);
+              return Promise.resolve(true);
+            }}
+          />
+        )
       }
       talk={
         <InboxTalk
