@@ -26,12 +26,12 @@ type Questions = Omit<ForkQuestions, "onDismiss">;
 const BESIDE = 580;
 /** From here the answers have room for a line under each. */
 const WIDE = 660;
-/** Under this the answers of an invite go without their small lines, which say what the label does. */
-const TALL = 320;
 /** The least height worth drawing days in. */
 const LEAST = 220;
 /** What the answers keep for themselves where the days are over them. */
-const UNDER = { pinned: 118, scrolled: 136 };
+const UNDER = 136;
+/** The least the days keep there. */
+const DAYS = 90;
 
 /**
  * A request about the user's days, on the composer: the day on one side, what it is about and what
@@ -47,11 +47,7 @@ export function ForkCalendarAnswer(props: {
   holdsUnsent: boolean;
   /** What it is about, and the answers. */
   about: ReactNode;
-  /** With an action of its own, its other answers can be headed as such. */
-  renderAnswers: (
-    question: PendingUserInput["questions"][number],
-    over: { readonly hasAction: boolean; readonly isHeaded: boolean },
-  ) => ReactNode;
+  renderAnswers: (question: PendingUserInput["questions"][number]) => ReactNode;
 }) {
   const { questions, request, entry } = props;
   const item = questions.answers.openedOf(request);
@@ -120,31 +116,14 @@ function Opened({
         <>
           {invite && (
             <div className="flex flex-wrap gap-x-4 gap-y-1 pb-1.5 text-xs text-muted-foreground">
-              <InviteFacts invite={invite} isTimed={false} />
+              <InviteFacts invite={invite} />
             </div>
           )}
           {props.about}
         </>
       }
       foot={invite ? 77 : calendar ? 49 : 0}
-      // The answers of an invite are as much in sight as its buttons.
-      isPinned={accepts.length > 0 && question.options.length <= 4}
-      rows={question.options.length > 3 ? 2 : 1}
-      renderAnswers={(isShort, isHeaded) =>
-        calendar ? (
-          <Picked entry={entry} item={item} />
-        ) : (
-          props.renderAnswers(
-            isShort && accepts.length > 0
-              ? {
-                  ...question,
-                  options: question.options.map(({ label }) => ({ label, description: "" })),
-                }
-              : question,
-            { hasAction: accepts.length > 0, isHeaded },
-          )
-        )
-      }
+      answers={calendar ? <Picked entry={entry} item={item} /> : props.renderAnswers(question)}
       action={
         calendar ? (
           <Offer
@@ -180,11 +159,8 @@ function Halves(props: {
   height: number;
   renderDays: (room: number) => ReactNode;
   about: ReactNode;
-  renderAnswers: (isShort: boolean, isHeaded: boolean) => ReactNode;
-  /** The answers stay, and only what it is about scrolls. */
-  isPinned: boolean;
-  /** How many rows they take under the days. */
-  rows: number;
+  /** They scroll with what it is about, so each keeps the line under it. The action stays. */
+  answers: ReactNode;
   action: ReactNode;
   /** How tall the action is under the days. */
   foot: number;
@@ -196,18 +172,8 @@ function Halves(props: {
     return observeResize(element, () => setWidth(element.clientWidth));
   };
   const isBeside = width !== null && width >= BESIDE;
-  // Under the days, the answers and the buttons stay in sight.
-  const least = props.isPinned ? 90 : 150;
-  const under = props.isPinned || props.foot > 0 ? UNDER.pinned : UNDER.scrolled;
-  const room = isBeside
-    ? props.height
-    : Math.max(
-        least,
-        props.height - under - props.foot - (props.isPinned ? props.rows - 1 : 0) * 36,
-      );
+  const room = isBeside ? props.height : Math.max(DAYS, props.height - UNDER - props.foot);
   const isNarrow = isBeside && width < WIDE;
-  const isShort = !isBeside || isNarrow || props.height < TALL;
-  const answers = props.renderAnswers(isShort, isBeside && props.height >= TALL);
   return (
     <div ref={measure} className={cn("flex min-h-0 flex-1", !isBeside && "flex-col")}>
       {width !== null && (
@@ -236,23 +202,9 @@ function Halves(props: {
             >
               <div className="px-4 pt-1.5">
                 {props.about}
-                {!props.isPinned && answers}
+                {props.answers}
               </div>
             </ComposerBanner.Scroll>
-            {props.isPinned && (
-              <div
-                className={cn(
-                  "shrink-0 px-4 pb-1.5 text-sm",
-                  !isBeside && "[&_[role=group]]:grid",
-                  !isBeside &&
-                    (props.rows > 1
-                      ? "[&_[role=group]]:grid-cols-2"
-                      : "[&_[role=group]]:grid-cols-3"),
-                )}
-              >
-                {answers}
-              </div>
-            )}
             {props.action && (
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5 border-t px-4 py-2 text-sm">
                 {props.action}

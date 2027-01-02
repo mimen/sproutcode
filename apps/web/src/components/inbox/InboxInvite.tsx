@@ -23,7 +23,6 @@ import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-r
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
@@ -33,9 +32,6 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
 const ROOM = { least: 5, most: 9 };
-/** A low window, or a list and a sidebar beside a narrow page. The answers then cover more of it. */
-const SHORT = "(max-height: 859px), (min-width: 768px) and (max-width: 1199px)";
-export const useIsInviteShort = () => useMediaQuery(SHORT);
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -48,23 +44,26 @@ function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   );
 }
 
-/** When, where and with whom, under the title. */
+/** When, where and with whom, under the title, and what is at the same time, which has to be seen. */
 export function InviteFacts({
   invite,
-  isTimed = true,
+  nowMs,
 }: {
   invite: ForkInvite;
-  /** Left out where the time stands beside the button, in the same view. */
-  isTimed?: boolean;
+  /** Left out where the time and what it is over stand beside the button, in the same view. */
+  nowMs?: number;
 }) {
   const { place, people = [], by, repeats } = invite;
   const words = useCalendarWords();
   return (
     <>
-      {isTimed && <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, words)}</Fact>}
+      {nowMs !== undefined && (
+        <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, words)}</Fact>
+      )}
       {repeats && <Fact icon={<RepeatIcon aria-hidden />}>{repeats}</Fact>}
       {place && <Fact icon={<MapPinIcon aria-hidden />}>{place}</Fact>}
       <Fact icon={<UserIcon aria-hidden />}>{[by, ...people].join(", ")}</Fact>
+      {nowMs !== undefined && <InviteClash invite={invite} nowMs={nowMs} />}
     </>
   );
 }
@@ -84,8 +83,6 @@ export function InboxDayCard(props: {
   title: string;
   /** Takes the title's place. That then stands beside it, unless the days below name themselves. */
   lead?: ReactNode;
-  /** Under the title, where nothing covers it. */
-  note?: ReactNode;
   calendar: ForkCalendar;
   days: readonly string[];
   hours: ForkHours;
@@ -111,8 +108,7 @@ export function InboxDayCard(props: {
     >
       <div
         className={cn(
-          "flex items-center gap-x-2 px-4",
-          props.note && "flex-wrap",
+          "flex items-center gap-2 px-4",
           onComposer ? (lead ? "min-h-11 pb-1" : "min-h-8 pb-1") : "min-h-11 py-2",
         )}
       >
@@ -180,15 +176,9 @@ interface InviteProps {
  * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: InviteProps) {
-  // The foot can be behind the answers there, and what it is over has to be seen.
-  const isShort = useIsInviteShort();
   return (
-    <InviteDay
-      invite={props.invite}
-      nowMs={props.nowMs}
-      note={isShort && <InviteClash invite={props.invite} nowMs={props.nowMs} />}
-    >
-      <InviteAccept {...props} isClashAbove={isShort} />
+    <InviteDay invite={props.invite} nowMs={props.nowMs}>
+      <InviteAccept {...props} isClashAbove />
     </InviteDay>
   );
 }
@@ -197,7 +187,7 @@ function InviteClash({ invite, nowMs }: Pick<InviteProps, "invite" | "nowMs">) {
   const gt = useGT();
   const over = forkInviteOver(invite);
   return over.length > 0 && !isForkInviteOver(invite, nowMs) ? (
-    <span dir="auto" className="text-sm text-warning-foreground wrap-anywhere">
+    <span dir="auto" className="basis-full text-warning-foreground wrap-anywhere">
       {gt`At the same time as ${{ events: over.join(", ") }}`}
     </span>
   ) : null;
@@ -208,7 +198,6 @@ export function InviteDay(props: {
   nowMs: number;
   /** What the composer has for the hours, in pixels. A page takes the height it needs. */
   space?: number | undefined;
-  note?: ReactNode;
   children?: ReactNode;
 }) {
   const { invite, nowMs, space } = props;
@@ -223,7 +212,6 @@ export function InviteDay(props: {
       calendar={calendar}
       days={days}
       hours={hours}
-      note={props.note}
       nowMs={nowMs}
       words={words}
       onComposer={space && space / hours.count}

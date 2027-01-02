@@ -588,7 +588,7 @@ function QuestionItem(
               {gt`${{ count: calendar.minutes }} min`}
             </span>
           )}
-          {invite && <InviteFacts invite={invite} />}
+          {invite && <InviteFacts invite={invite} nowMs={nowMs} />}
           <InboxItemFacts facts={facts} nowMs={nowMs} />
         </>
       }
