@@ -47,7 +47,7 @@ export const ensureForkItems = Effect.fn("ForkItems.ensure")(function* (sql: Sql
     CREATE TABLE IF NOT EXISTS fork_item_moves (name TEXT PRIMARY KEY, done_at TEXT NOT NULL)`;
 });
 
-export type ForkItemMove = "tasks" | "updates";
+type ForkItemMove = "tasks" | "updates";
 
 /**
  * Whether items of this kind live here. False only until their first move succeeds, and while it is

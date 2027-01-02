@@ -34,7 +34,7 @@ interface UpdateRow {
 }
 
 /** Read ones first, in the order they were read, which is not the order of their time. */
-export function forkUpdateRows(threadId: string, kept: KeptUpdates): readonly UpdateRow[] {
+function forkUpdateRows(threadId: string, kept: KeptUpdates): readonly UpdateRow[] {
   const used = new Set<string>();
   const all = [
     ...(kept.pastUpdates ?? []).map((update) => ({ update, state: "read" as const })),

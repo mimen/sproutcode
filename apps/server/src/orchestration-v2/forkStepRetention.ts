@@ -21,7 +21,7 @@ const encodeItem = Schema.encodeSync(Schema.fromJsonString(OrchestrationV2TurnIt
  * Deletes both the legacy thread-wide `expired-output:<threadId>` row and all per-provider-thread
  * `expired-output:<threadId>:<providerThreadId>` watermark rows on thread purge.
  */
-export const forkDeleteExpiredOutputMarks = (
+const forkDeleteExpiredOutputMarks = (
   sql: SqlClient.SqlClient,
   base: string,
   extraWhere?: Statement.Fragment,
