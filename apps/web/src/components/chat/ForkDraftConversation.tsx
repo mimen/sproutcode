@@ -90,6 +90,15 @@ function useDayLabel() {
   };
 }
 
+/** Whether the bubbles say a time among them, as they do for an older day or after a longer pause. */
+const saysTime = (messages: readonly ForkCommaDraftMessage[], now: number) =>
+  messages.some(({ sentAt }, index) => {
+    const last = messages[index - 1]?.sentAt;
+    return last === undefined
+      ? startOfDay(sentAt) < startOfDay(now)
+      : startOfDay(last) !== startOfDay(sentAt) || sentAt - last > HOUR_MS;
+  });
+
 /** Names, "To" and "Subject" start in one column, so a conversation and its reply line up. */
 export const DRAFT_COLUMNS = "grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 px-4";
 
@@ -277,7 +286,7 @@ export function ForkDraftConversation({
                 </span>
               </>
             )}
-            {open && item.platform !== "imessage" ? (
+            {open && (item.platform !== "imessage" || saysTime(messages, now)) ? (
               <T>Conversation</T>
             ) : (
               <time
