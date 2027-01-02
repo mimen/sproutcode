@@ -47,7 +47,7 @@ export function CommaDraftRecipient({
           render={<bdi />}
           className={cn(
             "min-w-0 font-medium tabular-nums",
-            wrap ? "wrap-anywhere" : "max-w-[70%] truncate",
+            wrap ? "max-h-20 overflow-y-auto wrap-anywhere" : "max-w-[70%] truncate",
           )}
         >
           {name}

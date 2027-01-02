@@ -81,8 +81,8 @@ function DraftScroll({
   return (
     <ComposerBanner.Scroll
       data-fork-card-scroll
-      // With the header and the buttons, half of the window.
-      className="max-h-[min(38rem,50dvh-5.5rem,var(--fork-card-room,100dvh))]"
+      // Narrow cards also need room for a second line of controls.
+      className="max-h-[min(38rem,50dvh-6.75rem,var(--fork-card-room,100dvh))] @max-sm/draft:max-h-[min(38rem,50dvh-8.5rem,var(--fork-card-room,100dvh))]"
       style={useForkCardRoom(content, onComposer)}
     >
       <div ref={setContent}>{children}</div>
