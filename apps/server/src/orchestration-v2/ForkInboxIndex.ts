@@ -59,6 +59,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { readableItems } from "./ForkReadableRows.ts";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
@@ -302,7 +303,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-        JOIN orchestration_v2_projection_turn_items i
+        JOIN ${readableItems(sql)} i
           ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
           AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
         WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${liveThread}
@@ -320,7 +321,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ${talkColumn} AS talk, json_extract(i.payload_json, '$.forkQuestion') AS question,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil",
           json_extract(i.payload_json, '$.forkThreadId') AS "startedThreadId"
-        FROM orchestration_v2_projection_turn_items i
+        FROM ${readableItems(sql)} i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${liveThread}
           AND json_extract(i.payload_json, '$.draftStatus') = 'open' AND ${notRolledBack}
@@ -349,7 +350,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread, which takes seconds.
-        CROSS JOIN orchestration_v2_projection_turn_items i
+        CROSS JOIN ${readableItems(sql)} i
           ON i.thread_id = t.thread_id AND i.type = 'secret_request' AND i.status = 'waiting'
         CROSS JOIN orchestration_v2_projection_runs run ON run.run_id = i.run_id
         WHERE ${liveThread} AND ${openSecretCard(sql)}
@@ -569,7 +570,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       SELECT r.runtime_request_id AS key, r.status AS status,
         json_extract(i.payload_json, '$.completedAt') AS "closedAt"
       FROM orchestration_v2_projection_runtime_requests r
-      JOIN orchestration_v2_projection_turn_items i
+      JOIN ${readableItems(sql)} i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
       WHERE r.thread_id = ${threadId} AND r.kind = 'user_input'
         AND json_extract(i.payload_json, '$.questions[0].forkReportItemId') = ${itemId}
@@ -749,7 +750,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
             FROM json_tree(i.payload_json, '$.questionAnswer.answers') WHERE type = 'text') AS answer
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-        JOIN orchestration_v2_projection_turn_items i
+        JOIN ${readableItems(sql)} i
           -- The plus leaves the index on threads alone, so SQLite finds the item by its node. By thread
           -- it read the JSON of every question in the thread, for each closed request.
           ON +i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
@@ -772,7 +773,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.draftStatus') AS "draftStatus",
           json_extract(i.payload_json, '$.draftDelivery') AS delivery,
           json_extract(i.payload_json, '$.repliedAt') AS "repliedAt"
-        FROM orchestration_v2_projection_turn_items i
+        FROM ${readableItems(sql)} i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${keptThread}
           -- A replaced draft lives on in the newer one.

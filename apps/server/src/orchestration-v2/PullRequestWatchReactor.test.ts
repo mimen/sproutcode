@@ -1503,9 +1503,21 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         orchestrator.getThreadRecords(merged.threadId, ["messages"]),
         ({ messages }) => messages.flatMap((message) => message.notification?.summary ?? []),
       );
+      const woken = yield* orchestrator.streamDomainEvents.pipe(
+        Stream.filter(
+          (event) =>
+            event.threadId === merged.threadId &&
+            event.type === "message.updated" &&
+            event.payload.notification !== undefined,
+        ),
+        Stream.runHead,
+        Effect.forkChild({ startImmediately: true }),
+      );
       const sweep = yield* Effect.forkChild(reactor.sweep);
       yield* Deferred.await(slowRead);
       yield* TestClock.adjust("1 minute");
+      // The slow read holds until the clock moves again, so a wake that waited for it never comes.
+      yield* Fiber.join(woken);
       const duringSlowRead = yield* wakes;
       yield* TestClock.adjust("5 minutes");
       yield* Fiber.join(sweep);
