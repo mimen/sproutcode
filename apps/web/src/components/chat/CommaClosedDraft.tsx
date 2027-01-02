@@ -24,6 +24,9 @@ import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 export const DRAFT_SHEET =
   "relative rounded-2xl bg-card shadow-xl ring-1 shadow-black/6 ring-foreground/7 dark:bg-linear-to-b dark:from-foreground/4 dark:to-foreground/4 dark:shadow-black/40 dark:ring-white/10";
 
+/** The line a draft is in the chat, before and after it went out. */
+export const DRAFT_LINE = "max-w-[36rem] rounded-xl border border-border/70";
+
 function useClosedLabel(item: CommaDraftItem) {
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
@@ -133,7 +136,7 @@ export function CommaClosedDraft(props: {
   return (
     <section
       data-v2-item-type={item.type}
-      className={cn("@container/draft max-w-[36rem] overflow-clip", DRAFT_SHEET)}
+      className={cn("@container/draft overflow-clip", DRAFT_LINE)}
     >
       <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-2 pl-2.5">
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">

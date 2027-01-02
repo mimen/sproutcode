@@ -221,15 +221,18 @@ export function ConversationMessages(props: {
 export function ForkDraftConversation({
   environmentId,
   item,
+  flat = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
+  /** One line across a card that has little room, until the user opens it. */
+  readonly flat?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const [open, setOpen] = useState(item.platform !== "gmail");
+  const [open, setOpen] = useState(!flat && item.platform !== "gmail");
   const { allowed, history, busy, failed, watch, list, onScroll, reload, loadEarlier, showNewest } =
     useCommaConversation(environmentId, item, open);
   if (!allowed) return null;
@@ -243,7 +246,11 @@ export function ForkDraftConversation({
   return (
     <div
       ref={watch}
-      className="mx-2.5 -mb-3 rounded-t-2xl bg-foreground/[0.025] pb-3 ring-1 ring-foreground/6 dark:bg-white/4 dark:ring-white/8"
+      className={
+        flat
+          ? "border-b border-foreground/6 dark:border-white/8"
+          : "mx-2.5 -mb-3 rounded-t-2xl bg-foreground/[0.025] pb-3 ring-1 ring-foreground/6 dark:bg-white/4 dark:ring-white/8"
+      }
     >
       <button
         type="button"
@@ -253,7 +260,10 @@ export function ForkDraftConversation({
           showNewest();
           setOpen(!open);
         }}
-        className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-t-2xl px-3 text-left text-sm outline-none hover:bg-foreground/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className={cn(
+          "flex h-10 w-full cursor-pointer items-center gap-2 text-left text-sm outline-none hover:bg-foreground/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          flat ? "px-4" : "rounded-t-2xl px-3",
+        )}
       >
         {open || !latest ? (
           <span className="flex-1 text-muted-foreground tabular-nums">

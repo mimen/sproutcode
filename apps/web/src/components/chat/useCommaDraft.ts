@@ -19,7 +19,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { msg, useMessages } from "gt-react";
-import { type FocusEvent, type KeyboardEvent, useRef, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { refreshForkInbox } from "../../state/forkInbox";
@@ -46,6 +46,14 @@ export interface CommaDraftProps {
   readonly answeredIn?: ThreadId | undefined;
   /** Something was done to it, for a page that has to read it again. */
   readonly onActed?: (() => void) | undefined;
+  /** Flat on a thread's composer, where it scrolls between a header and its buttons. */
+  readonly onComposer?:
+    | {
+        /** What is said about it, above the message. */
+        readonly above: ReactNode;
+        readonly onDiscard: () => void;
+      }
+    | undefined;
   /** How its send button stands beside a reply box on the same page. */
   readonly lead?: ForkItemLead | undefined;
   /** Its bot is rewriting it. */

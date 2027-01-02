@@ -22,9 +22,11 @@ import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { ItemActionHint } from "../inbox/ItemAction";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ComposerBanner } from "./ComposerBanner";
 import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
 import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
+import { useForkCardRoom } from "./forkCardRoom";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
   type CommaDraftControls,
@@ -41,17 +43,36 @@ export function CommaDraftCard(props: CommaDraftProps) {
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
     return <CommaClosedDraft environmentId={environmentId} item={item} draft={draft} />;
   }
+  const label = m(msg`Draft to ${{ name: item.recipientName }}`);
+  const hasConversation = !draft.failed && !draft.skipConversation;
+  if (props.onComposer)
+    return (
+      <section
+        data-v2-item-type={item.type}
+        aria-label={label}
+        className="@container/draft min-w-0"
+      >
+        <DraftScroll>
+          {props.onComposer.above}
+          {hasConversation && (
+            <ForkDraftConversation flat environmentId={environmentId} item={item} />
+          )}
+          <DraftHeader item={item} draft={draft} />
+          <DraftFields item={item} draft={draft} />
+          <DraftNotices item={item} draft={draft} />
+        </DraftScroll>
+        <DraftActions {...props} draft={draft} />
+      </section>
+    );
   return (
     <section
       data-v2-item-type={item.type}
-      aria-label={m(msg`Draft to ${{ name: item.recipientName }}`)}
+      aria-label={label}
       // On its own page it is as wide as everything else there.
       className={cn("@container/draft min-w-0", !props.onSend && "max-w-[36rem]")}
     >
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
-      {draft.failed || draft.skipConversation ? null : (
-        <ForkDraftConversation environmentId={environmentId} item={item} />
-      )}
+      {hasConversation && <ForkDraftConversation environmentId={environmentId} item={item} />}
       <div
         className={cn(
           // A page has other cards, and the box right below, which cuts off a deep shadow.
@@ -65,6 +86,21 @@ export function CommaDraftCard(props: CommaDraftProps) {
         <DraftActions {...props} draft={draft} />
       </div>
     </section>
+  );
+}
+
+/** All of the message but its buttons, which stay in view however long it is. */
+function DraftScroll({ children }: { readonly children: ReactNode }) {
+  const [content, setContent] = useState<HTMLElement | null>(null);
+  return (
+    <ComposerBanner.Scroll
+      data-fork-card-scroll
+      // With the header and the buttons, half of the window.
+      className="max-h-[min(38rem,50dvh-5.5rem,var(--fork-card-room,100dvh))]"
+      style={useForkCardRoom(content, true)}
+    >
+      <div ref={setContent}>{children}</div>
+    </ComposerBanner.Scroll>
   );
 }
 
@@ -329,6 +365,7 @@ function DraftActions({
   environmentId,
   item,
   onSend,
+  onComposer,
   lead = "filled",
   draft,
 }: CommaDraftProps & { readonly draft: CommaDraftControls }) {
@@ -382,8 +419,13 @@ function DraftActions({
         </Button>
       ) : null}
       <span className="flex-1" />
-      {onSend ? null : (
-        <Button size="sm-touch" variant="ghost-muted" disabled={disabled} onClick={draft.discard}>
+      {onSend && !onComposer ? null : (
+        <Button
+          size="sm-touch"
+          variant="ghost-muted"
+          disabled={disabled}
+          onClick={onComposer?.onDiscard ?? draft.discard}
+        >
           <T>Discard</T>
         </Button>
       )}

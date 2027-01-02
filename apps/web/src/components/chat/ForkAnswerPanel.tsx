@@ -19,6 +19,7 @@ import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
 import { Button } from "../ui/button";
+import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
@@ -49,8 +50,8 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer && itemOf(request).type === "comma_draft" ? (
-            <ForkDraftReply questions={questions} request={request} />
+          {request && current?.onComposer && isMessage(itemOf(request)) ? (
+            <ThreadDraft key={request.requestId} questions={questions} request={request} />
           ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
@@ -72,6 +73,10 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
   );
 }
 
+/** A draft that can go out. One its agent still asks about is answered as a question first. */
+const isMessage = (item: ReturnType<Questions["answers"]["itemOf"]>) =>
+  item.type === "comma_draft" && item.forkQuestion === undefined;
+
 const Bar = ({ children }: { children: ReactNode }) => (
   // Empty, it stays in place without height and gives back the overlap of the notice above it.
   // With `hidden`, that notice was not the last one and went under the composer twice as far.
@@ -89,7 +94,11 @@ function Header({ questions }: { questions: Questions }) {
   const { current, request, items, isShelved } = questions;
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
-  const topic = current?.topic || (request && forkItemTopic(request)) || kinds(category);
+  const isDraft = request !== null && isMessage(questions.answers.itemOf(request));
+  const topic =
+    (isDraft ? current?.entry.title : current?.topic) ||
+    (request && forkItemTopic(request)) ||
+    kinds(category);
   const owner = current?.entry.answeredIn
     ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
     : request && questions.answers.isShown(request.requestId)
@@ -206,7 +215,9 @@ function Notice({ questions }: { questions: Questions }) {
           ? gt`This question changed while you were writing`
           : conflict === "answered"
             ? gt`Already answered somewhere else. Your reply was not sent`
-            : gt`This question was closed. Your reply was not sent`}
+            : request.requestId.startsWith("comma-draft:")
+              ? gt`This message is no longer open. Your reply was not sent`
+              : gt`This question was closed. Your reply was not sent`}
       </span>
       <Button
         type="button"
@@ -222,16 +233,37 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
-/** A draft of another thread. Its card with the buttons is in the chat, and words go to its agent. */
-function ForkDraftReply(props: { questions: Questions; request: PendingUserInput }) {
-  const gt = useGT();
+/** A message to send, whole: what is around it, its text to change, and its own button. */
+function ThreadDraft({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
+  const item = questions.answers.itemOf(request);
+  const holdsUnsent = useHolds(questions, request).holdsUnsent;
+  if (item.type !== "comma_draft") return null;
   return (
-    <div className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-4 pb-2 text-sm">
-      <ForkRequestExchange {...props} />
-      <p className="text-xs text-muted-foreground">
-        {gt`Send it from its card in the chat, or say here what to change.`}
-      </p>
-    </div>
+    <CommaDraftCard
+      environmentId={threadRef.environmentId}
+      item={item}
+      held={!questions.canOperate}
+      lead={forkItemLead({ isPicked: false, holdsUnsent })}
+      onSend={(action) => questions.sendDraft(request, action)}
+      onComposer={{
+        above: (
+          <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
+            <ForkRequestExchange questions={questions} request={request} />
+            {item.forkContext && (
+              <ChatMarkdown
+                text={item.forkContext}
+                cwd={questions.cwd}
+                threadRef={threadRef}
+                lineBreaks
+                className="text-sm text-foreground/85 tabular-nums"
+              />
+            )}
+          </div>
+        ),
+        onDiscard: () => questions.dismiss(request.requestId),
+      }}
+    />
   );
 }
 
@@ -266,23 +298,27 @@ function About({ questions, request }: { questions: Questions; request: PendingU
   );
 }
 
-/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
-function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  const { threadRef } = questions;
+/** What the composer holds for a request, which decides how the request's own button stands. */
+function useHolds({ threadRef, supportsAttachments }: Questions, request: PendingUserInput) {
   const question = request.questions[0]!;
   const draft = usePendingUserInputDraft({
     environmentId: threadRef!.environmentId,
     activeThreadId: threadRef!.threadId,
     activePendingUserInput: request,
-    supportsQuestionAttachments: questions.supportsAttachments,
+    supportsQuestionAttachments: supportsAttachments,
   }).activePendingDraftAnswers[question.id];
+  return {
+    isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
+    holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
+  };
+}
+
+/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
+function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
   return (
     <ShipAction
       ships={questions.shipsOf(request)}
-      lead={forkItemLead({
-        isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
-        holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
-      })}
+      lead={forkItemLead(useHolds(questions, request))}
       disabled={
         !questions.canOperate ||
         questions.conflict !== null ||

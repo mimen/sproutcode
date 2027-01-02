@@ -24,6 +24,7 @@ import {
   forkInboxEntryId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
+  forkItemRequest,
   isForkAnsweredHere,
   isForkShownOpen,
 } from "@t3tools/client-runtime/state/fork-shown-requests";
@@ -38,6 +39,8 @@ import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contrac
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
+import * as DateTime from "effect/DateTime";
 import { createContext, use, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -62,7 +65,7 @@ import type { ChatComposerHandle } from "./ChatComposer";
 import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
-import { selectForkPendingCards } from "./forkInboxCredentials";
+import { type ForkDraftItem, selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
   drawReportedItem,
@@ -161,8 +164,17 @@ export function useForkQuestions(
         (one.request !== null &&
           isClosedHere({ environmentId, threadId: one.ref.threadId }, one.request.requestId))),
   );
+  // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
+  const cards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards);
+  const drafts = cards.filter(
+    (card): card is ForkDraftItem =>
+      card.type === "comma_draft" && card.forkSettledAs === undefined,
+  );
   const requested = [
     ...asked,
+    ...drafts.map((draft) =>
+      forkItemRequest(draft, DateTime.formatIso(draft.startedAt ?? draft.updatedAt)),
+    ),
     ...reported.map(({ request }) => request),
     ...openShown.flatMap(({ request }) => request ?? []),
   ];
@@ -175,6 +187,7 @@ export function useForkQuestions(
     threadRef,
     loaded,
     inline,
+    drafts,
     shown,
     attached: state.isShelved ? null : state.request,
     savedModel: projection?.thread.modelSelection,
@@ -188,11 +201,13 @@ export function useForkQuestions(
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
   const awake = inline.filter(
-    (request) => !isDone(request.requestId) && !snoozedQuestionUntil(request.questions[0], nowMs),
-  );
-  // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
-  const cards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards).filter(
-    (card) => card.type !== "comma_draft" || !snoozedDraftUntil(card, nowMs),
+    (request) =>
+      !isDone(request.requestId) &&
+      !snoozedQuestionUntil(request.questions[0], nowMs) &&
+      !snoozedDraftUntil(
+        drafts.find((draft) => String(draft.id) === request.requestId),
+        nowMs,
+      ),
   );
 
   const inbox = useForkThreadInbox({
@@ -228,9 +243,7 @@ export function useForkQuestions(
       itemId: question
         ? isAnsweredOnCard(question)
           ? `item:${entry.key}`
-          : entry.answeredIn && entry.type === "draft"
-            ? entry.key
-            : null
+          : null
         : (card?.id ?? null),
     };
   });
@@ -371,7 +384,8 @@ export function useForkQuestions(
   const sought =
     threadKey !== null && place && scopedThreadKey(place.threadRef) === threadKey
       ? items.find(
-          ({ key, request, itemId }) => request && !itemId && place.itemId === `item:${key}`,
+          ({ key, request, itemId }) =>
+            request && !itemId && (place.itemId === key || place.itemId === `item:${key}`),
         )
       : undefined;
   const openSought = useStableCallback(() => {
@@ -510,7 +524,6 @@ export function useForkQuestions(
     inline,
     awake,
     forms,
-    cards,
     answers,
     /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
     onComposerIds: inline
@@ -584,6 +597,13 @@ export function useForkQuestions(
     ship: useStableCallback((request: PendingUserInput, label: string) => {
       if (isInboxSettling(view) || holdsWords(request)) return;
       answers.ship(request, label, readPick());
+      spendInboxClicks(view, true);
+    }),
+    /** Sends the draft, and never with words still in the composer. */
+    sendDraft: useStableCallback((request: PendingUserInput, action: ForkCommaDraftAction) => {
+      if (isInboxSettling(view) || holdsWords(request)) return;
+      guard.onSend();
+      answers.sendDraft(request, action);
       spendInboxClicks(view, true);
     }),
     dismiss: (requestId: RuntimeRequestId) => {

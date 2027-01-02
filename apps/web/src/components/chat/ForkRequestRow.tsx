@@ -300,7 +300,9 @@ export function ForkRequestActions(props: {
   // Its bot's report has it, where it is put off by the bot's own id for it.
   const reported = row && "createdAt" in row && isReportedQuestion(row) ? row : null;
   const { answers } = questions;
-  const shown = answers.isShown(request.requestId) ? answers.entryOf(request) : null;
+  const isShown = answers.isShown(request.requestId);
+  const shown =
+    isShown || answers.itemOf(request).type === "comma_draft" ? answers.entryOf(request) : null;
   return (
     <span className="-my-1 flex shrink-0 items-center">
       {shown ? (
@@ -343,7 +345,7 @@ export function ForkRequestActions(props: {
             <CopyIcon />
             {gt`Copy ID`}
           </MenuItem>
-          {shown && (
+          {isShown && (
             <MenuItem onClick={() => answers.remove(request)}>
               <UnlinkIcon />
               {gt`Remove from this thread`}
