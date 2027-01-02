@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
+import { isForkRequestCurrent } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
   forkInboxSelection,
   type PendingThreadRequests,
@@ -47,19 +48,14 @@ const openDrafts = (rows: readonly OrchestrationV2ProjectedTurnItem[]) => {
 };
 
 function isCurrent(thread: Thread, request: ThreadPendingUserInput) {
-  const question = request.questions[0];
-  if (!question?.forkRevision) return true;
-  const current = appAtomRegistry
-    .get(
-      environmentThreadDetails.pendingRequestsAtom({
-        environmentId: thread.environmentId,
-        threadId: thread.id,
-      }),
-    )
-    ?.userInputs.find((r) => r.requestId === request.requestId)?.questions[0];
-  return (
-    current?.forkRevision === question.forkRevision &&
-    current.forkSnoozedUntil === question.forkSnoozedUntil
+  const ref = { environmentId: thread.environmentId, threadId: thread.id };
+  const { pendingRequestsAtom, timelineVisibleTurnItemsAtom } = environmentThreadDetails;
+  return isForkRequestCurrent(
+    request,
+    appAtomRegistry.get(pendingRequestsAtom(ref))?.userInputs,
+    appAtomRegistry
+      .get(timelineVisibleTurnItemsAtom(ref))
+      .flatMap(({ item }) => (item.type === "comma_draft" ? [item] : [])),
   );
 }
 

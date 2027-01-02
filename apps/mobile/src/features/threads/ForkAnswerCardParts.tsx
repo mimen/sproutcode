@@ -1,7 +1,7 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { type ReactNode, useState } from "react";
 import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import { useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import {
   runOnJS,
   type SharedValue,
@@ -23,8 +23,10 @@ export function useAnswerCardHeight(input: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** The composer's row is away, which leaves its room to the card. */
+  readonly isRowFolded?: boolean;
 }) {
-  const { rowHeight } = input;
+  const { rowHeight, isRowFolded = false } = input;
   const insets = useSafeAreaInsets();
   const bar = useBarOverlap();
   // Android's screen starts under its bar, which the window's height does not know.
@@ -36,19 +38,23 @@ export function useAnswerCardHeight(input: {
     maxHeight: answerCardMaxHeight({
       ...limit,
       keyboardHeight: -keyboard.height.get(),
-      rowHeight: rowHeight?.get() ?? null,
+      rowHeight: isRowFolded ? 0 : (rowHeight?.get() ?? null),
     }),
   }));
-  const [resting, setResting] = useState(() =>
-    answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: null }),
-  );
+  const [row, setRow] = useState<number | null>(null);
   useAnimatedReaction(
-    () => answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: rowHeight?.get() ?? null }),
+    () => rowHeight?.get() ?? null,
     (next, previous) => {
-      if (next !== previous) runOnJS(setResting)(next);
+      if (next !== previous) runOnJS(setRow)(next);
     },
   );
-  return { style, resting };
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  return {
+    style,
+    resting: answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: row }),
+    /** With the keyboard as it is, once it stands still. */
+    now: answerCardMaxHeight({ ...limit, keyboardHeight, rowHeight: isRowFolded ? 0 : row }),
+  };
 }
 
 export function AnswerCardControl(props: {

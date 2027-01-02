@@ -39,6 +39,7 @@ import { useThreadListNow } from "../features/threads/use-thread-list-now";
 import { writeFileAtomically } from "../lib/atomic-file";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
+import { draftEdits, flushDraftEdits, loadDraftEdits } from "./fork-draft-edits";
 import { forkInbox } from "./fork-inbox";
 import { readForkTimes } from "./fork-times";
 import { questionReplies } from "./fork-question-replies";
@@ -109,7 +110,10 @@ const phone = createForkInboxPhone({
     return file.exists ? file.text() : null;
   },
   write: async (saved) => writeFileAtomically(await savedFile(), saved),
-  saveDrafts: flushComposerDrafts,
+  saveDrafts: async () => {
+    await Promise.all([flushComposerDrafts(), flushDraftEdits()]);
+  },
+  draftEdits,
 });
 export const {
   session: inboxSession,
@@ -121,9 +125,11 @@ export const {
   answerInThread,
   dismissInThread,
   sayInThread,
+  sendDraftInThread,
 } = phone;
 
 export function installForkInboxDelivery(): () => void {
+  void loadDraftEdits();
   void getMessages().then((resolve) => {
     messages = resolve;
   });

@@ -82,6 +82,8 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
     return () => setComposer?.(null);
   }, [setComposer, editorRef]);
   const isTyping = isFocused && hasKeyboard;
+  /** In a field of the card, for which the row of the composer makes room. */
+  const [isWriting, setWriting] = useState(false);
   useFocusForWords(answer.asks, () => editorRef?.current?.focus());
   const own = {
     ...props,
@@ -102,8 +104,19 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
                   rowHeight={props.rowHeight}
                   filesHeight={answer.draft?.attachmentCount && isFocused ? FILES_HEIGHT : 0}
                   bottomInset={props.bottomInset ?? 0}
+                  isRowFolded={isWriting}
+                  onWriting={(writing) => {
+                    setWriting(writing);
+                    onEditorFocusChange?.(writing);
+                  }}
+                  onShowReply={() => {
+                    // Its row has to be there again before it can take the focus.
+                    setWriting(false);
+                    requestAnimationFrame(() => editorRef?.current?.focus());
+                  }}
                 />
               ) : null,
+            isRowFolded: isWriting,
             button:
               questions.current ||
               questions.request ||
