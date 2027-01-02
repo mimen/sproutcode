@@ -28,9 +28,9 @@ export type ForkRulesList = typeof ForkRulesList.Type;
 export const ForkRuleUse = Schema.Struct({
   key: TrimmedNonEmptyString,
   threadId: ThreadId,
-  /** The reply that named it. */
-  messageId: MessageId,
-  /** Words of that reply, to go to the place. */
+  /** The reply that named it. Absent where only an update did. */
+  messageId: Schema.optional(MessageId),
+  /** Words of that reply, to go to the place, or the headline of the update. */
   passage: TrimmedNonEmptyString,
   at: IsoDateTime,
   /** The thread that acted, and its bot if it is one. */

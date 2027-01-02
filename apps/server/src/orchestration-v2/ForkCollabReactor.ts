@@ -6,6 +6,8 @@ import {
   isForkCollab,
 } from "@t3tools/contracts/forkCollab";
 import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import { withForkHandling } from "@t3tools/provider-core/server/forkInboxInstructions";
+import type { ProviderAdapterTurnMessage } from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -15,6 +17,7 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import { forkStoppedText } from "../forkRules/forkRulesFile.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ForkBots from "./ForkBots.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -40,10 +43,19 @@ function forkCollabInstructions(
 export const forkTurnInstructions = Effect.fn("ForkCollab.turnInstructions")(function* (
   bots: Parameters<typeof ForkBots.forkBotInstructions>[0],
   thread: OrchestrationV2AppThread,
+  message: ProviderAdapterTurnMessage,
 ) {
   const botInstructions =
     (yield* ForkBots.forkBotInstructions(bots, thread.botId)) ?? forkCollabInstructions(thread);
-  return botInstructions === undefined ? {} : { botInstructions };
+  // With the message, as other instructions would restart a session and what runs in it.
+  const stopped =
+    thread.botId || !bots.rules || message.text.startsWith("/")
+      ? undefined
+      : forkStoppedText((yield* bots.rules).rules);
+  return {
+    ...(botInstructions === undefined ? {} : { botInstructions }),
+    ...(stopped ? { message: { ...message, text: withForkHandling(message.text, stopped) } } : {}),
+  };
 });
 
 const collabNote = (thread: Pick<OrchestrationV2AppThread, "id" | "title">, settled: boolean) =>

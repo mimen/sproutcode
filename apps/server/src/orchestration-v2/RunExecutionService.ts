@@ -3364,7 +3364,7 @@ export const layer: Layer.Layer<
           rootNodeId: input.rootNode.id,
           providerThread,
           message: input.message,
-          ...(yield* forkTurnInstructions(forkBots, input.appThread)), // fork: bots, collab
+          ...(yield* forkTurnInstructions(forkBots, input.appThread, input.message)), // fork: bots, collab, rules
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
           ...(appContext.length === 0 ? {} : { appContext }),

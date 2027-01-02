@@ -32,6 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { removeAttachmentFiles, resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ForkBots from "./ForkBots.ts";
+import { recordForkRuleUpdates } from "../forkRules/forkRuleUses.ts";
 import {
   decodeForkUpdateContent,
   forkUpdateFiles,
@@ -319,6 +320,15 @@ const make = Effect.gen(function* () {
         ),
       ),
     ).pipe(
+      Effect.tap(() =>
+        bots.rules
+          ? recordForkRuleUpdates(sql, threadId, updates, bots.rules).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("rules: uses in an update not kept", { threadId, cause }),
+              ),
+            )
+          : Effect.void,
+      ),
       Effect.map((made) => ({
         updates: made.map(({ update }) => update),
         notes: made.flatMap(({ notes }) => notes),
