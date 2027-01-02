@@ -23,9 +23,12 @@ import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
 import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
+import { wholeLines } from "./forkAnswerCardLayout";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 
 const LINE = 24;
+/** The field's `pt-2.5` and `pb-1`. */
+const FIELD_PADDING = 14;
 
 /**
  * Whether the user writes in one of the draft's fields. The reply box is away for that long. With a
@@ -104,9 +107,12 @@ export function ForkDraftBody(props: {
   const fieldHeight =
     maxHeight === null
       ? undefined
-      : isWriting
-        ? (height - keyboard) * (draft.isEmail ? 0.34 : 0.24)
-        : Math.min(LINE * fontScale * 5, maxHeight * 0.4);
+      : wholeLines({
+          room: isWriting ? (height - keyboard) * (draft.isEmail ? 0.34 : 0.24) : maxHeight * 0.4,
+          line: LINE * fontScale,
+          padding: FIELD_PADDING,
+          most: isWriting ? 8 : 5,
+        });
   const watch = (name: string) => {
     const own = watchField(name);
     return {

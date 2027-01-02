@@ -88,6 +88,31 @@ export const forkThreadQuestionItem = (
     questions: request.questions,
   }) as unknown as ForkInboxQuestionItem;
 
+/**
+ * Whether a request is still the version on screen, which is asked right before an answer leaves. A
+ * draft's question is on the draft alone, and no request of the thread knows it.
+ */
+export function isForkRequestCurrent(
+  request: ThreadPendingUserInput,
+  pending: readonly ThreadPendingUserInput[] | undefined,
+  drafts: readonly ForkInboxDraftItem[],
+): boolean {
+  const question = request.questions[0];
+  const draft = drafts.find(({ id }) => String(id) === request.requestId);
+  if (draft)
+    return (
+      draft.draftStatus === "open" &&
+      draft.forkSettledAs === undefined &&
+      draft.forkQuestion?.forkRevision === question?.forkRevision
+    );
+  if (!question?.forkRevision) return true;
+  const current = pending?.find(({ requestId }) => requestId === request.requestId)?.questions[0];
+  return (
+    current?.forkRevision === question.forkRevision &&
+    current.forkSnoozedUntil === question.forkSnoozedUntil
+  );
+}
+
 /** From the press until the agent is done. The thread can show it arrived before the list does. */
 export function isForkQuestionWithAgent(
   item: Pick<ForkInboxQuestionItem, "forkTalk"> | undefined,

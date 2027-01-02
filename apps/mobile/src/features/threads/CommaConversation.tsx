@@ -16,10 +16,14 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { DraftFiles, Face } from "./CommaDraftWindow";
+import { wholeRows } from "./forkAnswerCardLayout";
 import { useCommaConversation, type ConversationProps } from "./useCommaConversation";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 
 const MAX_HEIGHT = 240;
+/** Under the newest message, and the button over the oldest. */
+const FOOT = 8;
+const OLDER = 44;
 
 /** What was said before, flat above the draft's field. It gives way to what is written. */
 export function CommaConversation(
@@ -33,10 +37,9 @@ export function CommaConversation(
   const sidebar = usePaneRole() === "sidebar";
   const active = useAppActive();
   const [open, setOpen] = useState(props.item.platform !== "gmail");
-  /** How tall the messages are, and the part of them on screen. */
-  const [sizes, setSizes] = useState({ all: 0, shown: 0 });
-  const [isAtOldest, setAtOldest] = useState(false);
-  const isCut = sizes.all - sizes.shown > 2 && !isAtOldest;
+  const [room, setRoom] = useState<number | null>(null);
+  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({});
+  const [place, setPlace] = useState<"newest" | "between" | "oldest">("newest");
   const history = useCommaConversation(
     props,
     active && (focused || sidebar),
@@ -46,6 +49,12 @@ export function CommaConversation(
   const { messages, loading, failed, hasOlder } = history;
   const latest = messages.find(({ isFromMe }) => !isFromMe) ?? messages[0];
   if (!history.allowed || (!latest && !loading && !failed && !hasOlder)) return null;
+  const rows = messages.map(({ id }) => heights[id] ?? 0);
+  const isMeasured = rows.every((height) => height > 0);
+  const all = FOOT + (hasOlder ? OLDER : 0) + rows.reduce((sum, height) => sum + height, 0);
+  // It opens on whole messages. One that is taller than the room is cut, and fades out.
+  const whole = isMeasured && room !== null ? wholeRows(rows, room - FOOT) : null;
+  const isCut = whole === null ? all > (room ?? all) && place !== "oldest" : place === "between";
   return (
     <View className="shrink">
       {open && props.item.platform !== "gmail" ? null : (
@@ -106,61 +115,74 @@ export function CommaConversation(
       ) : null}
       {open && latest ? (
         // Upside down, so it starts at the newest message and older ones join at the far end.
-        <View className="shrink">
-          <ScrollView
-            key={history.revision}
-            onLayout={({ nativeEvent: { layout } }) => {
-              const shown = layout.height;
-              setSizes((now) => ({ ...now, shown }));
-            }}
-            onContentSizeChange={(_width, all) => setSizes((now) => ({ ...now, all }))}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            contentInsetAdjustmentBehavior="never"
-            style={{
-              maxHeight: MAX_HEIGHT,
-              flexShrink: 1,
-              flexGrow: 0,
-              transform: [{ scaleY: -1 }],
-            }}
-            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8 }}
-            scrollEventThrottle={64}
-            onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-              setAtOldest(contentSize.height - layoutMeasurement.height - contentOffset.y < 2);
-              history.onScroll(
-                contentOffset.y,
-                contentSize.height - layoutMeasurement.height - contentOffset.y < 60,
-              );
-            }}
-          >
-            {messages.map((message) => (
-              <View key={message.id} style={{ transform: [{ scaleY: -1 }] }}>
-                <Message message={message} isBubble={props.item.platform === "imessage"} />
-              </View>
-            ))}
-            {hasOlder ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={loading}
-                onPress={history.loadOlder}
-                style={{ transform: [{ scaleY: -1 }] }}
-                className="min-h-[44px] items-center justify-center active:opacity-60"
-              >
-                <Text className="text-sm text-foreground-muted">
-                  {loading ? gt`Loading…` : gt`Older messages`}
-                </Text>
-              </Pressable>
+        <View
+          className="shrink justify-end"
+          style={isMeasured ? { height: Math.min(all, MAX_HEIGHT) } : undefined}
+          onLayout={({ nativeEvent: { layout } }) => setRoom(layout.height)}
+        >
+          <View className="shrink" style={whole === null ? undefined : { height: whole + FOOT }}>
+            <ScrollView
+              key={history.revision}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              contentInsetAdjustmentBehavior="never"
+              style={{
+                maxHeight: whole === null ? MAX_HEIGHT : whole + FOOT,
+                flexShrink: 1,
+                flexGrow: 0,
+                transform: [{ scaleY: -1 }],
+              }}
+              contentContainerStyle={{ paddingHorizontal: 12, paddingTop: FOOT }}
+              scrollEventThrottle={64}
+              onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                const left = contentSize.height - layoutMeasurement.height - contentOffset.y;
+                setPlace(contentOffset.y < 2 ? "newest" : left < 2 ? "oldest" : "between");
+                history.onScroll(
+                  contentOffset.y,
+                  contentSize.height - layoutMeasurement.height - contentOffset.y < 60,
+                );
+              }}
+            >
+              {messages.map((message) => (
+                <View
+                  key={message.id}
+                  style={{ transform: [{ scaleY: -1 }] }}
+                  onLayout={({ nativeEvent: { layout } }) => {
+                    const { height } = layout;
+                    setHeights((now) =>
+                      now[message.id] === height ? now : { ...now, [message.id]: height },
+                    );
+                  }}
+                >
+                  <Message message={message} isBubble={props.item.platform === "imessage"} />
+                </View>
+              ))}
+              {hasOlder ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={loading}
+                  onPress={history.loadOlder}
+                  style={{ transform: [{ scaleY: -1 }] }}
+                  className="min-h-[44px] items-center justify-center active:opacity-60"
+                >
+                  <Text className="text-sm text-foreground-muted">
+                    {loading ? gt`Loading…` : gt`Older messages`}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </ScrollView>
+            {isCut ? (
+              <View
+                pointerEvents="none"
+                className={cn(
+                  "absolute inset-x-0 top-0 h-9 bg-linear-to-b",
+                  props.isOnPage
+                    ? "from-card to-card/0"
+                    : "from-composer-panel to-composer-panel/0",
+                )}
+              />
             ) : null}
-          </ScrollView>
-          {isCut ? (
-            <View
-              pointerEvents="none"
-              className={cn(
-                "absolute inset-x-0 top-0 h-9 bg-linear-to-b",
-                props.isOnPage ? "from-card to-card/0" : "from-composer-panel to-composer-panel/0",
-              )}
-            />
-          ) : null}
+          </View>
         </View>
       ) : null}
     </View>

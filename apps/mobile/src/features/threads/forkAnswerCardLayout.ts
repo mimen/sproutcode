@@ -33,6 +33,30 @@ export function answerCardMaxHeight(input: {
   );
 }
 
+/** How much of `room` the first rows fill without cutting one, or null where not even one fits. */
+export function wholeRows(heights: readonly number[], room: number): number | null {
+  let filled = 0;
+  for (const height of heights) {
+    if (filled + height > room) break;
+    filled += height;
+  }
+  return filled > 0 ? filled : null;
+}
+
+/** How tall a field is that shows only whole lines of its text, `most` of them at the most. */
+export const wholeLines = (input: {
+  readonly room: number;
+  readonly line: number;
+  /** Above and below the text. */
+  readonly padding: number;
+  readonly most: number;
+}) =>
+  Math.ceil(
+    Math.max(1, Math.min(input.most, Math.floor((input.room - input.padding) / input.line))) *
+      input.line +
+      input.padding,
+  );
+
 const OPTION = 48;
 /** Its foot, the composer's row and what is under that. */
 const REST = 110;

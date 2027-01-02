@@ -715,7 +715,11 @@ export function useForkQuestionAnswer(
     tags: question ? pickedTags(question, picked) : [],
     asks: question !== undefined && asksWords(question, picked),
     snoozing: request !== null && state.respondingUserInputId === request.requestId,
-    snooze: state.inboxBar.onLater,
+    // A draft is put off by itself, and a question on it goes along.
+    snooze:
+      entry && request && questions?.itemOf(request).type === "comma_draft"
+        ? (until: string) => void inboxActions.snooze(entry, questions.itemOf(request), until)
+        : state.inboxBar.onLater,
     error: request && questions ? questions.errorOf(request) : null,
     dismiss: async () => {
       if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())

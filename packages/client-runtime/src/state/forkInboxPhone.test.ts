@@ -11,6 +11,7 @@ import { commaDraftEdit, commaDraftEdits, commaDraftFields } from "./forkBots.ts
 import { createForkDraftEdits, forkDraftSource } from "./forkDraftEdits.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { forkItemRequest } from "./forkShownRequests.ts";
+import { isForkRequestCurrent } from "./forkThreadAnswers.ts";
 import { forkInboxEntryId } from "./forkInboxList.ts";
 import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
@@ -297,6 +298,46 @@ it("sends a draft from its thread once, and an undo brings it back with the edit
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toMatchObject([{ name: "actOnDraft", input: { action: { text } } }]);
   expect(draftEdits.current!.read(source).isEdited).toBe(false);
+});
+
+it("takes the answer to a question on a draft, which no request of the thread knows", async () => {
+  const draft = (forkRevision: number, more: object = {}) =>
+    ({
+      ...ref,
+      type: "comma_draft",
+      id: `comma-draft:${forkRevision}`,
+      draftId: "d",
+      draftUpdatedAt: 7,
+      draftStatus: "open",
+      platform: "imessage",
+      recipientName: "Sam Okafor",
+      text: "The sound check is at four.",
+      forkQuestion: {
+        id: "time",
+        header: "Time",
+        question: "At four or at five?",
+        options: [{ label: "At five", description: "" }],
+        forkRevision,
+      },
+      ...more,
+    }) as never;
+  const item = draft(1);
+  const asked = forkItemRequest(item, "2027-01-01T12:00:00.000Z");
+  expect(isForkRequestCurrent(asked, [], [item])).toBe(true);
+  // Sent, or asked anew while the old question was on screen.
+  expect(isForkRequestCurrent(asked, [], [draft(1, { draftStatus: "sent" })])).toBe(false);
+  expect(isForkRequestCurrent(asked, [], [draft(2, { id: asked.requestId })])).toBe(false);
+
+  const { start, sent } = device();
+  const { phone } = await start();
+  phone.sayInThread(ref, asked, item, { text: "At five", attachments: [] });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toMatchObject([
+    {
+      name: "startTurn",
+      input: { forkInboxTalk: { requestId: asked.requestId, text: "At five" } },
+    },
+  ]);
 });
 
 it("saves the emptied box before the words in it leave, so an app closed then starts without them", async () => {
