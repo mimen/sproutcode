@@ -16,6 +16,7 @@ import "~/index.css";
 import { useCommaDraftEdits } from "~/components/chat/commaDraftEdits";
 import { isInboxSettling } from "~/components/inbox/inboxClicks";
 import { inboxSession } from "~/components/inbox/inboxSession";
+import { tellUnlessOnCard } from "~/components/inbox/useUnconfirmedSend";
 import { refreshForkInbox } from "~/state/forkInbox";
 import {
   ENVIRONMENT_ID,
@@ -292,6 +293,32 @@ it("never sends one again that nobody can confirm, until the user says it did no
   await userEvent.click(sendTo("Maya"));
   await inboxSession.flush();
   await vi.waitFor(() => expect(drafts.acts).toHaveLength(2));
+});
+
+it.each([
+  ["says it on the card alone where that is open", true],
+  ["says it beside the chat while another draft is open", false],
+] as const)("a send nobody can confirm %s", async (_, isAlone) => {
+  await using drafts = await openDrafts(isAlone ? "draft-told-card" : "draft-told-toast");
+  if (isAlone) await drafts.set(sentAs("Jonas Reed"));
+  drafts.comma.answer = () =>
+    Effect.fail(
+      new EnvironmentRpcUnavailableError({
+        environmentId: ENVIRONMENT_ID,
+        message: "Connection lost.",
+        outcomeUnknown: true,
+      }),
+    );
+  const toast = page.getByText("Couldn't confirm this was sent", { exact: true });
+  await expect.element(message("Maya Lane")).toBeVisible();
+  await settled();
+  await userEvent.click(sendTo("Maya"));
+  await inboxSession.flush();
+  if (!isAlone) return void (await expect.element(toast.first()).toBeVisible());
+  await expect.element(page.getByRole("button", { name: "It was not sent" })).toBeVisible();
+  // News of another one, which no card says, comes after the toast would have.
+  await new Promise<void>((resolve) => tellUnlessOnCard("no card", resolve));
+  await expect.element(toast).not.toBeInTheDocument();
 });
 
 it("can be taken back from another thread, and goes out once when it is not", async () => {

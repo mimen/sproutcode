@@ -38,6 +38,7 @@ import {
 import { settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { connectInboxSession, inboxSession } from "./inboxSession";
+import { tellUnlessOnCard } from "./useUnconfirmedSend";
 import { leaveInboxUnsent, takeInboxUnsent } from "./inboxUnsent";
 
 const run =
@@ -102,8 +103,10 @@ function install() {
         get messages() {
           return messages;
         },
-        notify: ({ type, title, description }) =>
-          void toastManager.add({ type, title, ...(description ? { description } : {}) }),
+        notify: ({ type, title, description, about }) =>
+          tellUnlessOnCard(about, () => {
+            toastManager.add({ type, title, ...(description ? { description } : {}) });
+          }),
       },
       (job) => {
         if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;

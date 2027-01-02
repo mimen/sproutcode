@@ -421,18 +421,28 @@ export const forkInboxSends = (
   giveBack: ForkInboxHolding<ForkInboxJob>["sends"]["giveBack"],
 ): ForkInboxHolding<ForkInboxJob>["sends"] => ({
   giveBack,
-  explain: (_job, title, reason) => {
+  explain: (job, title, reason) => {
     const m = client.messages;
+    const about =
+      job.type === "draft"
+        ? { about: forkInboxEntryId({ ...job, key: String(job.turnItemId) }) }
+        : {};
     if (reason === "unconfirmed") {
       client.notify({
         type: "error",
         title: m(msg("Couldn't confirm this was sent")),
         description: title,
+        ...about,
       });
       return m(msg("Couldn't confirm this was sent. Check in Comma before you send it again."));
     }
     const why = m(msg("It could not go out within a minute of Send. Press Send to try again."));
-    client.notify({ type: "error", title: m(msg`Not sent: ${{ title }}`), description: why });
+    client.notify({
+      type: "error",
+      title: m(msg`Not sent: ${{ title }}`),
+      description: why,
+      ...about,
+    });
     return `${m(msg("Not sent"))}. ${why}`;
   },
 });
