@@ -65,12 +65,22 @@ export const forkTaskPaymentLine = ({ for: reason, payeeDetails }: ForkTaskPayme
       : { text: reason, careful: false };
 
 /** What the user did with a task: how it turned out, or what became of one still open. */
-export function forkTaskEndedLabel({ kind, state, result, snoozedUntil }: ForkTask, m: M) {
-  if (state === "done") return result?.outcome ?? forkTaskDoneLabel(kind, m);
-  if (state === "handed-back") return m(msg("Handed back"));
-  if (state === "dropped") return m(msg("Dropped"));
+export function forkTaskEndedLabel(task: ForkTask, m: M) {
+  const { kind, state, result, snoozedUntil } = task;
+  const unheard = task.untold ? ` · ${m(msg("Its bot hasn’t heard yet"))}` : "";
+  if (state === "done") return (result?.outcome ?? forkTaskDoneLabel(kind, m)) + unheard;
+  if (state === "handed-back") return m(msg("Handed back")) + unheard;
+  if (state === "dropped") return m(msg("Dropped")) + unheard;
   return snoozedUntil ? m(msg("Snoozed")) : m(msg("Sent to its bot"));
 }
+
+/** Whose turn an open task is, once the user wrote to its bot. */
+export const forkTaskWaitingLabel = ({ waitingSince, untold }: ForkTask, m: M) =>
+  waitingSince === undefined
+    ? null
+    : untold
+      ? m(msg("Its bot hasn’t heard yet"))
+      : m(msg("Waiting on its bot"));
 
 const localDay = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);

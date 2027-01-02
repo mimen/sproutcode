@@ -148,7 +148,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "inbox-updates",
     does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
     labels: ["inbox-updates"],
-    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    tests: [`${v2}/ForkUpdateContents.test.ts`, `${server}/forkItems/moveForkItems.test.ts`],
     also: [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,
@@ -195,6 +195,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${web}/forkLeftApps.browser.test.tsx`,
       `${web}/chat/ForkAnswerPanel.browser.test.tsx`,
       `${runtime}/state/forkAnswering.test.ts`,
       "apps/web/src/forkRequestEntries.test.ts",
@@ -230,7 +231,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/state/fork-reply-box.test.ts",
       "apps/mobile/src/features/inbox/InboxToast.test.tsx",
       "apps/mobile/src/features/inbox/inboxStageHeight.test.ts",
-      "apps/mobile/src/features/inbox/forkInboxLink.test.ts",
+      "apps/mobile/src/features/inbox/splitForkInboxLink.test.ts",
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",
     ],
@@ -459,7 +460,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/provider/AgentContextBudget.test.ts`,
       realServer,
       `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/forkTasksTable.test.ts`,
       `${server}/forkTasks/ForkTaskPlanner.test.ts`,
+      `${server}/forkTasks/forkTasksMove.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
       `${runtime}/state/forkTaskAnswer.test.ts`,
@@ -887,6 +890,7 @@ export const BUILD_LABELS: ReadonlySet<string> = new Set([
   "apple-speech-skip",
   "mock-allowlist",
   "upstream-catalogs",
+  "test-harness",
   "test-harness-provider-safety",
 ]);
 

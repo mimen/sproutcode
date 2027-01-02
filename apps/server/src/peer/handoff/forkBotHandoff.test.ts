@@ -136,6 +136,7 @@ it.effect(
             summary: "Decide whether to migrate Infra to Mac Mini.",
           },
         ],
+        updates: [{ text: "The venue paid", story: "venue" }],
       });
       yield* orchestrator.dispatch({
         type: "thread.bot.inbox",
@@ -392,6 +393,9 @@ it.effect(
       expect(inbox.rows.map((row) => [row.threadId, row.itemId ?? row.key])).toEqual([
         [imported.threadId, requestId],
         [imported.threadId, "INF-1"],
+      ]);
+      expect(inbox.updates.map(({ threadId, text }) => [threadId, text])).toEqual([
+        [imported.threadId, "The venue paid"],
       ]);
       const readQueue = yield* makeForkBotQueue;
       const queue = yield* readQueue;

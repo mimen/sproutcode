@@ -17,6 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { FreeDiskBytes } from "../assets/AttachmentUpload.ts";
 import * as ServerConfig from "../config.ts";
+import { moveForkItems } from "../forkItems/moveForkItems.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
 import * as ForkUpdateContents from "./ForkUpdateContents.ts";
@@ -61,6 +62,8 @@ const setUp = Effect.gen(function* () {
         ) VALUES (${threadId}, 'project-1', 'Bookings', 'codex', 'full-access', 'default', ${AT},
           ${AT}, NULL, ${deletedAt},
           ${JSON.stringify({ botId: "bookings", worktreePath: folder, botReport })})`;
+      yield* sql`DELETE FROM fork_item_moves WHERE name = 'updates'`;
+      yield* moveForkItems(sql);
     });
   yield* save([]);
   return { sql, contents, folder, attachmentsDir, save };

@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { purgeForkUpdates } from "../forkItems/forkUpdateItems.ts";
 import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./ProjectionStore.ts";
 import { expireToolItemOutput } from "./toolItemStorage.ts";
 
@@ -20,7 +21,7 @@ const encodeItem = Schema.encodeSync(Schema.fromJsonString(OrchestrationV2TurnIt
  * Deletes both the legacy thread-wide `expired-output:<threadId>` row and all per-provider-thread
  * `expired-output:<threadId>:<providerThreadId>` watermark rows on thread purge.
  */
-export const forkDeleteExpiredOutputMarks = (
+const forkDeleteExpiredOutputMarks = (
   sql: SqlClient.SqlClient,
   base: string,
   extraWhere?: Statement.Fragment,
@@ -32,6 +33,17 @@ export const forkDeleteExpiredOutputMarks = (
     ? sql`DELETE FROM orchestration_v2_projection_metadata WHERE ${match}`
     : sql`DELETE FROM orchestration_v2_projection_metadata WHERE ${match} AND ${extraWhere}`;
 };
+
+/** What only the fork has to remove of a deleted thread. */
+export const forkPurgeThread = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  threadId: string,
+  outputMark: string,
+  stillDeleted?: Statement.Fragment,
+) {
+  yield* forkDeleteExpiredOutputMarks(sql, outputMark, stillDeleted);
+  yield* purgeForkUpdates(sql, threadId, stillDeleted);
+});
 
 /**
  * Expires compacted tool output using per-(thread_id, provider_thread_id) watermarks and

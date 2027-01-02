@@ -2,7 +2,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
-import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ForkTask,
   type ForkTaskContent,
@@ -10,6 +9,8 @@ import {
   forkTaskOutcomes,
   forkTaskPart,
 } from "@t3tools/contracts/forkTasks";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -17,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -30,6 +32,8 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { moveForkTasks } from "./forkTasksMove.ts";
+import { HERE, testPeers } from "./forkTaskPeers.testkit.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
@@ -48,23 +52,40 @@ const refund: ForkTaskContent = {
 const oldQuestions = ["When does it arrive?", "What is the case number?"];
 
 /** The real service on a real database. Only the threads it writes to are stood in for. */
-const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolean } = {}) => {
+const setup = (
+  thread: {
+    archived?: boolean;
+    deleted?: boolean;
+    failing?: boolean;
+    /** Where the bot is now. Its old thread stays behind. */
+    moved?: { environmentId: string; threadId: string };
+  } = {},
+  peers = testPeers(),
+) => {
   const sent: string[] = [];
   const files: string[] = [];
   const told = Deferred.makeUnsafe<string>();
   const left: string[] = [];
+  const had = new Set<string>();
   // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- a thread that is archived, deleted or out of reach
   const threads = Layer.mock(Threads.ThreadManagementService)({
-    getThreadShell: () =>
+    getThreadShell: (threadId) =>
       Effect.succeed({
         projectId: ProjectId.make("project:1"),
         botId: giver.botId,
+        ...(thread.moved && threadId === giver.threadId
+          ? { handoff: { state: "departed", ...thread.moved } }
+          : {}),
         archivedAt: thread.archived ? DateTime.makeUnsafe(0) : null,
         deletedAt: thread.deleted ? DateTime.makeUnsafe(0) : null,
       }) as never,
-    sendToThread: ({ text, attachments }) =>
+    getThreadRecords: (_threadId, _fields, filter) =>
+      Effect.succeed({ messages: filter?.messageIds?.filter((id) => had.has(id)) ?? [] }) as never,
+    sendToThread: ({ threadId, messageId, text, attachments }) =>
       Effect.suspend(() => {
         if (thread.failing) return Effect.die("offline");
+        if (thread.moved && threadId === giver.threadId) return Effect.die("This thread moved");
+        had.add(messageId);
         sent.push(text);
         files.push(...attachments.map(({ id }) => id));
         return Deferred.succeed(told, text);
@@ -76,6 +97,7 @@ const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolea
   });
   const layer = ForkTasks.layer.pipe(
     Layer.provideMerge(threads),
+    Layer.provideMerge(peers),
     Layer.provideMerge(DocumentText.layer),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "fork-tasks-" })),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
@@ -124,9 +146,9 @@ it.effect(
 const saveOldQuestions = Effect.fn("test.saveOldQuestions")(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    UPDATE fork_tasks SET content_json =
+    UPDATE fork_items SET content_json =
       json_set(content_json, '$.questions', json(${JSON.stringify(oldQuestions)}))
-    WHERE task_id = ${id}`;
+    WHERE item_id = ${id}`;
 });
 
 it.effect("tells the bot what the user did, unless they undo it first", () => {
@@ -227,7 +249,7 @@ it.effect("keeps trying a thread it cannot reach, and leaves a note in an archiv
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
     assert.deepEqual([sent.length, left.length], [1, 1]);
-    assert.deepEqual(yield* sql`SELECT 1 FROM fork_tasks WHERE tell_at IS NOT NULL`, []);
+    assert.deepEqual(yield* sql`SELECT 1 FROM fork_items WHERE tell_at IS NOT NULL`, []);
   }).pipe(Effect.provide(layer));
 });
 
@@ -369,6 +391,24 @@ it.effect("a task saved with its own questions still reads, and takes answers ei
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("keeps a change that could not be copied for an older build, and logs which", () => {
+  const { layer } = setup();
+  const logged: string[] = [];
+  const logger = Logger.make(({ message }) => logged.push(JSON.stringify(message)));
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const sql = yield* SqlClient.SqlClient;
+    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    const copied = yield* sql`SELECT state FROM fork_tasks WHERE task_id = ${task.id}`;
+    assert.deepEqual(copied, [{ state: "ready" }]);
+    yield* sql`DROP TABLE fork_tasks`;
+    const done = yield* tasks.act({ taskId: task.id, version: 1, action: { type: "done" } });
+    assert.deepEqual([done.state, (yield* list(tasks)).open], ["done", []]);
+    const line = logged.find((text) => text.includes("an older build will not see this change"));
+    assert.include(line ?? "", task.id);
+  }).pipe(Effect.provide(Layer.merge(layer, Logger.layer([logger]))));
+});
+
 const invoice: ForkTaskContent = {
   title: "Pay Mara Lind",
   kind: "payment",
@@ -496,6 +536,18 @@ it.effect("takes a payment without a part, and no other task", () => {
   }).pipe(Effect.provide(layer));
 });
 
+/** Its thread is deleted and T3 starts again, which keeps only what guards against a repeat. */
+const loseThread = Effect.fn("test.loseThread")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  // Only which threads are deleted matters here.
+  yield* sql`DROP TABLE orchestration_v2_projection_threads`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, deleted_at TEXT)`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES (${giver.threadId}, 'now')`;
+  yield* sql.withTransaction(moveForkTasks(sql, DateTime.formatIso(yield* DateTime.now)));
+  return yield* sql<{ readonly state: string }>`
+    SELECT state FROM fork_items WHERE state NOT IN ('ready', 'preparing')`;
+});
+
 it.effect("does not ask for the same payment twice, from any bot", () => {
   const { layer } = setup();
   return Effect.gen(function* () {
@@ -528,6 +580,11 @@ it.effect("does not ask for the same payment twice, from any bot", () => {
       action: { type: "done", outcome: outcomes[1]!.label },
     });
     assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
+    // Also once its thread is deleted.
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.deepEqual(yield* loseThread(), [{ state: "paid" }]);
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
     yield* pay("club", { ...again, method: "Venmo", for: "Invoice 2027010442, by Venmo" });
   }).pipe(Effect.provide(layer));
 });
@@ -555,6 +612,7 @@ it.effect("a payment to confirm first comes back once its bot asked", () => {
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
     assert.include(sent[0]!, "Nothing was paid");
+    assert.deepEqual(yield* loseThread(), []);
     const known = { ...payment, payeeDetails: "known" as const };
     yield* tasks.give(giver, { content: { ...invoice, payment: known }, ready: true });
   }).pipe(Effect.provide(layer));
@@ -620,4 +678,214 @@ it("tells a bot when a pick and its words could disagree, or words are missing",
     forkTaskGap({ ...invoice, outcomes: [{ label: "Paid", words: true }, { label: "No" }] }) ?? "",
     "take no words",
   );
+});
+
+/** The linked machines, each with the threads that are there or left from there. */
+const machines = () => {
+  const got: string[] = [];
+  const keys = new Set<string>();
+  const state = {
+    got,
+    /** What the machine does with the next calls. */
+    answers: "always" as "always" | "never" | "hangs" | "loses its reply",
+    movedOn: {} as Record<string, { environmentId: string; label: string; threadId: string }>,
+  };
+  const layer = testPeers(
+    ({ environmentId, tool, arguments: input }) =>
+      Effect.suspend((): Effect.Effect<unknown, OrchestratorMcpFailure> => {
+        const at = `${environmentId}/${input.threadId}`;
+        const refused = (code: "orchestration_error" | "thread_not_sendable") =>
+          Effect.fail(new OrchestratorMcpFailure({ code, message: "no" }));
+        if (state.answers === "hangs") return Effect.never;
+        if (state.answers === "never") return refused("orchestration_error");
+        const movedTo = state.movedOn[at];
+        if (tool === "t3_thread_read") return Effect.succeed({ thread: { movedTo } });
+        if (movedTo) return refused("thread_not_sendable");
+        const key = String(input.clientRequestId);
+        if (!keys.has(key)) got.push(`${at} ${input.message}`);
+        keys.add(key);
+        return state.answers === "loses its reply"
+          ? refused("orchestration_error")
+          : Effect.succeed({});
+      }) as never,
+  );
+  return { state, layer };
+};
+const laptop = { environmentId: "env:laptop", label: "Laptop", threadId: "thread:there" };
+const answered = Effect.fn("test.answered")(function* (
+  tasks: ForkTasks.ForkTasks["Service"],
+  content = refund,
+) {
+  const { task } = yield* tasks.give(giver, { content, ready: true });
+  yield* tasks.act({
+    taskId: task.id,
+    version: 1,
+    action: { type: "done", note: "On the 20th." },
+  });
+  return task;
+});
+const untold = (tasks: ForkTasks.ForkTasks["Service"]) =>
+  list(tasks).pipe(Effect.map(({ recent }) => recent[0]?.untold === true));
+
+it.effect(
+  "an answer follows its bot to another machine, once, also when it moved meanwhile",
+  () => {
+    const thread: NonNullable<Parameters<typeof setup>[0]> = {};
+    const there = machines();
+    const { layer, sent } = setup(thread, there.layer);
+    return Effect.gen(function* () {
+      const tasks = yield* ForkTasks.ForkTasks;
+      yield* answered(tasks);
+      // The copy left behind is often archived, and must not keep the answer.
+      thread.moved = laptop;
+      thread.archived = true;
+      there.state.answers = "loses its reply";
+      yield* TestClock.adjust("11 seconds");
+      yield* tasks.tellDue;
+      assert.isTrue(yield* untold(tasks));
+      there.state.answers = "always";
+      yield* TestClock.adjust("5 minutes");
+      assert.isNull(yield* tasks.tellDue);
+      assert.isFalse(yield* untold(tasks));
+      assert.equal(there.state.got.length, 1);
+      assert.match(there.state.got[0]!, /^env:laptop\/thread:there \[Task done/);
+      assert.include(there.state.got[0]!, "On the 20th.");
+      assert.deepEqual(sent, []);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("an answer its bot had before it moved is not sent again", () => {
+  const thread: NonNullable<Parameters<typeof setup>[0]> = {};
+  const there = machines();
+  const { layer, sent } = setup(thread, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const sql = yield* SqlClient.SqlClient;
+    yield* answered(tasks);
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    // As if T3 stopped before it noted that the bot has it.
+    yield* sql`UPDATE fork_items SET tell_at = updated_at`;
+    thread.moved = laptop;
+    assert.isNull(yield* tasks.tellDue);
+    assert.deepEqual([sent.length, there.state.got.length], [1, 0]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("an answer follows a bot that moved on, and one that came back", () => {
+  const thread: NonNullable<Parameters<typeof setup>[0]> = { moved: laptop };
+  const there = machines();
+  const { layer, sent } = setup(thread, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const studio = { environmentId: "env:studio", label: "Studio", threadId: "thread:third" };
+    there.state.movedOn = { "env:laptop/thread:there": studio };
+    const task = yield* answered(tasks);
+    yield* TestClock.adjust("11 seconds");
+    assert.isNull(yield* tasks.tellDue);
+    assert.match(there.state.got[0]!, /^env:studio\/thread:third /);
+
+    const here = { environmentId: HERE, label: "Here", threadId: "thread:back" };
+    there.state.movedOn = { "env:laptop/thread:there": here };
+    yield* tasks.act({ taskId: task.id, version: 2, action: { type: "undo" } });
+    yield* TestClock.adjust("11 seconds");
+    assert.isNull(yield* tasks.tellDue);
+    assert.deepEqual([there.state.got.length, sent.length], [1, 1]);
+    assert.include(sent[0]!, "[Task reopened");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a machine that sleeps or hangs keeps the answer, and the task says so", () => {
+  const there = machines();
+  const { layer } = setup({ moved: laptop }, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    yield* answered(tasks);
+    assert.isFalse(yield* untold(tasks));
+    yield* TestClock.adjust("11 seconds");
+    for (const answers of ["never", "hangs"] as const) {
+      there.state.answers = answers;
+      const telling = yield* Effect.forkChild(tasks.tellDue, { startImmediately: true });
+      yield* TestClock.adjust("1 minute");
+      assert.isNotNull(yield* Fiber.join(telling));
+      assert.isTrue(yield* untold(tasks));
+      yield* TestClock.adjust("5 minutes");
+    }
+    there.state.answers = "always";
+    assert.isNull(yield* tasks.tellDue);
+    assert.isFalse(yield* untold(tasks));
+    assert.equal(there.state.got.length, 1);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("what an older build left of a deleted thread is told, and refuses a repeat", () => {
+  const there = machines();
+  const { layer } = setup({ moved: laptop, deleted: true }, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const sql = yield* SqlClient.SqlClient;
+    const move = Effect.gen(function* () {
+      const now = DateTime.formatIso(yield* DateTime.now);
+      return yield* sql.withTransaction(moveForkTasks(sql, now));
+    });
+    const left = sql`SELECT item_id AS id, state FROM fork_items ORDER BY state`;
+    // Only which threads are deleted matters here: the one left behind is.
+    yield* sql`DROP TABLE orchestration_v2_projection_threads`;
+    yield* sql`CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, deleted_at TEXT)`;
+    yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES (${giver.threadId}, 'x')`;
+    // At the first move, and when an older build was used again after it.
+    for (const first of [true, false]) {
+      const name = first ? "first" : "again";
+      const bill = {
+        ...invoice,
+        title: `Pay Mara, ${name}`,
+        payment: { ...invoice.payment!, for: `Invoice ${name}` },
+      };
+      const unwanted = { ...refund, title: `Call the bank, ${name}` };
+      there.state.answers = "always";
+      const { task: paid } = yield* tasks.give(giver, { content: bill, ready: true });
+      yield* tasks.act({ taskId: paid.id, version: 1, action: { type: "done" } });
+      const { task: dropped } = yield* tasks.give(giver, { content: unwanted, ready: true });
+      yield* tasks.act({ taskId: dropped.id, version: 1, action: { type: "drop" } });
+      yield* TestClock.adjust("11 seconds");
+      assert.isNull(yield* tasks.tellDue);
+
+      there.state.answers = "never";
+      there.state.got.length = 0;
+      const stuck = yield* answered(tasks, { ...refund, title: `Call Dana, ${name}` });
+      yield* TestClock.adjust("11 seconds");
+      yield* tasks.tellDue;
+      // What is left is what an older build has: its own tables, with that answer still due.
+      yield* sql`DELETE FROM fork_items`;
+      yield* sql`DELETE FROM fork_item_history`;
+      if (first) yield* sql`DELETE FROM fork_item_moves`;
+      const moved = yield* move;
+      assert.sameMembers(moved.added, [paid.id, dropped.id, stuck.id]);
+      assert.sameMembers(moved.ended, [paid.id, dropped.id]);
+      const records = [
+        { id: paid.id, state: "paid" },
+        { id: dropped.id, state: "refused" },
+      ];
+      assert.deepEqual(yield* left, [{ id: stuck.id, state: "done" }, ...records]);
+      assert.isTrue(yield* untold(tasks));
+
+      there.state.answers = "always";
+      yield* TestClock.adjust("5 minutes");
+      assert.isNull(yield* tasks.tellDue);
+      assert.equal(there.state.got.length, 1);
+      assert.include(there.state.got[0]!, "On the 20th.");
+      // Told in both tables, so its thread takes it along at the next start.
+      assert.deepEqual((yield* move).ended, [stuck.id]);
+      const { added, taken, ended } = yield* move;
+      assert.deepEqual([added, taken, ended], [[], [], []]);
+      assert.deepEqual(yield* left, records);
+      assert.deepEqual(yield* sql`SELECT task_id FROM fork_tasks`, []);
+      const repeat = (content: ForkTaskContent) =>
+        tasks.give(giver, { content, ready: true }).pipe(Effect.flip);
+      const other = { ...bill, title: "Mara's invoice" };
+      assert.include((yield* repeat(other)).message, "already finished");
+      assert.include((yield* repeat(unwanted)).message, "dropped");
+    }
+  }).pipe(Effect.provide(layer));
 });

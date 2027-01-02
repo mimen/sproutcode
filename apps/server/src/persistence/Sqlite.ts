@@ -155,7 +155,7 @@ const makeLayerSetup = <E, R>(
         }
       }
       yield* upgradeFleetMessageSearch(sql); // fork: fleet-search
-      yield* ensureForkProjectionIndexes(sql); // fork: bots
+      yield* ensureForkProjectionIndexes(sql, cli); // fork: bots
       lastSetup.durationMs = Math.max(0, (yield* Clock.currentTimeMillis) - startedAtMs);
       lastSetup.migrated = latest < BUILD_MIGRATION_HEAD;
     }).pipe(Effect.withSpan("Sqlite.setup")),

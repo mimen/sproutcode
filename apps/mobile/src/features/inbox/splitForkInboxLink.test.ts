@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { projectWorkspaceStack } from "../../native/workspace-stack-projection";
-import { splitForkInboxLink } from "./forkInboxLink";
+import { splitForkInboxLink } from "./splitForkInboxLink";
 
 const home = { key: "home", name: "Home" };
 const thread = { key: "thread", name: "Thread" };

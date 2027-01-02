@@ -10,6 +10,7 @@ import {
   forkTaskDue,
   forkTaskMinutesLabel,
   forkTaskPaymentLine,
+  forkTaskWaitingLabel,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -104,11 +105,12 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
         <span className="truncate">{gt`Still being prepared`}</span>
       </span>
     );
-  if (task.waitingSince)
+  const waiting = forkTaskWaitingLabel(task, m);
+  if (waiting)
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         <MessageCircleMoreIcon aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{gt`Waiting on its bot`}</span>
+        <span className="truncate">{waiting}</span>
       </span>
     );
   if (task.payment) {
