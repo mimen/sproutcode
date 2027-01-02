@@ -256,6 +256,7 @@
     "./state/fork-inbox-list": "./src/state/forkInboxList.ts",
     "./state/fork-answering": "./src/state/forkAnswering.ts",
     "./state/fork-request-places": "./src/state/forkRequestPlaces.ts",
+    "./state/fork-limit-switch": "./src/state/forkLimitSwitch.ts",
     "./state/fork-natural-snooze": "./src/state/forkNaturalSnooze.ts",
     "./state/fork-inbox-actions": "./src/state/forkInboxActions.ts",
     "./state/fork-inbox-atoms": "./src/state/forkInboxAtoms.ts",
