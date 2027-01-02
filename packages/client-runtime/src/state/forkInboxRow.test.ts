@@ -5,7 +5,7 @@ import { mSource } from "gt-i18n";
 import { expect, it } from "vite-plus/test";
 
 import type { ForkInboxEntry } from "./forkInboxList.ts";
-import { forkInboxRowView } from "./forkInboxRow.ts";
+import { forkInboxRowView, forkInboxShowsLogos } from "./forkInboxRow.ts";
 
 const nowMs = Date.parse("2027-01-02T20:00:00.000Z");
 const view = (change: Partial<ForkInboxEntry>, own = true) =>
@@ -23,6 +23,7 @@ const view = (change: Partial<ForkInboxEntry>, own = true) =>
     },
     {
       own,
+      logos: own,
       nowMs,
       locale: "en-US",
       formatTime: (iso) =>
@@ -62,6 +63,17 @@ it("says nothing it was not told", () => {
   expect(view({ category: "date" }).tile).toBeUndefined();
   // A service without a logo keeps its room and is not guessed at.
   expect(view({ category: "access", service: "Door keypad" }).logo).toBeNull();
+});
+
+it("has a column for logos only where at least half the rows fill it", () => {
+  const services = (...names: (string | undefined)[]) =>
+    forkInboxShowsLogos(
+      "access",
+      names.map((service) => (service ? { service } : {})),
+    );
+  expect(services("GitHub", undefined)).toBe(true);
+  expect(services("GitHub", undefined, "Door keypad")).toBe(false);
+  expect(services()).toBe(false);
 });
 
 it("keeps an event on the clock it was saved with, and a day without a time", () => {

@@ -34,6 +34,8 @@ import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 /** Around a list whose rows are all of one kind, which its bar names. They go without an icon. */
 export const InboxOneKind = createContext(false);
+/** Around a list with a column for the logos of services. */
+export const InboxLogos = createContext(false);
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
@@ -167,7 +169,7 @@ export function InboxEntryRow(props: {
   });
   const key = `${entry.environmentId}:${entry.threadId}:${entry.key}`;
   const dueHeading = useInboxDueHeading(nowMs);
-  const view = useInboxRowView(entry, { own: use(InboxOneKind), nowMs });
+  const view = useInboxRowView(entry, { own: use(InboxOneKind), logos: use(InboxLogos), nowMs });
   const source = bots.name(forkInboxBotKey(entry));
   const { due, waiting } = entry;
   /** What is at the end of the title, in words that make sense without seeing where it is. */

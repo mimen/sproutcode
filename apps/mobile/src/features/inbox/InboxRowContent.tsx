@@ -80,7 +80,7 @@ function Preview(props: {
 
 export function useInboxRowView(
   entry: ForkInboxEntry,
-  options: { readonly own: boolean; readonly nowMs: number },
+  options: { readonly own: boolean; readonly logos: boolean; readonly nowMs: number },
 ) {
   return forkInboxRowView(entry, {
     ...options,

@@ -44,6 +44,7 @@ import {
   forkInboxBriefingOf,
   forkInboxBriefingOpen,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import { forkInboxShowsLogos } from "@t3tools/client-runtime/state/fork-inbox-row";
 import { forkInboxStream } from "@t3tools/client-runtime/state/fork-inbox-stream";
 import {
   forkInboxUpdateTalkId,
@@ -639,7 +640,12 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 bg-background">
         {(listShown || columns) && (
-          <InboxListPane resizable={!narrow} hidden={!listShown} oneKind={!isForkInboxMixed(place)}>
+          <InboxListPane
+            resizable={!narrow}
+            hidden={!listShown}
+            oneKind={!isForkInboxMixed(place)}
+            logos={forkInboxShowsLogos(place, here.open)}
+          >
             <InboxListTop
               alone={narrow}
               messages={messages}

@@ -66,6 +66,8 @@ const FOCUS =
 
 /** Around a list whose rows are all of one kind, which its heading shows. They go without an icon. */
 export const InboxOneKind = createContext(false);
+/** Around a list with a column for the logos of services. */
+export const InboxLogos = createContext(false);
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
@@ -190,7 +192,7 @@ export function InboxEntryLine(props: {
     | undefined;
 }) {
   const { entry, nowMs } = props;
-  const view = useInboxRowView(entry, { own: use(InboxOneKind), nowMs });
+  const view = useInboxRowView(entry, { own: use(InboxOneKind), logos: use(InboxLogos), nowMs });
   const state = useInboxEntryState(entry, props.working);
   const hasDue = !props.closed && (entry.due !== undefined || entry.waiting !== undefined);
   return (

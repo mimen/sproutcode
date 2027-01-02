@@ -69,7 +69,10 @@ function Preview(props: {
   );
 }
 
-export function useInboxRowView(entry: ForkInboxEntry, options: { own: boolean; nowMs: number }) {
+export function useInboxRowView(
+  entry: ForkInboxEntry,
+  options: { own: boolean; logos: boolean; nowMs: number },
+) {
   const m = useMessages();
   const locale = useLocale();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);

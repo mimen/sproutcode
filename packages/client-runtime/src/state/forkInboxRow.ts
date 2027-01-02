@@ -33,9 +33,23 @@ export interface ForkInboxRowView {
   readonly preview?: NonNullable<ForkInboxRowFacts["media"]>["preview"] | undefined;
   /** How it is paid, for the mark beside the day it is due. */
   readonly method?: string | undefined;
-  /** In front of the title in Access: a logo, or null for a service the app has none of. */
+  /** In front of the title where the queue has a column for it: a logo, or null for its empty room. */
   readonly logo?: AccessIcon | null | undefined;
 }
+
+const logoOf = ({ service }: Pick<ForkInboxEntry, "service">) =>
+  service ? accessProduct(service) : undefined;
+/**
+ * Whether a queue's rows have a column for logos. Most requests for access name no service, and a
+ * column that is mostly empty only pushes the text in.
+ */
+export const forkInboxShowsLogos = (
+  place: ForkInboxPlace,
+  entries: readonly Pick<ForkInboxEntry, "service">[],
+) =>
+  place === "access" &&
+  entries.length > 0 &&
+  entries.filter((entry) => logoOf(entry)).length * 2 >= entries.length;
 
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -140,13 +154,15 @@ export function forkInboxRowView(
   entry: ForkInboxEntry,
   options: {
     readonly own: boolean;
+    /** As `forkInboxShowsLogos` says of the whole queue, so its text has one edge. */
+    readonly logos: boolean;
     readonly nowMs: number;
     readonly locale: string | undefined;
     readonly formatTime: (iso: string) => string;
     readonly m: M;
   },
 ): ForkInboxRowView {
-  const { own, locale, m } = options;
+  const { own, logos, locale, m } = options;
   const { title } = entry;
   const place: ForkInboxPlace = forkInboxFiledIn(entry);
   const aged = {
@@ -212,14 +228,14 @@ export function forkInboxRowView(
         : { title, tail, fact: { text: [times.date, times.time].filter(Boolean).join(" · ") } };
     }
     case "access": {
-      const product = entry.service ? accessProduct(entry.service) : undefined;
+      const product = logoOf(entry);
       return {
         ...aged,
         // A card is often named after its service, which is enough to say once.
         ...(product && !title.toLowerCase().includes(product.name.toLowerCase())
           ? { lead: product.name }
           : {}),
-        ...(own ? { logo: product?.icon ?? null } : {}),
+        ...(logos ? { logo: product?.icon ?? null } : {}),
       };
     }
     default:
