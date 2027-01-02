@@ -6,7 +6,6 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { inboxActions } from "../../state/fork-inbox-list";
 import type { ForkQuestions } from "../../state/use-fork-questions";
 import { CommaServiceIcon } from "./CommaServiceIcon";
 import type { CommaDraftItem } from "./useOpenDraft";
@@ -95,7 +94,7 @@ export function ForkDraftLine(props: {
         <Pressable
           accessibilityRole="button"
           className="min-h-[44px] justify-center px-3 active:opacity-60"
-          onPress={() => void inboxActions.snooze(questions.entryOf(request), item, null)}
+          onPress={() => questions.onWake(request)}
         >
           <AppText textRole="footnote" className="font-t3-medium text-foreground">
             {gt({ context: "verb, end a snooze now" })`Wake`}

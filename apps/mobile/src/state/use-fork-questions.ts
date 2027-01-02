@@ -568,6 +568,9 @@ export function useForkQuestions(
         : "open";
     },
     versionOf: answers.versionOf,
+    /** Ends a draft's snooze. The line in the chat calls it, and loads none of the Inbox for that. */
+    onWake: (request: ThreadPendingUserInput) =>
+      void inboxActions.snooze(entryOf(request), itemOf(request), null),
     /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
     onComposerIds: pending
       .filter(
