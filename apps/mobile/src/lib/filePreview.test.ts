@@ -364,6 +364,9 @@ vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchNote
 vi.mock("../features/threads/ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
 vi.mock("../features/threads/CommaDraftCard", () => ({})); // fork: inbox
 vi.mock("../features/threads/ForkAccessCard", () => ({})); // fork: access-card
+// fork: rules. Only what a reply without one reads. The real state opens a connection.
+vi.mock("../features/rules/RuleSheet", () => ({ RuleSheet: () => null }));
+vi.mock("../state/fork-rules", () => ({ useForkRuleLooks: () => () => "plain" }));
 // fork: agent-messages. The later mock of a module counts.
 vi.mock(
   "../state/atom-registry",

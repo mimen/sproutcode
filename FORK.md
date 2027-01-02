@@ -85,7 +85,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile-nitro/src/ui/ScrollPage.tsx` | inbox: a footer above the keyboard, and moving a lazy page to one of its blocks |
 | `apps/mobile-nitro/src/features/thread/Timeline.tsx` | inbox: draws `ForkQuestionRow`; show decision context, authors and revision times |
 | `apps/mobile/src/features/threads/SecretRequestCard.tsx` | inbox: guard and refresh secure responses; inbox: takes the header of an Inbox page |
-| `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls; access-card: mocks the card; agent-messages: runs `testing/forkAgentFeedCases.ts` against the real feed, with the state it reads |
+| `apps/mobile/src/lib/filePreview.test.ts` | inbox: isolate native draft controls; access-card: mocks the card; agent-messages: runs `testing/forkAgentFeedCases.ts` against the real feed, with the state it reads; rules: mocks the sheet and its state |
 | `packages/contracts/src/providerSetup.ts` | inbox: bind an optional decision to provider sign-in |
 | `AGENTS.md` | fork block at the top |
 | `apps/server/src/orchestration-v2/ShellStream.test.ts` | inbox: the subagent shell event test also expects questions, secrets, links, and drafts |
