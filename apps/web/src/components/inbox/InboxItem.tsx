@@ -582,7 +582,7 @@ function QuestionItem(
         calendar && (
           <InboxCalendar
             // Another version starts from its own times, on its own days.
-            key={single?.id}
+            key={`times:${single?.id}`}
             calendar={calendar}
             times={times}
             nowMs={nowMs}
@@ -656,7 +656,7 @@ function QuestionItem(
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
       <InboxMedia
-        key={single?.id}
+        key={`media:${single?.id}`}
         media={facts?.media}
         environmentId={entry.environmentId}
         threadRef={threadRef}
@@ -678,7 +678,7 @@ function QuestionItem(
       />
       {invite && accept && (
         <InboxInvite
-          key={single?.id}
+          key={`invite:${single?.id}`}
           invite={invite}
           nowMs={nowMs}
           disabled={!answerable}

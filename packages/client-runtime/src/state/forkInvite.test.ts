@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   forkInviteCalendar,
+  forkInviteHours,
   forkInviteOver,
   forkInviteProgress,
   forkInviteTime,
@@ -48,9 +49,41 @@ it("says when, for a late evening and across midnight", () => {
   const late = invite({
     event: { title: "Late", start: "2040-01-03T22:00", end: "2040-01-04T00:00" },
   });
-  expect(forkInviteWhen(invite(), words)).toBe("Tuesday, January 3, 2 to 3 PM");
+  expect(forkInviteWhen(invite(), words)).toBe("2 to 3 PM");
   expect(forkInviteTime(late, words)).toBe("10 PM to 12 AM");
   expect(forkInviteCalendar(invite({ to: "2040-01-09" })).days).toHaveLength(3);
+});
+
+it("opens on all of the invite and all it overlaps, with air around them", () => {
+  const room = { least: 6, most: 10 };
+  const timed = (start: string, end: string) => ({
+    title: "Other",
+    start: `2040-01-03T${start}`,
+    end: `2040-01-03T${end}`,
+  });
+  const hours = (own: [string, string], ...others: [string, string][]) =>
+    forkInviteHours(
+      invite({ event: timed(...own), others: others.map((other) => timed(...other)) }),
+      room,
+    );
+  const fits = (from: number, to: number, shown: { from: number; count: number }) =>
+    shown.from < from && shown.from + shown.count > to;
+  expect(hours(["14:00", "15:00"]).count).toBe(6);
+  expect(fits(14, 15, hours(["14:00", "15:00"]))).toBe(true);
+  expect(fits(11, 18.5, hours(["14:00", "15:00"], ["14:30", "18:30"], ["11:00", "14:15"]))).toBe(
+    true,
+  );
+  // Longer than fits: the invite itself stays whole.
+  expect(fits(16, 17, hours(["16:00", "17:00"], ["07:00", "22:00"]))).toBe(true);
+  const days = invite({
+    event: { title: "Fair", start: "2040-01-03T15:00", end: "2040-01-04T12:00" },
+    to: "2040-01-04",
+  });
+  expect(forkInviteHours(days, room)).toEqual({ from: 14.25, count: 6 });
+  // The ends of the day.
+  expect(hours(["00:00", "01:00"]).from).toBe(0);
+  const late = hours(["22:30", "23:30"]);
+  expect(late.from + late.count).toBe(24);
 });
 
 it("says where a press stands, and nothing of typed words", () => {

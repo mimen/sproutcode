@@ -100,7 +100,7 @@ export function inviteOptions(invite: ForkInvite, others: readonly Option[]): re
   const who = firstName(invite.by);
   const rest = others.filter(({ label }) => !/^accept( all)?$/i.test(label.trim()));
   return [
-    { label: accept, description: `${who} hears your yes.` },
+    { label: accept, description: `${who} sees your yes.` },
     ...(rest.length
       ? rest
       : [

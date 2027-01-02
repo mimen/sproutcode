@@ -129,7 +129,7 @@ it("accepts an invite as a press, which words can never be", async () => {
   const accept = page.getByRole("button", { name: "Accept", exact: true });
   await expect.element(accept).toBeEnabled();
   await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
-  await expect.element(page.getByText("Priya hears your yes.")).toBeVisible();
+  await expect.element(page.getByText("Priya sees your yes.")).toBeVisible();
 
   const box = page.getByTestId("composer-editor");
   await userEvent.click(box);

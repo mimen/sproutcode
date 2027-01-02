@@ -3,7 +3,6 @@ import {
   FORK_CALENDAR_STEP,
   type ForkCalendar,
   type ForkCalendarEvent,
-  type ForkTimeWindow,
   forkWallDay,
   forkWallMinutes,
   isForkAllDay,
@@ -52,8 +51,6 @@ const DAYS = 3;
 export function forkInviteCalendar(invite: ForkInvite): {
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
-  /** Where to scroll to. Not drawn. */
-  readonly window: ForkTimeWindow | null;
 } {
   const { timeZone, readAt, from, to, event, others } = invite;
   const days: string[] = [];
@@ -69,8 +66,52 @@ export function forkInviteCalendar(invite: ForkInvite): {
       offers: [],
     },
     days,
-    window: isForkAllDay(event) ? null : { start: event.start, end: event.end },
   };
+}
+
+/** The hours a calendar opens on, in hours from midnight. */
+export interface ForkHours {
+  readonly from: number;
+  readonly count: number;
+}
+
+/** Room over the first block for its hour, and under the last one to see that it ends. */
+const AIR = { above: 0.75, below: 0.5 };
+const MORNING = 8.75;
+
+/**
+ * The hours to open an invite's day on: all of it and all it overlaps, with a little air. `least`
+ * and `most` are the hours that fit. Where the overlap is longer than that, the invite goes first.
+ * One over several days fits no window, so it opens on its start.
+ */
+export function forkInviteHours(
+  invite: ForkInvite,
+  { least, most }: { readonly least: number; readonly most: number },
+): ForkHours {
+  const { event, others, from: day } = invite;
+  const [start, end] = edges(event) as [string, string];
+  const onDay = (one: ForkCalendarEvent) => ({
+    from: forkWallDay(one.start) < day ? 0 : forkWallMinutes(one.start) / 60,
+    to: forkWallDay(one.end) > day ? 24 : forkWallMinutes(one.end) / 60,
+  });
+  const beside = others
+    .filter((other) => !isForkAllDay(other) && other.start < end && start < other.end)
+    .map(onDay);
+  const own = isForkAllDay(event) ? [] : [onDay(event)];
+  const around = (blocks: readonly { from: number; to: number }[]) => ({
+    from: Math.min(...blocks.map(({ from }) => from)) - AIR.above,
+    to: Math.max(...blocks.map(({ to }) => to)) + AIR.below,
+  });
+  const inDay = (from: number, count: number) => ({
+    from: Math.max(0, Math.min(from, 24 - count)),
+    count,
+  });
+  if (own.length + beside.length === 0) return inDay(MORNING, least);
+  if (day !== invite.to) return inDay(around(own.length ? own : beside).from, least);
+  const all = around([...own, ...beside]);
+  if (all.to - all.from > most) return inDay(around(own.length ? own : beside).from, most);
+  const count = Math.max(least, all.to - all.from);
+  return inDay(all.from - (count - (all.to - all.from)) / 2, count);
 }
 
 /** Wall times of one zone. A whole day runs from midnight to midnight. */
@@ -109,20 +150,24 @@ export function forkInviteTime(invite: ForkInvite, words: ForkCalendarWords) {
   );
 }
 
-/** "Tuesday, January 5, 2 to 3 PM", beside the button. */
+/** Beside the button. The day is over the calendar, unless it is one of several. */
 export function forkInviteWhen(invite: ForkInvite, words: ForkCalendarWords) {
   const time = forkInviteTime(invite, words);
-  return isForkAllDay(invite.event) && invite.from !== invite.to
+  return isForkAllDay(invite.event) || invite.from === invite.to
     ? time
     : `${forkLongDay(invite.from, words.locale)}, ${time}`;
 }
 
+/** Over the calendar: "Tuesday, January 5", or "January 5 to 7" over columns that name theirs. */
+export const forkInviteDays = (days: readonly string[], words: ForkCalendarWords) =>
+  days.length === 1 ? forkLongDay(days[0]!, words.locale) : forkDaysLabel(days, words);
+
 const firstName = (by: string) => by.split(" ")[0]!;
-/** Who hears of it, in words the user reads before pressing. */
+/** Who sees it, in words the user reads before pressing. */
 export const forkInviteTells = ({ by, repeats }: ForkInvite, m: M) =>
   repeats
-    ? m(msg`Answers every date. ${{ name: firstName(by) }} hears your yes.`)
-    : m(msg`${{ name: firstName(by) }} hears your yes.`);
+    ? m(msg`Answers every date. ${{ name: firstName(by) }} sees your yes.`)
+    : m(msg`${{ name: firstName(by) }} sees your yes.`);
 
 /** What was pressed, where the last thing the user did was a press. */
 export const forkInvitePressed = (talk: ForkInboxTalk | undefined) => talk?.messages.at(-1)?.pick;

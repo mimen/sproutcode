@@ -992,10 +992,10 @@ it.effect(
       Story.when(report()),
       pending(["upload", "mix", "proof"]),
       Story.when(reply(false, "agent")),
-      Story.rejected("OrchestratorDispatchError", /only a user reply/i),
+      Story.rejected("OrchestratorCommandRejectedError", /only a user reply/i),
       pending(["upload", "mix", "proof"]),
       Story.when(reply(true)),
-      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      Story.rejected("OrchestratorCommandRejectedError", /changed|closed/i),
       pending(["upload", "mix", "proof"]),
       Story.when(reply()),
       Story.turnStarts(

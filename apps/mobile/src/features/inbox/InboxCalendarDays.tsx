@@ -31,6 +31,7 @@ import {
   forkWindowLabel,
   forkWindowRange,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
   type ForkCalendarEvent,
@@ -333,14 +334,15 @@ export function InboxCalendarDays(props: {
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
   readonly windows: ForkWindows;
-  /** What to scroll to, where nothing is offered on these days. */
-  readonly showing?: ForkTimeWindow | null;
+  /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
+  readonly hours?: ForkHours;
   readonly selected: ForkTimeWindow | null;
   readonly now: { readonly day: string; readonly minutes: number };
   readonly words: ForkCalendarWords;
   readonly disabled: boolean;
   readonly width: number;
-  readonly height: number;
+  /** Of all of it. Not needed with `hours`. */
+  readonly height?: number;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
   /** `next` is the time after the change, or null once it is gone. */
   readonly onChange: (windows: ForkWindows, next: ForkTimeWindow | null) => void;
@@ -379,11 +381,13 @@ export function InboxCalendarDays(props: {
   const best = forkBestWindow(calendar, shown);
   const allDay = forkAllDay(days, calendar.events);
   const rows = Math.max(0, ...allDay.map(({ row }) => row + 1));
-  const above = 62 + rows * 23;
+  const isNamed = props.hours !== undefined && days.length === 1;
+  const above = (isNamed ? 4 : 62) + rows * 23;
+  const height = props.hours ? above + props.hours.count * HOUR : (props.height ?? 0);
   const zone = forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const placedOf = days.map((day) => forkCalendarDay(day, calendar.events, shown));
   const [firstHour] = useState(() =>
-    forkFirstHour(days, props.showing ? [props.showing] : windows, (props.height - above) / HOUR),
+    props.hours ? props.hours.from : forkFirstHour(days, windows, (height - above) / HOUR),
   );
 
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
@@ -524,8 +528,11 @@ export function InboxCalendarDays(props: {
     .onFinalize(release);
 
   return (
-    <View style={{ width: props.width, height: props.height }}>
-      <View className="flex-row" style={{ height: 58, paddingLeft: GUTTER }}>
+    <View style={{ width: props.width, height }}>
+      <View
+        className={cn("flex-row", isNamed && "hidden")}
+        style={{ height: 58, paddingLeft: GUTTER }}
+      >
         {zone ? (
           <AppText
             {...FIXED}

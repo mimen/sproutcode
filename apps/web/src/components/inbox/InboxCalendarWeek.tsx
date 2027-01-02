@@ -23,6 +23,7 @@ import {
   forkTimeLabel,
   forkWeekdayLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
   type ForkCalendarEvent,
@@ -166,8 +167,8 @@ export function InboxCalendarWeek(props: {
   calendar: ForkCalendar;
   days: readonly string[];
   windows: ForkWindows;
-  /** What to scroll to, where nothing is offered on these days. */
-  showing?: ForkTimeWindow | null;
+  /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
+  hours?: ForkHours;
   now: { readonly day: string; readonly minutes: number };
   words: ForkCalendarWords;
   disabled: boolean;
@@ -194,11 +195,7 @@ export function InboxCalendarWeek(props: {
     const element = scroller.current;
     if (element)
       element.scrollTop =
-        forkFirstHour(
-          days,
-          props.showing ? [props.showing] : windows,
-          element.clientHeight / HOUR,
-        ) * HOUR;
+        (props.hours?.from ?? forkFirstHour(days, windows, element.clientHeight / HOUR)) * HOUR;
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to the morning, or to the first time offered, when other days come up, and never under a change to a time
   useLayoutEffect(() => {
@@ -302,7 +299,10 @@ export function InboxCalendarWeek(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="relative flex shrink-0" style={{ paddingInlineStart: GUTTER }}>
+      <div
+        className={cn("relative flex shrink-0", props.hours && days.length === 1 && "hidden")}
+        style={{ paddingInlineStart: GUTTER }}
+      >
         {zone && (
           <span
             className="absolute start-0 bottom-1 truncate text-end text-3xs leading-4 text-muted-foreground"
@@ -374,7 +374,11 @@ export function InboxCalendarWeek(props: {
       </div>
       <div
         ref={scroller}
-        className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]"
+        className={cn(
+          "relative min-h-0 overflow-y-auto [scrollbar-width:none]",
+          props.hours ? "shrink-0" : "flex-1",
+        )}
+        style={props.hours && { height: props.hours.count * HOUR }}
       >
         <div className="relative" style={{ height: HEIGHT }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (

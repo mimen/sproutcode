@@ -21016,7 +21016,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* refuseMovedThread(command, thread.handoff);
         // fork: inbox. The item and the message about it change in one commit.
         const { talk, changes } = yield* Fork.messageChanges(command, thread, projectionStore).pipe(
-          mapDispatchError(command),
+          Effect.mapError((cause) => {
+            const failed = { commandId: command.commandId, commandType: command.type, cause };
+            // A refusal is certain, so the app says why instead of sending it again.
+            return typeof cause === "string"
+              ? new OrchestratorCommandRejectedError(failed)
+              : new OrchestratorDispatchError(failed);
+          }),
         );
         for (const event of changes) yield* emit(events, command)(event);
         const guestSend =

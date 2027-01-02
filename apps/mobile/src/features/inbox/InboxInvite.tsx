@@ -1,8 +1,10 @@
 import { forkCalendarNow, isForkCalendarOld } from "@t3tools/client-runtime/state/fork-calendar";
-import { forkDaysLabel } from "@t3tools/client-runtime/state/fork-calendar-text";
+import { forkForeignZone } from "@t3tools/client-runtime/state/fork-calendar-text";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   forkInviteCalendar,
+  forkInviteDays,
+  forkInviteHours,
   forkInviteOver,
   forkInviteTells,
   forkInviteTime,
@@ -19,12 +21,12 @@ import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { QUESTION_CARD } from "../threads/ForkQuestionCard";
 import { useCalendarWords } from "./InboxCalendar";
-import { InboxCalendarDays } from "./InboxCalendarDays";
+import { HOUR, InboxCalendarDays } from "./InboxCalendarDays";
 import { useInboxTime } from "./InboxFacts";
 import { InboxItemAction } from "./InboxItemAction";
 
-/** The days' own head and about five hours, so the button stays in view on a small phone. */
-const HEIGHT = 288;
+/** Hours that fit: fewer look empty, and with more the button leaves a small phone. */
+const ROOM = { least: 5.5, most: 8 };
 
 const nothing = () => undefined;
 
@@ -79,8 +81,11 @@ export function InboxInvite(props: {
   const words = useCalendarWords();
   const formatTime = useInboxTime();
   const [width, setWidth] = useState(0);
-  const { calendar, days, window } = forkInviteCalendar(invite);
+  const { calendar, days } = forkInviteCalendar(invite);
   const over = forkInviteOver(invite);
+  const hours = forkInviteHours(invite, ROOM);
+  // Columns have a place of their own for it.
+  const zone = days.length === 1 && forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const isPast = isForkInviteOver(invite, nowMs);
   return (
     <View
@@ -89,14 +94,14 @@ export function InboxInvite(props: {
       onLayout={({ nativeEvent }) => setWidth(Math.floor(nativeEvent.layout.width) - 2)}
     >
       <View className="min-h-12 justify-center px-4 py-1.5">
-        <AppText
-          accessibilityRole="header"
-          textRole="body"
-          numberOfLines={1}
-          className="font-t3-medium tabular-nums"
-        >
-          {forkDaysLabel(days, words)}
+        <AppText accessibilityRole="header" textRole="body" className="font-t3-medium tabular-nums">
+          {forkInviteDays(days, words)}
         </AppText>
+        {zone ? (
+          <AppText textRole="footnote" className="text-foreground-muted">
+            {zone}
+          </AppText>
+        ) : null}
         {isForkCalendarOld(calendar, nowMs) ? (
           <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
             {gt`As of ${{
@@ -115,19 +120,18 @@ export function InboxInvite(props: {
           calendar={calendar}
           days={days}
           windows={[]}
-          showing={window}
+          hours={hours}
           selected={null}
           now={forkCalendarNow(calendar.timeZone, nowMs)}
           words={words}
           disabled
           width={width}
-          height={HEIGHT}
           onSelect={nothing}
           onChange={nothing}
           onDragging={nothing}
         />
       ) : (
-        <View style={{ height: HEIGHT }} />
+        <View style={{ height: hours.count * HOUR }} />
       )}
       <View className="gap-3 border-t border-border px-3 py-3">
         <View className="gap-0.5 px-1">

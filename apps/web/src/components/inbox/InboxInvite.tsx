@@ -1,7 +1,9 @@
 import { forkCalendarNow, isForkCalendarOld } from "@t3tools/client-runtime/state/fork-calendar";
-import { forkDaysLabel } from "@t3tools/client-runtime/state/fork-calendar-text";
+import { forkForeignZone } from "@t3tools/client-runtime/state/fork-calendar-text";
 import {
   forkInviteCalendar,
+  forkInviteDays,
+  forkInviteHours,
   forkInviteOver,
   forkInviteTells,
   forkInviteTime,
@@ -21,6 +23,8 @@ import { InboxCalendarWeek } from "./InboxCalendarWeek";
 import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
+/** Hours that fit: fewer look empty, and with more the button leaves the page. */
+const ROOM = { least: 6.5, most: 9 };
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -67,8 +71,10 @@ export function InboxInvite(props: {
   const gt = useGT();
   const words = useCalendarWords();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { calendar, days, window } = forkInviteCalendar(invite);
+  const { calendar, days } = forkInviteCalendar(invite);
   const over = forkInviteOver(invite);
+  // Columns have a place of their own for it.
+  const zone = days.length === 1 && forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const isPast = isForkInviteOver(invite, nowMs);
   return (
     <section
@@ -77,20 +83,21 @@ export function InboxInvite(props: {
     >
       <div className="flex min-h-11 items-center gap-2 px-4 py-2">
         <h3 className="text-base font-medium tracking-tight tabular-nums">
-          {forkDaysLabel(days, words)}
+          {forkInviteDays(days, words)}
         </h3>
+        {zone && <span className="text-xs text-muted-foreground">{zone}</span>}
         {isForkCalendarOld(calendar, nowMs) && (
           <span className="text-xs text-muted-foreground">
             {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
           </span>
         )}
       </div>
-      <div className="flex h-72 flex-col">
+      <div className="flex flex-col border-t">
         <InboxCalendarWeek
           calendar={calendar}
           days={days}
           windows={[]}
-          showing={window}
+          hours={forkInviteHours(invite, ROOM)}
           now={forkCalendarNow(calendar.timeZone, nowMs)}
           words={words}
           disabled

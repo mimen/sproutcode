@@ -272,7 +272,7 @@ it.effect("settles on the bot's reading, and Undo puts the item back as it was",
     }),
     // Another device had the same button on screen.
     Story.when(types("undo twice", "", { undo: true })),
-    Story.rejected("OrchestratorDispatchError", /open again/),
+    Story.rejected("OrchestratorCommandRejectedError", /open again/),
     // Its button still answers it.
     Story.when(Thread.respond(bot, key, { answers: { "decision-1": "Yes" } })),
     Story.call(Provider.steerTurn, { threadId: bot }),

@@ -134,7 +134,7 @@ it.effect("a press goes to the scheduler, which says when it is done", () =>
       assert.deepEqual(
         question?.options.map(({ label, description }) => `${label}: ${description}`),
         [
-          "Accept: Priya hears your yes.",
+          "Accept: Priya sees your yes.",
           "Ask for another time: You pick times next, and I write to Priya.",
           "Decline: Priya sees your no.",
         ],
@@ -176,7 +176,7 @@ it.effect("a press goes to the scheduler, which says when it is done", () =>
     }),
     // A second press, such as on another device, sends nothing more.
     Story.when(press("again")),
-    Story.rejected("OrchestratorDispatchError", /already has your answer/),
+    Story.rejected("OrchestratorCommandRejectedError", /already has your answer/),
     Story.when(update("done", { revision: 1, settledAs: "Accepted. Priya was told." })),
     item((found, status) => {
       assert.equal(status, "resolved");
@@ -221,7 +221,7 @@ it.effect("comes back when the scheduler says nothing, or says it changed", () =
     }),
     // Still on screen somewhere as it was before.
     Story.when(press("old", "Accept", 1)),
-    Story.rejected("OrchestratorDispatchError", /This invite changed/),
+    Story.rejected("OrchestratorCommandRejectedError", /This invite changed/),
   ),
 );
 
@@ -237,9 +237,9 @@ it.effect("typed words never accept, whatever they say", () =>
     Story.emit(Provider.turnCompleted(bot)),
     isOpen("unfinished"),
     Story.when(sends("beside", "Accept\n\nand tell her I may be late", "Accept")),
-    Story.rejected("OrchestratorDispatchError", /Accept goes out alone/),
+    Story.rejected("OrchestratorCommandRejectedError", /Accept goes out alone/),
     Story.when(press("invented", "Maybe")),
-    Story.rejected("OrchestratorDispatchError", /does not take that answer/),
+    Story.rejected("OrchestratorCommandRejectedError", /does not take that answer/),
     Story.when(sends("decline", "Decline\n\nI'm away that week", "Decline")),
     Story.turnStarts(bot, /They pressed "Decline"[\s\S]*With these words:\nI'm away that week/),
     Story.emit(Provider.turnCompleted(bot)),

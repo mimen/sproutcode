@@ -96,6 +96,8 @@ function Unsent(props: {
   const { message } = props;
   const gt = useGT();
   const isHeld = message.phase === "held";
+  // The same press would be refused again. The item has its button for a new one.
+  const isRefusedPress = message.pick !== undefined && message.editable;
   return (
     <div className="flex max-w-[80%] flex-col items-end gap-1 self-end">
       <div
@@ -116,7 +118,7 @@ function Unsent(props: {
             ? gt`Sends when ${{ machine: props.machine }} is back`
             : (message.error ?? gt`This was not sent.`)}
         </span>
-        {!isHeld && (
+        {!isHeld && !isRefusedPress && (
           <Button size="xs" variant="ghost-muted" onClick={() => inboxSession.retry(message.id)}>
             {gt`Try again`}
           </Button>
