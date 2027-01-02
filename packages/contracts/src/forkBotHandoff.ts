@@ -8,6 +8,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ForkBotId, ForkBotInboxMessage, ForkBotReport } from "./forkBots.ts";
+import { ForkItemFeedback } from "./forkFeedback.ts";
 import { ForkInboxTalk } from "./forkInboxTalk.ts";
 import { ForkUpdateContent } from "./forkUpdates.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -70,5 +71,7 @@ export const ForkBotHandoff = Schema.Struct({
   updateContents: Schema.optional(
     Schema.Array(Schema.Struct({ id: TrimmedNonEmptyString, content: ForkUpdateContent })),
   ),
+  /** What the user thought of its items, which is not in its report either. */
+  feedback: Schema.optional(Schema.Array(ForkItemFeedback)),
 });
 export type ForkBotHandoff = typeof ForkBotHandoff.Type;

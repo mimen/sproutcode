@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   createForkInboxListAtoms,
   forkInboxAllEntries,
@@ -18,6 +19,7 @@ import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import type { ForkFeedbackInput } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   forkInboxUpdateItem,
@@ -36,9 +38,11 @@ import { getMessages, mSource } from "gt-react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
+import { useSettledMinute, useSnoozeNowMs } from "../lib/useSettledMinute";
 import { writeFileAtomically } from "../lib/atomic-file";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
+import { draftEdits, flushDraftEdits, loadDraftEdits } from "./fork-draft-edits";
 import { forkInbox } from "./fork-inbox";
 import { readForkTimes } from "./fork-times";
 import { questionReplies } from "./fork-question-replies";
@@ -109,7 +113,10 @@ const phone = createForkInboxPhone({
     return file.exists ? file.text() : null;
   },
   write: async (saved) => writeFileAtomically(await savedFile(), saved),
-  saveDrafts: flushComposerDrafts,
+  saveDrafts: async () => {
+    await Promise.all([flushComposerDrafts(), flushDraftEdits()]);
+  },
+  draftEdits,
 });
 export const {
   session: inboxSession,
@@ -121,9 +128,11 @@ export const {
   answerInThread,
   dismissInThread,
   sayInThread,
+  sendDraftInThread,
 } = phone;
 
 export function installForkInboxDelivery(): () => void {
+  void loadDraftEdits();
   void getMessages().then((resolve) => {
     messages = resolve;
   });
@@ -141,6 +150,30 @@ export function useForkInbox() {
   return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session));
 }
 export type ForkInbox = ReturnType<typeof useForkInbox>;
+
+/** What one thread has in the Inbox. Its screen renders again when that changes, and not each minute. */
+export function useForkThreadInbox(ref: ScopedThreadRef) {
+  const data = useAtomValue(inboxAtoms.inboxAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const mine = {
+    ...data,
+    updates: [],
+    briefings: [],
+    entries: data.entries.filter(
+      ({ environmentId, threadId }) =>
+        environmentId === ref.environmentId && threadId === ref.threadId,
+    ),
+  };
+  const viewAt = (nowMs: number) =>
+    viewForkInbox(mine, session.closed, nowMs, forkInboxHeld(session));
+  // The moment a snooze ends, as in the list, and a due date at its minute.
+  const wokenMs = useSnoozeNowMs(mine.entries);
+  const minuteMs = useSettledMinute((nowMs) => {
+    const { open, snoozed } = viewAt(nowMs);
+    return JSON.stringify([open.map(forkInboxEntryId), snoozed.map(forkInboxEntryId)]);
+  });
+  return viewAt(Math.max(wokenMs, minuteMs));
+}
 
 /**
  * What is on an Inbox page in front of the user, by its id. An update is kept as it was opened, so
@@ -250,6 +283,22 @@ export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
 }
 
 export const useForkInboxHistory = () => useAtomValue(inboxAtoms.historyAtom);
+
+/** What was said of an update with its rating, for the line that tells where later ones go. */
+export const inboxRatedAtom = Atom.make<{
+  readonly closes: string;
+  readonly reason?: string | undefined;
+  readonly bot?: string | undefined;
+} | null>(null).pipe(Atom.keepAlive);
+
+/** What the user thought of a request, open or from the history. */
+export async function giveInboxFeedback(
+  entry: ForkInboxEntry | ForkInboxHistoryEntry,
+  given: ForkFeedbackInput | null,
+) {
+  await inboxActions.giveFeedback(entry, given);
+  if ("outcome" in entry) inboxAtoms.refreshHistory(appAtomRegistry, entry.environmentId);
+}
 
 /** One bot's past reports, newest first, read while they are on screen. */
 export const useForkPastReports = (

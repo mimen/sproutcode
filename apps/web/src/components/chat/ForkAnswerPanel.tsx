@@ -425,7 +425,6 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
 
 /** Times to offer, an invite or a clash, with the same days, answers and button as on its page. */
 function ThreadDays({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  const gt = useGT();
   const holds = useHolds(questions, request);
   const entry = questions.answers.entryOf(request);
   if (!entry) return null;
@@ -444,8 +443,7 @@ function ThreadDays({ questions, request }: { questions: Questions; request: Pen
             questions={questions}
             request={{ ...request, questions: [question] }}
             about={
-              isHeaded &&
-              hasAction && <p className="text-sm font-medium">{gt`Instead of accepting`}</p>
+              isHeaded && hasAction && <p className="text-sm font-medium">{question.question}</p>
             }
           />
         </div>

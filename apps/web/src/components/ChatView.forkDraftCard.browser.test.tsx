@@ -13,7 +13,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/components/ChatView";
 import "~/components/inbox/InboxPage";
 import "~/index.css";
-import { useCommaDraftEdits } from "~/components/chat/commaDraftEdits";
+import { draftEdits } from "~/components/chat/commaDraftEdits";
 import { isInboxSettling } from "~/components/inbox/inboxClicks";
 import { inboxSession } from "~/components/inbox/inboxSession";
 import { tellUnlessOnCard } from "~/components/inbox/useUnconfirmedSend";
@@ -155,7 +155,7 @@ const storedEdits = () =>
   Object.keys(localStorage).filter((key) => key.startsWith("t3code:draft-edit:"));
 /** What a start of the app does: everything in memory is gone. */
 const startOver = () => {
-  useCommaDraftEdits.setState({ edits: new Map() });
+  draftEdits.replace(new Map());
   window.dispatchEvent(new StorageEvent("storage", { key: null }));
 };
 

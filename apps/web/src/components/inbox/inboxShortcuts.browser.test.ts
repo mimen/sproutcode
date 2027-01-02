@@ -40,8 +40,10 @@ it("acts on an open update only, and never on a request, on typed words or for a
     null,
     null,
   ]);
+  // Feedback on a request starts with R, which only opens its menu.
+  expect(commandOn(document.body, "r", false)).toBe("inbox.feedback");
   const box = add("<textarea></textarea>");
-  expect([...keys, "a", "z"].map((key) => commandOn(box, key))).toEqual(Array(6).fill(null));
+  expect([...keys, "a", "z", "r"].map((key) => commandOn(box, key))).toEqual(Array(7).fill(null));
   // Space presses the button that has the focus. The line of the open update is no other button.
   expect(commandOn(add("<button>Undo</button>"), " ")).toBeNull();
   expect(commandOn(add("<button data-inbox-line>Another</button>"), " ")).toBeNull();

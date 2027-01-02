@@ -43,6 +43,7 @@ import {
   type RefObject,
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
+import { type ForkAsks, forkRowStyle } from "./forkComposer"; // fork: inbox
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
 import { ForkQuestionsButton, type ForkReply, forkSendAs, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { composerImageGallery } from "../../lib/composerImageGallery";
@@ -186,7 +187,7 @@ export interface ThreadComposerProps {
   /** The editor row, and its height on the UI thread, which leads the row's layout while it animates. */
   readonly rowRef?: AnimatedRef<Animated.View>;
   readonly rowHeight?: SharedValue<number | null>;
-  readonly forkAsks?: { readonly card: ReactNode; readonly button: ReactNode }; // fork: inbox
+  readonly forkAsks?: ForkAsks; // fork: inbox
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
@@ -1164,6 +1165,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             </View>
           ) : null}
           <View
+            style={forkRowStyle(props.forkAsks)} // fork: inbox
             onLayout={(event) => {
               compactEditor.onRowLayout(event);
               setCompactRowWidth(event.nativeEvent.layout.width);

@@ -1,4 +1,4 @@
-import { forkInviteProgress, splitForkAccept } from "@t3tools/client-runtime/state/fork-invite";
+import { forkAccepts, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { type ForkItemLead, forkItemLead } from "@t3tools/client-runtime/state/fork-item";
@@ -88,7 +88,8 @@ function Opened({
   const gt = useGT();
   const m = useMessages();
   const raw = item.questions[0]!;
-  const { accept, question } = splitForkAccept({ ...raw, multiSelect: raw.multiSelect ?? false });
+  const question = { ...raw, multiSelect: raw.multiSelect ?? false };
+  const accepts = forkAccepts(question);
   const { forkInvite: invite, forkClash: clash, forkCalendar: calendar } = question;
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   const lead = forkItemLead(props);
@@ -126,20 +127,21 @@ function Opened({
         </>
       }
       foot={invite ? 77 : calendar ? 49 : 0}
-      // The other answers of an invite are as much in sight as its button.
-      isPinned={accept !== null && question.options.length <= 2}
+      // The answers of an invite are as much in sight as its buttons.
+      isPinned={accepts.length > 0 && question.options.length <= 4}
+      rows={question.options.length > 3 ? 2 : 1}
       renderAnswers={(isShort, isHeaded) =>
         calendar ? (
           <Picked entry={entry} item={item} />
         ) : (
           props.renderAnswers(
-            isShort && accept
+            isShort && accepts.length > 0
               ? {
                   ...question,
                   options: question.options.map(({ label }) => ({ label, description: "" })),
                 }
               : question,
-            { hasAction: accept !== null, isHeaded },
+            { hasAction: accepts.length > 0, isHeaded },
           )
         )
       }
@@ -153,19 +155,19 @@ function Opened({
             lead={lead}
             onWrite={(windows, labels) => questions.offerTimes(request, windows, labels)}
           />
-        ) : invite && accept ? (
+        ) : invite && accepts.length > 0 ? (
           <InviteAccept
             invite={invite}
             nowMs={nowMs}
             disabled={disabled}
             lead={lead}
             progress={forkInviteProgress(
-              { talk: item.forkTalk, invite, bot: gt`The scheduler`, revision: raw.forkRevision },
+              { talk: item.forkTalk, accepts, bot: gt`The scheduler`, revision: raw.forkRevision },
               m,
             )}
             isWaiting={false}
-            label={accept.label}
-            onAccept={() => questions.accept(request)}
+            accepts={accepts}
+            onAccept={(label) => questions.accept(request, label)}
           />
         ) : null
       }
@@ -181,6 +183,8 @@ function Halves(props: {
   renderAnswers: (isShort: boolean, isHeaded: boolean) => ReactNode;
   /** The answers stay, and only what it is about scrolls. */
   isPinned: boolean;
+  /** How many rows they take under the days. */
+  rows: number;
   action: ReactNode;
   /** How tall the action is under the days. */
   foot: number;
@@ -192,10 +196,15 @@ function Halves(props: {
     return observeResize(element, () => setWidth(element.clientWidth));
   };
   const isBeside = width !== null && width >= BESIDE;
-  // Under the days, two answers and the button stay in sight.
+  // Under the days, the answers and the buttons stay in sight.
   const least = props.isPinned ? 90 : 150;
   const under = props.isPinned || props.foot > 0 ? UNDER.pinned : UNDER.scrolled;
-  const room = isBeside ? props.height : Math.max(least, props.height - under - props.foot);
+  const room = isBeside
+    ? props.height
+    : Math.max(
+        least,
+        props.height - under - props.foot - (props.isPinned ? props.rows - 1 : 0) * 36,
+      );
   const isNarrow = isBeside && width < WIDE;
   const isShort = !isBeside || isNarrow || props.height < TALL;
   const answers = props.renderAnswers(isShort, isBeside && props.height >= TALL);
@@ -234,7 +243,11 @@ function Halves(props: {
               <div
                 className={cn(
                   "shrink-0 px-4 pb-1.5 text-sm",
-                  !isBeside && "[&_[role=group]]:grid [&_[role=group]]:grid-cols-2",
+                  !isBeside && "[&_[role=group]]:grid",
+                  !isBeside &&
+                    (props.rows > 1
+                      ? "[&_[role=group]]:grid-cols-2"
+                      : "[&_[role=group]]:grid-cols-3"),
                 )}
               >
                 {answers}

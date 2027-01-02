@@ -34,6 +34,8 @@ export interface ForkTaskEntry extends ForkTask {
   readonly environmentId: EnvironmentId;
   /** Its machine is out of reach, so this is how the task was last seen and nothing can change it. */
   readonly offline?: true;
+  /** Its server takes feedback on it. */
+  readonly rates?: true;
 }
 export const forkTaskKey = ({ environmentId, id }: Pick<ForkTaskEntry, "environmentId" | "id">) =>
   `${environmentId}\n${id}`;
@@ -97,6 +99,7 @@ export function mergeForkTasks(
       ...task,
       environmentId,
       ...(connected ? {} : { offline: true }),
+      ...(value?.rates ? { rates: true } : {}),
     });
     open.push(...(value?.open ?? []).map(own));
     recent.push(...(value?.recent ?? []).map(own));

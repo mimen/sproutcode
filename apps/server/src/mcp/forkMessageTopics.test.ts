@@ -11,6 +11,8 @@ const open = (...topics: string[]) =>
       topics.map((topic) => ({ topic, thread: "" }) as ForkInboxRow & { thread: string }),
     ),
     related: () => Effect.succeed([]),
+    askedAbout: () => Effect.succeed([]),
+    followedBy: () => Effect.succeed([]),
   });
 
 it.effect("takes every topic, and names those in use only after a new one", () =>

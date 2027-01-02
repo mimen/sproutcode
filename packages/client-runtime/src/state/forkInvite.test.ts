@@ -73,6 +73,9 @@ it("opens on all of the invite and all it overlaps, with air around them", () =>
   expect(fits(11, 18.5, hours(["14:00", "15:00"], ["14:30", "18:30"], ["11:00", "14:15"]))).toBe(
     true,
   );
+  // What is not in the way is there whole, or not at all.
+  expect(hours(["14:00", "15:00"], ["11:30", "12:30"]).from).toBeLessThan(11.5);
+  expect(hours(["14:00", "15:00"], ["08:00", "12:30"]).from).toBe(12.5);
   // Longer than fits: the invite itself stays whole.
   expect(fits(16, 17, hours(["16:00", "17:00"], ["07:00", "22:00"]))).toBe(true);
   const days = invite({
@@ -94,12 +97,16 @@ it("says where a press stands, and nothing of typed words", () => {
     ],
     ...more,
   });
-  const says = (given: object, revision = 1) =>
-    forkInviteProgress({ talk: given as never, invite: {}, bot: "Scheduler", revision }, words.m);
+  const says = (given: object, revision = 1, accepts = ["Accept"]) =>
+    forkInviteProgress({ talk: given as never, accepts, bot: "Scheduler", revision }, words.m);
   const waiting = { waitingSince: "2040-01-02T17:00:00.000Z" };
   expect(says(talk(waiting, "Accept"))).toMatch(/Accepted/);
   expect(says(talk(waiting, "Decline"))).not.toMatch(/Accepted/);
   expect(says(talk(waiting))).toBeNull();
+  // One date of a series is not the series.
+  expect(says(talk(waiting, "Accept Jan 3"), 1, ["Accept all", "Accept Jan 3"])).toMatch(
+    /“Accept Jan 3”/,
+  );
   expect(says(talk({ news: "unfinished" }, "Accept"))).toMatch(/hasn’t said/);
   // Also once it was opened. A new version of the invite has no answer yet.
   expect(says(talk({}, "Accept"))).toMatch(/hasn’t said/);

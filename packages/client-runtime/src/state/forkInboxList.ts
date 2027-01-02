@@ -17,9 +17,14 @@ export type ForkInboxEntry = ForkInboxRow & {
   readonly environmentId: EnvironmentId;
   /** The other thread it is shown in, where the user deals with it. Never set in the Inbox. */
   readonly answeredIn?: ThreadId | undefined;
+  /** Its server takes feedback on it. */
+  readonly rates?: true | undefined;
 };
 export type ForkInboxUpdateEntry = ForkInboxUpdateRow & { readonly environmentId: EnvironmentId };
-export type ForkInboxHistoryEntry = ForkInboxHistoryRow & { readonly environmentId: EnvironmentId };
+export type ForkInboxHistoryEntry = ForkInboxHistoryRow & {
+  readonly environmentId: EnvironmentId;
+  readonly rates?: true | undefined;
+};
 
 /** Unlike a row's key, unique across machines. */
 export const forkInboxEntryId = (entry: {

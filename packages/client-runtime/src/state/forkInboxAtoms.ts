@@ -87,7 +87,8 @@ export function createForkInboxListAtoms(input: {
       const value = AsyncResult.getOrElse(result, () => null);
       if (value?.today && machine.connectionState === "connected" && result._tag === "Success")
         issues.push({ ...value.today, environmentId });
-      for (const row of value?.rows ?? []) entries.push({ ...row, environmentId });
+      const rates = value?.rates ? { rates: true as const } : {};
+      for (const row of value?.rows ?? []) entries.push({ ...row, environmentId, ...rates });
       for (const update of value?.updates ?? []) updates.push({ ...update, environmentId });
       verdicts.push(...(value?.verdicts ?? []));
       for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
@@ -156,7 +157,8 @@ export function createForkInboxListAtoms(input: {
       const result = get(queries.inboxHistory({ environmentId, input: {} }));
       pending ||= result._tag === "Initial";
       const value = AsyncResult.getOrElse(result, () => null);
-      for (const row of value?.rows ?? []) rows.push({ ...row, environmentId });
+      const rates = value?.rates ? { rates: true as const } : {};
+      for (const row of value?.rows ?? []) rows.push({ ...row, environmentId, ...rates });
       for (const row of value?.briefings ?? []) briefings.push({ ...row, environmentId });
     }
     return {
@@ -240,6 +242,10 @@ export function createForkInboxListAtoms(input: {
       const list = listAtom(environmentId);
       registry.refresh(list);
       return (await settled(registry, list)) !== null;
+    },
+    /** For something done to a closed entry, which no list of open ones tells of. */
+    refreshHistory(registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) {
+      registry.refresh(queries.inboxHistory({ environmentId, input: {} }));
     },
     /**
      * Reads an entry again now, and every few seconds while its bot has it: what the bot is doing

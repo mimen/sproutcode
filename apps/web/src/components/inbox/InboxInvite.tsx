@@ -23,6 +23,7 @@ import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-r
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
@@ -31,7 +32,10 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
-const ROOM = { least: 6.5, most: 9 };
+const ROOM = { least: 5, most: 9 };
+/** A low window, or a list and a sidebar beside a narrow page. The answers then cover more of it. */
+const SHORT = "(max-height: 859px), (min-width: 768px) and (max-width: 1199px)";
+export const useIsInviteShort = () => useMediaQuery(SHORT);
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -80,6 +84,8 @@ export function InboxDayCard(props: {
   title: string;
   /** Takes the title's place. That then stands beside it, unless the days below name themselves. */
   lead?: ReactNode;
+  /** Under the title, where nothing covers it. */
+  note?: ReactNode;
   calendar: ForkCalendar;
   days: readonly string[];
   hours: ForkHours;
@@ -105,7 +111,8 @@ export function InboxDayCard(props: {
     >
       <div
         className={cn(
-          "flex items-center gap-2 px-4",
+          "flex items-center gap-x-2 px-4",
+          props.note && "flex-wrap",
           onComposer ? (lead ? "min-h-11 pb-1" : "min-h-8 pb-1") : "min-h-11 py-2",
         )}
       >
@@ -163,21 +170,37 @@ interface InviteProps {
   progress: string | null;
   /** The scheduler has it now, so there is nothing to press. */
   isWaiting: boolean;
-  /** The button's own word. */
-  label: string;
-  onAccept: () => void;
+  /** The answers that accept it. The first is the one most people want. */
+  accepts: readonly string[];
+  onAccept: (label: string) => void;
 }
 
 /**
- * The day of an invite with the invite in it, and the button that accepts it. The press goes to the
- * scheduler, which answers in the user's calendar. T3 changes nothing there itself.
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
+ * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: InviteProps) {
+  // The foot can be behind the answers there, and what it is over has to be seen.
+  const isShort = useIsInviteShort();
   return (
-    <InviteDay invite={props.invite} nowMs={props.nowMs}>
-      <InviteAccept {...props} />
+    <InviteDay
+      invite={props.invite}
+      nowMs={props.nowMs}
+      note={isShort && <InviteClash invite={props.invite} nowMs={props.nowMs} />}
+    >
+      <InviteAccept {...props} isClashAbove={isShort} />
     </InviteDay>
   );
+}
+
+function InviteClash({ invite, nowMs }: Pick<InviteProps, "invite" | "nowMs">) {
+  const gt = useGT();
+  const over = forkInviteOver(invite);
+  return over.length > 0 && !isForkInviteOver(invite, nowMs) ? (
+    <span dir="auto" className="text-sm text-warning-foreground wrap-anywhere">
+      {gt`At the same time as ${{ events: over.join(", ") }}`}
+    </span>
+  ) : null;
 }
 
 export function InviteDay(props: {
@@ -185,6 +208,7 @@ export function InviteDay(props: {
   nowMs: number;
   /** What the composer has for the hours, in pixels. A page takes the height it needs. */
   space?: number | undefined;
+  note?: ReactNode;
   children?: ReactNode;
 }) {
   const { invite, nowMs, space } = props;
@@ -199,6 +223,7 @@ export function InviteDay(props: {
       calendar={calendar}
       days={days}
       hours={hours}
+      note={props.note}
       nowMs={nowMs}
       words={words}
       onComposer={space && space / hours.count}
@@ -209,38 +234,41 @@ export function InviteDay(props: {
 }
 
 /** When it is, what it is over, who sees the answer, and the button. */
-export function InviteAccept(props: InviteProps) {
+export function InviteAccept(props: InviteProps & { isClashAbove?: boolean }) {
   const { invite, nowMs, progress, isWaiting } = props;
   const gt = useGT();
   const words = useCalendarWords();
-  const over = forkInviteOver(invite);
   const isPast = isForkInviteOver(invite, nowMs);
   return (
     <>
       <div className="me-auto flex min-w-40 flex-1 flex-col gap-0.5">
         <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
-        {over.length > 0 && !isPast && (
-          <span dir="auto" className="text-warning-foreground wrap-anywhere">
-            {gt`At the same time as ${{ events: over.join(", ") }}`}
-          </span>
-        )}
+        {!props.isClashAbove && <InviteClash invite={invite} nowMs={nowMs} />}
         {progress ? (
           <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
             {progress}
           </span>
         ) : (
           <span className="text-muted-foreground">
-            {isPast ? gt`This is already over` : forkInviteTells(invite, words.m)}
+            {isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, words.m)}
           </span>
         )}
       </div>
       {!isWaiting && !isPast && (
         <>
           <ItemActionHint lead={props.lead} />
-          <ItemActionButton lead={props.lead} disabled={props.disabled} onPress={props.onAccept}>
-            {props.label}
-            <CheckIcon aria-hidden />
-          </ItemActionButton>
+          {props.accepts.toReversed().map((label) => (
+            <ItemActionButton
+              key={label}
+              lead={props.lead}
+              isSecond={label !== props.accepts[0]}
+              disabled={props.disabled}
+              onPress={() => props.onAccept(label)}
+            >
+              {label}
+              {label === props.accepts[0] && <CheckIcon aria-hidden />}
+            </ItemActionButton>
+          ))}
         </>
       )}
     </>

@@ -4,7 +4,6 @@ import {
   forkInboxSends,
   replayForkInboxJob,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { formatEmailAddressList } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxBriefingId } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -29,12 +28,7 @@ import {
 import { environmentSummaries } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
-import {
-  commaDraftEdit,
-  editCommaDraft,
-  settleCommaDraftEdit,
-  useCommaDraftEdits,
-} from "../chat/commaDraftEdits";
+import { draftEdits } from "../chat/commaDraftEdits";
 import { settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { connectInboxSession, inboxSession } from "./inboxSession";
@@ -70,7 +64,7 @@ const client: ForkInboxClient = {
   // What went wrong is on the entry itself, which is back in the list.
   notify: () => undefined,
   onSent: (job) => {
-    settleCommaDraftEdit(job);
+    draftEdits.settle(job);
     if (job.type === "answer" && !job.dismisses)
       settleSentAnswer(inboxThreadRef(job), job.requestId);
   },
@@ -108,18 +102,7 @@ function install() {
             toastManager.add({ type, title, ...(description ? { description } : {}) });
           }),
       },
-      (job) => {
-        if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;
-        const { action, written } = job;
-        const draft = { ...written, ...job };
-        if (commaDraftEdit(useCommaDraftEdits.getState().edits, draft).isEdited) return;
-        editCommaDraft(draft, {
-          text: action.text,
-          ...(action.subject === undefined ? {} : { subject: action.subject }),
-          ...(action.to ? { toText: formatEmailAddressList(action.to) } : {}),
-          ...(action.cc ? { ccText: formatEmailAddressList(action.cc) } : {}),
-        });
-      },
+      draftEdits.giveBack,
     ),
     stillOpen: (closes) => {
       const { entries, updates, briefings } = appAtomRegistry.get(forkInboxDataAtom);

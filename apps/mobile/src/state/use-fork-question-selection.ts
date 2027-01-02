@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
+import { isForkRequestCurrent } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
   forkInboxSelection,
   type PendingThreadRequests,
@@ -13,7 +14,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useForkReviewCursor } from "./use-fork-review-cursor";
 import * as Dialog from "../components/ui/Dialog";
-import { useThreadListNow } from "../features/threads/use-thread-list-now";
+import { useSnoozeNowMs } from "../lib/useSettledMinute";
 import { appAtomRegistry } from "./atom-registry";
 import { answersFor, type ForkDrafts } from "./fork-answer-drafts";
 import { refreshForkWaiting } from "./fork-inbox";
@@ -47,20 +48,42 @@ const openDrafts = (rows: readonly OrchestrationV2ProjectedTurnItem[]) => {
 };
 
 function isCurrent(thread: Thread, request: ThreadPendingUserInput) {
-  const question = request.questions[0];
-  if (!question?.forkRevision) return true;
-  const current = appAtomRegistry
-    .get(
-      environmentThreadDetails.pendingRequestsAtom({
-        environmentId: thread.environmentId,
-        threadId: thread.id,
-      }),
-    )
-    ?.userInputs.find((r) => r.requestId === request.requestId)?.questions[0];
-  return (
-    current?.forkRevision === question.forkRevision &&
-    current.forkSnoozedUntil === question.forkSnoozedUntil
+  const ref = { environmentId: thread.environmentId, threadId: thread.id };
+  const { pendingRequestsAtom, timelineVisibleTurnItemsAtom } = environmentThreadDetails;
+  return isForkRequestCurrent(
+    request,
+    appAtomRegistry.get(pendingRequestsAtom(ref))?.userInputs,
+    appAtomRegistry
+      .get(timelineVisibleTurnItemsAtom(ref))
+      .flatMap(({ item }) => (item.type === "comma_draft" ? [item] : [])),
   );
+}
+
+/** What is put off and what is not. A hook of its own, so that the compiler keeps it between renders. */
+function usePutOff(
+  requests: readonly ThreadPendingUserInput[],
+  drafts: readonly OrchestrationV2ProjectedTurnItem[],
+  first: boolean,
+) {
+  const nowMs = useSnoozeNowMs([
+    ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
+    ...drafts.flatMap(({ item }) =>
+      item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
+    ),
+  ]);
+  const snoozed: ThreadPendingUserInput[] = [];
+  const available: ThreadPendingUserInput[] = [];
+  for (const pending of requests) {
+    const q = pending.questions[0];
+    // An Inbox page shows a snoozed question to be answered. A conversation folds it away.
+    if (!first && q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
+      snoozed.push(pending);
+    else available.push(pending);
+  }
+  const snoozedDrafts = drafts.filter(
+    ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
+  );
+  return { snoozed, available, snoozedDrafts };
 }
 
 export function useForkQuestionSelection(
@@ -93,25 +116,7 @@ export function useForkQuestionSelection(
       : noItems,
     openDrafts,
   );
-  const now = useThreadListNow([
-    ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
-    ...drafts.flatMap(({ item }) =>
-      item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
-    ),
-  ]);
-  const nowMs = Date.parse(now);
-  const snoozed: ThreadPendingUserInput[] = [];
-  const available: ThreadPendingUserInput[] = [];
-  for (const pending of requests) {
-    const q = pending.questions[0];
-    // An Inbox page shows a snoozed question to be answered. A conversation folds it away.
-    if (!first && q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
-      snoozed.push(pending);
-    else available.push(pending);
-  }
-  const snoozedDrafts = drafts.filter(
-    ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
-  );
+  const { snoozed, available, snoozedDrafts } = usePutOff(requests, drafts, first);
   const cursor = useForkReviewCursor(scope, available, first);
   const { choices, active } = forkInboxSelection(available, cursor.selected);
   const request = active[0] ?? null;
