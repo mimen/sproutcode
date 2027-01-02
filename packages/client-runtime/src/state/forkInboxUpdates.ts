@@ -95,6 +95,13 @@ export interface ForkInboxRequestLine<T extends ForkInboxEntry> {
 const newestFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
   right.at.localeCompare(left.at) || left.id.localeCompare(right.id);
 
+/** Whether its bot has the user's words about it, or is about to. Such an update is not to read now. */
+export const isForkUpdateWithBot = (
+  update: ForkInboxUpdateEntry,
+  held: ForkInboxHeld | undefined,
+): boolean =>
+  Boolean(update.talk?.waitingSince || held?.sending.has(forkInboxUpdateTalkId(update)));
+
 /**
  * The Inbox as one stream: requests due today, up to five updates worth knowing, later requests, and
  * the quiet rest. `open` comes ordered and stays so. Only requests count as open.
@@ -117,7 +124,7 @@ export function placeForkInbox<T extends ForkInboxEntry>(
   const quiet: ForkInboxUpdateEntry[] = [];
   const waiting: ForkInboxUpdateEntry[] = [];
   for (const update of [...inbox.updates].sort(newestFirst)) {
-    if (update.talk?.waitingSince || held?.sending.has(forkInboxUpdateTalkId(update))) {
+    if (isForkUpdateWithBot(update, held)) {
       waiting.push(update);
       continue;
     }

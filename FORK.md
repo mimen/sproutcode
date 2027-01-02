@@ -312,6 +312,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/layout/workspace/navigation-tabs.ts` | bots-tab: Bots icon (the `robot` glyph; tab bars draw the lucide `bot` PNG); Bots is hidden off iOS; inbox: the Inbox icon; hidden off iOS, where Chats leads to it |
 | `apps/mobile/src/features/layout/workspace/workspace-tabs-state.ts` | bots-tab: Bots tab state, sharing the Chats search (`forkBotsTabState.ts`); inbox: Inbox tab state with its own search |
 | `apps/mobile/src/features/layout/workspace/WorkspaceTabsContext.tsx` | bots-tab: a Bots scroll offset slot; inbox: an Inbox scroll offset slot |
+| `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx` | inbox: `useForkInboxLink` opens the Inbox's tab for a link to it, and leaves the link's page out of what is drawn |
 | `apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx` | bots-tab: the Bots tab draws Home; inbox: the Inbox tab draws `ForkInboxTab` |
 | `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx` | bots-tab: Bots search reads "Search threads"; inbox: search for the Inbox and the sun that opens Today |
 | `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx` | bots-tab: iOS Chats never returns to a bot thread (`forkChatsSelectionCheck`) |

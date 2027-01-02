@@ -102,7 +102,11 @@ export function narrowForkInbox<T extends ForkInboxView>(
     updates: part.updates.filter(keepNews),
     briefings: part.briefings.filter(keepNews),
   });
-  return { ...narrow(inbox), deprioritized: narrow(inbox.deprioritized) };
+  return {
+    ...narrow(inbox),
+    toRead: inbox.toRead.filter(keepNews),
+    deprioritized: narrow(inbox.deprioritized),
+  };
 }
 
 /** The Inbox as a place shows it. Updates and reports ask nothing, so they are in none but their own. */
@@ -117,8 +121,8 @@ export const forkInboxAt = <T extends ForkInboxView>(inbox: T, place: ForkInboxP
 
 /** How much a place holds, as its page says at the top. Updates ask nothing, so only their own place counts them. */
 export function forkInboxPlaceCount(inbox: ForkInboxView, place: ForkInboxPlace): number {
-  const { open, updates, briefings } = forkInboxAt(inbox, place);
-  return open.length + (place === "updates" ? updates.length + briefings.length : 0);
+  const { open, toRead, briefings } = forkInboxAt(inbox, place);
+  return open.length + (place === "updates" ? toRead.length + briefings.length : 0);
 }
 
 /** Nothing open, put off, with a bot or to read. */

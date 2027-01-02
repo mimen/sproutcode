@@ -203,7 +203,14 @@ function PlaceRow({ row, part = false }: { readonly row: Row; readonly part?: bo
       <View className="items-center" style={{ width: ICON }}>
         {row.icon}
       </View>
-      <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
+      {/* At the largest text a long name gets smaller. Most are one word, which has no place to break. */}
+      <AppText
+        textRole="body"
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+        className="min-w-0 flex-1"
+      >
         {row.label}
       </AppText>
       <PlaceCount count={row.count} quiet={part} />

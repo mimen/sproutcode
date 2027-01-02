@@ -34,6 +34,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { INSPECTOR_MIN_MAIN_WIDTH, nativeSidebarColumnWidth } from "../../lib/layout";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useForkInboxLink } from "../inbox/useForkInboxLink"; // fork: inbox
 import { WorkspaceTabsProvider, useWorkspaceTabs } from "./workspace/WorkspaceTabsContext";
 import { WorkspaceNativeTabs } from "./workspace/WorkspaceNativeTabs.ios";
 import { WorkspaceTabDock } from "./workspace/WorkspaceTabDock";
@@ -529,7 +530,8 @@ function WorkspaceStackView(props: ViewProps & { readonly nativeColumns: boolean
   // when the primary screen starts appearing, including interactive back gestures.
   const [primaryVisible, setPrimaryVisible] = useState(false);
   const metrics = useNativeLayoutMetrics();
-  const projection = projectWorkspaceStack(props.state, (route) => {
+  const shownState = useForkInboxLink(props.state, props.navigation); // fork: inbox
+  const projection = projectWorkspaceStack(shownState, (route) => {
     return isPresentedRoute(props.descriptors[route.key]?.options);
   });
   // The root's willDisappear reaches JS frames into the push, so hide the dock in the commit that
