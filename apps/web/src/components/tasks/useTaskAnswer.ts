@@ -5,11 +5,14 @@ import {
   forkTaskRequest,
   readForkTaskDraft,
 } from "@t3tools/client-runtime/state/fork-task-answer";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import type { ForkTaskAction } from "@t3tools/contracts/forkTasks";
 import {
   forkTaskChecked,
   type ForkTaskEntry,
   forkTaskKey,
 } from "@t3tools/client-runtime/state/fork-tasks";
+import { asksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
 import { forkGroupAfterWords } from "@t3tools/client-runtime/state/fork-question-group";
 import {
   normalizeSelectedOptionValues,
@@ -24,6 +27,7 @@ import { inboxThreadRef } from "../../state/forkInbox";
 import { DONE, isForkTaskBack, taskDraftKey, UNDO_MS, useForkTaskAct } from "../../state/forkTasks";
 import { readForkAnswerFiles, useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { pickOption } from "../chat/forkQuestionDrafts";
+import { isInboxSettling, spendInboxClicks } from "../inbox/inboxClicks";
 import { useQuestionGroup } from "../inbox/QuestionGroup";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 
@@ -43,6 +47,7 @@ function useTaskSend(task: ForkTaskEntry, bot: string) {
   const [unsent, setUnsent] = useState<string | null>(null);
   const asked = forkTaskRequest(task, {
     question: gt`How did it go?`,
+    off: gt`If something’s off`,
     done: m(DONE),
     handBack: gt`${{ bot }} should do it`,
     drop: gt`I won’t do it`,
@@ -83,7 +88,39 @@ function useTaskSend(task: ForkTaskEntry, bot: string) {
     }, UNDO_MS);
     return true;
   };
-  return { asked, send, error: unsent ?? error, disabled: disabled || isSending };
+  return { asked, act, send, error: unsent ?? error, disabled: disabled || isSending };
+}
+
+/** What the button of a task's own card does, beside the answers under it. */
+export function useTaskAction(task: ForkTaskEntry, bot: string, onEnded: () => void) {
+  const { asked, act, error, disabled } = useTaskSend(task, bot);
+  const draftKey = taskDraftKey(task);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFT);
+  const { picked, words, filled } = readForkTaskDraft(asked, stored);
+  const files = useForkAnswerFiles(inboxThreadRef(task), asked.request.requestId, [
+    asked.question.id,
+  ]);
+  const lead = forkItemLead({
+    isPicked: picked !== null,
+    holdsUnsent:
+      words.trim() !== "" ||
+      Object.keys(filled).length > 0 ||
+      (files.counts[asked.question.id] ?? 0) > 0,
+  });
+  return {
+    lead,
+    error,
+    disabled,
+    press(action: ForkTaskAction) {
+      if (disabled || lead === "off" || isInboxSettling(window)) return;
+      void act(action).then((isSent) => {
+        if (!isSent) return;
+        // The next task opens under the pointer, and a second press would pay it too.
+        spendInboxClicks(window, true);
+        onEnded();
+      });
+    },
+  };
 }
 
 /** Checks a task off without opening it. What is on its card goes along. */
@@ -108,7 +145,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
   const { requestId } = request;
   const draftKey = taskDraftKey(task);
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFT);
-  const { picked: value, label } = readForkTaskDraft(asked, stored);
+  const { picked: value } = readForkTaskDraft(asked, stored);
   const files = useForkAnswerFiles(threadRef, requestId, [question.id]);
   const hasFiles = (files.counts[question.id] ?? 0) > 0;
   const answerable = !disabled;
@@ -125,6 +162,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
   const { open, isFirst, words, over } = group;
   const { card } = open;
   const hasOptions = card.options.length > 0;
+  const pickedValues = normalizeSelectedOptionValues(card, stored[open.key]?.selectedOptionValues);
 
   return {
     threadRef,
@@ -139,11 +177,16 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
     place: group.place,
     isFirst,
     /** What the open question is picked as, as the card calls it. */
-    picked: normalizeSelectedOptionValues(card, stored[open.key]?.selectedOptionValues).flatMap(
+    picked: pickedValues.flatMap(
       (value) =>
         card.options.find((option) => (option.value ?? option.label) === value)?.label ?? [],
     ),
     words,
+    pick: {
+      tags: pickedTags(card, pickedValues),
+      asks: asksWords(card, pickedValues),
+      onClear: (picked: string) => pickOption(threadRef, requestId, card, picked),
+    },
     answerable,
     lastOutcome: asked.lastOutcome,
     draftId: files.keys[0]!,
@@ -162,9 +205,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
             ? words.trim() || hasFiles
               ? gt`Goes to ${{ bot }}. The task stays open.`
               : null
-            : words.trim()
-              ? gt`Your words go out with ${{ choice: label ?? "" }}`
-              : null,
+            : null,
     onPick: (_: unknown, _id: string, picked: string) => {
       pickOption(threadRef, requestId, card, picked);
       return false;

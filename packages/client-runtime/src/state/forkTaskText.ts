@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
+import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import type { ForkTask, ForkTaskError } from "@t3tools/contracts/forkTasks";
 import { type M, msg } from "gt-i18n";
 
@@ -15,6 +16,7 @@ export const forkTaskKindLabel = (kind: string, m: M) =>
       computer: m(msg("Computer")),
       errand: m(msg("Errands")),
       hands: m(msg("Hands-on")),
+      payment: m(msg("Payments")),
     },
     kind,
     kind.charAt(0).toUpperCase() + kind.slice(1),
@@ -36,9 +38,35 @@ export function forkTaskMinutesLabel(minutes: number, m: M) {
   return rest === 0 ? m(msg`${{ hours }} h`) : m(msg`${{ hours }} h ${{ minutes: rest }} min`);
 }
 
+/** What the one outcome of a task without any is called. */
+const forkTaskDoneLabel = (kind: string, m: M) =>
+  kind === "payment" ? m(msg("Paid")) : m(msg("Done"));
+
+/** "$750.00" in a list, where they line up. `short` leaves out empty cents, as on a button: "$750". */
+export function forkTaskAmountLabel(
+  { amount, currency }: ForkTaskPayment,
+  locale: string | undefined,
+  short = false,
+) {
+  const value = Number(amount);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    ...(short && Number.isInteger(value) ? { maximumFractionDigits: 0 } : {}),
+  }).format(value);
+}
+
+/** What a payment is for, unless where the money goes is not what it was. That comes first. */
+export const forkTaskPaymentLine = ({ for: reason, payeeDetails }: ForkTaskPayment, m: M) =>
+  payeeDetails === "changed"
+    ? { text: m(msg("Changed details")), careful: true }
+    : payeeDetails === "new"
+      ? { text: m(msg("New details")), careful: true }
+      : { text: reason, careful: false };
+
 /** What the user did with a task: how it turned out, or what became of one still open. */
-export function forkTaskEndedLabel({ state, result, snoozedUntil }: ForkTask, m: M) {
-  if (state === "done") return result?.outcome ?? m(msg("Done"));
+export function forkTaskEndedLabel({ kind, state, result, snoozedUntil }: ForkTask, m: M) {
+  if (state === "done") return result?.outcome ?? forkTaskDoneLabel(kind, m);
   if (state === "handed-back") return m(msg("Handed back"));
   if (state === "dropped") return m(msg("Dropped"));
   return snoozedUntil ? m(msg("Snoozed")) : m(msg("Sent to its bot"));

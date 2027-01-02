@@ -11,6 +11,7 @@ import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
 } from "./pendingUserInput.ts";
+import { forkPaymentAnswers } from "./forkPaymentCard.ts";
 import {
   forkGroupAnswers,
   forkGroupFollowUp,
@@ -40,16 +41,18 @@ export const FORK_TASK_NOTE_LIMIT = 4000;
 export interface ForkTaskWords {
   /** For a task that was given without one. */
   readonly question: string;
+  /** For a payment, whose card pays it by its own button. */
+  readonly off: string;
   /** For a task that was given without outcomes. */
   readonly done: string;
   readonly handBack: string;
   readonly drop: string;
 }
-type Task = Pick<ForkTask, "id" | "createdAt" | "question" | "outcomes" | "questions">;
+type Task = Pick<ForkTask, "id" | "createdAt" | "question" | "outcomes" | "questions" | "payment">;
 
 export function forkTaskRequest(task: Task, words: ForkTaskWords) {
-  const outcomes = forkTaskOutcomes(task, words.done);
-  const question = task.question ?? words.question;
+  const outcomes = task.payment ? forkPaymentAnswers(task) : forkTaskOutcomes(task, words.done);
+  const question = task.payment ? words.off : (task.question ?? words.question);
   const request = {
     requestId: forkTaskRequestId(task.id),
     createdAt: task.createdAt,
@@ -59,13 +62,17 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
         header: question,
         question,
         multiSelect: false,
+        forkFacts: { words: outcomes.flatMap(({ words, label }) => (words ? [label] : [])) },
         options: [
           // An option without more to say repeats its label, which the card then draws once.
           ...outcomes.map(({ label, description }) => ({
             label,
             description: description ?? label,
           })),
-          { value: HAND_BACK, label: words.handBack, description: words.handBack },
+          // No bot can pay.
+          ...(task.payment
+            ? []
+            : [{ value: HAND_BACK, label: words.handBack, description: words.handBack }]),
           { value: DROP, label: words.drop, description: words.drop },
         ],
       },
@@ -88,8 +95,8 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
         );
       },
     } satisfies ForkQuestionGroup,
-    /** The option the app's own two stand below. */
-    lastOutcome: outcomes.at(-1)!.label,
+    /** The option the app's own two stand below. A payment can have none. */
+    lastOutcome: outcomes.at(-1)?.label,
   };
 }
 export type ForkTaskRequest = ReturnType<typeof forkTaskRequest>;
@@ -154,7 +161,13 @@ export function forkTaskSentDraft(task: Pick<ForkTask, "state" | "result"> & Tas
   const { answers = [], fields = {}, note = "", outcome = done } = task.result ?? {};
   const picked = { done: outcome, "handed-back": HAND_BACK, dropped: DROP }[task.state as string];
   const filled = { ...fields, ...Object.fromEntries(answers.map((a, i) => [`question-${i}`, a])) };
-  const { group } = forkTaskRequest(task, { question: "", done, handBack: "", drop: "" });
+  const { group } = forkTaskRequest(task, {
+    question: "",
+    off: "",
+    done,
+    handBack: "",
+    drop: "",
+  });
   return {
     ...forkGroupSent(group.followsOf(outcome), filled),
     [QUESTION]: { customAnswer: note, ...(picked ? { selectedOptionValues: [picked] } : {}) },

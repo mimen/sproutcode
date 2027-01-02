@@ -1,6 +1,7 @@
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import { forkTaskDayLabel } from "@t3tools/client-runtime/state/fork-task-text";
+import { forkTaskPart } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -34,7 +35,7 @@ function RowButton(props: {
   );
 }
 
-function CopyButton({ label, value }: { readonly label: string; readonly value: string }) {
+export function CopyButton({ label, value }: { readonly label: string; readonly value: string }) {
   const gt = useGT();
   const [copied, setCopied] = useState(false);
   return (
@@ -46,8 +47,10 @@ function CopyButton({ label, value }: { readonly label: string; readonly value: 
   );
 }
 
-function Row(props: {
+export function Row(props: {
   readonly label: string;
+  /** It is not as it was before. */
+  readonly careful?: boolean;
   readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -56,11 +59,16 @@ function Row(props: {
   return (
     <View
       className={cn(
-        "min-h-11 flex-row items-center border-t border-border ps-4",
+        "min-h-11 flex-row items-center border-t ps-4",
+        props.careful ? "border-warning-border bg-warning" : "border-border",
         !props.action && "pe-4",
       )}
     >
-      <View className={cn("min-w-0 flex-1 py-2.5", !stacked && "flex-row gap-3")}>
+      {/* A gap of half a point measures text narrower than it is drawn, which then ends in an empty line. */}
+      <View
+        className={cn("min-w-0 flex-1 py-2.5", !stacked && "flex-row")}
+        style={{ columnGap: 10 }}
+      >
         <AppText
           textRole="footnote"
           className={cn("text-foreground-muted", !stacked && "w-24")}
@@ -75,7 +83,7 @@ function Row(props: {
   );
 }
 
-const Value = (props: { readonly children: string }) => (
+export const Value = (props: { readonly children: string }) => (
   <AppText selectable textRole="body">
     {props.children}
   </AppText>
@@ -109,7 +117,6 @@ function Needs({ task, nowMs }: About) {
           </View>
           {phone ? (
             <Button
-              tone="primary"
               icon="phone"
               label={gt({ context: "verb, phone" })`Call`}
               accessibilityLabel={gt`Call ${{ name: contact.name }}`}
@@ -117,7 +124,6 @@ function Needs({ task, nowMs }: About) {
             />
           ) : email ? (
             <Button
-              tone="primary"
               icon="envelope"
               label={gt({ context: "verb, write an email" })`Email`}
               accessibilityLabel={gt`Write to ${{ name: contact.name }}`}
@@ -307,8 +313,17 @@ interface About {
 }
 
 /** What to do first, then what it takes, then what its bot already did. */
-export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: string }) {
+export function ForkTaskDetails({
+  bot,
+  payment,
+  ...about
+}: About & {
+  readonly bot: string;
+  /** The card of a payment, with its button. */
+  readonly payment: ReactNode;
+}) {
   const { task } = about;
+  const part = forkTaskPart(task);
   const gt = useGT();
   const { workspaceRoot } = useWorkspaceRoot(task);
   const { group } = forkTaskCard(task, useMessages()).asked;
@@ -317,18 +332,26 @@ export function ForkTaskDetails({ bot, ...about }: About & { readonly bot: strin
   const find = task.kind === "conversation" ? group.followsOf(likely) : [];
   return (
     <>
-      <View className="gap-2 px-1 pb-4">
-        <QuestionMarkdown
-          value={task.part}
-          environmentId={task.environmentId}
-          threadId={task.threadId}
-          workspaceRoot={workspaceRoot}
-        />
-        <AppText selectable textRole="footnote" className="text-foreground-muted">
-          {gt`Done when: ${{ state: task.doneWhen }}`}
-        </AppText>
-      </View>
-      <Needs {...about} />
+      {part || !task.payment ? (
+        <View className="gap-2 px-1 pb-4">
+          {part ? (
+            <QuestionMarkdown
+              value={part}
+              environmentId={task.environmentId}
+              threadId={task.threadId}
+              workspaceRoot={workspaceRoot}
+            />
+          ) : null}
+          {task.payment ? null : (
+            <AppText selectable textRole="footnote" className="text-foreground-muted">
+              {gt`Done when: ${{ state: task.doneWhen }}`}
+            </AppText>
+          )}
+        </View>
+      ) : null}
+      {payment}
+      {/* The card has the links of a payment, by their real address. */}
+      <Needs {...about} task={task.payment ? { ...task, links: [] } : task} />
       {task.script ? <Script script={task.script} /> : null}
       {find.length > 0 ? (
         <View className="gap-1 px-1 pb-4">

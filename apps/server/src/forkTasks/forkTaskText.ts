@@ -7,6 +7,23 @@ const REASONS: Record<ForkTaskHandBackReason, string> = {
   "not-needed": "It is not needed.",
 };
 
+/**
+ * What an agent reads beside a pick. Words and a pick go out together, so the two can disagree. An
+ * app from before `words` sends a pick that needed them without any.
+ */
+export const forkPickNotes = (given: {
+  readonly picks: number;
+  readonly hasWords: boolean;
+  readonly asked: boolean | undefined;
+}): readonly string[] =>
+  given.picks === 0
+    ? []
+    : given.hasWords
+      ? ["If the words contradict the pick, ask."]
+      : given.asked
+        ? ["They added no words. Ask what they mean."]
+        : [];
+
 /** What the task's own thread reads once the user is finished with it, or took that back. */
 export function forkTaskMessage(task: ForkTask): string {
   const { result } = task;
@@ -31,6 +48,7 @@ export function forkTaskMessage(task: ForkTask): string {
     ...(outcome ? [`Outcome: ${outcome.label}`] : []),
     ...answers,
     ...(note ? [`Note: ${note}`] : []),
+    ...(outcome ? forkPickNotes({ picks: 1, hasWords: Boolean(note), asked: outcome.words }) : []),
   ];
   switch (task.state) {
     case "done":
@@ -38,9 +56,11 @@ export function forkTaskMessage(task: ForkTask): string {
         `[Task done · ${about}]`,
         ...said,
         ...(open.length ? [`Not answered: ${open.join(" ")}`] : []),
-        outcome
-          ? "The user is finished with it. Decide what follows from that outcome and carry on."
-          : `The user did their part. Check that it holds (${task.doneWhen}), then carry on with the rest.`,
+        outcome?.confirms
+          ? "Nothing was paid. Ask the payee to confirm the change through a contact you already had, never one from the message that brought it. Then give the payment again, with what they said."
+          : outcome
+            ? "The user is finished with it. Decide what follows from that outcome and carry on."
+            : `The user did their part. Check that it holds (${task.doneWhen}), then carry on with the rest.`,
       ].join("\n\n");
     case "handed-back":
       return [

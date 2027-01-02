@@ -21,9 +21,12 @@ import {
   ReplyButton,
   UnsentAnswer,
 } from "../threads/ForkQuestionCard";
+import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkReplyTarget } from "../threads/ForkReplyComposer";
+import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxMedia } from "./InboxMedia";
 import { InboxDue, InboxFactLine } from "./InboxFacts";
+import { InboxShipAction } from "./InboxItemAction";
 import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
 import { InboxAnswerRow, InboxQuestionCard, useInboxPictures } from "./InboxQuestionCard";
 import { type InboxEditorRef, InboxReplyBox } from "./InboxReplyBox";
@@ -157,8 +160,23 @@ function OpenCard(props: {
     >
       <InboxItemError entry={entry} />
       <InboxMedia key={single.id} media={single.forkFacts?.media} threadRef={entry} />
-      {single.forkFacts?.pullRequest || single.forkCalendar ? (
-        // Its own page shows the pull request, or the week, with what can be done there.
+      <ForkPullRequestCard
+        threadRef={entry}
+        item={item}
+        className="mb-3"
+        action={
+          question.ships.length > 0 ? (
+            <InboxShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
+          ) : null
+        }
+      />
+      {single.forkCalendar ? (
+        // Its own page shows the week, with what can be done there.
         <View className={cn(QUESTION_CARD, "flex-row items-center gap-3 px-4 py-3")}>
           <AppText textRole="body" className="min-w-0 flex-1">
             {single.question}
@@ -315,13 +333,29 @@ export function InboxRequestReply(props: {
       thread={thread}
       bot={props.bot}
       draftKey={draftKey}
-      ready={(question.typed !== "" || question.files > 0) && !question.blocked}
+      ready={
+        (question.typed !== "" ||
+          question.files > 0 ||
+          (question.answerable && question.picked.length > 0)) &&
+        !question.lacks &&
+        !question.blocked
+      }
+      asksWords={question.asks}
       disabled={question.talks ? !question.canOperate : !question.answerable}
       onStop={question.onStop}
       onHeightChange={() => {}}
       onFocusChange={props.onFocusChange}
       editorRef={editorRef}
-      target={<ForkReplyTarget topic={entry.title} onShow={props.onShow} onClear={props.onClear} />}
+      target={
+        <>
+          <ForkReplyTarget topic={entry.title} onShow={props.onShow} onClear={props.onClear} />
+          <ForkPickTags
+            tags={question.tags}
+            disabled={!question.answerable}
+            onClear={(value) => question.single && question.select(question.single, value)}
+          />
+        </>
+      }
       onSend={question.reply}
     />
   );

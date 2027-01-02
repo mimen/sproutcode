@@ -33,8 +33,11 @@ export const ForkCardChromeContext = createContext(true);
 export function ForkDecisionOption({
   option,
   dense = false,
+  mark,
 }: {
   dense?: boolean;
+  /** Stands right after the label. */
+  mark?: React.ReactNode;
   option: { label: string; description?: string | undefined };
 }) {
   const gt = useGT();
@@ -49,6 +52,7 @@ export function ForkDecisionOption({
           )}
         >
           {label}
+          {mark}
         </span>
         {recommended && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">

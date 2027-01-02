@@ -9,7 +9,10 @@ import { forkCredentialKey } from "./forkInboxCredentials";
 export function ForkCredentialCard({
   item,
   environmentId,
+  held,
 }: {
+  /** Words wait in the reply box of its page. */
+  readonly held: boolean;
   readonly item: SecretRequestItem;
   readonly environmentId: EnvironmentId;
 }) {
@@ -20,6 +23,7 @@ export function ForkCredentialCard({
   return (
     <ForkAccessCard
       page
+      held={held}
       key={forkCredentialKey({ environmentId, threadId: item.threadId, turnItemId: item.id })}
       item={item}
       visibility="local"

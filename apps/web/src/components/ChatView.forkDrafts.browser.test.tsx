@@ -346,7 +346,7 @@ it.each([
     await userEvent.click(editor);
     await userEvent.keyboard("Typed");
     // Picked after the words, so it goes out with them and with those still to be spoken.
-    if (owner === "reply") await userEvent.click(page.getByRole("button", { name: /Venue yes/ }));
+    if (owner === "reply") await userEvent.click(page.getByRole("button", { name: /^Venue yes/ }));
     await userEvent.click(page.getByRole("button", { name: "Start voice input" }));
     await expect.element(page.getByRole("button", { name: /^Stop/ })).toBeVisible();
 
@@ -367,7 +367,7 @@ it.each([
     await vi.waitFor(() => expect(editor.element().textContent).toMatch(/Typed\s?and spoken/));
     if (owner === "reply")
       await expect
-        .element(page.getByRole("button", { name: /Venue yes/ }))
+        .element(page.getByRole("button", { name: /^Venue yes/ }))
         .toHaveAttribute("aria-pressed", "true");
     await userEvent.click(row("Fee"));
     await expect.element(requestOpen("Fee")).toBeVisible();
@@ -465,7 +465,7 @@ it("words dictated for a request that closes elsewhere are still there to use", 
   await expect.element(editor).not.toHaveTextContent("Book");
 });
 
-const option = (topic: string) => page.getByRole("button", { name: new RegExp(`${topic} yes`) });
+const option = (topic: string) => page.getByRole("button", { name: new RegExp(`^${topic} yes`) });
 
 /** Picks an option, and tells which timers that started, so that no clock says nothing was sent. */
 async function pickedDelays(button: ReturnType<typeof option>) {

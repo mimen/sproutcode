@@ -4,7 +4,18 @@ import {
   type PendingUserInputDraftAnswer,
   resolvePendingUserInputAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import {
+  asksWords,
+  choiceWithWords,
+  lacksWords,
+  pickedTags,
+  sendsChoice,
+} from "@t3tools/client-runtime/state/fork-answering";
+import {
+  forkItemLead,
+  forkShipRepeats,
+  splitForkShips,
+} from "@t3tools/client-runtime/state/fork-item";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -64,13 +75,14 @@ export function useInboxQuestion(input: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const supportsAttachments = (useEnvironment(environmentId)?.serverConfig ?? null) !== null;
   const cwd = useThreadCwd(threadRef);
+  const asked = item.questions.map((raw) => {
+    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
+    return splitForkShips(question);
+  });
   const request: PendingUserInput = {
     requestId,
     createdAt: entry.createdAt,
-    questions: item.questions.map((question) => ({
-      ...question,
-      multiSelect: question.multiSelect ?? false,
-    })),
+    questions: asked.map(({ question }) => question),
     ...(item.responseMode ? { responseMode: item.responseMode } : {}),
     responseCapability: detail.responseCapability ?? "message",
     // Dismissing sits with the page's own actions.
@@ -78,6 +90,7 @@ export function useInboxQuestion(input: {
   };
   const single = request.questions.length === 1 ? request.questions[0]! : null;
   const facts = single?.forkFacts;
+  const ships = asked.length === 1 ? asked[0]!.ships : [];
   const exchange = useInboxExchange(entry, item);
   const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
@@ -152,6 +165,15 @@ export function useInboxQuestion(input: {
     );
     onClosed(entry);
   };
+  const lead = forkItemLead({
+    isPicked: request.questions.some((question) => given(question).picked.length > 0),
+    holdsUnsent: request.questions.some((question) => given(question).holdsWords),
+  });
+  /** Approves the version there is now, as its option says. Nothing typed goes along. */
+  const ship = (label: string) => {
+    if (!single || !answerable || lead === "off" || isInboxSettling(window)) return;
+    send({ [single.id]: label });
+  };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
     if (!single || !answerable || files.blocked) return;
@@ -171,8 +193,14 @@ export function useInboxQuestion(input: {
   const next =
     questions[step + 1] ?? questions.find((other) => other !== shown && !isAnswered(other));
   const goTo = (question: Question) => setStep(questions.indexOf(question));
+  const lacks = lacksWords(shown, {
+    picked: given(shown).picked,
+    words: given(shown).words,
+    hasFiles: given(shown).fileCount > 0,
+  });
   const canSubmit =
     !files.blocked &&
+    !lacks &&
     (given(shown).holdsWords ||
       (answerable && (given(shown).picked.length > 0 || (!talks && isAnswered(shown)))));
   /** The arrow: a choice, with the words beside it, or the words alone. */
@@ -196,6 +224,14 @@ export function useInboxQuestion(input: {
     words: given(shown).words,
     picked: given(shown).picked,
     canSubmit,
+    /** What the reply box shows beside the words. Without an answer to give there is none. */
+    pick: answerable
+      ? {
+          tags: pickedTags(shown, given(shown).picked),
+          asks: asksWords(shown, given(shown).picked),
+          onClear: (value: string) => pickOption(threadRef, requestId, shown, value),
+        }
+      : undefined,
     step: questions.length > 1 ? { at: step + 1, of: questions.length } : null,
     onStep: (by: 1 | -1) => setStep((step + by + questions.length) % questions.length),
     onPick: (_: PendingUserInput, id: string, value: string) => {
@@ -208,6 +244,11 @@ export function useInboxQuestion(input: {
       if (next) goTo(next);
     },
     submit,
+    lead,
+    ships,
+    /** The title, the card and its button have said it, so the answers start without it. */
+    isNamed: ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
+    ship,
     facts,
     request,
     draftKey,

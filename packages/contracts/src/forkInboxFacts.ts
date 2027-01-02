@@ -134,6 +134,8 @@ export const ForkInboxFactFields = {
   /** What the user looks at before they answer, in order. */
   media: Schema.optional(ForkMedia),
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
+  /** The options that go out only with words or a file beside them, by label. */
+  words: Schema.optional(Schema.Array(Schema.String)),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 
@@ -163,7 +165,8 @@ export function forkReplyLink(
 
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
-  const { title, afterDue, waiting, quick, category, facts, outcome, media, pullRequest } = input;
+  const { title, afterDue, waiting, quick, category, facts, outcome, media, pullRequest, words } =
+    input;
   return Object.fromEntries(
     Object.entries({
       replyConversationId: input.replyConversationId,
@@ -177,6 +180,7 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       outcome,
       media,
       pullRequest,
+      words,
     }).filter(([, value]) => value !== undefined && value !== false),
   );
 }

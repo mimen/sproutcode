@@ -1,5 +1,3 @@
-import { shownChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import type {
@@ -30,6 +28,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
@@ -70,7 +69,10 @@ import { ForkAccessQuestion } from "../threads/ForkAccessQuestion";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { ForkAccessCard } from "../threads/ForkAccessCard";
+import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { useComposerDraft } from "../../state/use-composer-drafts";
+import { InboxShipAction } from "./InboxItemAction";
 import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
@@ -90,6 +92,7 @@ import {
   InboxQuestionCard,
   useInboxPictures,
 } from "./InboxQuestionCard";
+import { InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
@@ -470,7 +473,9 @@ function Framed(
     readonly jump?: ReturnType<typeof useInboxJump> | undefined;
     readonly facts?: ReactNode;
     readonly talk?: Talk | undefined;
-    readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+    readonly renderReply?:
+      | ((onHeight: (height: number) => void, room: number | null) => ReactNode)
+      | undefined;
   },
 ) {
   const gt = useGT();
@@ -517,7 +522,12 @@ function QuestionItem(
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
   const bot = bots.name(forkInboxBotKey(entry));
-  const question = useInboxQuestion({ entry, item, detail, onClosed: props.onClosed });
+  const question = useInboxQuestion({
+    entry,
+    item,
+    detail,
+    onClosed: props.onClosed,
+  });
   const { request, single, answerable, blocked, typed, files, thread, stopped } = question;
   const { talks, canOperate } = question;
   const talk = useTalk(props, item, detail, question.draftKey ?? messageDraftKey(entry, item));
@@ -541,21 +551,26 @@ function QuestionItem(
   const images = useInboxPictures(question);
   const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(
-      single,
-      shownChoice(single, question.draft),
-      option.value ?? option.label.trim(),
-    ),
+    question.picked.includes(option.value ?? option.label.trim()),
   );
+  /** The reply box sends the answer, so the card has no button of its own. */
+  const hasBox = question.draftKey !== null && thread !== null;
+  /** The answers sit on the reply box. A calendar, a task and a sign-in keep their own card. */
+  const attached = hasBox && !calendar && !signIn && !task ? single : null;
+  /** Something to send: words, files or an answer. */
+  const ready =
+    (typed !== "" || files > 0 || (answerable && question.picked.length > 0)) &&
+    !question.lacks &&
+    !blocked;
   // The choices can start below a tall picture, out of sight.
   const jump = useInboxJump();
-  const jumps = picture !== null && single !== null && !task;
+  const jumps = picture !== null && single !== null && !task && !attached;
   return (
     <Framed
       jump={jumps ? jump : undefined}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
-        pictured ? (
+        pictured && !hasBox ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
               {picked?.map((option) => recommendedOption(option).label).join(", ")}
@@ -587,7 +602,7 @@ function QuestionItem(
           </View>
         </FactsAndReport>
       }
-      renderReply={(onHeight) =>
+      renderReply={(onHeight, room) =>
         calendar && openTime ? (
           <InboxTimeSheet
             calendar={calendar}
@@ -597,12 +612,35 @@ function QuestionItem(
             onSelect={setOpenTime}
             onHeight={onHeight}
           />
+        ) : attached && question.draftKey && thread ? (
+          <InboxQuestionReply
+            entry={entry}
+            question={question}
+            asked={attached}
+            images={images}
+            thread={thread}
+            draftKey={question.draftKey}
+            bot={bot}
+            ready={ready}
+            disabled={talks ? !canOperate : !answerable}
+            onStop={talk.onStop}
+            onHeight={onHeight}
+            room={room}
+          />
         ) : question.draftKey && thread ? (
           <InboxReplyBox
             thread={thread}
             bot={bot}
             draftKey={question.draftKey}
-            ready={(typed !== "" || files > 0) && !blocked}
+            ready={ready}
+            asksWords={question.asks}
+            target={
+              <ForkPickTags
+                tags={question.tags}
+                disabled={!answerable}
+                onClear={(value) => single && question.select(single, value)}
+              />
+            }
             disabled={talks ? !canOperate : !answerable}
             onStop={talk.onStop}
             onHeightChange={onHeight}
@@ -625,12 +663,29 @@ function QuestionItem(
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
-      <InboxMedia key={single?.id} media={facts?.media} threadRef={threadRef} className="mb-3.5" />
+      <InboxMedia
+        key={single?.id}
+        media={facts?.media}
+        threadRef={threadRef}
+        className="mb-3.5"
+        // Where there is Ship, the answers fold instead.
+        staysClear={attached !== null && question.ships.length === 0}
+      />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
         className="mb-3.5"
         onClosed={props.onClosed}
+        action={
+          question.ships.length > 0 ? (
+            <InboxShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
+          ) : null
+        }
       />
       <InboxItemError entry={entry} />
       {calendar ? (
@@ -641,6 +696,7 @@ function QuestionItem(
           times={times}
           nowMs={nowMs}
           disabled={!answerable}
+          lead={question.lead}
           selected={openTime}
           onSelect={setOpenTime}
           onWrite={(windows, labels) => {
@@ -676,7 +732,7 @@ function QuestionItem(
           onDone={() => question.finish(true)}
           onHandBack={() => question.finish(false)}
         />
-      ) : (
+      ) : attached ? null : (
         <View className="gap-3" onLayout={({ nativeEvent }) => jump.setPlace(nativeEvent.layout.y)}>
           {request.questions.map((asked) => (
             <InboxQuestionCard
@@ -684,7 +740,7 @@ function QuestionItem(
               question={question}
               asked={asked}
               images={images}
-              openEnded={pictured}
+              openEnded={pictured && !hasBox}
             >
               {single === null && asked.allowCustomAnswer !== false ? (
                 <View className="px-4 pb-3">
@@ -697,7 +753,7 @@ function QuestionItem(
                   />
                 </View>
               ) : null}
-              {single && !pictured ? <InboxAnswerRow question={question} /> : null}
+              {single && !pictured && !hasBox ? <InboxAnswerRow question={question} /> : null}
             </InboxQuestionCard>
           ))}
           {single === null ? (
@@ -758,6 +814,11 @@ function OtherItem(
   const secret = item?.type === "secret_request" ? item : null;
   const about = detail?.talks === true ? draft : null;
   const talk = useTalk(props, draft, detail, messageDraftKey(entry, about));
+  const box = useComposerDraft(messageDraftKey(entry, about));
+  const lead = forkItemLead({
+    isPicked: false,
+    holdsUnsent: box.text.trim() !== "" || box.attachments.length > 0,
+  });
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
   const context = asks?.forkContext ?? draft?.forkContext;
   return (
@@ -806,6 +867,7 @@ function OtherItem(
           projectedItem={projected(draft)}
           page={{
             held: talk.working,
+            lead,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
               props.onClosed();
@@ -819,6 +881,7 @@ function OtherItem(
           projectedItem={projected(secret)}
           iconColor={colors["--color-icon-subtle"]}
           onPage={props.onClosed}
+          held={lead === "off"}
         />
       ) : (
         <View className={`${QUESTION_CARD} flex-row items-center gap-3 px-4 py-3`}>

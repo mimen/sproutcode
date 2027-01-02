@@ -88,14 +88,21 @@ export function AccessFrame(props: {
   /** Decline and the one button, on the right. */
   readonly end: ReactNode;
   readonly beneath?: ReactNode;
+  /** On a page, as wide as the other cards there and with their edge. */
+  readonly page?: boolean | undefined;
 }) {
   return (
     <section
       data-access-card=""
       aria-label={props.name}
-      className="@container/access max-w-[36rem] min-w-0"
+      className={cn("@container/access min-w-0", !props.page && "max-w-[36rem]")}
     >
-      <div className={cn(DRAFT_SHEET, "overflow-clip")}>
+      <div
+        className={cn(
+          props.page ? "rounded-2xl border bg-card shadow-xs" : DRAFT_SHEET,
+          "overflow-clip",
+        )}
+      >
         <header className="flex items-center gap-3.5 px-4 py-3.5">
           {props.icon}
           <div className="min-w-0 flex-1">

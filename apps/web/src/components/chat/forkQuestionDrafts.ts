@@ -200,7 +200,9 @@ export function writeReply(
   text: string,
 ): void {
   if (question.allowCustomAnswer !== false)
-    changeDraft(threadRef, requestId, question, (draft) => typeWords(question, draft, text));
+    changeDraft(threadRef, requestId, question, (draft) =>
+      typeWords(requestId, question, draft, text),
+    );
 }
 
 export const readPicked = (
@@ -267,13 +269,10 @@ export function scopeToRequest<
   };
 }
 
-/** Words dictated for a request count as typed. In a provider's form they replace what was picked. */
+/** Words dictated for a request count as typed. */
 export const setSpokenAnswer = (
   requestId: string,
   question: PendingUserInputQuestion,
   draft: PendingUserInputDraftAnswer | undefined,
   text: string,
-): PendingUserInputDraftAnswer =>
-  requestId.startsWith("fork:inbox:")
-    ? typeWords(question, draft ?? {}, text)
-    : setPendingUserInputCustomAnswer(question, draft, text);
+): PendingUserInputDraftAnswer => typeWords(requestId, question, draft, text);

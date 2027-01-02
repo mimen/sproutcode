@@ -17,7 +17,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import { useGT, useMessages } from "gt-react";
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -240,6 +240,8 @@ export function ForkPullRequestCard(props: {
   onToggle?: () => void;
   /** The pull request ended, here or elsewhere, and the request with it. */
   onClosed?: (() => void) | undefined;
+  /** The button that ships it, where it is not among the answers. */
+  action?: ReactNode;
 }) {
   if (!props.item.questions[0]?.forkFacts?.pullRequest) return null;
   return <NamedPullRequest {...props} />;
@@ -250,6 +252,7 @@ function NamedPullRequest({
   item,
   onToggle,
   onClosed,
+  action,
 }: Parameters<typeof ForkPullRequestCard>[0]) {
   const gt = useGT();
   const m = useMessages();
@@ -294,6 +297,11 @@ function NamedPullRequest({
     </>
   );
   const progress = forkPullRequestProgress(item.forkLanding, m);
+  const foot = action && (
+    <div className="flex items-center justify-end gap-1.5 border-t border-(--gh-line) p-2">
+      {action}
+    </div>
+  );
   if (progress)
     return (
       <div style={palette} className={shell}>
@@ -310,6 +318,7 @@ function NamedPullRequest({
           <span className="min-w-0 truncate font-medium">{title}</span>
           <span className="shrink-0 text-(--gh-muted) tabular-nums">#{number}</span>
         </button>
+        {foot}
       </div>
     );
   const unreadable = pullRequest === null;
@@ -439,6 +448,7 @@ function NamedPullRequest({
           </button>
         </div>
       )}
+      {foot}
     </section>
   );
 }

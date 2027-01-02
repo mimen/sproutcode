@@ -4,6 +4,7 @@ import {
   answerCardMaxHeight,
   answerCardStartsFolded,
   answerContextRoom,
+  answersCoverAction,
 } from "./forkAnswerCardLayout";
 
 const at = (windowHeight: number, more: object = {}) =>
@@ -52,4 +53,14 @@ it("starts a task's card open where the page stays readable over it, and as one 
   expect(starts({ isReadMeanwhile: true })).toBe(true);
   expect(starts({ windowHeight: 667 })).toBe(true);
   expect(starts({ fontScale: 1.9 })).toBe(true);
+});
+
+it("folds the answers only where they would lie over the button of the page", () => {
+  const covers = (more: object) =>
+    answersCoverAction({ hasAction: true, openHeight: 260, room: 300, ...more });
+  expect(covers({})).toBe(false);
+  expect(covers({ room: 240 })).toBe(true);
+  // A page with nothing to press scrolls over them, and one not laid out yet is not judged.
+  expect(covers({ room: 240, hasAction: false })).toBe(false);
+  expect(covers({ room: null })).toBe(false);
 });
