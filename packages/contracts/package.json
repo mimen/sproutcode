@@ -51,6 +51,7 @@
     "./forkFeedback": "./src/forkFeedback.ts",
     "./forkInbox": "./src/forkInbox.ts",
     "./forkClash": "./src/forkClash.ts",
+    "./forkDraftDays": "./src/forkDraftDays.ts",
     "./forkInvite": "./src/forkInvite.ts",
     "./forkMedia": "./src/forkMedia.ts",
     "./forkInboxFacts": "./src/forkInboxFacts.ts",

@@ -71,7 +71,11 @@ export function CommaDraftCard(props: CommaDraftProps) {
       <DraftScroll onComposer={!!props.onComposer}>
         {props.onComposer?.above}
         {!startsNewChat(item) && !draft.failed && !draft.skipConversation && (
-          <ForkDraftConversation environmentId={environmentId} item={item} />
+          <ForkDraftConversation
+            environmentId={environmentId}
+            item={item}
+            isFolded={props.onComposer?.isFolded}
+          />
         )}
         {draft.editableEmail && <EmailHeader item={item} draft={draft} />}
         <DraftSubject draft={draft} />

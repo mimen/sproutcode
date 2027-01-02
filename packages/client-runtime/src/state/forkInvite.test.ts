@@ -10,6 +10,7 @@ import {
   forkInviteTime,
   forkInviteWhen,
   isForkInviteOver,
+  forkWholeHours,
 } from "./forkInvite.ts";
 
 const words = { locale: "en-US", hour12: true, m: mSource };
@@ -111,4 +112,17 @@ it("says where a press stands, and nothing of typed words", () => {
   // Also once it was opened. A new version of the invite has no answer yet.
   expect(says(talk({}, "Accept"))).toMatch(/hasn’t said/);
   expect(says(talk({ news: "changed" }, "Accept"), 2)).toBeNull();
+});
+
+it("cuts no event at the edge of the hours: all of it where it fits, and else none", () => {
+  const block = (from: number, to: number) => ({ from, to });
+  const picked = [block(10, 11.5)];
+  const hours = { from: 9.25, count: 5 };
+  // A dentist from 9 to 10 is half out of sight.
+  expect(forkWholeHours(hours, [block(9, 10)], picked, 8)).toEqual({ from: 8.75, count: 5.5 });
+  // With no room for three hours before it, the day starts where that ends.
+  expect(forkWholeHours(hours, [block(6, 10)], picked, 6)).toEqual({ from: 10, count: 4.25 });
+  // The same at the end.
+  expect(forkWholeHours(hours, [block(14, 15)], picked, 8)).toEqual({ from: 9.25, count: 6 });
+  expect(forkWholeHours(hours, [block(14, 20)], picked, 6)).toEqual({ from: 9.25, count: 4.75 });
 });

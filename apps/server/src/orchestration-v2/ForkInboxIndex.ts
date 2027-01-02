@@ -61,6 +61,7 @@ import type * as Statement from "effect/sql/Statement";
 
 import { readableItems } from "./ForkReadableRows.ts";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
+import { draftDays } from "./ForkDraftDays.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { secretCardTitle } from "@t3tools/contracts/forkAccessCard";
@@ -665,6 +666,25 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     return next ? yield* decodeItem(next.payload) : found;
   });
 
+  /** The message opens without them where they cannot be read. */
+  const daysOf = Effect.fn("ForkInboxIndex.daysOf")(
+    function* (draft: OrchestrationV2TurnItem) {
+      const key =
+        draft.type === "comma_draft" && draft.draftStatus === "open"
+          ? draft.forkFollows
+          : undefined;
+      if (!key) return undefined;
+      const [row] = yield* sql<{ readonly payload: string }>`
+        SELECT payload_json AS payload FROM orchestration_v2_projection_turn_items
+        WHERE thread_id = ${draft.threadId} AND type = 'user_input_request'
+          AND json_extract(payload_json, '$.requestId') = ${key}
+        ORDER BY ordinal DESC LIMIT 1`;
+      return draftDays(row && (yield* decodeItem(row.payload)));
+    },
+    Effect.tapError((cause) => Effect.logWarning("inbox: days of a draft unread", { cause })),
+    Effect.orElseSucceed(() => undefined),
+  );
+
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
     const [bot] = yield* botReports(
@@ -734,8 +754,14 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const run =
         talk?.waitingSince && talk.awaiting ? yield* talkRun(threadId, talk.awaiting) : undefined;
       const exchange = { ...(run ? { talkRun: run } : {}), talks: true as const };
-      if (found.type !== "user_input_request")
-        return { item: found, ...exchange } satisfies ForkInboxItemResult;
+      if (found.type !== "user_input_request") {
+        const days = yield* daysOf(found);
+        return {
+          item: found,
+          ...exchange,
+          ...(days ? { days } : {}),
+        } satisfies ForkInboxItemResult;
+      }
       return {
         item: found,
         ...exchange,

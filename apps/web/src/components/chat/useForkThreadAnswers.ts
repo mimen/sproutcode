@@ -302,6 +302,9 @@ export function useForkThreadAnswers(input: {
       request.requestId === attached?.requestId && detail?.item?.type === "user_input_request"
         ? detail.item
         : null,
+    /** The days a draft is about, which only its opened item has. */
+    daysOf: (request: PendingUserInput) =>
+      request.requestId === attached?.requestId ? detail?.days : undefined,
     /** Accepts an invite by one of its buttons. Nothing typed goes along. */
     accept(request: PendingUserInput, label: string) {
       if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;

@@ -107,7 +107,7 @@ const EDGE = 0.25;
  * The same hours without an event cut through at either end: with all of it where it fits into
  * `most`, and otherwise without it, as long as what has to be seen stays.
  */
-function forkWholeHours(
+export function forkWholeHours(
   hours: ForkHours,
   beside: readonly Block[],
   seen: readonly Block[],
