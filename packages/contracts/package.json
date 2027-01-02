@@ -60,6 +60,7 @@
     "./forkInboxTalk": "./src/forkInboxTalk.ts",
     "./forkAccessCard": "./src/forkAccessCard.ts",
     "./forkSecretCards": "./src/forkSecretCards.ts",
+    "./forkSettings": "./src/forkSettings.ts",
     "./forkPreparedAction": "./src/forkPreparedAction.ts",
     "./forkTextGeneration": "./src/forkTextGeneration.ts",
     "./forkUpdates": "./src/forkUpdates.ts",

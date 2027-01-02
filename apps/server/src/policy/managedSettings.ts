@@ -2,6 +2,7 @@ import type { McpServerProjectOverride } from "@t3tools/contracts/agentTools";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ManagedPolicySetting } from "@t3tools/contracts/managedPolicy";
 import { isRuntimeModeAbove, type RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import * as ForkSettings from "@t3tools/contracts/forkSettings"; // fork: bots
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectSettingsOverrides,
@@ -34,6 +35,7 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectScriptOverrides",
   "telemetryTier",
   "telemetryTierUpdatedAt",
+  ...Object.keys(ForkSettings.ServerFields), // fork: bots
 ]);
 
 /**

@@ -3,6 +3,7 @@ import { EventId, ProjectId, ScheduledTaskId, ThreadId } from "@t3tools/contract
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -35,15 +36,25 @@ const seedThread = (
   });
 
 it.effect(
-  "schedules a bounded retry for a one-time task whose send fails transiently or during departing (D8)",
+  "schedules a bounded retry for a scheduled one-time task whose send fails transiently or during departing (D8)",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const projectId = ProjectId.make("project:test");
       const threadId = ThreadId.make("thread:once-retry");
+      const runDueRef = yield* Ref.make<Effect.Effect<void>>(Effect.void);
       const layer = makeScheduledTaskServiceLayer({
         sql,
-        scheduler: { register: () => Effect.void },
+        scheduler: {
+          register: <E, R>(name: string, runDueWork: Effect.Effect<void, E, R>) =>
+            name === "scheduled-tasks"
+              ? Effect.context<R>().pipe(
+                  Effect.flatMap((ctx) =>
+                    Ref.set(runDueRef, Effect.provideContext(runDueWork, ctx).pipe(Effect.ignore)),
+                  ),
+                )
+              : Effect.void,
+        },
         decorateThreadManagement: (real) => ({
           ...real,
           sendToThread: (input) =>
@@ -76,11 +87,17 @@ it.effect(
           interactionMode: "default",
         });
         yield* TestClock.adjust("15 seconds");
-        yield* service.runNow({ id: task.id });
+        yield* Effect.flatten(Ref.get(runDueRef));
         const [stored] = (yield* service.list()).tasks;
         assert.equal(stored?.lastRunStatus, "failed");
         assert.isTrue(stored?.enabled);
         assert.isNotNull(stored?.nextRunAt);
+
+        // Manual Run now past runAt does not schedule another automatic retry.
+        yield* service.runNow({ id: task.id });
+        const [afterManual] = (yield* service.list()).tasks;
+        assert.equal(afterManual?.lastRunStatus, "failed");
+        assert.isNull(afterManual?.nextRunAt);
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

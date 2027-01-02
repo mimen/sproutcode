@@ -412,6 +412,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/threadGroups.forkBots.test.ts`,
     ],
     also: [
+      `${server}/policy/ManagedPolicy.test.ts`,
       `${v2}/ForkReadableRows.test.ts`,
       `${v2}/ProjectionRecovery.test.ts`,
       `${v2}/PullRequestWatchReactor.test.ts`,
@@ -643,7 +644,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/scheduledTasks/forkImmediateWebhookQueue.test.ts`,
       `${server}/scheduledTasks/forkOnceTaskRetry.test.ts`,
     ],
-    also: [`${server}/scheduledTasks/ScheduledTaskService.test.ts`],
+    also: [
+      `${server}/scheduledTasks/ScheduledTaskService.test.ts`,
+      `${server}/scheduledTasks/ScheduledTaskService.interval.test.ts`,
+    ],
   },
   {
     id: "stays-connected",
