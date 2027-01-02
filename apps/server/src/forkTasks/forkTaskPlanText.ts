@@ -78,6 +78,9 @@ export const forkTaskUnconfirmed = (asked: ForkTaskBlock) =>
       ? "The scheduler hasn't confirmed this, so your calendar may still show the old time."
       : "The scheduler hasn't confirmed this, so it may not be on your calendar.";
 
+/** What the user reads when something came up between their pick and the booking. */
+export const FORK_TASK_TAKEN = "Something new is on your calendar at that time.";
+
 export const FORK_TASK_REFRESH_MESSAGE = [
   "[Read the calendar · asked by the user]",
   "They are choosing a time for their tasks. Read their calendars for the next two weeks and save them with t3_user_task_schedule. Update your suggestions in the same call if they no longer fit.",

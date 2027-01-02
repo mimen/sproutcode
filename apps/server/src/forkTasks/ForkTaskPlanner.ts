@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -45,10 +46,12 @@ import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import { forkParked } from "../serverActivation.ts";
+import * as ForkCalendarReader from "./ForkCalendarReader.ts";
 import {
   FORK_TASK_REFRESH_MESSAGE,
   forkTaskBookMessage,
   forkTaskClearMessage,
+  FORK_TASK_TAKEN,
   forkTaskUnconfirmed,
 } from "./forkTaskPlanText.ts";
 import * as ForkTasks from "./ForkTasks.ts";
@@ -69,6 +72,13 @@ const REPORTS_WITHIN_AWAY = Duration.toMillis(Duration.minutes(30));
 const REPORTS_AT_LAST = Duration.toMillis(Duration.hours(1));
 const LOOK_AGAIN_AFTER = Duration.toMillis(Duration.minutes(5));
 
+/** A page that opens on a copy older than this has it read again. */
+const WEEK_AGE = Duration.toMillis(Duration.minutes(3));
+/** A second press of Read again, before the first could show anything. */
+const READ_AGAIN_AFTER = Duration.toMillis(Duration.seconds(15));
+/** Today and the days after it, as the scheduler reads them. */
+const WEEK_DAYS = 14;
+
 const BlockJson = Schema.fromJsonString(ForkTaskBlock);
 const WeekJson = Schema.fromJsonString(ForkTaskWeek);
 /** What an undo brings back: the block as it was, or nothing. */
@@ -87,6 +97,7 @@ interface Row {
   readonly tellAt: string | null;
   readonly asked: string | null;
   readonly askedAt: string | null;
+  readonly over: string | null;
 }
 interface Saved {
   readonly block: ForkTaskBlock;
@@ -98,6 +109,8 @@ interface Saved {
   /** The block as the scheduler was last told of it, while it has not said how that went. */
   readonly asked: ForkTaskBlock | null;
   readonly askedAt: string | null;
+  /** Something lay there when the user picked it. Undefined for a pick from before T3 kept this. */
+  readonly over: boolean | undefined;
 }
 const read = (row: Row): Saved[] =>
   Option.match(decodeBlock(row.block), {
@@ -110,6 +123,7 @@ const read = (row: Row): Saved[] =>
         tellAt: row.tellAt,
         asked: row.asked === null ? null : Option.getOrNull(decodeBlock(row.asked)),
         askedAt: row.askedAt,
+        over: row.over === null ? undefined : row.over === "1",
       },
     ],
   });
@@ -142,7 +156,18 @@ const sameTasks = (a: readonly ForkTaskId[], b: readonly ForkTaskId[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
 const sameTime = (a: ForkTimeWindow, b: ForkTimeWindow) => a.start === b.start && a.end === b.end;
 
+/** Something else is on the calendar then. The block's own event is not in its way. */
+const inTheWay = (
+  week: ForkTaskWeek,
+  { eventId, ...time }: ForkTimeWindow & { readonly eventId?: string | undefined },
+) =>
+  clashes(
+    time,
+    week.events.filter(({ id }) => !id || id !== eventId),
+  ) !== undefined;
+
 const isPlanError = Schema.is(ForkTaskPlanError);
+const isUnread = Schema.is(ForkCalendarReader.CalendarUnread);
 const isRefused = Schema.is(ForkTasks.ForkTaskRefused);
 const refuse = (message: string) => new ForkTasks.ForkTaskRefused({ message });
 const fail = (reason: ForkTaskPlanError["reason"]) => new ForkTaskPlanError({ reason });
@@ -177,6 +202,8 @@ export class ForkTaskPlanner extends Context.Service<
 >()("t3/forkTasks/ForkTaskPlanner") {}
 
 const make = Effect.gen(function* () {
+  const scope = yield* Effect.scope;
+  const reader = yield* ForkCalendarReader.ForkCalendarReader;
   const sql = yield* SqlClient.SqlClient;
   const tellThread = yield* makeForkTaskTeller;
   const threads = yield* Threads.ThreadManagementService;
@@ -188,7 +215,7 @@ const make = Effect.gen(function* () {
 
   const columns = sql.literal(
     `block_json AS "block", before_json AS "before", told, tell_at AS "tellAt",
-      asked_json AS "asked", asked_at AS "askedAt"`,
+      asked_json AS "asked", asked_at AS "askedAt", picked_over AS "over"`,
   );
   const holding = Effect.map(
     sql<Row>`
@@ -224,6 +251,7 @@ const make = Effect.gen(function* () {
       readonly answered?: boolean;
       /** It failed only because the scheduler never said so much. Any other change ends that. */
       readonly unconfirmed?: boolean | undefined;
+      readonly over?: boolean;
     } = {},
   ) {
     const at = DateTime.formatIso(yield* DateTime.now);
@@ -238,16 +266,19 @@ const make = Effect.gen(function* () {
     const json = yield* encodeBlock(block);
     const before = keep.before === undefined ? null : yield* encodeBefore(keep.before);
     const tellAt = keep.tellAt ?? null;
+    const over = keep.over === undefined ? null : keep.over ? "1" : "0";
     const rows = last
       ? yield* sql`
           UPDATE fork_task_blocks SET state = ${block.state}, version = ${version},
             block_json = ${json}, before_json = ${before}, updated_at = ${at}, tell_at = ${tellAt},
+            picked_over = ${over},
             asked_json = ${keep.answered ? null : sql("asked_json")}
           WHERE block_id = ${block.id} AND version = ${last.block.version} RETURNING block_id`
       : yield* sql`
           INSERT INTO fork_task_blocks
-            (block_id, state, version, block_json, before_json, updated_at, tell_at)
-          VALUES (${block.id}, ${block.state}, ${version}, ${json}, ${before}, ${at}, ${tellAt})
+            (block_id, state, version, block_json, before_json, updated_at, tell_at, picked_over)
+          VALUES (${block.id}, ${block.state}, ${version}, ${json}, ${before}, ${at}, ${tellAt},
+            ${over})
           RETURNING block_id`;
     return rows.length ? block : undefined;
   });
@@ -260,13 +291,86 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     input: NonNullable<ForkTaskScheduleInput["calendar"]>,
   ) {
-    const week = yield* readCalendarDays(input).pipe(Effect.mapError(refuse));
+    const given = yield* readCalendarDays(input).pipe(Effect.mapError(refuse));
+    // A time still to come would keep every later reading out.
+    const now = DateTime.formatIso(yield* DateTime.now);
+    const week = given.readAt > now ? { ...given, readAt: now } : given;
+    const last = (yield* weekRow)?.week;
+    if (last && last.readAt > week.readAt) {
+      yield* sql`UPDATE fork_task_week SET thread_id = ${threadId}, asked_at = NULL`;
+      return last;
+    }
     const json = yield* encodeWeek(week);
     yield* sql`
       INSERT INTO fork_task_week (id, thread_id, week_json) VALUES (1, ${threadId}, ${json})
       ON CONFLICT (id) DO UPDATE SET thread_id = ${threadId}, week_json = ${json}, asked_at = NULL`;
     return week;
   });
+
+  const reading = yield* Semaphore.make(1);
+  let tried: { readonly at: number; readonly ok: boolean } | undefined;
+  /**
+   * Reads the calendar here, unless it was read at `since` or later. One at a time, for
+   * every page that asks. False leaves the last copy, with its own age.
+   */
+  const readWeek = Effect.fn("ForkTaskPlanner.readWeek")(
+    function* (since: number) {
+      const row = yield* weekRow;
+      if (!row) return false;
+      if (Date.parse(row.week.readAt) >= since) return true;
+      if (tried && tried.at >= since) return tried.ok;
+      const now = yield* DateTime.now;
+      const at = DateTime.toEpochMillis(now);
+      tried = { at, ok: false };
+      const { timeZone } = row.week;
+      const today = DateTime.formatIsoDate(
+        DateTime.setZone(now, DateTime.zoneMakeNamedUnsafe(timeZone)),
+      );
+      // As far as the scheduler looked, when that is further.
+      const last = ForkCalendarReader.dayPlus(today, WEEK_DAYS - 1);
+      const to = row.week.to > last ? row.week.to : last;
+      // A day more on both sides, as the days of the command are not the user's in every time zone.
+      const events = yield* reader.read({
+        from: ForkCalendarReader.dayPlus(today, -1),
+        until: ForkCalendarReader.dayPlus(to, 2),
+      });
+      if (!events) return false;
+      const week = yield* readCalendarDays({
+        timeZone,
+        readAt: DateTime.formatIso(now),
+        from: today,
+        to,
+        events,
+      });
+      // More likely a reading that went wrong than two weeks that emptied at once.
+      if (!week.events.length && row.week.events.some(({ end }) => end > today)) {
+        yield* Effect.logWarning("tasks: the calendar came back empty");
+        return false;
+      }
+      // The scheduler may have read it meanwhile.
+      const saved = yield* sql`
+        UPDATE fork_task_week SET week_json = ${yield* encodeWeek(week)}
+        WHERE id = 1 AND json_extract(week_json, '$.readAt') <= ${week.readAt} RETURNING id`;
+      tried = { at, ok: true };
+      if (saved.length) yield* changed;
+      yield* Effect.logInfo("tasks: read the calendar", {
+        ms: DateTime.toEpochMillis(yield* DateTime.now) - at,
+      });
+      return true;
+    },
+    // What is on a calendar stays out of the log, so only the kind of failure goes in.
+    Effect.catchCause((cause) => {
+      const error = Cause.squash(cause);
+      return Effect.logWarning("tasks: the calendar could not be read", {
+        reason: isUnread(error) ? error.reason : "unexpected",
+      }).pipe(Effect.as(false));
+    }),
+    reading.withPermit,
+  );
+  const currentMs = Effect.map(DateTime.now, DateTime.toEpochMillis);
+  /** Goes on when the page that wanted it closes, and nothing waits for it. */
+  const inBackground = <A>(work: Effect.Effect<A>) =>
+    work.pipe(Effect.forkIn(scope), Effect.asVoid);
 
   /** A block as the scheduler names it, at the version it read. */
   const named = Effect.fn("ForkTaskPlanner.named")(function* (
@@ -551,6 +655,12 @@ const make = Effect.gen(function* () {
       )
     )
       return yield* fail("changed");
+    const time = { start, end };
+    const over =
+      inTheWay(week, { ...time, eventId: last?.block.eventId }) ||
+      held.some(
+        ({ block }) => block.id !== last?.block.id && isPicked(block) && overlaps(block, time),
+      );
     const { problem: _problem, ...rest } = last?.block ?? { id: yield* newId };
     return yield* save(
       last,
@@ -559,6 +669,7 @@ const make = Effect.gen(function* () {
       {
         before: last?.tellAt ? (last.before ?? null) : (last?.block ?? null),
         tellAt: yield* soon,
+        over,
       },
     );
   });
@@ -578,18 +689,32 @@ const make = Effect.gen(function* () {
     return yield* save(saved, before, { unconfirmed: before.unconfirmed });
   });
 
+  /** Where T3 can't read the calendar itself. */
+  const askForWeek = Effect.gen(function* () {
+    const row = yield* weekRow;
+    if (!row) return;
+    const now = yield* DateTime.now;
+    const last = row.askedAt === null ? 0 : Date.parse(row.askedAt);
+    if (DateTime.toEpochMillis(now) - last < Duration.toMillis(ASK_AGAIN_AFTER)) return;
+    const at = DateTime.formatIso(now);
+    yield* tellThread(row.threadId, `fork-task-week:${at}`, FORK_TASK_REFRESH_MESSAGE);
+    yield* sql`UPDATE fork_task_week SET asked_at = ${at}`;
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("tasks: the scheduler could not be asked to read", { cause }),
+    ),
+  );
+
   const plan: ForkTaskPlanner["Service"]["plan"] = Effect.fn("ForkTaskPlanner.plan")(
     function* (input) {
       if (input.type === "refresh") {
         const row = yield* weekRow;
         if (!row) return yield* fail("none");
-        const now = yield* DateTime.now;
-        const last = row.askedAt === null ? 0 : Date.parse(row.askedAt);
-        if (DateTime.toEpochMillis(now) - last < Duration.toMillis(ASK_AGAIN_AFTER))
-          return { block: null };
-        const at = DateTime.formatIso(now);
-        yield* tellThread(row.threadId, `fork-task-week:${at}`, FORK_TASK_REFRESH_MESSAGE);
-        yield* sql`UPDATE fork_task_week SET asked_at = ${at}`;
+        yield* inBackground(
+          readWeek((yield* currentMs) - READ_AGAIN_AFTER).pipe(
+            Effect.flatMap((ok) => (ok ? Effect.void : askForWeek)),
+          ),
+        );
         return { block: null };
       }
       const block = yield* sql.withTransaction(
@@ -621,6 +746,8 @@ const make = Effect.gen(function* () {
       );
       if (!block) return yield* fail("changed");
       yield* changed;
+      // So that what came up since the last copy is known before the scheduler is told.
+      if (input.type === "schedule") yield* inBackground(readWeek(Date.parse(block.updatedAt)));
       return { block };
     },
     Effect.catchCause((cause) => {
@@ -654,8 +781,17 @@ const make = Effect.gen(function* () {
     );
   const ownChanges = SubscriptionRef.changes(changes);
   const plans = again(Stream.merge(ownChanges, Stream.drop(tasks.changes, 1)), planNow());
-  const weeks = again(ownChanges, weekRow.pipe(Effect.map((row) => row?.week ?? null))).pipe(
-    Stream.changesWith((a, b) => a?.readAt === b?.readAt && a?.from === b?.from),
+  // Only a page that draws the days asks for this, so nothing is read while nobody looks.
+  const readOnOpen = currentMs.pipe(
+    Effect.flatMap((now) => inBackground(readWeek(now - WEEK_AGE))),
+  );
+  const weeks = Stream.unwrap(
+    Effect.as(
+      readOnOpen,
+      again(ownChanges, weekRow.pipe(Effect.map((row) => row?.week ?? null))).pipe(
+        Stream.changesWith((a, b) => a?.readAt === b?.readAt && a?.from === b?.from),
+      ),
+    ),
   );
 
   /** A time whose every task is over before it came is the user's again. */
@@ -679,22 +815,35 @@ const make = Effect.gen(function* () {
     }
     return fresh.length > 0;
   });
-  const tell = Effect.fn("ForkTaskPlanner.tell")(function* ({ block, asked }: Saved) {
+  const tell = Effect.fn("ForkTaskPlanner.tell")(function* (saved: Saved) {
+    const { block, asked } = saved;
     const row = yield* weekRow;
     if (!row) return true;
     const messageId = `fork-task-block:${block.id}:${block.version}`;
     if (block.state !== "booking")
       return yield* tellThread(row.threadId, messageId, forkTaskClearMessage(block));
+    const clash = inTheWay(row.week, block);
+    // It came up after the user chose, so the choice is theirs again. An event the scheduler may
+    // have made for this block without saying so looks the same, and that one it sorts out itself.
+    if (
+      clash &&
+      saved.over === false &&
+      Date.parse(row.week.readAt) >= Date.parse(block.updatedAt) &&
+      (!asked || block.eventId)
+    ) {
+      yield* save(saved, { ...block, state: "failed", problem: FORK_TASK_TAKEN });
+      yield* changed;
+      return true;
+    }
     const open = new Map((yield* tasks.open).map((task) => [task.id, task]));
     const listed = block.taskIds.flatMap((id) => open.get(id) ?? []);
-    const others = row.week.events.filter(({ id }) => !id || id !== block.eventId);
     return yield* tellThread(
       row.threadId,
       messageId,
       forkTaskBookMessage(
         block,
         listed,
-        clashes(block, others) !== undefined,
+        saved.over ?? clash,
         asked && asked.version !== block.version ? asked : undefined,
       ),
     );
@@ -839,6 +988,7 @@ export const layer = Layer.effect(ForkTaskPlanner, make);
 
 /** Tasks and their times, with the links that reach a bot on another machine. */
 export const layerWithTasks = layer.pipe(
+  Layer.provide(ForkCalendarReader.layer),
   Layer.provideMerge(ForkTasks.layer),
   Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
 );

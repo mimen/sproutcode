@@ -1,5 +1,5 @@
 // fork: tasks. When the user does their tasks. One bot, the scheduler, reads the calendar, suggests
-// times and books the one the user picks. T3 itself never reads or writes a calendar.
+// times and books the one the user picks. T3 itself reads the calendar where it can, and never writes.
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
@@ -75,7 +75,7 @@ export const ForkTaskWeekEvent = Schema.Struct({
 export type ForkTaskWeekEvent = typeof ForkTaskWeekEvent.Type;
 
 /**
- * The user's calendar as the scheduler last read it. Titles are private, so this travels only to a
+ * The user's calendar as the scheduler or T3 last read it. Titles are private, so this travels only to a
  * page that draws it, never with the list of tasks.
  */
 export const ForkTaskWeek = Schema.Struct({

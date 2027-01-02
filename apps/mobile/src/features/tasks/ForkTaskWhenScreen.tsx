@@ -445,11 +445,13 @@ function Choose(props: {
   );
   const { width } = box;
   const height = scrolls ? DAYS_IN_PAGE : box.height;
-  // Days that are over hold nothing to choose, so fewer days begin with today.
+  // Days that are over hold nothing to choose. And a newer copy, which begins with today, then
+  // leaves the pages where they are.
   const pagesAt = (across: number) =>
-    across >= WEEK_WIDTH
-      ? forkCalendarPages(week, 7)
-      : forkCalendarPages(now.day < week.from ? week : { ...week, from: now.day }, 3);
+    forkCalendarPages(
+      now.day < week.from ? week : { ...week, from: now.day },
+      across >= WEEK_WIDTH ? 7 : 3,
+    );
   const pages = pagesAt(width);
   const page = forkPageOf(pages, shownDay);
   const open = (index: number) => {

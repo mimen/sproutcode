@@ -309,7 +309,7 @@ function Choose(props: {
   const { ask, week, groups, bots } = props;
   const [choice, setChoice] = useState(() => forkTaskFirstChoice(ask));
   const [focused, setFocused] = useState<ForkTimeWindow | null>(null);
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null);
   const choosing = forkTaskChoosing(ask, choice, week, groups, nowMs, forkTaskGroupName(m));
   const { calendar, now, need } = choosing;
   const offline = ask.tasks.some((task) => task.offline);
@@ -325,11 +325,9 @@ function Choose(props: {
     fit();
     return observeResize(element, fit);
   }, []);
-  // Days that are over hold nothing to choose, so fewer days begin with today.
-  const pages = forkCalendarPages(
-    size === 7 || now.day < week.from ? week : { ...week, from: now.day },
-    size,
-  );
+  // Days that are over hold nothing to choose. And a newer copy, which begins with today, then
+  // leaves the pages where they are.
+  const pages = forkCalendarPages(now.day < week.from ? week : { ...week, from: now.day }, size);
   const [shownDay, setShownDay] = useState(() =>
     choice.window
       ? forkWallDay(choice.window.start)
@@ -370,8 +368,8 @@ function Choose(props: {
       void navigate({ to: "/bots/tasks", search: kind });
   };
   const refresh = async () => {
-    setAsked(true);
-    if (!(await act({ type: "refresh" }))) setAsked(false);
+    setAsked(week.readAt);
+    if (!(await act({ type: "refresh" }))) setAsked(null);
   };
   const parts = { ask, choice, choosing, bots, nowMs, onChange: change };
   const done = (
@@ -412,7 +410,7 @@ function Choose(props: {
               {forkDaysLabel(days, words)}
             </h2>
             <span className="flex min-w-0 flex-1 items-center gap-1 ps-3 text-xs text-muted-foreground">
-              {asked ? (
+              {asked === week.readAt ? (
                 <span role="status" className="truncate">{gt`Reading your calendar again`}</span>
               ) : (
                 old && (
