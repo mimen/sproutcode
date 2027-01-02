@@ -127,7 +127,7 @@ export function ForkDraftBody(props: {
     maxHeight === null ||
     maxHeight -
       (sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME + DAYS_LINE + daysKeep) >=
-      Math.min(sizes.content, 2 * line) + FIELD_PADDING;
+      Math.min(sizes.content, 2 * line + FIELD_PADDING);
   const hasMore = room !== null && !isWriting && sizes.content > room.fieldMax + 2;
   const showsNote = room === null || room.showsNote;
   const watch = (name: string) => {
@@ -343,12 +343,28 @@ export function ForkDraftBody(props: {
           style={{ maxHeight: room?.fieldMax }}
           onLayout={measure("text")}
           onTouchStart={keepsDrag}
-          onContentSizeChange={({ nativeEvent }) => {
-            keep("content", nativeEvent.contentSize.height);
-            page?.reveal();
-          }}
+          onContentSizeChange={page?.reveal}
           {...watch("text")}
         />
+        {page ? null : (
+          // All of the message, out of sight. iOS only says how tall a field's text is while it lays the
+          // field out, which is before it knows.
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="absolute inset-x-0 top-0 opacity-0"
+          >
+            <AppTextInput
+              key={fontScale}
+              value={draft.text}
+              multiline
+              editable={false}
+              className={cn(DRAFT_FIELD, TEXT)}
+              onLayout={measure("content")}
+            />
+          </View>
+        )}
         {hasMore ? (
           // More follows. Nobody should send what they have not read to the end.
           <View
