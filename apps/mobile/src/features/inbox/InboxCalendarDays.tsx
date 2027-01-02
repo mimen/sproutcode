@@ -41,8 +41,8 @@ import {
   forkWallMinutes,
 } from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react-native";
-import { type ReactNode, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { type ReactNode, useState, useRef } from "react";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -446,6 +446,11 @@ export function InboxCalendarDays(props: {
     props.hours ? props.hours.from : forkFirstHour(days, windows, (height - above) / HOUR),
   );
 
+  const scroller = useRef<ScrollViewInstance>(null);
+  const opensAt = (props.hours?.from ?? firstHour) * hourHeight;
+  /** iOS can drop the offset it starts with. The day then stood at midnight, and looked empty. */
+  const toOpening = () => scroller.current?.scrollTo({ y: opensAt, animated: false });
+
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
   const columnAt = (x: number) => Math.min(days.length - 1, Math.max(0, Math.floor(x / column)));
   /** The time under a finger, with room around the short ones. */
@@ -671,7 +676,11 @@ export function InboxCalendarDays(props: {
         directionalLockEnabled
         showsVerticalScrollIndicator={false}
         scrollEnabled={drag === null}
-        contentOffset={{ x: 0, y: (props.hours?.from ?? firstHour) * hourHeight }}
+        ref={scroller}
+        contentOffset={{ x: 0, y: opensAt }}
+        onContentSizeChange={toOpening}
+        // A full calendar keeps its place when its height changes. These few hours have only one.
+        {...(props.hours ? { onLayout: toOpening } : {})}
       >
         <View style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
