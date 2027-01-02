@@ -24,7 +24,7 @@ import * as DateTime from "effect/DateTime";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useId, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -346,6 +346,8 @@ function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps,
   const colors = useColors();
   const nowMs = useNowMinuteMs();
   const navigation = useNavigation();
+  // Side by side the state, the checks and the repository would each be cut, or break inside a word.
+  const isLarge = useWindowDimensions().fontScale >= 1.5;
   const question = item.questions[0]!;
   const { repository, number } = question.forkFacts!.pullRequest!;
   // A question's id is only its version, which other requests have too.
@@ -417,7 +419,7 @@ function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps,
       disabled={!url}
       className={cn(
         "min-h-[44px] min-w-[44px] flex-row items-center gap-1.5 active:opacity-60",
-        open ? "max-w-[64%]" : "-mr-3.5 max-w-[35%] justify-end pr-3.5",
+        isLarge ? "max-w-full" : open ? "max-w-[64%]" : "-mr-3.5 max-w-[35%] justify-end pr-3.5",
       )}
       onPress={() => url && void tryOpenWebLink(url, "pull-request")}
     >
@@ -428,7 +430,7 @@ function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps,
         className="shrink"
         style={{ color: colors.muted }}
       >
-        {open ? repository : repository.split("/").at(-1)}
+        {open || isLarge ? repository : repository.split("/").at(-1)}
       </AppText>
     </Pressable>
   );
@@ -462,11 +464,13 @@ function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps,
             </Pressable>
           ) : null}
         </View>
-        <View className="min-h-[44px] flex-row items-center gap-3">
+        <View className={cn("min-h-[44px] flex-row items-center gap-x-3", isLarge && "flex-wrap")}>
           {card ? (
             <>
               <StateBadge state={card.state} label={card.stateLabel} />
-              <View className="min-w-0 flex-1 gap-1 py-1.5">
+              <View
+                className={cn("min-w-0 gap-1 py-1.5", isLarge ? "max-w-full shrink" : "flex-1")}
+              >
                 {forkPullRequestSummary(card, true).map((fact) => (
                   <View key={fact.id} className="max-w-full flex-row items-center gap-1.5">
                     <Octicon

@@ -128,6 +128,9 @@ export const AnswerCardError = ({ children }: { readonly children: string }) => 
   </AppText>
 );
 
+/** Over the end of what scrolls, where there is more of it. */
+const FADE_HEIGHT = 32;
+
 /** One question, what it rests on, its options, and what of it goes out. */
 export function AnswerCardBody(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
@@ -211,15 +214,22 @@ export function AnswerCardBody(props: {
             alwaysBounceVertical={false}
             scrollEnabled={isCut}
             style={room === null ? undefined : { maxHeight: room }}
-            contentContainerClassName="gap-3 px-4 pb-1 pt-2"
-            onContentSizeChange={(_width, height) => measure("context", height)}
+            // Room for the fade under the last line, which is pale otherwise even at the end.
+            contentContainerStyle={{ paddingBottom: isCut ? FADE_HEIGHT : 0 }}
           >
-            {about}
+            {/* Measured without that room, which would keep it cut once it fits. */}
+            <View
+              className="gap-3 px-4 pb-1 pt-2"
+              onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
+            >
+              {about}
+            </View>
           </ScrollView>
           {isCut ? (
             <View
               pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-composer-panel to-composer-panel/0"
+              style={{ height: FADE_HEIGHT }}
+              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
             />
           ) : null}
         </View>
