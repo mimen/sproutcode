@@ -64,6 +64,8 @@ export type ForkInboxOutcome =
 export interface ForkInboxDid {
   readonly type: "accepted" | "done";
   readonly name: string;
+  /** Of an invite to a series: "all" dates, or the one that was accepted. */
+  readonly part?: string;
 }
 
 /** Words the user typed about an item. They leave at once and stay on screen until they are there. */

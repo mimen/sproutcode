@@ -114,6 +114,19 @@ export function daysOverAnswers(input: {
   return most < least ? most : Math.max(least, input.body - input.answers);
 }
 
+/** Where the answers scroll to once one is picked: as far as makes it whole, from where they are. */
+export function offsetToSee(
+  row: { readonly top: number; readonly height: number },
+  view: { readonly height: number; readonly content: number },
+  offset: number,
+): number {
+  const end = row.top + row.height;
+  if (row.top >= offset && end <= offset + view.height) return offset;
+  // One that is taller than what is in sight starts at its name.
+  const to = row.top < offset ? row.top : Math.min(row.top, end - view.height);
+  return Math.max(0, Math.min(to, view.content - view.height));
+}
+
 /** How far the answers scroll so that the picked one is whole. Not at all while it already is. */
 export function offsetToShow(
   row: { readonly top: number; readonly height: number },

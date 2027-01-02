@@ -183,12 +183,17 @@ function InboxLine(
         })
       : null;
   // The next item is already on screen, so it says which one Undo brings back.
+  const { type, name: event = "", part } = pending?.did ?? {};
   const named =
-    pending?.did?.type === "accepted"
-      ? gt`Accepted “${{ event: pending.did.name }}”`
-      : pending?.did
-        ? gt`Done: ${{ task: pending.did.name }}`
-        : null;
+    type === "done"
+      ? gt`Done: ${{ task: event }}`
+      : type === undefined
+        ? null
+        : part === "all"
+          ? gt`Accepted all of “${{ event }}”`
+          : part
+            ? gt`Accepted ${{ date: part }} of “${{ event }}”`
+            : gt`Accepted “${{ event }}”`;
   const thread = shown?.thread;
   const line = (
     <View

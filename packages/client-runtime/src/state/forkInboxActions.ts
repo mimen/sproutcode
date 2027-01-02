@@ -83,6 +83,7 @@ import {
   type ForkInboxSecretItem,
   forkInboxThreadBrief,
 } from "./forkInboxText.ts";
+import { forkAccepts } from "./forkInvite.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
   type AtomCommandResult,
@@ -912,10 +913,16 @@ export function createForkInboxActions(
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
       const asked = item.type === "user_input_request" ? item.questions[0] : undefined;
-      const invite = asked?.forkInvite && {
-        label: asked.forkFacts?.accepts,
-        name: asked.forkInvite.event.title,
-      };
+      const accepts = asked ? forkAccepts(asked) : [];
+      const accepted =
+        pick !== undefined && accepts.includes(pick)
+          ? {
+              type: "accepted" as const,
+              name: asked!.forkInvite!.event.title,
+              // "all" or "Jan 14", as its button has it.
+              ...(accepts.length > 1 ? { part: pick.replace(/^Accept /, "") } : {}),
+            }
+          : undefined;
       const jobOf = (prepared: ForkInboxPreparedReply) => {
         const job = message(
           entry,
@@ -939,9 +946,7 @@ export function createForkInboxActions(
         },
         onLeave,
         ...box,
-        ...(invite && pick === invite.label
-          ? { did: { type: "accepted", name: invite.name } as const }
-          : {}),
+        ...(accepted ? { did: accepted } : {}),
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.

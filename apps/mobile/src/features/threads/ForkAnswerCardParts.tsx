@@ -26,6 +26,7 @@ import {
   ANSWER_CARD_HEAD,
   answerCardMaxHeight,
   answerContextRoom,
+  offsetToSee,
   offsetToShow,
 } from "./forkAnswerCardLayout";
 import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
@@ -223,13 +224,23 @@ export function AnswerCardBody(props: {
   const [rows, setRows] = useState<Record<string, { top: number; height: number }>>({});
   const [view, setView] = useState({ height: 0, content: 0 });
   const pickedRow = rows[props.picked[0] ?? ""];
-  const toPicked = pickedRow
-    ? offsetToShow({ ...pickedRow, top: list.below + list.top + pickedRow.top }, view)
-    : 0;
+  const pickedAt = pickedRow && { ...pickedRow, top: list.below + list.top + pickedRow.top };
+  const toPicked = pickedAt ? offsetToShow(pickedAt, view) : 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and where the picked one is comes from native layout
   useEffect(() => {
     if (isTyping) scroller.current?.scrollTo({ y: toPicked, animated: false });
   }, [isTyping, toPicked]);
+  const offset = useRef(0);
+  const showPicked = useEffectEvent(() => {
+    if (isTyping || !pickedAt || view.height === 0) return;
+    const to = offsetToSee(pickedAt, view, offset.current);
+    if (Math.abs(to - offset.current) > 1) scroller.current?.scrollTo({ y: to, animated: true });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a pick adds its tag under the answers, and the room that is left is known only once that is laid out
+  useEffect(() => {
+    showPicked();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each pick and each size, never against the user's own scrolling
+  }, [props.picked[0], pickedAt?.top, pickedAt?.height, view.height]);
   const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
   const measure = (part: keyof typeof heights, height: number) =>
     setHeights((known) =>
@@ -268,6 +279,10 @@ export function AnswerCardBody(props: {
       alwaysBounceVertical={false}
       scrollEnabled={room === null}
       keyboardShouldPersistTaps="always"
+      scrollEventThrottle={32}
+      onScroll={({ nativeEvent }) => {
+        offset.current = nativeEvent.contentOffset.y;
+      }}
       onLayout={({ nativeEvent: { layout } }) =>
         setView((known) => ({ ...known, height: layout.height }))
       }
