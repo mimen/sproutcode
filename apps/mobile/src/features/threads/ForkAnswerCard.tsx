@@ -13,13 +13,11 @@ import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
 import { useInboxBots } from "../../state/fork-inbox-list";
-import { setComposerDraftText } from "../../state/use-composer-drafts";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { useInboxPictures } from "../inbox/InboxQuestionCard";
-import { InboxTalk } from "../inbox/InboxTalk";
 import { useInboxEntryMenu } from "../inbox/useInboxEntryMenu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { ANSWER_CARD_HEAD } from "./forkAnswerCardLayout";
@@ -33,6 +31,7 @@ import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
 import { QuestionPicture } from "./forkQuestionImages";
+import { ForkRequestTalk } from "./ForkRequestTalk";
 
 type Answer = ReturnType<typeof useForkQuestionAnswer>;
 
@@ -325,7 +324,7 @@ function Body(props: {
         notice={<Notice questions={questions} />}
         about={
           <>
-            <Talk questions={questions} request={request} />
+            <ForkRequestTalk questions={questions} request={request} />
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
             ) : null}
@@ -382,29 +381,6 @@ export function AnswerPreview(props: {
         props.otherwise
       )}
     </View>
-  );
-}
-
-/** Where it stands with its agent once the user wrote about it. */
-export function Talk(props: {
-  readonly questions: ForkQuestions;
-  readonly request: ThreadPendingUserInput;
-}) {
-  const { questions, request } = props;
-  const bots = useInboxBots();
-  const entry = questions.entryOf(request);
-  const exchange = questions.exchangeOf(request);
-  return (
-    <InboxTalk
-      inline
-      entry={entry}
-      exchange={exchange}
-      run={undefined}
-      bots={bots}
-      onEdit={(text) => {
-        if (questions.draftKey) setComposerDraftText(questions.draftKey, text);
-      }}
-    />
   );
 }
 

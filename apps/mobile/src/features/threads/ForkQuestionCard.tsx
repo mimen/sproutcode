@@ -37,10 +37,10 @@ import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon } from "../inbox/InboxFacts";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
-import { Talk } from "./ForkAnswerCard";
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink";
 import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
+import { ForkRequestTalk } from "./ForkRequestTalk";
 import { QuestionText } from "./PendingUserInputCard";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
@@ -207,7 +207,7 @@ function QuestionCard({
           {markdown(context)}
         </View>
       ) : null}
-      <Talk questions={questions} request={request} />
+      <ForkRequestTalk questions={questions} request={request} />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
