@@ -28,11 +28,13 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
 import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
 import { draftCardRoom } from "./forkAnswerCardLayout";
+import { ForkTextFade } from "./ForkTextFade";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 
 const LINE = 24;
@@ -133,6 +135,7 @@ export function ForkDraftBody(props: {
   const { item, disabled, lead, page, maxHeight } = props;
   const gt = useGT();
   const m = useMessages();
+  const { colors } = useControlTheme();
   const draft = useOpenDraft(props);
   const { isWriting, rests, watch: watchField } = useWriting(props.onWriting);
   const { fontScale } = useWindowDimensions();
@@ -145,6 +148,8 @@ export function ForkDraftBody(props: {
     notices: 0,
     note: 0,
     newest: 0,
+    /** All of the message, also what is out of sight. */
+    content: 0,
   });
   const keep = (part: keyof typeof sizes, height: number) =>
     setSizes((now) => (Math.abs(now[part] - height) < 0.5 ? now : { ...now, [part]: height }));
@@ -173,6 +178,11 @@ export function ForkDraftBody(props: {
           note: hasNote ? sizes.note : 0,
         });
   const showsNote = room === null || room.showsNote;
+  /** One reading of the message: what it says, in a field that starts at the top. */
+  const reading = `${rests} ${fontScale}\n${draft.text}`;
+  const [readToEnd, setReadToEnd] = useState<string | null>(null);
+  const hasMore =
+    room !== null && !isWriting && sizes.content > room.fieldMax + 2 && readToEnd !== reading;
   const watch = (name: string) => {
     const own = watchField(name);
     return {
@@ -375,8 +385,41 @@ export function ForkDraftBody(props: {
           onLayout={measure("text")}
           onTouchStart={keepsDrag}
           onContentSizeChange={page?.reveal}
+          onScroll={({ nativeEvent }) => {
+            if (room === null) return;
+            const left = sizes.content - room.fieldMax - nativeEvent.contentOffset.y;
+            setReadToEnd(left < 4 ? reading : null);
+          }}
           {...watch("text")}
         />
+        {page ? null : (
+          // All of the message, out of sight. iOS only says how tall a field's text is while it lays the
+          // field out, which is before it knows.
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="absolute inset-x-0 top-0 opacity-0"
+          >
+            <AppTextInput
+              key={fontScale}
+              value={draft.text}
+              multiline
+              editable={false}
+              className={cn(DRAFT_FIELD, TEXT)}
+              onLayout={measure("content")}
+            />
+          </View>
+        )}
+        {hasMore ? (
+          // Nobody should send what they have not read to the end.
+          <ForkTextFade
+            testID="fork-draft-more"
+            color={colors["--color-card"]}
+            height={Math.round(line + 4)}
+            bottom={sizes.buttons}
+          />
+        ) : null}
         <View onLayout={measure("buttons")}>
           {item.attachments.length > 0 ? (
             <View className="px-3 pt-1">
