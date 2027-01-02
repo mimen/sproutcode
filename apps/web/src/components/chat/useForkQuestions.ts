@@ -674,10 +674,10 @@ export function useForkQuestions(
       spendInboxClicks(view, true);
     }),
     /** Accepts the invite as it stands on screen, and never with words still in the composer. */
-    accept: useStableCallback((request: PendingUserInput) => {
+    accept: useStableCallback((request: PendingUserInput, label: string) => {
       if (isInboxSettling(view) || holdsWords(request)) return;
       guard.onSend();
-      answers.accept(request);
+      answers.accept(request, label);
       spendInboxClicks(view, true);
     }),
     /** Says that a task is done, and never with words still in the composer. */

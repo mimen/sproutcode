@@ -30,6 +30,7 @@ vi.mock("../../state/atom-registry", async () => {
 vi.mock("../../state/fork-inbox-list", () => ({
   inboxAtoms: { inboxAtom: Atom.make({ updates: [] }) },
   inboxNoticeAtom: Atom.make(null),
+  inboxRatedAtom: Atom.make(null),
   inboxReadingAtom: Atom.make(null),
   inboxSession: {
     stateAtom: Atom.make({

@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkDraftDays } from "./forkDraftDays.ts";
 import { ForkBotItemId } from "./forkBots.ts";
+import { ForkGivenFeedback } from "./forkFeedback.ts";
 import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
 import { ForkBotItemDue, ForkInboxFactFields } from "./forkInboxFacts.ts";
@@ -30,6 +31,8 @@ const RowFields = {
   category: TrimmedNonEmptyString,
   /** The app a draft goes out through. */
   via: Schema.optional(TrimmedNonEmptyString),
+  /** What the user thought of it. It answers nothing. */
+  feedback: Schema.optional(ForkGivenFeedback),
   /**
    * Where a message goes out that is not a draft to edit yet, as `via` names it, or `mass` for one to
    * many people at once. Absent when its words don't tell.
@@ -95,6 +98,8 @@ export const ForkInboxListResult = Schema.Struct({
   verdicts: Schema.optional(Schema.Array(ForkUpdateVerdict)),
   /** Unread only. Absent from a server without them. */
   briefings: Schema.optional(Schema.Array(ForkInboxBriefingRow)),
+  /** Its server keeps feedback on requests too, and not only on updates. */
+  rates: Schema.optional(Schema.Literal(true)),
   /** Open entries past the size limit, which the list has to admit to. */
   more: NonNegativeInt,
 });
@@ -111,6 +116,7 @@ export type ForkInboxHistoryRow = typeof ForkInboxHistoryRow.Type;
 
 export const ForkInboxHistoryResult = Schema.Struct({
   rows: Schema.Array(ForkInboxHistoryRow),
+  rates: Schema.optional(Schema.Literal(true)),
   /** The latest issue of each series the user is done with, the way back to its past issues. */
   briefings: Schema.optional(Schema.Array(ForkInboxBriefingRow)),
 });

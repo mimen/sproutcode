@@ -136,8 +136,8 @@ export const ForkInboxFactFields = {
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
   /** The options that go out only with words or a file beside them, by label. */
   words: Schema.optional(Schema.Array(Schema.String)),
-  /** The option that accepts an invite, by label. It has a button of its own on the invite's day. */
-  accepts: Schema.optional(Schema.String),
+  /** The options that accept an invite, by label. They are buttons on the invite's day as well. */
+  accepts: Schema.optional(Schema.Array(Schema.String)),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 

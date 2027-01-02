@@ -25,7 +25,7 @@ import { InboxReaderColumn } from "../inbox/InboxReader";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { PaymentCard } from "./PaymentCard";
-import { TaskAnswerCard, TaskSnooze } from "./TaskAnswerCard";
+import { TaskAnswerCard, TaskSnooze, TaskThumb } from "./TaskAnswerCard";
 import { type Bots, TASK_CARD, useTaskDay } from "./TaskParts";
 import { TaskTimeCard } from "./TaskTime";
 
@@ -282,6 +282,7 @@ export function TaskView(props: {
         facts={<TaskFacts task={task} bot={bot} />}
         actions={
           <>
+            <TaskThumb task={task} />
             <TaskSnooze task={task} onSnoozed={props.onEnded} />
             {props.steps}
           </>

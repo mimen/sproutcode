@@ -19,6 +19,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
+import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
@@ -69,6 +70,7 @@ export function ForkAnswerCard(props: {
 }) {
   const { questions } = props;
   const gt = useGT();
+  const nowMs = useNowMinuteMs();
   const { request, current, isShelved } = questions;
   const { style, resting, now } = useAnswerCardHeight({
     ...props,
@@ -121,12 +123,7 @@ export function ForkAnswerCard(props: {
           onWriting={props.onWriting}
         >
           {(around) => (
-            <Body
-              {...props}
-              request={around.request}
-              around={around}
-              maxHeight={around.maxHeight}
-            />
+            <Body {...props} request={request!} around={around} maxHeight={around.maxHeight} />
           )}
         </ForkDaysBody>
       ) : draft ? (
@@ -145,7 +142,7 @@ export function ForkAnswerCard(props: {
           onDiscard={props.answer.discardDraft}
           onWriting={props.onWriting}
           onShowReply={props.onShowReply}
-          days={props.answer.days && { of: props.answer.days, nowMs: questions.nowMs }}
+          days={props.answer.days && { of: props.answer.days, nowMs }}
           about={
             <View className="gap-2 px-4">
               <ForkRequestTalk questions={questions} request={request!} />
@@ -249,7 +246,7 @@ function Controls({ questions, answer }: { questions: ForkQuestions; answer: Ans
   return (
     <>
       {current && request && current.onComposer && !isShelved && questions.canOperate ? (
-        <More questions={questions} entry={current.entry} answer={answer} request={request} />
+        <More entry={current.entry} answer={answer} request={request} />
       ) : null}
       {items.length > 1 ? (
         <>
@@ -297,18 +294,17 @@ function Controls({ questions, answer }: { questions: ForkQuestions; answer: Ans
 
 /** What can be done with it besides answering it. */
 function More(props: {
-  readonly questions: ForkQuestions;
   readonly entry: NonNullable<ForkQuestions["current"]>["entry"];
   readonly answer: Answer;
   readonly request: ThreadPendingUserInput;
 }) {
   const gt = useGT();
-  const { questions, answer } = props;
+  const { answer } = props;
   const [isCustom, setCustom] = useState(false);
   const menu = useInboxEntryMenu({
     entry: props.entry,
     bots: useInboxBots(),
-    nowMs: questions.nowMs,
+    nowMs: useNowMinuteMs(),
     onShowInChat: () => {},
     onCustomSnooze: () => setCustom(true),
     onClosed: () => {},
@@ -465,7 +461,6 @@ function Body(props: {
         onHeight={props.around?.onHeight}
         lead={props.around?.lead}
         isAboutLast={props.around !== undefined}
-        isBrief={props.around?.isBrief}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
@@ -514,8 +509,7 @@ function Body(props: {
           ) : null
         }
         heading={
-          props.around?.heading ??
-          (ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined)
+          ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined
         }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}

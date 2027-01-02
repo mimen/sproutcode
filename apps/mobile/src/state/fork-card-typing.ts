@@ -16,6 +16,8 @@ import { HEADER } from "./forkFieldInView";
 export const PageScroller = createContext<{
   readonly scroll: (by: number, animated?: boolean) => void;
   readonly covered: number;
+  /** Where something on the page is on the screen, by its place among what the page is made of. */
+  readonly topOf: (y: number) => number;
 } | null>(null);
 
 /** The card in a thread's conversation whose text the person is editing. */

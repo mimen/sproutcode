@@ -25,6 +25,7 @@ import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import { mediaVideoThumbnailKey } from "../../lib/videoPreviewSource";
 import { useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
+import { inboxStageHeight } from "./inboxStageHeight";
 import { useInboxStage } from "./useInboxStage";
 
 const SMALL = { width: 48, height: 60 };
@@ -280,7 +281,7 @@ export function InboxMediaViewer(props: {
   const [seconds] = useState(() => new Map<string, number>());
   const [width, setWidth] = useState(0);
   const [opened, setOpened] = useState<FilePreviewSource | null>(null);
-  const { stage, isMeasuring, onViewer, onStage } = useInboxStage(props.staysClear === true);
+  const { left, isHidden, onViewer, onStage } = useInboxStage(props.staysClear === true);
   if (!piece) return null;
   const turn = (to: number) => {
     props.onTurn(to);
@@ -303,7 +304,7 @@ export function InboxMediaViewer(props: {
   return (
     <View
       className={cn("overflow-hidden rounded-[20px] border border-border bg-card", props.className)}
-      style={{ opacity: isMeasuring ? 0 : 1 }}
+      style={{ opacity: isHidden ? 0 : 1 }}
       onLayout={(event) => {
         setWidth(event.nativeEvent.layout.width - 2);
         onViewer(event);
@@ -315,7 +316,10 @@ export function InboxMediaViewer(props: {
             <StagePage key={piece.attachmentId} {...piece} threadRef={threadRef} width={width} />
           ) : null
         ) : (
-          <View className="items-center justify-center bg-subtle" style={{ height: stage }}>
+          <View
+            className="items-center justify-center bg-subtle"
+            style={{ height: inboxStageHeight(left) }}
+          >
             {piece.kind === "video" ? (
               <StageVideo key={piece.attachmentId} {...piece} seconds={seconds} />
             ) : (

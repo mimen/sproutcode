@@ -1752,6 +1752,9 @@ function ThreadDetailBody(
     }
   };
 
+  // fork: inbox. The list renders with this, and the handler is new each time the composer renders.
+  const editPendingMessage = useStableCallback(handleEditPendingMessage);
+
   const collapseComposer = () => {
     composerEditorRef.current?.blur();
     props.forkQuestions?.blur(); // fork: inbox
@@ -1908,7 +1911,7 @@ function ThreadDetailBody(
     // A native subagent has no composer to edit a pending message in;
     // Cancel on the edit banner would discard it.
     onEditPendingMessage:
-      isProviderSubagent || pendingMessageEditBlocked ? null : handleEditPendingMessage,
+      isProviderSubagent || pendingMessageEditBlocked ? null : editPendingMessage, // fork: inbox
     contentPresentation: props.contentPresentation,
     syncing: props.syncing,
     threadTitle: props.selectedThread.title,

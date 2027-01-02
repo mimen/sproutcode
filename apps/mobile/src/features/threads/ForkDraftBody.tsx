@@ -19,6 +19,7 @@ import {
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
@@ -26,6 +27,7 @@ import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
 import { ForkDraftDaysLine } from "./ForkDraftDaysLine";
 import { draftDaysKeep } from "../inbox/InboxDraftDays";
 import { draftCardRoom } from "./forkAnswerCardLayout";
+import { ForkTextFade } from "./ForkTextFade";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 import { keepsDrag, useCardWriting } from "./useCardWriting";
 
@@ -73,6 +75,7 @@ export function ForkDraftBody(props: {
   const { item, disabled, lead, page, maxHeight } = props;
   const gt = useGT();
   const m = useMessages();
+  const { colors } = useControlTheme();
   const draft = useOpenDraft(props);
   const { isWriting, rests, watch: watchField } = useCardWriting(props.onWriting);
   const { fontScale } = useWindowDimensions();
@@ -128,8 +131,12 @@ export function ForkDraftBody(props: {
     maxHeight -
       (sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME + DAYS_LINE + daysKeep) >=
       Math.min(sizes.content, 2 * line + FIELD_PADDING);
-  const hasMore = room !== null && !isWriting && sizes.content > room.fieldMax + 2;
   const showsNote = room === null || room.showsNote;
+  /** One reading of the message: what it says, in a field that starts at the top. */
+  const reading = `${rests} ${fontScale}\n${draft.text}`;
+  const [readToEnd, setReadToEnd] = useState<string | null>(null);
+  const hasMore =
+    room !== null && !isWriting && sizes.content > room.fieldMax + 2 && readToEnd !== reading;
   const watch = (name: string) => {
     const own = watchField(name);
     return {
@@ -344,6 +351,11 @@ export function ForkDraftBody(props: {
           onLayout={measure("text")}
           onTouchStart={keepsDrag}
           onContentSizeChange={page?.reveal}
+          onScroll={({ nativeEvent }) => {
+            if (room === null) return;
+            const left = sizes.content - room.fieldMax - nativeEvent.contentOffset.y;
+            setReadToEnd(left < 4 ? reading : null);
+          }}
           {...watch("text")}
         />
         {page ? null : (
@@ -366,12 +378,12 @@ export function ForkDraftBody(props: {
           </View>
         )}
         {hasMore ? (
-          // More follows. Nobody should send what they have not read to the end.
-          <View
+          // Nobody should send what they have not read to the end.
+          <ForkTextFade
             testID="fork-draft-more"
-            pointerEvents="none"
-            className="absolute inset-x-0 bg-linear-to-t from-card to-card/0"
-            style={{ bottom: sizes.buttons, height: Math.round(line * 0.8) }}
+            color={colors["--color-card"]}
+            height={Math.round(line + 4)}
+            bottom={sizes.buttons}
           />
         ) : null}
         <View onLayout={measure("buttons")}>

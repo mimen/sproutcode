@@ -18,17 +18,14 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
-import {
-  FORK_PRESSED_HEADING,
-  type ForkInvite,
-  forkAcceptLabel,
-} from "@t3tools/contracts/forkInvite";
+import { FORK_PRESSED_HEADING, type ForkInvite } from "@t3tools/contracts/forkInvite";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
-import { inviteOrder, pressedOnInvite } from "./ForkInboxInvite.ts";
+import { wordsOnClash } from "./ForkInboxClash.ts";
+import { inviteOrder, pressedOnInvite, wordsOnInvite } from "./ForkInboxInvite.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type {
   ProjectionRecordField,
@@ -78,7 +75,7 @@ export const talkRevision = (item: TalkItem) =>
     ? (item.forkTalk?.drafts?.length ?? 0) + 1
     : (item.questions[0]?.forkRevision ?? 1);
 
-const talkTitle = (item: TalkItem) =>
+export const talkTitle = (item: TalkItem) =>
   item.type === "comma_draft"
     ? inboxDraftTitle({ ...item, subject: item.subject ?? null, title: item.forkTitle })
     : item.questions[0]
@@ -88,7 +85,7 @@ const talkTitle = (item: TalkItem) =>
 const lastFromUser = (talk: ForkInboxTalk | undefined) =>
   talk?.messages.findLast((message) => message.from === "user");
 
-const updated = (item: TalkItem, now: DateTime.Utc): Event => ({
+export const updatedTalkItem = (item: TalkItem, now: DateTime.Utc): Event => ({
   type: "turn-item.updated",
   threadId: item.threadId,
   ...(item.nodeId ? { nodeId: item.nodeId } : {}),
@@ -146,10 +143,6 @@ export const findTalkItem = Effect.fn("ForkInboxTalk.find")(function* (
 
 const talkKey = (item: TalkItem) => (item.type === "comma_draft" ? item.id : item.requestId);
 
-/** Other people hear of an answer to an invite, so the rules for a typed go-ahead do not hold here. */
-const WORDS_ON_INVITE =
-  "\n\n[T3 Code: these words answer no invite, whatever they say. Only its buttons do. Put what they should know on the item, so they can press.]";
-
 /** The label tells a bot which item and which version, and that the words were typed, not picked. */
 function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   const revision = talkRevision(item);
@@ -164,12 +157,16 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   ];
   const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
   if (send.undo) return words;
-  if (item.type !== "comma_draft")
+  if (item.type !== "comma_draft") {
+    const question = open ? item.questions[0] : undefined;
+    const isOld = seen < revision;
     return (
       words +
       changedTimes(item.questions[0], send.times) +
-      (item.questions[0]?.forkInvite ? WORDS_ON_INVITE : "")
+      (question?.forkInvite ? wordsOnInvite(question.forkInvite, isOld) : "") +
+      (question?.forkClash ? wordsOnClash(question.forkClash, question.options, isOld) : "")
     );
+  }
   // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.
   const edited = send.draftText ?? (item.kept === "edited" ? item.text : undefined);
   return edited === undefined
@@ -219,8 +216,6 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
       return yield* Effect.fail("Its bot already has your answer to this.");
     if (!send.text.trim().startsWith(send.pick))
       return yield* Effect.fail("A pressed answer starts with what was pressed.");
-    if (send.pick === forkAcceptLabel(invite) && send.text.trim() !== send.pick)
-      return yield* Effect.fail("Accept goes out alone. Send your words first.");
   }
   const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
   const shown =
@@ -230,7 +225,10 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   const next = yield* askedTalk(command, send, talk, talkRevision(item), now, shown);
   return {
     events: [
-      updated({ ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next }, now),
+      updatedTalkItem(
+        { ...item, ...answeredIn(threadId, send.forkAnsweredIn), forkTalk: next },
+        now,
+      ),
     ],
     text:
       invite && send.pick !== undefined
@@ -239,7 +237,7 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   };
 });
 
-/** A press reads as one. Words that say the same approve nothing, and never look like this. */
+/** A press reads as one, and typed words never look like it. */
 function pressedText(item: TalkItem, invite: ForkInvite, pick: string, text: string) {
   const words = text.trim().slice(pick.length).trim();
   const label = [
@@ -323,7 +321,7 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
   now: DateTime.Utc,
 ) {
   const { forkSettledAs: _settled, ...rest } = item;
-  if (item.type === "comma_draft") return [updated(rest as DraftItem, now)];
+  if (item.type === "comma_draft") return [updatedTalkItem(rest as DraftItem, now)];
   const { node, request } = yield* store.getRuntimeResponseContext(item.threadId, item.requestId);
   if (!node || !request) return yield* Effect.fail("This can no longer be taken back.");
   const { questionAnswer: _answer, forkResolvedBy: _by, forkSettledAs: _as, ...question } = item;
@@ -335,7 +333,7 @@ const reopenSettled = Effect.fn("ForkInboxTalk.reopen")(function* (
   };
   return [
     { ...base, type: "node.updated", payload: { ...node, status: "waiting", completedAt: null } },
-    updated({ ...question, status: "waiting", completedAt: null }, now),
+    updatedTalkItem({ ...question, status: "waiting", completedAt: null }, now),
     {
       ...base,
       type: "runtime-request.updated",
@@ -365,7 +363,9 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
   const next: DraftItem = settledAs
     ? { ...draft, forkSettledAs: settledAs }
     : { ...draft, ...(question ? { forkQuestion: question } : {}) };
-  return [updated(withHandledTalk(next, settledAs ? null : "changed"), yield* DateTime.now)];
+  return [
+    updatedTalkItem(withHandledTalk(next, settledAs ? null : "changed"), yield* DateTime.now),
+  ];
 });
 
 /** What the user wrote that its bot has not dealt with, for a bot that lost the message itself. */
@@ -484,7 +484,7 @@ export const seenInboxTalk = Effect.fn("ForkInboxTalk.seen")(function* (
   const item = yield* findTalkItem(threadId, { requestId }, store);
   if (!item?.forkTalk?.news) return [];
   const { news: _news, ...forkTalk } = item.forkTalk;
-  return [updated({ ...item, forkTalk }, yield* DateTime.now)];
+  return [updatedTalkItem({ ...item, forkTalk }, yield* DateTime.now)];
 });
 
 /** The run that has a message now: the one it started or steered, or the last that took it over. */
@@ -568,9 +568,9 @@ export const returnInboxTalk = Effect.fn("ForkInboxTalk.return")(function* (
   if (!item?.forkTalk) return [];
   const now = yield* DateTime.now;
   const answered = withAnswerInText(item);
-  if (answered) return [updated(answered, now)];
+  if (answered) return [updatedTalkItem(answered, now)];
   const forkTalk = yield* returnedTalk(threadId, item.forkTalk, store, now);
-  return forkTalk ? [updated({ ...item, forkTalk }, now)] : [];
+  return forkTalk ? [updatedTalkItem({ ...item, forkTalk }, now)] : [];
 });
 
 /** An exchange once the run that had it is over, or undefined while nothing changes. */

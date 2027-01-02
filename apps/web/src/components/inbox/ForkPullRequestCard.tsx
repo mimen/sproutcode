@@ -8,6 +8,7 @@ import {
 import {
   type ForkPullRequestBadge,
   type ForkPullRequestFact,
+  forkFollowersLine,
   forkPullRequestCard,
   forkPullRequestProgress,
   forkPullRequestSummary,
@@ -223,7 +224,10 @@ function Description({
 const shell =
   "@container min-w-0 overflow-hidden rounded-xl border border-(--gh-line) bg-(--gh-canvas) text-(--gh-fg)";
 
-type CardItem = Pick<ForkInboxQuestionItem, "requestId" | "questions" | "forkLanding"> & {
+type CardItem = Pick<
+  ForkInboxQuestionItem,
+  "requestId" | "questions" | "forkLanding" | "forkFollowers"
+> & {
   readonly status: ForkInboxQuestionItem["status"];
   readonly startedAt?: ForkInboxQuestionItem["startedAt"] | undefined;
   readonly updatedAt?: ForkInboxQuestionItem["updatedAt"] | undefined;
@@ -243,8 +247,18 @@ export function ForkPullRequestCard(props: {
   /** The button that ships it, where it is not among the answers. */
   action?: ReactNode;
 }) {
+  const followers = forkFollowersLine(props.item, useMessages());
   if (!props.item.questions[0]?.forkFacts?.pullRequest) return null;
-  return <NamedPullRequest {...props} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <NamedPullRequest {...props} />
+      {followers && (
+        <p dir="auto" className="px-1 text-xs text-muted-foreground wrap-anywhere">
+          {followers}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function NamedPullRequest({
