@@ -142,7 +142,7 @@ function EmailHeader({
             <T context="email sender account">From</T>
           </span>
           <span className="flex min-w-0 flex-1 items-center gap-2 text-sm leading-7 text-muted-foreground">
-            <bdi className="min-w-0 truncate">{item.fromAccount}</bdi>
+            <bdi className="min-w-0 wrap-anywhere">{item.fromAccount}</bdi>
           </span>
         </div>
       ) : null}
@@ -267,7 +267,7 @@ function DraftFields({
             className={cn(FIELD, "min-w-0 leading-5.5 whitespace-pre-wrap wrap-anywhere")}
           />
           {item.attachments.length > 0 && (
-            <div className="mt-2">
+            <div className="mt-1">
               <DraftFiles names={item.attachments} />
             </div>
           )}
@@ -369,7 +369,13 @@ function DraftActions({
   const { disabled } = draft;
   const recipient = draft.editableEmail ? draft.sendTarget : draftRecipient(item).short;
   return (
-    <div className="flex items-center gap-1 px-4 pt-1 pb-2">
+    <div
+      className={cn(
+        "flex items-center gap-1 px-4 pt-1 pb-2",
+        (unconfirmed || lead === "off") &&
+          "@max-sm/draft:flex-wrap @max-sm/draft:[&>[role=status]]:order-first @max-sm/draft:[&>[role=status]]:w-full @max-sm/draft:[&>[role=status]]:text-end",
+      )}
+    >
       {draft.edited && !draft.isBehind ? (
         <Button
           size="sm"

@@ -102,7 +102,7 @@ function OpenDraft(props: { item: CommaDraftItem; questions: ForkQuestions | nul
               ? gt`Not confirmed`
               : returned
                 ? gt`Not sent`
-                : gt`Draft`;
+                : gt`Not sent yet`;
   const canOpen = request !== undefined && !done && !isWithAgent && !wakes;
   return (
     <ForkOpenLine

@@ -26,7 +26,7 @@ export function DraftFiles({ names }: { readonly names: readonly string[] }) {
       {Array.from(new Set(names)).map((name) => (
         <span
           key={name}
-          className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-lg px-2 py-0.5 text-sm text-foreground/80 ring-1 ring-foreground/8 dark:ring-white/12"
+          className="inline-flex min-h-6 max-w-full min-w-0 items-center gap-1.5 text-sm text-foreground/80"
         >
           <PierreEntryIcon
             pathValue={name}
@@ -271,18 +271,22 @@ export function ForkDraftConversation({
                 </span>
               </>
             )}
-            <time
-              dateTime={new Date(latest.sentAt).toISOString()}
-              className={cn("shrink-0 text-xs tabular-nums", !open && "@max-md/draft:hidden")}
-            >
-              {formatDayAwareTimestamp(
-                new Date(latest.sentAt).toISOString(),
-                timestampFormat,
-                now,
-                undefined,
-                m,
-              )}
-            </time>
+            {open && item.platform !== "imessage" ? (
+              <T>Conversation</T>
+            ) : (
+              <time
+                dateTime={new Date(latest.sentAt).toISOString()}
+                className={cn("shrink-0 text-xs tabular-nums", !open && "@max-md/draft:hidden")}
+              >
+                {formatDayAwareTimestamp(
+                  new Date(latest.sentAt).toISOString(),
+                  timestampFormat,
+                  now,
+                  undefined,
+                  m,
+                )}
+              </time>
+            )}
           </>
         )}
         <Chevron aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />

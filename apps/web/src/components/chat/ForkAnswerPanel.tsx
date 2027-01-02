@@ -125,6 +125,7 @@ function Header({ questions }: { questions: Questions }) {
       ? questions.answers.ownerOf(request.requestId)
       : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
+  const twoRows = isDraft && !isShelved && items.length > 1;
   const heading = destination ? (
     <CommaDraftRecipient item={destination} wrap={!isShelved} showAddress={!!ambiguous} />
   ) : (
@@ -138,9 +139,15 @@ function Header({ questions }: { questions: Questions }) {
   return (
     <div
       data-fork-answer-line
-      className="flex min-h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm"
+      className={cn(
+        "flex min-h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
+        twoRows && "@max-sm:flex-wrap @max-sm:gap-y-0 @max-sm:pt-1.5",
+      )}
     >
       <h3
+        aria-label={
+          destination ? destination.recipientName || destination.recipientAddress : undefined
+        }
         className={cn(
           "flex min-w-0 shrink items-center gap-1.5 font-medium",
           isDraft ? "text-foreground" : color,
@@ -165,7 +172,12 @@ function Header({ questions }: { questions: Questions }) {
           {question?.question ?? current?.entry.title}
         </span>
       )}
-      <span className="ms-auto flex shrink-0 items-center gap-0.5">
+      <span
+        className={cn(
+          "ms-auto flex shrink-0 items-center gap-0.5",
+          twoRows && "@max-sm:w-full @max-sm:justify-between",
+        )}
+      >
         {answered && (
           <Button
             type="button"
@@ -205,7 +217,10 @@ function Header({ questions }: { questions: Questions }) {
             >
               <ChevronRightIcon />
             </Button>
-            <span aria-hidden className="mx-1.5 h-3.5 w-px bg-border" />
+            <span
+              aria-hidden
+              className={cn("mx-1.5 h-3.5 w-px bg-border", twoRows && "@max-sm:hidden")}
+            />
           </>
         )}
         <Button
