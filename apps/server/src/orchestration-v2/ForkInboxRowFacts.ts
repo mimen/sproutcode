@@ -1,3 +1,4 @@
+import { forkWallDay, forkWallMinutes } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import {
   FORK_ROW_PREVIEW_BYTES,
@@ -32,29 +33,39 @@ function mediaFacts(media: readonly ForkMediaPiece[]): ForkInboxRowFacts["media"
   };
 }
 
-/** The calendar's times still open to offer, as the list's own query reads them. */
-export interface OfferedTimes {
+/** The times a question is about, as the list's own query reads them: an invite's, or the open offers. */
+interface AskedTimes {
   readonly timeZone: string;
-  readonly minutes: number;
+  readonly minutes?: number | undefined;
   readonly starts: readonly string[];
+  readonly end?: string | undefined;
 }
 
-function eventFacts({ timeZone, minutes, starts }: OfferedTimes): ForkInboxRowFacts["event"] {
+/** How long it is, within one day. An all-day event has no minutes. */
+const minutesTo = (start: string, end: string) =>
+  start.length > 10 && forkWallDay(start) === forkWallDay(end)
+    ? forkWallMinutes(end) - forkWallMinutes(start)
+    : 0;
+
+function eventFacts(times: AskedTimes): ForkInboxRowFacts["event"] {
+  const { timeZone, starts, end } = times;
   const [start] = starts;
   if (start === undefined) return undefined;
-  return starts.length === 1 ? { start, minutes, timeZone } : { offers: starts.length };
+  if (starts.length > 1) return { offers: starts.length };
+  const minutes = times.minutes ?? (end === undefined ? 0 : minutesTo(start, end));
+  return { start, timeZone, ...(minutes > 0 ? { minutes } : {}) };
 }
 
 export function inboxRowFacts(input: {
   readonly category: string;
   readonly facts: ForkInboxFacts | undefined;
-  readonly offered?: OfferedTimes | undefined;
+  readonly times?: AskedTimes | undefined;
   readonly signIn?: string | undefined;
 }): ForkInboxRowFacts {
-  const { category, facts = {}, offered, signIn } = input;
+  const { category, facts = {}, times, signIn } = input;
   const { payment, amount, pullRequest } = facts;
   const media = facts.media && mediaFacts(facts.media);
-  const event = offered && eventFacts(offered);
+  const event = times && eventFacts(times);
   return {
     ...(payment
       ? {

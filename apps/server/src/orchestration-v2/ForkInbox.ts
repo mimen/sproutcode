@@ -67,10 +67,15 @@ const inheritsTaskTitle = (prior: string, next: string) =>
   prior === next ||
   (stripRecommendedSuffix(prior) !== prior && stripRecommendedSuffix(prior) === next);
 
+/** As asked, or as a revision has it, whose payment is checked here alone. */
+type QuestionInput = Omit<typeof ForkInboxQuestion.Type, "payment"> & {
+  readonly payment?: Parameters<typeof readForkInboxPayment>[0] | undefined;
+};
+
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
 // even on clients that predate the Inbox.
 const question = Effect.fn("ForkInbox.question")(function* (
-  input: typeof ForkInboxQuestion.Type,
+  input: QuestionInput,
   revision: number,
   gate: ReturnType<typeof taskGate>,
   previous?: {

@@ -104,12 +104,13 @@ const decodeStrings = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
 );
 
-const decodeOfferedTimes = Schema.decodeUnknownOption(
+const decodeAskedTimes = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       timeZone: Schema.String,
-      minutes: Schema.Number,
+      minutes: Schema.optional(Schema.Number),
       starts: Schema.Array(Schema.String),
+      end: Schema.optional(Schema.String),
     }),
   ),
 );
@@ -223,10 +224,17 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
       'waitingSince', json_extract(i.payload_json, '$.forkTalk.waitingSince'),
       'news', json_extract(i.payload_json, '$.forkTalk.news')) END`;
-  // A calendar is large and its titles are private. Only the open offers leave it.
-  const offeredColumn = sql`CASE WHEN json_type(i.payload_json, '$.questions[0].forkCalendar') = 'object'
-    THEN json_object('timeZone', json_extract(i.payload_json, '$.questions[0].forkCalendar.timeZone'),
-      'minutes', json_extract(i.payload_json, '$.questions[0].forkCalendar.minutes'),
+  // A calendar is large and its titles are private. Only the times asked about leave it.
+  const calendarAt = (path: string) =>
+    sql`json_extract(i.payload_json, ${`$.questions[0].${path}`})`;
+  const timesColumn = sql`CASE
+    WHEN json_type(i.payload_json, '$.questions[0].forkInvite') = 'object'
+    THEN json_object('timeZone', ${calendarAt("forkInvite.timeZone")},
+      'starts', json_array(${calendarAt("forkInvite.event.start")}),
+      'end', ${calendarAt("forkInvite.event.end")})
+    WHEN json_type(i.payload_json, '$.questions[0].forkCalendar') = 'object'
+    THEN json_object('timeZone', ${calendarAt("forkCalendar.timeZone")},
+      'minutes', ${calendarAt("forkCalendar.minutes")},
       'starts', json((SELECT json_group_array(json_extract(offer.value, '$.start'))
         FROM json_each(i.payload_json, '$.questions[0].forkCalendar.offers') offer
         WHERE json_extract(offer.value, '$.gone') IS NOT 1))) END`;
@@ -350,13 +358,13 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         QuestionRow & {
           readonly reportItemId: string | null;
           readonly talk: string | null;
-          readonly offered: string | null;
+          readonly times: string | null;
         }
       >`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           ${sourceId} AS "botId", r.created_at AS at,
           ${questionLine} AS question, ${talkColumn} AS talk,
-          ${offeredColumn} AS offered,
+          ${timesColumn} AS times,
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
@@ -434,7 +442,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...inboxRowFacts({
           category: described.category,
           facts: question.forkFacts,
-          offered: Option.getOrUndefined(decodeOfferedTimes(row.offered ?? "null")),
+          times: Option.getOrUndefined(decodeAskedTimes(row.times ?? "null")),
           signIn: question.forkSignInInstanceId,
         }),
         createdAt: row.at,

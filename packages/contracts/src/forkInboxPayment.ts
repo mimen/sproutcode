@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
+  ForkPayeeDetails,
   ForkTaskPayment,
   hasFullAccount,
   hasFullCard,
@@ -13,16 +14,32 @@ import {
  * payment itself, so the amount the user agrees to is always the one that is saved.
  */
 
-/** Flat text, since every agent carries this on every turn. `readForkInboxPayment` checks it. */
-const PaymentInput = Schema.optional(Schema.Record(Schema.String, Schema.String));
-/** Said once, on asking. A revision takes the same shape. */
-export const ForkInboxPaymentInputField = PaymentInput.annotate({
+/**
+ * Said once, on asking. Every agent carries this on every turn, so it holds only what a model gets
+ * wrong without it: left as free text, `payeeDetails` came back as a sentence about the payee.
+ * `readForkInboxPayment` checks the rest.
+ */
+export const ForkInboxPaymentInputField = Schema.optional(
+  Schema.Struct({
+    payee: Schema.String,
+    amount: Schema.String,
+    currency: Schema.String,
+    for: Schema.String,
+    method: Schema.String,
+    to: Schema.optional(Schema.String),
+    payeeDetails: ForkPayeeDetails,
+    payeeNote: Schema.optional(Schema.String),
+  }),
+).annotate({
   description:
-    "For category payment: payee, amount (462.50), currency (USD), for, method, to?, payeeDetails (exactly known, new or changed), payeeNote unless known. T3 adds the answer that pays. options: the others.",
+    "For category payment. amount 462.50, currency USD, payeeNote unless known. T3 adds the answer that pays. options: the others.",
 });
-export const ForkInboxPaymentRevisionField = PaymentInput;
+/** A revision takes the same fields. */
+export const ForkInboxPaymentRevisionField = Schema.optional(
+  Schema.Record(Schema.String, Schema.String),
+);
 export const ForkInboxAmountField = Schema.optional(Schema.String).annotate({
-  description: "Always for category money with one figure: 850.00 USD, +200 USD or 6 hours.",
+  description: "For category money, its one figure: 850.00 USD, +200 USD or 6 hours.",
 });
 
 const decodePayment = Schema.decodeUnknownOption(ForkTaskPayment);
@@ -30,13 +47,13 @@ const FIELDS = new Set(Object.keys(ForkTaskPayment.fields));
 
 /** The payment a bot passed, or in words what is wrong with it. */
 export function readForkInboxPayment(
-  given: Readonly<Record<string, string>>,
+  given: Readonly<Record<string, string | undefined>>,
 ): ForkTaskPayment | string {
   const unknown = Object.keys(given).filter((name) => !FIELDS.has(name));
   if (unknown.length) return `payment has no ${unknown.join(" or ")}.`;
   const stated = Object.fromEntries(
     Object.entries(given)
-      .map(([name, value]) => [name, value.trim()])
+      .map(([name, value]) => [name, value?.trim()])
       .filter(([, value]) => value),
   );
   const payment = Option.getOrUndefined(

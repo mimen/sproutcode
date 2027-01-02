@@ -176,6 +176,19 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
           ],
         },
       });
+      yield* request("mine", "fork:inbox:mine:invite", {
+        forkFacts: { title: "Answer the invite", category: "date" },
+        forkInvite: {
+          id: "walk",
+          by: "Gia Moss",
+          timeZone: "UTC",
+          readAt: AT as never,
+          event: { title: "Walkthrough", start: "2026-12-06T14:00", end: "2026-12-06T14:45" },
+          from: "2026-12-06",
+          to: "2026-12-06",
+          others: [{ title: "Dentist", start: "2026-12-06T10:00", end: "2026-12-06T11:00" }],
+        },
+      });
       // A picker holds up its thread, and stays there.
       yield* request("mine", "picker", { forkRevision: undefined });
       yield* request(
@@ -222,9 +235,15 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         own.map(({ title, botId }) => [title, botId]),
         [
           ["Merge the fix", "thread:mine"],
+          ["Answer the invite", "thread:mine"],
           ["Pay Juniper", "thread:mine"],
         ],
       );
+      assert.deepStrictEqual(own.find(({ title }) => title === "Answer the invite")?.event, {
+        start: "2026-12-06T14:00",
+        timeZone: "UTC",
+        minutes: 45,
+      });
       const { payment, media, event } = own.find(({ title }) => title === "Pay Juniper")!;
       assert.deepStrictEqual(
         { payment, media, event },

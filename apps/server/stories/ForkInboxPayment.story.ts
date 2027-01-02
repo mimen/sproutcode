@@ -43,7 +43,7 @@ const payment = {
   for: "250 sheets of cotton rag",
   method: "PayPal",
   to: "orders@juniper.example",
-  payeeDetails: "known",
+  payeeDetails: "known" as const,
 };
 const asked = {
   header: "Paper invoice",
