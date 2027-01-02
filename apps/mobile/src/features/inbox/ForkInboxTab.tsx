@@ -14,6 +14,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { InboxList } from "./InboxList";
 import { InboxListTools } from "./InboxListTools";
 import { useInboxNavigation } from "./useInboxNavigation";
@@ -21,9 +22,18 @@ import { useInboxNavigation } from "./useInboxNavigation";
 /** fork: inbox. The Inbox as a workspace tab, whose bar and search the workspace draws. */
 export function ForkInboxTab() {
   const workspace = useWorkspaceTabControls()!;
+  const isSearching = useWorkspaceTabsSelector(
+    (state) => state.tabs.inbox.searchMode !== "resting",
+  );
   const search = useWorkspaceTabsSelector((state) =>
     state.tabs.inbox.searchMode === "resting" ? "" : state.tabs.inbox.query,
   );
+  // Only the search types in the list. Any other keyboard belongs to the item that was just
+  // answered, and the line with Undo must not stand on it and drop as it leaves.
+  const keyboard = usePageKeyboardHeight();
+  const { bottomClearance } = workspace;
+  const [resting, setResting] = useState(bottomClearance);
+  if (keyboard === 0 && resting !== bottomClearance) setResting(bottomClearance);
   const topInset = useContentTopInset();
   const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const [initialScrollOffset] = useState(() => workspace.getScrollOffset("inbox"));
@@ -31,7 +41,7 @@ export function ForkInboxTab() {
     <InboxList
       search={search ?? ""}
       topInset={topInset}
-      bottomInset={workspace.bottomClearance}
+      bottomInset={isSearching ? bottomClearance : resting}
       initialScrollOffset={initialScrollOffset}
       onScrollOffset={(offset) => workspace.recordScrollOffset("inbox", offset)}
       onOpen={openEntry}

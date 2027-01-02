@@ -98,6 +98,8 @@ interface MessageJob extends Target {
   readonly text: string;
   /** The item these words are about, which they leave open. */
   readonly talk?: ForkInboxTalkSend | undefined;
+  /** When the user pressed Send, by this device's clock. */
+  readonly typedAt?: number | undefined;
   readonly attachments: readonly ChatAttachment[];
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -266,6 +268,21 @@ function forkInboxOutcomeOf(
   return { type: isUnavailable(failure) ? "unreached" : "refused", error };
 }
 
+/** The server has its own clock, so it is told how old the words are and not when they were typed. */
+const withAge = (talk: ForkInboxTalkSend, typedAt: number | undefined): ForkInboxTalkSend =>
+  typedAt === undefined
+    ? talk
+    : // oxlint-disable-next-line effecttsgo/global-date -- a device's own clock, outside Effect
+      { ...talk, typedMsAgo: Math.max(0, Date.now() - typedAt) };
+
+/** What words were typed in, where the app lets go of them on Send rather than when they leave. */
+export interface ForkInboxReplyBox {
+  /** They were taken back. */
+  readonly onUndo: () => void;
+  /** They are out, so nothing can bring them back. */
+  readonly onSent: () => void;
+}
+
 /** Runs one submission. Running the same one again repeats nothing the server already did. */
 async function runForkInboxJob(
   client: ForkInboxClient,
@@ -314,7 +331,7 @@ async function runForkInboxJob(
             },
             runtimeMode: job.runtimeMode,
             interactionMode: job.interactionMode,
-            ...(job.talk ? { forkInboxTalk: job.talk } : {}),
+            ...(job.talk ? { forkInboxTalk: withAge(job.talk, job.typedAt) } : {}),
             ...(client.holds ? { resendAfterSocketLoss: false } : {}),
             dispatchMode: "auto",
           },
@@ -497,6 +514,7 @@ export function createForkInboxActions(
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
       readonly onLeave?: (() => void) | undefined;
+      readonly onUndo?: (() => void) | undefined;
       /** The same words without what is still being prepared. */
       readonly words?: ForkInboxJob | null;
       readonly staysOpen?: boolean;
@@ -522,6 +540,7 @@ export function createForkInboxActions(
       message: options.message,
       undoTo: options.undoTo,
       onLeave: options.onLeave,
+      onUndo: options.onUndo,
       submitted: options.submitted,
       ...(preparing && options.words
         ? {
@@ -584,7 +603,7 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "words"
+      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "onUndo" | "words"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -847,7 +866,10 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedReply>,
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
+      box?: ForkInboxReplyBox,
     ) {
+      // oxlint-disable-next-line effecttsgo/global-date -- when the user pressed Send, outside Effect
+      const typedAt = Date.now();
       const messageId = MessageId.make(client.newId());
       const draft = item.type === "comma_draft" ? shownDraft(entry.environmentId, item) : undefined;
       const edited =
@@ -867,7 +889,7 @@ export function createForkInboxActions(
           prepared.attachments,
           messageId,
         );
-        return "error" in job ? job : { ...job, talk: { ...talk, text: prepared.text } };
+        return "error" in job ? job : { ...job, typedAt, talk: { ...talk, text: prepared.text } };
       };
       submitEntry(entry, "reply", map(ready, jobOf), {
         words: wordsOf(text, jobOf),
@@ -880,6 +902,7 @@ export function createForkInboxActions(
           ...(attachments?.length ? { attachments } : {}),
         },
         onLeave,
+        ...box,
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.
@@ -1425,6 +1448,7 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedReply>,
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
+      box?: ForkInboxReplyBox,
     ) {
       const item = forkInboxUpdateItem(update);
       const messageId = MessageId.make(client.newId());
@@ -1450,6 +1474,7 @@ export function createForkInboxActions(
           ...(attachments?.length ? { attachments } : {}),
         },
         onLeave,
+        ...box,
         undoTo: client.undoesReplies ? forkInboxUpdateId(update) : undefined,
       });
     },

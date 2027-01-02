@@ -45,7 +45,7 @@ import { questionReplies } from "./fork-question-replies";
 import { environmentSummariesAtom } from "./presentation";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells, threadEnvironment } from "./threads";
-import { clearComposerDraft } from "./use-composer-drafts";
+import { clearComposerDraft, flushComposerDrafts } from "./use-composer-drafts";
 
 export const inboxAtoms = createForkInboxListAtoms({
   queries: forkInbox,
@@ -96,6 +96,7 @@ const commands: Parameters<typeof createForkInboxPhone>[0]["commands"] = {
       for (const id of closes) clearComposerDraft(inboxMessageDraftKey(id));
   },
   creationSource: "mobile",
+  undoesReplies: true,
 };
 
 const phone = createForkInboxPhone({
@@ -108,6 +109,7 @@ const phone = createForkInboxPhone({
     return file.exists ? file.text() : null;
   },
   write: async (saved) => writeFileAtomically(await savedFile(), saved),
+  saveDrafts: flushComposerDrafts,
 });
 export const {
   session: inboxSession,

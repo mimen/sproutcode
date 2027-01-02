@@ -15,7 +15,7 @@ import { useProject, useThreadShell } from "../../state/entities";
 import { uploadedFiles } from "../../state/fork-answer-files";
 import { inboxActions } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
 import { useInboxExchange } from "./InboxTalk";
 import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 
@@ -70,11 +70,15 @@ export function useInboxQuestion(input: {
   };
   /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
   const talks = detail.talks === true && item.responseMode === "message" && single !== null;
-  // A choice made in its thread beside words that were there already goes out with them.
+  // A choice made beside words or files that were there already goes out with them.
   const picked = single
     ? normalizeSelectedOptionValues(single, answer.draft?.selectedOptionValues)
     : [];
-  const both = single !== null && typed !== "" && picked.length > 0 && sendsChoice(single);
+  const both =
+    single !== null &&
+    (typed !== "" || answer.files > 0) &&
+    picked.length > 0 &&
+    sendsChoice(single);
   /** Sends what is picked and typed. */
   const submit = () => {
     if (answers) send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);
@@ -95,9 +99,9 @@ export function useInboxQuestion(input: {
         gt`Wait for uploads to finish, or retry failed uploads.`,
       );
     const words = answer.draft?.customAnswer ?? "";
-    inboxActions.say(entry, item, words, { text: words, attachments });
-    // The bot has the words now, so the box is empty for the next ones.
-    clearComposerDraft(draftKey);
+    sendFromReplyBox(draftKey, (box) =>
+      inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+    );
     if (input.onSaid) input.onSaid();
     else onClosed();
   };

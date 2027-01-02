@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import {
   IsoDateTime,
   MessageId,
+  NonNegativeInt,
   PositiveInt,
   RunId,
   RuntimeRequestId,
@@ -96,6 +97,8 @@ export const ForkInboxTalkSend = Schema.Struct({
   revision: Schema.optional(PositiveInt),
   /** What the user typed. The message's own text also says what it is about, for older servers. */
   text: Schema.String,
+  /** How long ago they typed it, by their own device: words can wait for an undo or a connection. */
+  typedMsAgo: Schema.optional(NonNegativeInt),
   /** The draft as the user has edited it, where Comma does not have the edit yet. */
   draftText: Schema.optional(Schema.String),
   /** The draft on screen. Without it, no typed go-ahead can send the draft. */

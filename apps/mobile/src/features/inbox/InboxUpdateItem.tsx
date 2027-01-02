@@ -36,7 +36,8 @@ import {
 } from "../../state/fork-inbox-list";
 import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
+import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
@@ -276,8 +277,9 @@ function OpenUpdate(props: {
           talk={{
             onStop: run ? () => void inboxActions.stop(item, run) : undefined,
             say: (from, words, attachments) => {
-              inboxActions.ask(update, words, { text: words, attachments });
-              clearComposerDraft(from);
+              sendFromReplyBox(from, (box) =>
+                inboxActions.ask(update, words, { text: words, attachments }, undefined, box),
+              );
             },
           }}
         />

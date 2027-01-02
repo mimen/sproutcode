@@ -22,6 +22,7 @@ import {
   type ForkInboxNotice,
   type ForkInboxPreparedAnswer,
   type ForkInboxPreparedReply,
+  type ForkInboxReplyBox,
   replayForkInboxJob,
 } from "./forkInboxActions.ts";
 import {
@@ -54,6 +55,7 @@ import {
   type ForkInboxSessionState,
 } from "./forkInboxSession.ts";
 import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
@@ -65,6 +67,21 @@ import type { ThreadPendingUserInput } from "./threadRequests.ts";
 import { snoozeWakeLabel } from "./threadSettled.ts";
 
 /** Fork: what the Inbox of both phone apps does the same, whatever draws it. */
+
+/** How long a send waits for the reply box to be saved. It takes milliseconds. */
+const SAVE_DRAFTS_LIMIT_MS = 500;
+
+/** Resolves once `work` ended, well or not, or after `limitMs`. */
+const settledWithin = (work: Promise<unknown>, limitMs: number) =>
+  new Promise<void>((resolve) => {
+    // oxlint-disable-next-line effecttsgo/global-timers -- a limit on a device write, outside Effect
+    const timer = setTimeout(resolve, limitMs);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(done, done);
+  });
 
 /**
  * The Inbox of an app the system can close at any time. What the user answered is written to the
@@ -78,6 +95,8 @@ export function createForkInboxPhone(input: {
   readonly commands: Omit<ForkInboxClient, "refresh" | "readItem" | "notify" | "holds">;
   readonly read: () => Promise<string | null | undefined>;
   readonly write: (saved: string) => Promise<void>;
+  /** Writes what the reply boxes hold now, which an app otherwise does a moment after each change. */
+  readonly saveDrafts?: () => Promise<void>;
 }) {
   const { registry, list, machinesAtom } = input;
   /** The last thing the Inbox has to say that is not about an undo, until it was shown. */
@@ -98,7 +117,13 @@ export function createForkInboxPhone(input: {
     registry,
     holding: {
       keepsRefused: true,
-      save: (submissions) => input.write(JSON.stringify(submissions)),
+      save: async (submissions) => {
+        await input.write(JSON.stringify(submissions));
+        // Nothing is sent before this is done. An app closed right after sending would otherwise
+        // start with the sent words in the box again. Second, so no words are ever in neither file.
+        // Words still in the box are worth less than words that never go out.
+        if (input.saveDrafts) await settledWithin(input.saveDrafts(), SAVE_DRAFTS_LIMIT_MS);
+      },
       reachable: (job) => {
         const machines = registry.get(machinesAtom);
         return forkInboxJobMachines(job).every((id) =>
@@ -190,7 +215,8 @@ export function createForkInboxPhone(input: {
       request: ThreadPendingUserInput,
       item: ForkInboxQuestionItem,
       prepared: ForkInboxPreparedReply,
-    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared),
+      box?: ForkInboxReplyBox,
+    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared, undefined, box),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */
@@ -273,7 +299,9 @@ export function createForkInboxPhone(input: {
       if (!session.undoLatest()) return null;
       const { returned } = registry.get(session.stateAtom);
       if (returned !== null && inThread.delete(returned)) return null;
-      const { entries, briefings } = registry.get(list.inboxAtom);
+      const { entries, updates, briefings } = registry.get(list.inboxAtom);
+      const update = updates.find((one) => forkInboxUpdateId(one) === returned);
+      if (update) return forkInboxUpdateTalkId(update);
       if (briefings.some((briefing) => forkInboxBriefingId(briefing) === returned)) return returned;
       const entry = forkInboxEntryOfVersion(entries, returned);
       return entry ? forkInboxEntryId(entry) : null;

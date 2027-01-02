@@ -1,3 +1,4 @@
+import { shownChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
@@ -61,7 +62,8 @@ import {
 import { useArrangedInbox } from "../../state/fork-inbox-view";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft, setComposerDraftText } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
+import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { CommaDraftCard } from "../threads/CommaDraftCard";
 import { CustomSnoozeSheet } from "../threads/CustomSnoozeSheet";
 import { ForkAccessQuestion } from "../threads/ForkAccessQuestion";
@@ -92,7 +94,7 @@ import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
-import { InboxToast } from "./InboxToast";
+import { InboxLineHost, InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 import { useInboxJump } from "./useInboxJump";
@@ -119,7 +121,7 @@ interface Page {
   readonly bots: InboxBots;
   readonly nowMs: number;
   readonly onBack: () => void;
-  readonly toast: (bottom: number, above?: ReactNode) => ReactNode;
+  readonly toast: (bottom: number, above?: ReactNode, foot?: number) => ReactNode;
 }
 interface OpenPage extends Page {
   readonly entry: ForkInboxEntry;
@@ -136,14 +138,18 @@ export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
   const isUpdate = isForkUpdateKey(
     route.params.item.slice(route.params.item.lastIndexOf("\n") + 1),
   );
-  return isUpdate ? (
-    <InboxUpdateItem id={route.params.item} />
-  ) : route.params.report ? (
-    <InboxReportItem id={route.params.item} />
-  ) : route.params.past ? (
-    <PastItem id={route.params.item} />
-  ) : (
-    <QueueItem id={route.params.item} over={route.params.over === true} />
+  return (
+    <InboxLineHost>
+      {isUpdate ? (
+        <InboxUpdateItem id={route.params.item} />
+      ) : route.params.report ? (
+        <InboxReportItem id={route.params.item} />
+      ) : route.params.past ? (
+        <PastItem id={route.params.item} />
+      ) : (
+        <QueueItem id={route.params.item} over={route.params.over === true} />
+      )}
+    </InboxLineHost>
   );
 }
 
@@ -156,7 +162,7 @@ function usePage(nowMs: number): Page {
     nowMs,
     onBack: () =>
       go.navigation.canGoBack() ? go.navigation.goBack() : go.navigation.navigate("Home"),
-    toast: (bottom, above) => <InboxToast bottom={bottom} above={above} />,
+    toast: (bottom, above, foot) => <InboxToast bottom={bottom} above={above} foot={foot} />,
   };
 }
 
@@ -384,8 +390,9 @@ function useTalk(
     /** The bot has the words now, so the box is empty for the next ones. */
     say: (key: string, words: string, attachments: ForkInboxPreparedReply["attachments"]) => {
       if (!item) return;
-      inboxActions.say(entry, item, words, { text: words, attachments });
-      clearComposerDraft(key);
+      sendFromReplyBox(key, (box) =>
+        inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+      );
     },
     block: showsInboxTalk(exchange) ? (
       <InboxTalk
@@ -484,10 +491,11 @@ function Framed(
       version={props.version}
       onBack={props.onBack}
       renderReply={props.renderReply}
-      renderFloating={(bottom) =>
+      renderFloating={(bottom, foot) =>
         props.toast(
           bottom,
           jump?.below ? <InboxJumpButton label={gt`Show options`} onPress={jump.show} /> : null,
+          foot,
         )
       }
     >
@@ -532,7 +540,11 @@ function QuestionItem(
   const images = useInboxPictures(question);
   const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
+    isPendingUserInputOptionSelected(
+      single,
+      shownChoice(single, question.draft),
+      option.value ?? option.label.trim(),
+    ),
   );
   // The choices can start below a tall picture, out of sight.
   const jump = useInboxJump();
@@ -857,7 +869,7 @@ function SettledDraft(
           onHeight={onHeight}
         />
       )}
-      renderFloating={props.toast}
+      renderFloating={(bottom) => props.toast(bottom)}
     >
       {item.forkContext ? (
         <View className="px-1 pb-3.5">

@@ -1,3 +1,4 @@
+import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   takesReply,
@@ -13,7 +14,7 @@ import { useGT } from "gt-react-native";
 import { useLayoutEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { letGoOfPick } from "../../state/fork-answer-drafts";
+import { letGoOfPick, pickBesideWords } from "../../state/fork-answer-drafts";
 import { prepareAnswer } from "../../state/fork-answer-files";
 import { mirrorReply, replyDraftKey } from "../../state/fork-question-replies";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
@@ -87,6 +88,8 @@ export function useInboxAnswer(input: {
     typed: draft?.customAnswer?.trim() ?? "",
     files: draft?.attachmentCount ?? 0,
     select: (question: ThreadPendingUserInput["questions"][number], value: string) => {
+      // The words stay and go out with it, as on the card in a thread.
+      if (draftKey && sendsChoice(question)) return pickBesideWords(outcomeKey, question, value);
       if (letGoOfPick(outcomeKey, question, value)) return;
       state.onSelectUserInputOption(item.requestId, question, value);
       if (draftKey) setComposerDraftText(draftKey, "");
