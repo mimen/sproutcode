@@ -9,7 +9,7 @@ import {
 import { useIsFocused } from "@react-navigation/native";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect } from "react";
+import { createContext, type ReactNode, use, useEffect, useLayoutEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Toast } from "../../components/ui/Toast";
@@ -50,8 +50,68 @@ export function InboxListToast({ bottom }: { readonly bottom: number }) {
 }
 const clear = () => appAtomRegistry.set(inboxNoticeAtom, null);
 
+interface LinePlace {
+  readonly bottom: number;
+  readonly reading: ForkInboxBriefingEntry | undefined;
+}
+const InboxLineContext = createContext<{
+  readonly place: (place: LinePlace | null) => void;
+  /** How tall the line is, or 0 while there is none. */
+  readonly height: number;
+} | null>(null);
+
+/**
+ * Holds the line for a screen that turns from one item to the next. A page is drawn anew when its
+ * item has loaded, and a press that began on a line of its own would end on nothing. So the pages
+ * only say where the line goes, and it stays the same one.
+ */
+export function InboxLineHost({ children }: { readonly children: ReactNode }) {
+  const [at, setAt] = useState<LinePlace | null>(null);
+  const [height, setHeight] = useState(0);
+  return (
+    <InboxLineContext value={{ place: setAt, height }}>
+      {children}
+      {at ? <InboxLine bottom={at.bottom} reading={at.reading} onHeight={setHeight} /> : null}
+    </InboxLineContext>
+  );
+}
+
 /** The last answer with its Undo, or else what the Inbox last had to say. */
-export function InboxToast(props: {
+export function InboxToast(props: InboxLineProps) {
+  const host = use(InboxLineContext);
+  return host && props.bottom !== undefined ? (
+    <PlacedLine {...props} host={host} bottom={props.bottom} />
+  ) : (
+    <InboxLine {...props} />
+  );
+}
+
+function PlacedLine(
+  props: InboxLineProps & {
+    readonly host: NonNullable<React.ContextType<typeof InboxLineContext>>;
+    readonly bottom: number;
+  },
+) {
+  const { bottom, reading, foot = bottom } = props;
+  const { place, height } = props.host;
+  // The next page takes its place in the same commit, so the line never leaves in between.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the line is drawn above this page, which only learns from here where it goes
+  useLayoutEffect(() => {
+    place({ bottom, reading });
+    return () => place(null);
+  }, [place, bottom, reading]);
+  const lift = foot === bottom && height > 0 ? height + 8 : 0;
+  return props.above ? (
+    <View
+      pointerEvents="box-none"
+      style={{ position: "absolute", left: 26, right: 26, bottom: foot + lift }}
+    >
+      {props.above}
+    </View>
+  ) : null;
+}
+
+interface InboxLineProps {
   /** Left out where it takes its place among other things, as above a thread's composer. */
   readonly bottom?: number;
   /** In the list, where an update that comes back is in sight. On a page it opens again. */
@@ -64,7 +124,11 @@ export function InboxToast(props: {
   readonly above?: ReactNode;
   /** Where that is, if the line is somewhere else. */
   readonly foot?: number;
-}) {
+}
+
+function InboxLine(
+  props: InboxLineProps & { readonly onHeight?: ((height: number) => void) | undefined },
+) {
   const gt = useGT();
   const { openEntry, openReport, openThread } = useInboxNavigation();
   const pending = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
@@ -86,7 +150,13 @@ export function InboxToast(props: {
     ({ updates }) =>
       pending && updates.find((other) => pending.closes.includes(forkInboxUpdateId(other))),
   );
-  if (!pending && !shown && !props.above) return null;
+  const { onHeight } = props;
+  const isThere = pending !== undefined || shown !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- what sits over the line comes down once the line has left
+  useEffect(() => {
+    if (!isThere) onHeight?.(0);
+  }, [isThere, onHeight]);
+  if (!isThere && !props.above) return null;
   const done =
     pending &&
     {
@@ -110,6 +180,7 @@ export function InboxToast(props: {
   const line = (
     <View
       pointerEvents="box-none"
+      onLayout={onHeight && (({ nativeEvent }) => onHeight(nativeEvent.layout.height))}
       style={
         props.bottom === undefined
           ? { paddingHorizontal: 26, paddingBottom: 8, gap: 8 }

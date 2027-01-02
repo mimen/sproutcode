@@ -530,6 +530,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `scripts/scenarios/t3-mobile.ts` | branding: install the cached `SproutCodeDev.app` bundle in mobile scenarios |
 | `apps/mobile/src/components/ui/SecretTextInput.tsx` | access-card: a shown value hides when the app leaves the screen |
 | `apps/mobile/src/components/ui/SecretTextInput.android.tsx` | access-card: a shown value hides when the app leaves the screen |
+| `apps/mobile/vite.config.ts` | inbox: the test of the Undo line runs with a DOM |
 | `apps/mobile-nitro/src/ui/SecureTextField.tsx` | access-card: a shown value hides when the app leaves the screen, and a wider eye |
 
 <!-- prettier-ignore-end -->

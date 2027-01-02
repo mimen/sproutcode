@@ -94,7 +94,7 @@ import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
-import { InboxToast } from "./InboxToast";
+import { InboxLineHost, InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 import { useInboxJump } from "./useInboxJump";
@@ -138,14 +138,18 @@ export function InboxItemScreen({ route }: StaticScreenProps<InboxItemParams>) {
   const isUpdate = isForkUpdateKey(
     route.params.item.slice(route.params.item.lastIndexOf("\n") + 1),
   );
-  return isUpdate ? (
-    <InboxUpdateItem id={route.params.item} />
-  ) : route.params.report ? (
-    <InboxReportItem id={route.params.item} />
-  ) : route.params.past ? (
-    <PastItem id={route.params.item} />
-  ) : (
-    <QueueItem id={route.params.item} over={route.params.over === true} />
+  return (
+    <InboxLineHost>
+      {isUpdate ? (
+        <InboxUpdateItem id={route.params.item} />
+      ) : route.params.report ? (
+        <InboxReportItem id={route.params.item} />
+      ) : route.params.past ? (
+        <PastItem id={route.params.item} />
+      ) : (
+        <QueueItem id={route.params.item} over={route.params.over === true} />
+      )}
+    </InboxLineHost>
   );
 }
 
