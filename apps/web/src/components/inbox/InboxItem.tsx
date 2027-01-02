@@ -93,6 +93,7 @@ import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxMedia } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
 import {
@@ -648,6 +649,12 @@ function QuestionItem(
     >
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
+      <InboxMedia
+        key={single?.id}
+        media={facts?.media}
+        environmentId={entry.environmentId}
+        threadRef={threadRef}
+      />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
@@ -1303,6 +1310,11 @@ export function ClosedItem(props: {
       }
     >
       {question?.forkContext && <InboxProse text={question.forkContext} threadRef={threadRef} />}
+      <InboxMedia
+        media={question?.forkFacts?.media}
+        environmentId={entry.environmentId}
+        threadRef={threadRef}
+      />
       <ForkPullRequestCard threadRef={threadRef} item={item} />
       <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} actions={props.actions}>
         <div className="mt-2 border-t pt-2.5">

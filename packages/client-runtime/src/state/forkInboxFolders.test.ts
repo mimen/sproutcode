@@ -1,7 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
-import type { ForkInboxView } from "./forkInboxAtoms.ts";
+import { type ForkInboxView, viewForkInbox } from "./forkInboxAtoms.ts";
 import {
   FORK_INBOX_FOLDERS,
   forkInboxAt,
@@ -9,8 +9,11 @@ import {
   forkInboxFolders,
   forkInboxGroupKind,
   forkInboxPlace,
+  forkInboxPlaceCount,
 } from "./forkInboxFolders.ts";
-import type { ForkInboxEntry } from "./forkInboxList.ts";
+import type { ForkInboxEntry, ForkInboxUpdateEntry } from "./forkInboxList.ts";
+import { forkInboxPhoneRows } from "./forkInboxPhoneStream.ts";
+import { placeForkInbox } from "./forkInboxUpdates.ts";
 
 const NOW = Date.parse("2027-01-11T12:00:00");
 const row = (key: string, category: string, facts: Partial<ForkInboxEntry> = {}) =>
@@ -45,6 +48,7 @@ const inbox = {
   ],
   snoozed: [row("later", "money")],
   updates: [{ id: "u" }],
+  toRead: [{ id: "u" }],
   deprioritized: { ...nothing, open: [row("quiet-pr", "code")] },
   nowMs: NOW,
 } as unknown as ForkInboxView;
@@ -92,6 +96,39 @@ it("counts what each place holds, and lists an empty part only while it is open"
     "reviews 2: pull-requests 1 content 1",
   ]);
   expect(shown("slack")[1]).toBe("drafts 4: imessage 1 gmail 1 slack 0 mass 1");
+});
+
+it("counts under Updates what its page lists: reports too, and nothing that waits with a bot", () => {
+  const at = "2027-01-11T10:00:00.000Z";
+  const update = (id: string, facts: Partial<ForkInboxUpdateEntry> = {}) =>
+    ({ ...row(id, "update"), id, text: id, at, ...facts }) as ForkInboxUpdateEntry;
+  const view = viewForkInbox(
+    {
+      entries: [row("pick", "decision")],
+      updates: [
+        ...["a", "b", "c", "d", "e", "one too many to stand in front"].map((id) => update(id)),
+        update("quiet", { lowered: true }),
+        update("asked about", { talk: { waitingSince: at } } as Partial<ForkInboxUpdateEntry>),
+      ],
+      briefings: [{ ...row("weekly", "report"), id: "weekly", report: "Weekly", takeaway: "" }],
+      more: 0,
+      reach: { pending: false, unreached: [] },
+    } as unknown as Parameters<typeof viewForkInbox>[0],
+    new Set(),
+    NOW,
+  );
+  const here = forkInboxAt(view, "updates");
+  const listed = forkInboxPhoneRows(here, {
+    arranged: { groups: [], group: "priority", fold: false },
+    reports: here.briefings,
+    placed: placeForkInbox(here, NOW),
+    searching: false,
+    unfolded: new Set(),
+    // How its page opens.
+    open: new Set(["quiet", "more", "reports"]),
+  }).filter(({ type }) => type === "update" || type === "report");
+  expect(listed).toHaveLength(8);
+  expect(forkInboxPlaceCount(view, "updates")).toBe(listed.length);
 });
 
 it("gives a row the icon of the folder it is in, and of the app a message names", () => {

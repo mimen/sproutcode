@@ -1,4 +1,5 @@
 import type { ForkBotReport } from "@t3tools/contracts/forkBots";
+import { forkMediaFiles } from "@t3tools/contracts/forkMedia";
 import { ForkUpdateContent, forkUpdateContentIds } from "@t3tools/contracts/forkUpdates";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,12 +23,24 @@ const ContentJson = Schema.fromJsonString(ForkUpdateContent);
 const encodeContent = Schema.encodeEffect(ContentJson);
 export const decodeForkUpdateContent = Schema.decodeUnknownOption(ContentJson);
 
+/** The attachments of an update that are its own. A page belongs to the tool call that made it. */
+export const forkUpdateFiles = (content: ForkUpdateContent | undefined): readonly string[] =>
+  forkMediaFiles([...(content?.detail ? [content.detail] : []), ...(content?.media ?? [])]);
+
 /** The files that go when a thread does. A page belongs to the tool call that made it. */
 export const forkUpdateFileIds = (sql: SqlClient.SqlClient, threadId: string) =>
-  sql<{ readonly id: string }>`
-    SELECT json_extract(content_json, '$.detail.attachmentId') AS id FROM fork_update_contents
-    WHERE thread_id = ${threadId} AND json_extract(content_json, '$.detail.type') = 'file'
-  `.pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+  sql<{ readonly content: string }>`
+    SELECT content_json AS content FROM fork_update_contents
+    WHERE thread_id = ${threadId}
+  `.pipe(
+    Effect.map((rows) => [
+      ...new Set(
+        rows.flatMap(({ content }) =>
+          forkUpdateFiles(Option.getOrUndefined(decodeForkUpdateContent(content))),
+        ),
+      ),
+    ]),
+  );
 
 /** The saved contents of these entries. One that is missing is left out. */
 export const readForkUpdateContents = Effect.fn("ForkUpdateContents.read")(function* (

@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ForkMedia } from "./forkMedia.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -130,6 +131,8 @@ export const ForkInboxFactFields = {
   /** Server time when this question first started following this conversation. */
   replySince: Schema.optional(NonNegativeInt),
   ...taskFacts,
+  /** What the user looks at before they answer, in order. */
+  media: Schema.optional(ForkMedia),
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
   /** The options that go out only with words or a file beside them, by label. */
   words: Schema.optional(Schema.Array(Schema.String)),
@@ -162,7 +165,8 @@ export function forkReplyLink(
 
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
-  const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest, words } = input;
+  const { title, afterDue, waiting, quick, category, facts, outcome, media, pullRequest, words } =
+    input;
   return Object.fromEntries(
     Object.entries({
       replyConversationId: input.replyConversationId,
@@ -174,6 +178,7 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       category,
       facts,
       outcome,
+      media,
       pullRequest,
       words,
     }).filter(([, value]) => value !== undefined && value !== false),

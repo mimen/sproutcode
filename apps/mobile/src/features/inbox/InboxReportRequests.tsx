@@ -24,6 +24,7 @@ import {
 import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkReplyTarget } from "../threads/ForkReplyComposer";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxMedia } from "./InboxMedia";
 import { InboxDue, InboxFactLine } from "./InboxFacts";
 import { InboxShipAction } from "./InboxItemAction";
 import { InboxClosedAnswer, InboxItemError } from "./InboxItemParts";
@@ -158,6 +159,7 @@ function OpenCard(props: {
       }
     >
       <InboxItemError entry={entry} />
+      <InboxMedia key={single.id} media={single.forkFacts?.media} threadRef={entry} />
       <ForkPullRequestCard
         threadRef={entry}
         item={item}

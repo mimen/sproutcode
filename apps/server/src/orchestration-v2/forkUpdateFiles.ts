@@ -3,18 +3,29 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ForkUpdateDetail, ForkUpdateDetailInput } from "@t3tools/contracts/forkUpdates";
+import type { ForkMediaPiece } from "@t3tools/contracts/forkMedia";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { openMediaFile, realPathWithoutNativeResolver } from "../assets/MediaFile.ts";
+import { FreeDiskBytes } from "../assets/AttachmentUpload.ts";
 import { createAttachmentId } from "../attachmentStore.ts";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as ServerConfig from "../config.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
+import { unplayableOnPhone } from "./forkVideoCodec.ts";
 
-const MAX_BYTES = 50 * 1024 * 1024;
+const MB = 1024 * 1024;
+const MAX_BYTES = 50 * MB;
+/** A viewing copy of a long video. It is streamed to the apps and never read whole here. */
+const MAX_VIDEO_BYTES = 500 * MB;
+/** What stays free on the disk, as for the user's own large uploads. */
+const FREE_BYTES = 1024 * MB;
+const CHUNK_BYTES = MB;
+/** Enough of a file to tell what it is. */
+const HEAD_BYTES = 16;
+const SEND_INSTEAD = "Send an .mp4 in H.264 with AAC sound, about 1080p.";
 
 const ascii = (bytes: Uint8Array, at: number, text: string) =>
   Array.from(text).every((letter, index) => bytes[at + index] === letter.charCodeAt(0));
@@ -37,7 +48,6 @@ const TYPES: Readonly<
   ".webp": { mimeType: "image/webp", is: riff("WEBP") },
   ".mp4": { mimeType: "video/mp4", is: isoMedia },
   ".mov": { mimeType: "video/quicktime", is: isoMedia },
-  ".webm": { mimeType: "video/webm", is: starts(0x1a, 0x45, 0xdf, 0xa3) },
   ".mp3": {
     mimeType: "audio/mpeg",
     is: (bytes) => ascii(bytes, 0, "ID3") || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0),
@@ -62,7 +72,12 @@ const refuse = (message: string) => new ForkUpdateFileRefused({ message });
 export const copyForkUpdateFile = Effect.fn("ForkUpdateFiles.copy")(function* (
   threadId: ThreadId,
   workspaceRoot: string | undefined,
-  input: Extract<ForkUpdateDetailInput, { type: "file" }>,
+  input: {
+    readonly path: string;
+    readonly alt: string;
+    /** It goes in the viewer, which shows pictures and videos. */
+    readonly isMedia?: boolean;
+  },
 ) {
   const path = yield* Path.Path;
   const { attachmentsDir } = yield* ServerConfig.ServerConfig;
@@ -70,8 +85,14 @@ export const copyForkUpdateFile = Effect.fn("ForkUpdateFiles.copy")(function* (
   const file = path.resolve(input.path);
   const extension = path.extname(file).toLowerCase();
   const type = TYPES[extension];
-  if (!type)
-    return yield* refuse(`Only ${Object.keys(TYPES).join(", ")} files can go with an update.`);
+  if (extension === ".webm")
+    return yield* refuse(`An iPhone can't play a .webm video. ${SEND_INSTEAD}`);
+  if (!type || (input.isMedia && !/^(?:image|video)\//.test(type.mimeType)))
+    return yield* refuse(
+      input.isMedia
+        ? "`media` takes .png, .jpg, .gif and .webp pictures, .mp4 and .mov videos, and html_render pages."
+        : `Only ${Object.keys(TYPES).join(", ")} files can go with an update.`,
+    );
   const places = [...(workspaceRoot ? [workspaceRoot] : []), NodeOS.tmpdir(), "/tmp"];
   let canonical: string | undefined;
   for (const place of places) {
@@ -93,45 +114,71 @@ export const copyForkUpdateFile = Effect.fn("ForkUpdateFiles.copy")(function* (
   if (yield* isServerInternalPath(real)) return yield* refuse("T3's own files cannot be shared.");
   const opened = yield* openMediaFile(real).pipe(Effect.orElseSucceed(() => null));
   if (!opened) return yield* refuse("It is not a file that can be read.");
-  if (opened.info.size > BigInt(MAX_BYTES)) return yield* refuse("The file is over 50 MB.");
-  const bytes = yield* Effect.tryPromise({
-    try: async () => {
-      // One more than allowed, for a file that grew since.
-      const buffer = new Uint8Array(Math.min(Number(opened.info.size), MAX_BYTES) + 1);
-      let length = 0;
-      while (length < buffer.length) {
-        const { bytesRead } = await opened.handle.read(
-          buffer,
-          length,
-          buffer.length - length,
-          length,
-        );
-        if (bytesRead === 0) break;
-        length += bytesRead;
-      }
-      return buffer.subarray(0, length);
-    },
-    catch: () => refuse("The file could not be read."),
-  });
-  if (BigInt(bytes.length) !== opened.info.size)
-    return yield* refuse("The file changed while it was read. Try again.");
-  if (!type.is(bytes)) return yield* refuse(`The file is not what ${extension} says it is.`);
-  const isImage = type.mimeType.startsWith("image/");
-  const attachmentId = createAttachmentId(threadId, isImage ? undefined : extension);
+  const isVideo = type.mimeType.startsWith("video/");
+  const limit = isVideo ? MAX_VIDEO_BYTES : MAX_BYTES;
+  if (opened.info.size > BigInt(limit))
+    return yield* refuse(
+      `The file is over ${limit / MB} MB.${isVideo ? ` ${SEND_INSTEAD} Keep the original where it is.` : ""}`,
+    );
+  const size = Number(opened.info.size);
+  const readAt = async (position: number, length: number) => {
+    const { buffer, bytesRead } = await opened.handle.read(
+      new Uint8Array(length),
+      0,
+      length,
+      position,
+    );
+    return buffer.subarray(0, bytesRead);
+  };
+  const reading = <A>(read: () => Promise<A>) =>
+    Effect.tryPromise({ try: read, catch: () => refuse("The file could not be read.") });
+  if (!type.is(yield* reading(() => readAt(0, HEAD_BYTES))))
+    return yield* refuse(`The file is not what ${extension} says it is.`);
+  if (isVideo) {
+    const problem = yield* reading(() => unplayableOnPhone(readAt, size));
+    if (problem !== null)
+      return yield* refuse(`An iPhone can't play this video (${problem}). ${SEND_INSTEAD}`);
+  }
+  const attachmentId = createAttachmentId(
+    threadId,
+    type.mimeType.startsWith("image/") ? undefined : extension,
+  );
   if (!attachmentId) return yield* refuse("The file could not be saved.");
-  yield* Effect.tryPromise({
-    try: () =>
-      NodeFSP.writeFile(path.join(attachmentsDir, `${attachmentId}${extension}`), bytes, {
-        flag: "wx",
-        mode: 0o600,
-      }),
+  const freeBytes = yield* (yield* FreeDiskBytes)(attachmentsDir);
+  if (freeBytes < size + FREE_BYTES)
+    return yield* refuse(
+      `This machine has too little disk space for it: ${Math.floor(freeBytes / MB)} MB free, and it needs ${Math.ceil(size / MB)} MB with 1 GB left over. Tell the user.`,
+    );
+  const target = path.join(attachmentsDir, `${attachmentId}${extension}`);
+  const isCopied = yield* Effect.tryPromise({
+    try: async (signal) => {
+      const output = await NodeFSP.open(target, "wx", 0o600);
+      let length = 0;
+      try {
+        const buffer = new Uint8Array(CHUNK_BYTES);
+        // Reads on past the size it had, to notice a file that grew.
+        while (length <= size && !signal.aborted) {
+          const { bytesRead } = await opened.handle.read(buffer, 0, buffer.length, length);
+          if (bytesRead === 0) break;
+          await output.writeFile(buffer.subarray(0, bytesRead));
+          length += bytesRead;
+        }
+        return length === size;
+      } finally {
+        await output.close();
+        // Half a file is no use, and nothing would point at it to remove it later.
+        if (length !== size) await NodeFSP.rm(target, { force: true });
+      }
+    },
     catch: () => refuse("The file could not be saved."),
   });
+  if (!isCopied) return yield* refuse("The file changed while it was read. Try again.");
   return {
     type: "file",
     attachmentId,
     name: path.basename(file),
     mimeType: type.mimeType,
     alt: input.alt,
-  } satisfies ForkUpdateDetail;
+    bytes: size,
+  } satisfies ForkMediaPiece;
 }, Effect.scoped);

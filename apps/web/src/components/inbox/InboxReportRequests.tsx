@@ -23,6 +23,7 @@ import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from ".
 import { InboxQuestionReply } from "./InboxQuestionReply";
 import { ShipAction } from "./ItemAction";
 import { inboxSession } from "./inboxSession";
+import { InboxMedia } from "./InboxMedia";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -207,6 +208,12 @@ function OpenCard(props: {
           {single.forkContext && (
             <InboxProse text={single.forkContext} threadRef={question.threadRef} />
           )}
+          <InboxMedia
+            key={single.id}
+            media={single.forkFacts?.media}
+            environmentId={entry.environmentId}
+            threadRef={question.threadRef}
+          />
           <ForkPullRequestCard
             threadRef={question.threadRef}
             item={item}
