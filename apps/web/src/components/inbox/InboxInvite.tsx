@@ -56,7 +56,8 @@ export function InviteFacts({ invite }: { invite: ForkInvite }) {
 }
 
 /**
- * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler, which answers in the user's calendar. T3 changes nothing there itself.
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
+ * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: {
   invite: ForkInvite;
