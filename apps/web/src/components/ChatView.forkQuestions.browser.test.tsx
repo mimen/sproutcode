@@ -1018,11 +1018,16 @@ it("an editable email draft lets the user edit To, Cc, Subject and Body, validat
   // Switch recipient to Dave, open Cc, edit Subject, and send.
   await toField.fill("Dave <dave@agency.example>");
   await expect.element(sendBtn).toHaveTextContent("Send to Dave");
+  // It opened by itself, so the first moment takes no press.
+  await settled();
   await userEvent.click(page.getByRole("button", { name: "+ Cc" }));
   const ccField = page.getByLabelText("Cc");
   await ccField.fill("team@afternoonumbrellafriends.com");
   await subjectField.fill("The Trip — Umbrella Weekend 2027");
   await userEvent.click(sendBtn);
+  await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  expect(acts).toEqual([]);
+  await inboxSession.flush();
 
   await vi.waitFor(() =>
     expect(acts.at(-1)).toMatchObject({
