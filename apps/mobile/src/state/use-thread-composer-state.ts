@@ -65,7 +65,8 @@ import {
   uploadedComposerContext,
 } from "../lib/composerContext";
 import { uuidv4 } from "../lib/uuid";
-import { useNowMinuteMs } from "../lib/clock";
+import { useSettledMinute } from "../lib/useSettledMinute"; // fork: inbox
+import { useUnchanged } from "../lib/useUnchanged"; // fork: inbox
 
 import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
 import {
@@ -403,7 +404,8 @@ export function useThreadComposerState(input: {
       structure === null ? null : deriveThreadActivityRun(structure, providers),
     [providers],
   );
-  const detailActivityRun = useThreadStructureValue(selectedThreadDetailRef, selectActivityRun);
+  const activityRun = useThreadStructureValue(selectedThreadDetailRef, selectActivityRun);
+  const detailActivityRun = useUnchanged(activityRun); // fork: inbox. Each provider check makes an equal one.
   const selectedThreadActivityRun = selectedThreadProjection
     ? detailActivityRun
     : (selectedThreadShell?.latestRun ?? null);
@@ -541,7 +543,10 @@ export function useThreadComposerState(input: {
           latestRun,
           selectedThreadProjection?.projection.runs ?? [],
         );
-  const nowMinuteMs = useNowMinuteMs();
+  // fork: inbox. The thread's screen renders with this, so only a minute that matters counts.
+  const nowMinuteMs = useSettledMinute((at) =>
+    String(resumeCompactionTokens(modelSelection, "", new Date(at).toISOString())),
+  );
   const compactTokens =
     selectedDraft.freshContext === true
       ? null

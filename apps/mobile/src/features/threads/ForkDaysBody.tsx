@@ -11,6 +11,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText } from "../../components/ui/AppText";
+import { useNowMinuteMs } from "../../lib/clock";
 import { useForkTimes } from "../../state/fork-times";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "../inbox/InboxCalendar";
@@ -74,7 +75,7 @@ function OverAnswers(props: Input) {
     setDrawn((known) =>
       Math.abs(known[part] - height) < 1 ? known : { ...known, [part]: height },
     );
-  const { nowMs } = questions;
+  const nowMs = useNowMinuteMs();
   const item = answer.opened;
   const own = item?.questions[0];
   const { forkClash: clash, forkInvite: invite } = own ?? {};
@@ -178,6 +179,7 @@ function Times(
 ) {
   const { questions, answer, request, item, calendar } = props;
   const words = useCalendarWords();
+  const nowMs = useNowMinuteMs();
   const times = useForkTimes(questions.entryOf(request), item);
   const [selected, setSelected] = useState<ForkTimeWindow | null>(null);
   const [heights, setHeights] = useState({ about: 0, sheet: 0 });
@@ -235,7 +237,7 @@ function Times(
         <InboxCalendar
           calendar={calendar}
           times={times}
-          nowMs={questions.nowMs}
+          nowMs={nowMs}
           disabled={disabled}
           lead={answer.lead}
           selected={open}

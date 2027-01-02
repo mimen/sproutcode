@@ -226,6 +226,7 @@
     "./state/usage-selection": "./src/state/usageSelection.ts",
     "./state/usage-progress": "./src/state/usageProgress.ts",
     "./state/server": "./src/state/server.ts",
+    "./state/server-config-projection": "./src/state/serverConfigProjection.ts",
     "./state/outdatedServerUpdate": "./src/state/outdatedServerUpdate.ts",
     "./state/session": "./src/state/session.ts",
     "./state/wrapped": "./src/state/wrapped.ts",

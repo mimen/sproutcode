@@ -120,7 +120,7 @@ function OwnQuestion({
         )}
       </>
     );
-  if (snoozedQuestionUntil(request.questions[0], questions.nowMs))
+  if (snoozedQuestionUntil(request.questions[0], questions.lastWokenMs))
     return (
       <View className="flex-row items-center">
         <View className="min-w-0 flex-1">{children}</View>
