@@ -117,6 +117,15 @@ export function daysOverAnswers(input: {
   };
 }
 
+/** How far the answers scroll so that the picked one is whole. Not at all while it already is. */
+export function offsetToShow(
+  row: { readonly top: number; readonly height: number },
+  view: { readonly height: number; readonly content: number },
+): number {
+  if (row.top + row.height <= view.height) return 0;
+  return Math.max(0, Math.min(row.top, view.content - view.height));
+}
+
 const OPTION = 48;
 /** Its foot, the composer's row and what is under that. */
 const REST = 110;

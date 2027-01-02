@@ -10,6 +10,7 @@ import {
   draftCardRoom,
   wholeLines,
   wholeRows,
+  offsetToShow,
 } from "./forkAnswerCardLayout";
 
 const at = (windowHeight: number, more: object = {}) =>
@@ -126,4 +127,12 @@ it("folds the answers only where they would lie over the button of the page", ()
   // A page with nothing to press scrolls over them, and one not laid out yet is not judged.
   expect(covers({ room: 240, hasAction: false })).toBe(false);
   expect(covers({ room: null })).toBe(false);
+});
+
+it("keeps the picked answer whole while the keyboard leaves room for less", () => {
+  const view = { height: 130, content: 260 };
+  expect(offsetToShow({ top: 40, height: 64 }, view)).toBe(0);
+  expect(offsetToShow({ top: 104, height: 64 }, view)).toBe(104);
+  // The last one ends the list, and no room is left empty under it.
+  expect(offsetToShow({ top: 190, height: 64 }, view)).toBe(130);
 });
