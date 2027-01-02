@@ -99,7 +99,7 @@ export function ForkTaskTimeHead(props: {
   const note = error ?? forkTaskTimeNote(props.group);
   const { eventUrl } = block;
   const booked = status === "booking" || status === "scheduled";
-  const label = forkTaskStatusLabel(status, m);
+  const label = forkTaskStatusLabel(props.group, m);
   const time = forkTaskTimeLabel(block, block.timeZone, nowMs, words);
   return (
     <View className={cn("flex-row items-start pl-4", head)}>

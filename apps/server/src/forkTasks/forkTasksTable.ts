@@ -1,6 +1,26 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+const addColumns = Effect.fn("ForkTasksTable.addColumns")(function* (
+  sql: SqlClient.SqlClient,
+  table: string,
+  columns: readonly string[],
+) {
+  const missing = sql<{ readonly name: string }>`
+    SELECT name FROM pragma_table_info(${table})`.pipe(
+    Effect.map((known) => columns.filter((column) => !known.some(({ name }) => name === column))),
+  );
+  // Looked at again inside, as a server and a command can open the database at once. Not only there:
+  // a transaction takes the write lock, which every command would then wait for on a live database.
+  if ((yield* missing).length)
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        for (const column of yield* missing)
+          yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN ${sql(column)} TEXT`;
+      }),
+    );
+});
+
 /**
  * Fork: tasks agents hand to the user. No event holds these rows, so rebuilding projections must
  * leave them alone. A task stays when its thread is settled, archived or deleted.
@@ -22,23 +42,7 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       updated_at TEXT NOT NULL,
       tell_at TEXT
     )`;
-  const missing = sql<{ readonly name: string }>`
-    SELECT name FROM pragma_table_info('fork_tasks')`.pipe(
-    Effect.map((known) =>
-      ["snoozed_until", "waiting_since"].filter(
-        (column) => !known.some(({ name }) => name === column),
-      ),
-    ),
-  );
-  // Looked at again inside, as a server and a command can open the database at once. Not only there:
-  // a transaction takes the write lock, which every command would then wait for on a live database.
-  if ((yield* missing).length)
-    yield* sql.withTransaction(
-      Effect.gen(function* () {
-        for (const column of yield* missing)
-          yield* sql`ALTER TABLE fork_tasks ADD COLUMN ${sql(column)} TEXT`;
-      }),
-    );
+  yield* addColumns(sql, "fork_tasks", ["snoozed_until", "waiting_since"]);
   yield* sql`CREATE INDEX IF NOT EXISTS fork_tasks_state_idx ON fork_tasks(state, updated_at)`;
   yield* sql`
     CREATE TABLE IF NOT EXISTS fork_task_history (
@@ -63,6 +67,8 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       updated_at TEXT NOT NULL,
       tell_at TEXT
     )`;
+  // `asked_json`: the block as the scheduler was last told of it, until it says how that went.
+  yield* addColumns(sql, "fork_task_blocks", ["asked_json", "asked_at"]);
   yield* sql`
     CREATE INDEX IF NOT EXISTS fork_task_blocks_state_idx ON fork_task_blocks(state, updated_at)`;
   // One row: the calendar as the scheduler last read it. Nothing older is kept.
