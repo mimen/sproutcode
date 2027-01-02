@@ -18,11 +18,11 @@ import { useCalendarWords } from "./InboxCalendar";
 import { InboxClash } from "./InboxClash";
 import { InboxDayCard, roomIn } from "./InboxInvite";
 
-const plain = (text: string) =>
-  text
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu)
-    ?.join(" ");
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Words that only say that the user picked something, which the heading does. */
+const PICK_WORDS = wordsOf(
+  "you your the this that these times time picked chose answer pick is are",
+);
 
 /** The days in one line: "Tue 10 to 11:30, Wed 2 to 3:30", or what moves where. */
 export function useDraftDaysLine({ clash, times }: ForkDraftDays) {
@@ -36,10 +36,20 @@ export function useDraftDaysLine({ clash, times }: ForkDraftDays) {
     .join(", ");
 }
 
-/** Whether the bot's own line says no more than the heading over the days. */
+/**
+ * Whether the bot's own line says no more than the heading over the days. One word more, such as a
+ * name or "asked", and it stays. So does any other language.
+ */
 export function useRepeatsDays(days: ForkDraftDays | undefined, line: string | undefined) {
   const gt = useGT();
-  return days?.times !== undefined && !!line && plain(line) === plain(gt`The times you picked`);
+  const words = useCalendarWords();
+  if (!days || !line) return false;
+  const { clash } = days;
+  const heading = clash
+    ? forkClashSays(clash.clash, clash.pick, words).lines.join(" ")
+    : gt`The times you picked`;
+  const known = new Set([...wordsOf(heading), ...PICK_WORDS]);
+  return wordsOf(line).every((word) => known.has(word));
 }
 
 /** Fewer hours look empty, and with more the message leaves the page. */

@@ -110,7 +110,8 @@ function CalendarEvent(props: {
         "absolute z-[5] overflow-hidden rounded-md text-2xs leading-3.5 tracking-tight hyphens-auto wrap-break-word",
         look(event),
         mark(event, moved),
-        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter" : "px-1.5",
+        // So narrow that a hyphen takes the place of half the word.
+        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter hyphens-manual" : "px-1.5",
         height < 16 && "text-3xs leading-3.25",
         height < 24 ? "flex items-center" : height >= 34 && "py-0.75",
       )}
