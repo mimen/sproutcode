@@ -32,6 +32,7 @@ export function useInboxEntryMenu(props: {
   readonly nowMs: number;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
   readonly onCustomSnooze: (entry: ForkInboxEntry) => void;
+  readonly onSelect?: (() => void) | undefined;
   /** It left the list by the user's hand. */
   readonly onClosed: (entry: ForkInboxEntry) => void;
 }) {

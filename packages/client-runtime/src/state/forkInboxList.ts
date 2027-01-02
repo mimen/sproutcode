@@ -152,7 +152,12 @@ export function splitForkInbox<T extends ForkInboxEntry>(
   return {
     open: orderForkInbox(open, nowMs),
     bots: orderForkInbox(bots, nowMs),
-    snoozed: snoozed.sort((a, b) => a.snoozedUntil!.localeCompare(b.snoozedUntil!)),
+    // One put off without an end would come last. What is due stands first all the same.
+    snoozed: snoozed.sort(
+      (a, b) =>
+        Number(isDueToday(b, nowMs)) - Number(isDueToday(a, nowMs)) ||
+        a.snoozedUntil!.localeCompare(b.snoozedUntil!),
+    ),
     waiting: orderForkInbox(waiting, nowMs),
   };
 }
@@ -392,6 +397,17 @@ export function canSnoozeForkInboxEntry(entry: ForkInboxEntry, nowMs = 0): boole
 export function canDismissForkInboxEntry(entry: ForkInboxEntry): boolean {
   return entry.type !== "wait";
 }
+
+/** An older server takes a secure card's snooze as a wake of its bot, which needs a time. */
+export const canSnoozeForkInboxForever = (entry: Pick<ForkInboxEntry, "type" | "version">) =>
+  entry.type !== "secret" || Boolean(entry.version);
+
+/** Dismissing a secure card writes to its agent and starts a run, so it is done one by one. */
+export const canDismissForkInboxTogether = (entry: ForkInboxEntry) =>
+  canDismissForkInboxEntry(entry) && entry.type !== "secret";
+/** Without the cards of an older server, whose snooze writes to the agent. */
+export const canSnoozeForkInboxTogether = (entry: ForkInboxEntry, nowMs: number) =>
+  canSnoozeForkInboxEntry(entry, nowMs) && canSnoozeForkInboxForever(entry);
 
 /** Whether a queue entry can spawn a handed-off user thread from the Inbox. */
 export function canStartForkInboxThread(entry: ForkInboxEntry): boolean {

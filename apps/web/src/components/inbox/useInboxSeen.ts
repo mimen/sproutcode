@@ -13,11 +13,13 @@ import type { InboxActions } from "./useInboxActions";
  * on it is drawn before the app knows what it may do, and says so once it does.
  */
 export function useInboxSeen(
-  item: Pick<ForkInboxEntry, "environmentId" | "threadId" | "key" | "talk">,
+  item: Pick<ForkInboxEntry, "environmentId" | "threadId" | "key" | "talk"> & {
+    readonly snoozeNews?: true | undefined;
+  },
   actions: InboxActions,
 ) {
   const canOperate = useEnvironmentScope(item.environmentId, AuthOrchestrationOperateScope);
-  const news = canOperate ? item.talk?.news : undefined;
+  const news = canOperate ? (item.snoozeNews ?? item.talk?.news) : undefined;
   const id = forkInboxEntryId(item);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server what is on screen
   useEffect(() => {

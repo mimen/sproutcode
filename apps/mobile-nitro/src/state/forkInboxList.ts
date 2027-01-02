@@ -136,6 +136,7 @@ function installInboxToast(): () => void {
         more: msg("More like this"),
         less: msg("Less like this"),
         lower: msg("Lower priority"),
+        snooze: msg("Snoozed"),
         done: msg({ context: "a task the user finished" })`Done`,
       }[shown.kind];
       hide = showToast({

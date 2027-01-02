@@ -2,6 +2,7 @@ import type { ForkInboxFiled } from "@t3tools/client-runtime/state/fork-inbox-fo
 import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  canSnoozeForkInboxForever,
   forkInboxBotKey,
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -451,6 +452,7 @@ function ItemActions(props: {
       {onSnooze && !props.entry.snoozedUntil && (
         <SnoozeMenu
           compact
+          endless={canSnoozeForkInboxForever(props.entry)}
           environmentId={props.entry.environmentId}
           disabled={props.disabled}
           snooze={onSnooze}

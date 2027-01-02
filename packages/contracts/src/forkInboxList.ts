@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ForkDraftDays } from "./forkDraftDays.ts";
+import { ForkSnoozeNews } from "./forkSnoozeNews.ts";
 import { ForkBotItemId } from "./forkBots.ts";
 import { ForkGivenFeedback } from "./forkFeedback.ts";
 import { ForkTodayRow } from "./forkToday.ts";
@@ -61,6 +62,8 @@ export const ForkInboxRow = Schema.Struct({
   quick: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
   snoozedUntil: Schema.optional(IsoDateTime),
+  /** Its bot rewrote it while it was put off without an end, and the user has not opened it since. */
+  snoozeNews: ForkSnoozeNews,
   /** Something on it is running out, so it can't be put off before then. */
   runsOutAt: Schema.optional(IsoDateTime),
   /** The thread the user took it into, while that thread is open. */

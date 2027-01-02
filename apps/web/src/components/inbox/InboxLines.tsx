@@ -1,7 +1,8 @@
 import { LegendList } from "@legendapp/list/react";
-import { type ReactNode, useState } from "react";
+import { type ContextType, type ReactNode, useState } from "react";
 
 import { ScrollArea } from "../ui/scroll-area";
+import { InboxPicking } from "./InboxSelect";
 
 const PADDING = { paddingTop: 6, paddingBottom: 12 } as const;
 
@@ -10,6 +11,8 @@ export function InboxLines<T extends { readonly id: string }>(props: {
   lines: readonly T[];
   selected: string | null;
   typeOf: (line: T) => string;
+  /** Set where its lines can be picked. */
+  picking?: ContextType<typeof InboxPicking>;
   children: (line: T) => ReactNode;
 }) {
   const { typeOf, children } = props;
@@ -37,7 +40,9 @@ export function InboxLines<T extends { readonly id: string }>(props: {
           getItemType={typeOf}
           drawDistance={320}
           contentContainerStyle={PADDING}
-          renderItem={({ item }) => children(item)}
+          renderItem={({ item }) => (
+            <InboxPicking value={props.picking ?? null}>{children(item)}</InboxPicking>
+          )}
         />
       </div>
     </ScrollArea>

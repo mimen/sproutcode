@@ -23,6 +23,7 @@ import {
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { lowerForkUpdate, restoreForkUpdates } from "@t3tools/contracts/forkUpdates";
 import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
+import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -450,6 +451,7 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
     return yield* Effect.fail("This can no longer be taken back.");
   const {
     forkSnoozedUntil: _snoozed,
+    forkSnoozeNews: _news,
     forkThreadId: _taken,
     forkReportDue: due,
     forkFacts: priorFacts,
@@ -480,6 +482,50 @@ const reopen = Effect.fn("ForkInboxAct.reopen")(function* (
   );
 });
 
+/** The user opened what its bot rewrote under Snoozed. It stays there, and is no longer marked. */
+const seenSnoozeNews = Effect.fn("ForkInboxAct.seenSnoozeNews")(function* (
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  store: Store,
+  now: DateTime.Utc,
+) {
+  if (isForkSecretCardId(requestId)) {
+    const card = yield* store.getTurnItem({ threadId, itemId: TurnItemId.make(requestId) });
+    if (card?.type !== "secret_request" || !card.forkSnoozeNews) return undefined;
+    const { forkSnoozeNews: _news, ...payload } = card;
+    return [turnItemSet(payload, now)];
+  }
+  const { item } = yield* store.getRuntimeResponseContext(threadId, requestId);
+  if (item?.type === "user_input_request") {
+    const question = item.questions[0];
+    if (!question?.forkSnoozeNews) return undefined;
+    const { forkSnoozeNews: _news, ...seen } = question;
+    const rest = { ...item, questions: [seen] };
+    if (!item.forkTalk?.news) return [turnItemSet(rest, now)];
+    const { news: _told, ...forkTalk } = item.forkTalk;
+    return [turnItemSet({ ...rest, forkTalk }, now)];
+  }
+  if (!isForkInboxItemRequest(requestId)) return undefined;
+  const thread = yield* store.getThread(threadId);
+  const entry = reportItemRequest(thread, requestId)?.entry;
+  if (!entry?.snoozeNews) return undefined;
+  const items = thread.botReport!.items!.map((one) => {
+    if (one.id !== entry.id) return one;
+    const { snoozeNews: _news, ...seen } = one;
+    return seen;
+  });
+  return [botSet({ ...thread, botReport: { ...thread.botReport!, items } }, now)];
+});
+
+const turnItemSet = (item: OrchestrationV2TurnItem, now: DateTime.Utc): Event => ({
+  type: "turn-item.updated",
+  threadId: item.threadId,
+  ...(item.nodeId ? { nodeId: item.nodeId } : {}),
+  ...(item.runId ? { runId: item.runId } : {}),
+  occurredAt: now,
+  payload: { ...item, updatedAt: now },
+});
+
 export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
   command: ForkInboxAct,
   store: Store,
@@ -496,9 +542,12 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
     case "expire":
       return yield* expire(threadId, change.requestId, store, now);
     case "seen":
-      return isForkUpdateKey(change.requestId)
-        ? yield* seenUpdateTalk(yield* store.getThread(threadId), change.requestId)
-        : yield* seenInboxTalk(threadId, change.requestId, store);
+      if (isForkUpdateKey(change.requestId))
+        return yield* seenUpdateTalk(yield* store.getThread(threadId), change.requestId);
+      return (
+        (yield* seenSnoozeNews(threadId, change.requestId, store, now)) ??
+        (yield* seenInboxTalk(threadId, change.requestId, store))
+      );
     case "landed":
       return yield* recordLanded(threadId, change, store, now);
     case "show": {

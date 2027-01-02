@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { ForkSnoozeNews, isForkSnoozedForever } from "./forkSnoozeNews.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 import {
   addForkBriefings,
@@ -408,6 +409,7 @@ export const ForkBotItem = Schema.Struct({
   quiet: Schema.optional(Schema.Literal(true)),
   /** Set by the user, never by the bot: the ask stays out of their questions until then. */
   snoozedUntil: Schema.optional(ForkBotSnoozedUntil),
+  snoozeNews: ForkSnoozeNews,
 });
 export type ForkBotItem = typeof ForkBotItem.Type;
 
@@ -612,6 +614,7 @@ export function forkBotReport(
     .map(
       ({
         snoozedUntil: _sent,
+        snoozeNews: _news,
         since: _since,
         replySince: _start,
         replyConversationId,
@@ -634,7 +637,16 @@ export function forkBotReport(
           previousItem && isForkBotItemSnoozed(previousItem, nowMs)
             ? previousItem.snoozedUntil
             : undefined;
-        return until === undefined ? item : { ...item, snoozedUntil: until };
+        if (until === undefined) return item;
+        const isNews =
+          previousItem!.snoozeNews ||
+          (isForkSnoozedForever(until) &&
+            closedDecision(previousItem!).revision !== closedDecision(entry).revision);
+        return {
+          ...item,
+          snoozedUntil: until,
+          ...(isNews ? { snoozeNews: true as const } : {}),
+        };
       },
     );
   const counts =
@@ -745,10 +757,15 @@ export function forkBotSnoozeItem(
     return report;
   }
   const nowMs = DateTime.toEpochMillis(now);
-  const items = report.items.map(({ snoozedUntil, ...item }) => {
-    const until = item.id === change.itemId ? (change.snoozedUntil ?? undefined) : snoozedUntil;
+  const items = report.items.map(({ snoozedUntil, snoozeNews, ...item }) => {
+    const isChanged = item.id === change.itemId;
+    const until = isChanged ? (change.snoozedUntil ?? undefined) : snoozedUntil;
     return until !== undefined && Date.parse(until) > nowMs
-      ? { ...item, snoozedUntil: until }
+      ? {
+          ...item,
+          snoozedUntil: until,
+          ...(snoozeNews && !isChanged ? { snoozeNews } : {}),
+        }
       : item;
   });
   const { snoozes: _snoozes, owed: _owed, ...rest } = report;

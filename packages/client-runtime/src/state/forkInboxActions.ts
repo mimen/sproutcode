@@ -13,6 +13,7 @@ import type {
   ForkCommaDraftActResult,
 } from "@t3tools/contracts/forkCommaDrafts";
 import type { ForkInboxAct } from "@t3tools/contracts/forkInbox";
+import { isForkSnoozedForever } from "@t3tools/contracts/forkSnoozeNews";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import { forkUpdateKey, type ForkUpdateRating } from "@t3tools/contracts/forkUpdates";
 import type { ForkOfferTimes } from "@t3tools/contracts/forkCalendar";
@@ -74,6 +75,7 @@ import type {
   ForkInboxMessage,
   ForkInboxOutcome,
   ForkInboxSession,
+  ForkInboxSubmission,
   ForkInboxSubmissionKind,
   ForkInboxSubmitted,
 } from "./forkInboxSession.ts";
@@ -153,6 +155,14 @@ export type ForkInboxJob =
       readonly type: "decline";
       readonly turnItemId: TurnItemId;
       readonly forkRevision?: number | undefined;
+    })
+  | (Target & {
+      readonly type: "snooze";
+      readonly commandId: CommandId;
+      readonly what:
+        | { readonly requestId: RuntimeRequestId; readonly revision: number }
+        | { readonly itemId: string };
+      readonly snoozedUntil: string;
     })
   | MessageJob
   | {
@@ -306,6 +316,16 @@ async function runForkInboxJob(
     case "dismiss": {
       const { environmentId, type: _type, ...input } = job;
       return forkInboxOutcomeOf(await client.dismiss({ environmentId, input }), explain);
+    }
+    case "snooze": {
+      const { environmentId, threadId, commandId, what, snoozedUntil } = job;
+      const input = { threadId, commandId, snoozedUntil };
+      return forkInboxOutcomeOf(
+        await ("itemId" in what
+          ? client.snoozeItem({ environmentId, input: { ...input, itemId: what.itemId } })
+          : client.snoozeQuestion({ environmentId, input: { ...input, ...what } })),
+        explain,
+      );
     }
     case "decline":
       return forkInboxOutcomeOf(
@@ -470,7 +490,7 @@ export type ForkInboxSubject = Pick<
 >;
 
 /** What a read of the list has to say of it, a request or an update. */
-export type ForkInboxListed = ForkInboxSubject & Pick<ForkInboxEntry, "talk">;
+export type ForkInboxListed = ForkInboxSubject & Pick<ForkInboxEntry, "talk" | "snoozedUntil">;
 
 /** Reads that still show an entry as it was, before the list is believed over the send. */
 const STALE_READS = 5;
@@ -490,6 +510,62 @@ const sessionSet = (map: WeakMap<object, Set<string>>, session: object) => {
   }
   return set;
 };
+
+type Submission = ForkInboxSubmission<ForkInboxJob>;
+
+/** How many commands or reads of one action a machine gets at the same time. */
+const LANE_WIDTH = 4;
+
+/** One machine's share of an action on several items. */
+function createLane(confirm: (sent: readonly ForkInboxEntry[]) => Promise<void>) {
+  const limited = (onIdle?: () => void) => {
+    const queue: (() => Promise<void>)[] = [];
+    let running = 0;
+    const next = () => {
+      const work = running < LANE_WIDTH ? queue.shift() : undefined;
+      if (work) {
+        running++;
+        void work().finally(() => {
+          running--;
+          next();
+        });
+      } else if (running === 0 && onIdle)
+        // Those that had less to wait for come first. The others are only a moment behind.
+        // oxlint-disable-next-line effecttsgo/global-timers -- between commands of a screen, outside Effect
+        setTimeout(() => running === 0 && queue.length === 0 && onIdle(), 0);
+    };
+    return <T>(work: () => Promise<T>) =>
+      new Promise<T>((resolve, reject) => {
+        queue.push(() => work().then(resolve, reject));
+        next();
+      });
+  };
+  let sent: ForkInboxEntry[] = [];
+  let waiting: (() => void)[] = [];
+  const send = limited(() => {
+    const [entries, done] = [sent, waiting];
+    [sent, waiting] = [[], []];
+    if (done.length) void confirm(entries).finally(() => done.forEach((resolve) => resolve()));
+  });
+  return {
+    read: limited(),
+    /** Resolves once the list was read after the last of those that left together. */
+    async send(entry: ForkInboxEntry | null, work: () => Promise<ForkInboxOutcome>) {
+      let isRead: Promise<void> | undefined;
+      const outcome = await send(async () => {
+        const outcome = await work();
+        // Out of reach, there is nothing to read.
+        if (outcome.type === "sent" || outcome.type === "refused") {
+          if (entry && outcome.type === "sent") sent.push(entry);
+          isRead = new Promise((resolve) => waiting.push(resolve));
+        }
+        return outcome;
+      });
+      await isRead;
+      return outcome;
+    },
+  };
+}
 
 type OpenItem = ForkInboxQuestionItem | ForkInboxDraftItem | ForkInboxSecretItem;
 
@@ -591,23 +667,26 @@ export function createForkInboxActions(
     });
   };
 
-  /** Reads the list until it shows what the server did with an entry, or insists it did nothing. */
+  /** Reads a list until it shows what the server did with its entries, or insists it did nothing. */
   const confirm = async (
-    entry: ForkInboxSubject & Pick<ForkInboxEntry, "talk">,
-    isReply: boolean,
+    environmentId: EnvironmentId,
+    entries: readonly ForkInboxListed[],
+    isReply = false,
   ) => {
     const { listed } = client;
-    if (!listed) return void (await client.refresh(entry.environmentId));
-    const isAsSent = () => {
+    if (!listed) return void (await client.refresh(environmentId));
+    const isAsSent = (entry: (typeof entries)[number]) => {
       const row = listed(entry);
       if (!row || forkInboxVersionId(row) !== forkInboxVersionId(entry)) return false;
+      // Putting it off leaves it as it was, but for the time.
+      if (row.snoozedUntil !== entry.snoozedUntil) return false;
       // Opening it clears old news, which is not the server moving it.
       const news = row.talk?.news;
       return !isReply || (!row.talk?.waitingSince && (!news || news === entry.talk?.news));
     };
     for (let read = 1, stale = 0, wait = FIRST_WAIT_MS; read <= MAX_READS; read++) {
-      const wasRead = (await client.refresh(entry.environmentId)) !== false;
-      if (wasRead && (!isAsSent() || ++stale >= STALE_READS)) return;
+      const wasRead = (await client.refresh(environmentId)) !== false;
+      if (wasRead && (!entries.some(isAsSent) || ++stale >= STALE_READS)) return;
       // oxlint-disable-next-line effecttsgo/global-timers -- between reads for a screen, outside Effect
       await new Promise((resolve) => setTimeout(resolve, wait));
       wait = Math.min(wait * 2, LONGEST_WAIT_MS);
@@ -642,7 +721,7 @@ export function createForkInboxActions(
           return;
         }
         if (outcome.type === "sent" && !options?.staysOpen)
-          await confirm(entry, options?.message !== undefined);
+          await confirm(entry.environmentId, [entry], options?.message !== undefined);
         else await client.refresh(entry.environmentId);
         // The user has moved on, and a changed entry comes back as another version of itself.
         const error = failureOf(outcome);
@@ -879,6 +958,102 @@ export function createForkInboxActions(
   ) => {
     const job = text.trim() ? jobOf({ text, attachments: [] }) : null;
     return job && !("error" in job) ? job : null;
+  };
+
+  const dismissal = (entry: ForkInboxEntry, item: OpenItem): ForkInboxJob => {
+    const { environmentId } = entry;
+    if (item.type === "secret_request") return decline(environmentId, item);
+    if (item.type === "comma_draft")
+      return draft(environmentId, item, { type: "discard" }, entry.answeredIn);
+    const target = {
+      environmentId,
+      threadId: item.threadId,
+      commandId: commandId(),
+      requestId: item.requestId,
+    };
+    return item.responseMode === "message"
+      ? { ...target, type: "dismiss", forkRevision: item.questions[0]?.forkRevision }
+      : // A live picker blocks its run, so it needs an answer rather than a dismissal.
+        {
+          ...target,
+          type: "answer",
+          dismisses: true,
+          answers: Object.fromEntries(item.questions.map(({ id }) => [id, FORK_BOT_DISMISS_TEXT])),
+        };
+  };
+
+  /** What is read for an entry is what its row showed when the user picked it among others. */
+  const isSameVersion = (entry: ForkInboxEntry, item: OpenItem) => {
+    if (entry.reported || !entry.version) return true;
+    const version =
+      item.type === "comma_draft"
+        ? item.draftUpdatedAt
+        : item.type === "secret_request"
+          ? item.forkRevision
+          : item.questions[0]?.forkRevision;
+    return String(version ?? "") === entry.version;
+  };
+  const changed = () => ({ error: m(msg("This changed since you selected it. Check it again.")) });
+
+  /**
+   * Something done to several items at once. Each is a submission of its own, so one that fails or
+   * waits for its machine leaves the others alone, and all share one Undo. Nothing is told for each:
+   * the list shows which came back. A machine gets a few at a time, and its list is read once after.
+   */
+  const together = (
+    kind: ForkInboxSubmissionKind,
+    count: number,
+    label: string,
+    make: (
+      carry: (entry: ForkInboxEntry, ready: Ready<ForkInboxJob>) => Submission,
+      run: (
+        environmentId: EnvironmentId,
+        closes: readonly string[],
+        entry: ForkInboxEntry | null,
+        ready: Ready<ForkInboxJob>,
+      ) => Submission,
+    ) => readonly Submission[],
+  ) => {
+    const group = { id: client.newId(), count };
+    const lanes = new Map<EnvironmentId, ReturnType<typeof createLane>>();
+    const quiet: ForkInboxClient = { ...client, refresh: async () => {} };
+    const run: Parameters<typeof make>[1] = (environmentId, closes, entry, ready) => {
+      const lane = lanes.get(environmentId) ?? createLane((sent) => confirm(environmentId, sent));
+      lanes.set(environmentId, lane);
+      let made: ReturnType<Extract<Ready<ForkInboxJob>, () => unknown>> | null = null;
+      const prepare = () =>
+        (made ??=
+          typeof ready === "function"
+            ? lane.read(ready).catch((cause) => ({ error: forkInboxRefusal(cause, m) }))
+            : Promise.resolve(ready));
+      return {
+        kind,
+        label,
+        closes,
+        together: group,
+        ...(entry && kind === "dismiss" ? { submitted: submitted(entry, "dismiss") } : {}),
+        job:
+          typeof ready === "function"
+            ? prepare().then((job) => ("error" in job ? null : job))
+            : ready,
+        dispatch: () =>
+          lane.send(entry, async () => {
+            const job = await prepare();
+            if ("error" in job) return refused(job.error);
+            const outcome = await runForkInboxJob(quiet, job).catch((cause) =>
+              refused(forkInboxRefusal(cause, m)),
+            );
+            if (outcome.type === "sent") client.onSent?.(job, closes);
+            return outcome;
+          }),
+      };
+    };
+    session.submitAll(
+      make(
+        (entry, ready) => run(entry.environmentId, [forkInboxVersionId(entry)], entry, ready),
+        run,
+      ),
+    );
   };
 
   const actions = {
@@ -1156,37 +1331,78 @@ export function createForkInboxActions(
     },
 
     dismiss(entry: ForkInboxEntry, item: OpenItem) {
-      const { environmentId } = entry;
-      if (item.type === "secret_request")
-        return submitEntry(entry, "dismiss", decline(environmentId, item));
-      if (item.type === "comma_draft")
-        return submitEntry(
-          entry,
-          "dismiss",
-          draft(environmentId, item, { type: "discard" }, entry.answeredIn),
-          { submitted: submitted(entry, "dismiss") },
-        );
-      const target = {
-        environmentId,
-        threadId: item.threadId,
-        commandId: commandId(),
-        requestId: item.requestId,
-      };
       submitEntry(
         entry,
         "dismiss",
-        item.responseMode === "message"
-          ? { ...target, type: "dismiss", forkRevision: item.questions[0]?.forkRevision }
-          : // A live picker blocks its run, so it needs an answer rather than a dismissal.
-            {
-              ...target,
-              type: "answer",
-              dismisses: true,
-              answers: Object.fromEntries(
-                item.questions.map(({ id }) => [id, FORK_BOT_DISMISS_TEXT]),
-              ),
-            },
-        { submitted: submitted(entry, "dismiss") },
+        dismissal(entry, item),
+        item.type === "secret_request" ? {} : { submitted: submitted(entry, "dismiss") },
+      );
+    },
+
+    /** Dismisses each of them, with one Undo. Leave out what `canDismissForkInboxTogether` does. */
+    dismissTogether(entries: readonly ForkInboxEntry[]) {
+      together("dismiss", entries.length, "", (carry) =>
+        entries.map((entry) =>
+          carry(entry, async () => {
+            const item = await openItem(entry);
+            return item && isSameVersion(entry, item) ? dismissal(entry, item) : changed();
+          }),
+        ),
+      );
+    },
+
+    /** Puts each of them off, with one Undo. Leave out what `canSnoozeForkInboxTogether` does. */
+    snoozeTogether(entries: readonly ForkInboxEntry[], snoozedUntil: string) {
+      const dated = entries.filter(({ due }) => due).length;
+      const label = isForkSnoozedForever(snoozedUntil)
+        ? [
+            m(msg("Until you bring them back")),
+            ...(dated ? [m(msg`${{ count: String(dated) }} with a due date`)] : []),
+          ].join(" · ")
+        : "";
+      together("snooze", entries.length, label, (carry) =>
+        entries.map((entry) => {
+          const { environmentId, threadId } = entry;
+          const job = (what: Extract<ForkInboxJob, { type: "snooze" }>["what"]): ForkInboxJob => ({
+            type: "snooze",
+            environmentId,
+            threadId,
+            commandId: commandId(),
+            what,
+            snoozedUntil,
+          });
+          if (entry.reported && entry.itemId) return carry(entry, job({ itemId: entry.itemId }));
+          if (entry.type !== "draft")
+            return carry(
+              entry,
+              job({
+                requestId: RuntimeRequestId.make(entry.key),
+                revision: Number(entry.version),
+              }),
+            );
+          return carry(entry, async () => {
+            const item = await openItem(entry);
+            return item?.type === "comma_draft" && isSameVersion(entry, item)
+              ? draft(environmentId, item, { type: "snooze", snoozedUntil })
+              : changed();
+          });
+        }),
+      );
+    },
+
+    /** Clears updates, with one command for each of their threads and one Undo. */
+    acknowledgeTogether(updates: readonly ForkInboxUpdateEntry[]) {
+      together("answer", updates.length, "", (_carry, run) =>
+        [...Map.groupBy(updates, (one) => `${one.environmentId}\n${one.threadId}`).values()].map(
+          (batch) => {
+            const { environmentId, threadId } = batch[0]!;
+            const ids = batch.map(({ id }) => id);
+            return run(environmentId, batch.map(forkInboxUpdateId), null, {
+              type: "acknowledge",
+              batches: [{ read: readJob({ environmentId, threadId }, ids) }],
+            });
+          },
+        ),
       );
     },
 
@@ -1254,6 +1470,12 @@ export function createForkInboxActions(
       } else {
         return false;
       }
+      if (ok && isForkSnoozedForever(snoozedUntil))
+        client.notify({
+          type: "success",
+          title: m(msg("Snoozed until you bring it back")),
+          description: entry.title,
+        });
       void client.refresh(environmentId);
       return ok;
     },

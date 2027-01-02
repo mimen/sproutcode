@@ -6,6 +6,7 @@ import {
   forkInboxUpdateTalkId,
   forkUpdateOutcome,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
+import { forkInboxTogetherLabel } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { useIsFocused } from "@react-navigation/native";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
@@ -170,6 +171,7 @@ function InboxLine(
       more: gt`More like this`,
       less: gt`Less like this`,
       lower: gt`Lower priority`,
+      snooze: gt`Snoozed`,
       done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
   const { kind } = pending ?? {};
@@ -208,7 +210,12 @@ function InboxLine(
       {apart ? null : props.above}
       {pending ? (
         <Toast
-          message={pending.held ? gt`Waiting to send` : (named ?? outcome ?? done!)}
+          message={
+            pending.held
+              ? gt`Waiting to send`
+              : (forkInboxTogetherLabel(pending, m) ?? named ?? outcome ?? done!)
+          }
+          {...(pending.together && pending.label ? { description: pending.label } : {})}
           singleLine={outcome === null}
           action={{
             label: gt`Undo`,
@@ -216,7 +223,8 @@ function InboxLine(
               const here =
                 reading && forkInboxUndoesIn(reading, appAtomRegistry.get(inboxSession.stateAtom));
               const returned = undoInboxAnswer();
-              if (update && !props.inList) openEntry(forkInboxUpdateTalkId(update));
+              if (update && !props.inList && !pending.together)
+                openEntry(forkInboxUpdateTalkId(update));
               if (!returned || here) return;
               if (pending.kind === "done") openReport(returned);
               else openEntry(returned);

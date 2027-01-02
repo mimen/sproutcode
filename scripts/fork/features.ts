@@ -155,6 +155,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-many",
+    does: "Several Inbox items are picked and snoozed, dismissed or read together, with one Undo and nothing sent before it is over. One put off without an end says so, and is marked when its bot changes it.",
+    labels: [],
+    tests: [
+      `${runtime}/state/forkInboxTogether.test.ts`,
+      `${web}/inbox/InboxSelect.browser.test.tsx`,
+      `${v2}/forkRuntimeBotSnooze.test.ts`,
+    ],
+  },
+  {
     id: "inbox-messages",
     does: "Messages to send stand in columns by whose turn it is or what they are about, as Comma and their bots say.",
     labels: ["inbox"],

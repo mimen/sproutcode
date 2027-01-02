@@ -6,6 +6,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { joinMenuGroups } from "../threadActionMenu.logic";
 
 export type InboxEntryMenuActionId =
+  | "select"
   | "wake"
   | "snooze"
   | `snooze:${string}`
@@ -33,6 +34,8 @@ export type InboxEntryMenuActionId =
 export interface InboxEntryMenuState {
   readonly canOperate: boolean;
   readonly canTriage: boolean;
+  /** It is in the list, where several can be picked. */
+  readonly canSelect?: boolean;
   /** Queue-item triage actions; omitted for History and Update rows. */
   readonly item?: {
     readonly snoozedDetail?: string | undefined;
@@ -73,7 +76,9 @@ export function buildInboxEntryMenuItems(
 ): ReadonlyArray<ContextMenuItem<InboxEntryMenuActionId>> {
   const { canOperate, canTriage, item, thread } = state;
 
-  const triage: ContextMenuItem<InboxEntryMenuActionId>[] = [];
+  const triage: ContextMenuItem<InboxEntryMenuActionId>[] = state.canSelect
+    ? [{ id: "select", label: resolve(msg({ context: "verb, pick several" })`Select`) }]
+    : [];
   if (item) {
     if (item.snoozedDetail !== undefined) {
       triage.push({

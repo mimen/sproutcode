@@ -682,7 +682,7 @@ function CardSnooze(props: {
         </Button>
       </span>
     );
-  const menu = { environmentId, disabled, snooze, size: "sm" as const };
+  const menu = { environmentId, disabled, snooze, size: "sm" as const, endless: true };
   return (
     <>
       <span className="contents @max-md/access:hidden">

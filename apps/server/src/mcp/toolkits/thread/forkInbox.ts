@@ -151,7 +151,7 @@ const Update = Schema.Struct({
     description: "Sends that comma-draft now. Goes alone with requestId and revision.",
   }),
 });
-const { quiet: _quiet, since: _since, ...reportedFields } = ForkBotItem.fields;
+const { quiet: _quiet, since: _since, snoozeNews: _news, ...reportedFields } = ForkBotItem.fields;
 const ReportedItem = Schema.Struct(reportedFields);
 export const inboxTools = [
   Tool.make("t3_ask_user", {
@@ -677,7 +677,7 @@ export const inboxHandlers = {
         const reported =
           !input.requestId && projection.thread.botId
             ? (projection.thread.botReport?.items ?? []).map(
-                ({ quiet: _quiet, since: _since, snoozedUntil, ...item }) => ({
+                ({ quiet: _quiet, since: _since, snoozeNews: _news, snoozedUntil, ...item }) => ({
                   ...item,
                   ...(snoozedUntil && Date.parse(snoozedUntil) > nowMs ? { snoozedUntil } : {}),
                 }),

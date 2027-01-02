@@ -31,6 +31,7 @@ import {
   inboxView,
   useInboxOrder,
 } from "../../state/fork-inbox-view";
+import { startInboxSelection } from "./InboxSelect";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 const GROUP_ICON = "rectangle.grid.1x2";
@@ -205,8 +206,16 @@ function ArrangeMenu() {
       accessible
       accessibilityRole="button"
       accessibilityLabel={label}
-      actions={sections.map(({ action }) => action)}
+      actions={[
+        {
+          id: "select",
+          title: gt({ context: "verb, pick several" })`Select`,
+          image: "checkmark.circle",
+        },
+        ...sections.map(({ action }) => action),
+      ]}
       onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === "select") return startInboxSelection();
         for (const { pick } of sections) pick(nativeEvent.event);
       }}
     >

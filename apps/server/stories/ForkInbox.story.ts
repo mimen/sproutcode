@@ -1,3 +1,4 @@
+import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -599,6 +600,59 @@ it.effect.each(["command_execution", "file_change"] as const)(
           1,
         );
       }),
+    );
+  },
+);
+
+it.effect(
+  "marks a question its bot rewrites while it is put off without an end, until it is opened",
+  () => {
+    const askId = CommandId.make("ask-forever");
+    const requestId = forkInboxRequestId(askId, 0);
+    const marked = (isMarked: boolean) =>
+      Story.projection(threadId, ({ turnItems }) => {
+        const item = turnItems.find(
+          (one) => one.type === "user_input_request" && one.requestId === requestId,
+        );
+        assert.equal(item?.type, "user_input_request");
+        if (item?.type !== "user_input_request") return;
+        assert.equal(item.questions[0]?.forkSnoozedUntil, INDEFINITE_SNOOZE_UNTIL);
+        assert.equal(item.questions[0]?.forkSnoozeNews === true, isMarked);
+      });
+    const act = (
+      label: string,
+      command:
+        | { readonly type: "thread.user-input.snooze"; readonly revision: number }
+        | { readonly type: "fork.inbox.act" },
+    ): CommandBuilder => ({
+      _tag: "CommandBuilder",
+      threadId,
+      label,
+      build: (ctx, tid) =>
+        Effect.succeed({
+          commandId: ctx.nextCommandId(label),
+          threadId: tid,
+          ...(command.type === "fork.inbox.act"
+            ? { type: command.type, change: { type: "seen" as const, requestId } }
+            : { ...command, requestId, snoozedUntil: INDEFINITE_SNOOZE_UNTIL }),
+        }),
+    });
+    return story(
+      Story.runningTurn(threadId, "Prepare a mix"),
+      Story.when(command(askId, { type: "ask", questions: [question] })),
+      Story.when(act("snooze", { type: "thread.user-input.snooze", revision: 1 })),
+      marked(false),
+      Story.when(
+        command(CommandId.make("revise-forever"), {
+          type: "update",
+          requestId,
+          revision: 1,
+          replacement: { ...question, question: "Which intro?" },
+        }),
+      ),
+      marked(true),
+      Story.when(act("seen", { type: "fork.inbox.act" })),
+      marked(false),
     );
   },
 );

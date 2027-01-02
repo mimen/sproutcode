@@ -10,6 +10,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { ForkSnoozeNews } from "./forkSnoozeNews.ts";
 import {
   ForkBotId,
   ForkBotInboxAdd,
@@ -89,6 +90,7 @@ export const AnswerFields = {
 
 export const QuestionFields = {
   forkSnoozedUntil: Schema.optional(Schema.NullOr(IsoDateTime)),
+  forkSnoozeNews: ForkSnoozeNews,
   forkTaskClaim: Schema.optional(Schema.String),
   forkTask: Schema.optional(Schema.Boolean),
   forkPreparedAction: Schema.optional(ForkPreparedAction),

@@ -96,6 +96,7 @@ import { inboxCommandOf, spendInboxKey } from "./inboxShortcuts";
 import { UndoStatus } from "./InboxUndo";
 import { InboxUpdate } from "./InboxUpdate";
 import { setInboxUpdateDone, undoInbox } from "./inboxUpdateDone";
+import { useInboxSelectionEnd } from "./InboxSelect";
 import { useInboxActions } from "./useInboxActions";
 import { ForkShowInThread } from "./ForkShowInThread";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -243,6 +244,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   const [seenReturn, setSeenReturn] = useState(returned);
   const [quietReturns, setQuietReturns] = useState(false);
 
+  useInboxSelectionEnd();
   useInboxLastMessages(messages && grouping === "turn", here.open);
   const all = forkInboxAllEntries(inbox);
   const allUpdates = [...inbox.updates, ...inbox.deprioritized.updates];
@@ -374,6 +376,26 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   // An answer that arrives while it is open holds its place as one that was there before.
   if (update?.talk?.news && update.talk.news !== picked?.talk?.news) showUpdate(update);
   const updateNext = update && nextAfter(forkInboxUpdateTalkId(update));
+  /** Several left at once. If what is open was one of them, the next one that stays opens. */
+  const openAfterTogether = (left: ReadonlySet<string>) => {
+    const isOpen =
+      (selection?.type === "entry" && entry && left.has(forkInboxVersionId(entry))) ||
+      (update && left.has(forkInboxUpdateId(update)));
+    if (!isOpen) return;
+    const isLeft = (stop: Stop) =>
+      left.has(
+        stop.type === "entry"
+          ? forkInboxVersionId(stop.entry)
+          : stop.type === "update"
+            ? forkInboxUpdateId(stop.update)
+            : stop.id,
+      );
+    const at = stops.findIndex(isLeft);
+    const to = stops.slice(at).find((stop) => !isLeft(stop)) ?? stops.find((stop) => !isLeft(stop));
+    if (to && !narrow) showStop(to);
+    else if (narrow) show(undefined);
+    else setSelection({ type: "none" });
+  };
   const readQuiet = () => {
     const read = placed.quiet;
     setQuietReturns(false);
@@ -716,15 +738,19 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
                 onSelect={(chosenEntry) => show(chosenEntry)}
                 placed={placed}
                 onUpdate={showUpdate}
-                onEntryContextMenu={entryMenu.openEntryMenu}
-                onUpdateContextMenu={entryMenu.openThreadMenu}
+                actions={actions}
+                onLeft={openAfterTogether}
+                onEntryContextMenu={(chosenEntry, event) =>
+                  entryMenu.openEntryMenu(chosenEntry, event, forkInboxVersionId(chosenEntry))
+                }
+                onUpdateContextMenu={(chosenUpdate, event) =>
+                  entryMenu.openThreadMenu(chosenUpdate, event, forkInboxUpdateId(chosenUpdate))
+                }
               />
             )}
-            {narrow && (
-              <div className="shrink-0 px-4 py-2 empty:hidden">
-                <UndoStatus keys reading={null} />
-              </div>
-            )}
+            <div className="shrink-0 px-4 py-2 empty:hidden">
+              <UndoStatus keys reading={null} together={narrow ? undefined : true} />
+            </div>
             {notice}
             <InboxFoot
               news={place === "updates"}
