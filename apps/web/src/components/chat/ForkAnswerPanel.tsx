@@ -22,7 +22,7 @@ import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
-import { CommaDraftRecipient } from "./CommaDraftRecipient";
+import { DraftAppIcon, DraftTo } from "./CommaDraftRecipient";
 import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -125,14 +125,32 @@ function Header({ questions }: { questions: Questions }) {
       ? questions.answers.ownerOf(request.requestId)
       : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
-  const twoRows = isDraft && !isShelved && items.length > 1;
-  const heading = destination ? (
-    <CommaDraftRecipient item={destination} wrap={!isShelved} showAddress={!!ambiguous} />
-  ) : (
+  const isMail = isDraft && !destination;
+  /** Everybody it goes to is listed here, except while it is folded. */
+  const listed = isShelved ? null : destination;
+  const twoRows =
+    isDraft &&
+    !isShelved &&
+    (items.length > 1 || (listed !== null && (listed.recipients?.length ?? 0) > 1));
+  const heading = (
     <>
-      <InboxKindIcon of={current?.entry ?? { category }} className="size-3.5" />
-      <span dir="auto" className="truncate">
-        {topic}
+      {!listed && (
+        <InboxKindIcon
+          of={current?.entry ?? { category }}
+          className={isDraft ? "size-4" : "size-3.5"}
+        />
+      )}
+      <span
+        dir="auto"
+        className={cn("truncate", listed && "leading-7 font-normal text-muted-foreground")}
+      >
+        {listed
+          ? gt({ context: "who a message goes to" })`To`
+          : destination
+            ? destination.recipientName || destination.recipientAddress
+            : isMail && !isShelved
+              ? gt`Gmail`
+              : topic}
       </span>
     </>
   );
@@ -142,6 +160,7 @@ function Header({ questions }: { questions: Questions }) {
       className={cn(
         "flex min-h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
         twoRows && "@max-sm:flex-wrap @max-sm:gap-y-0 @max-sm:pt-1.5",
+        isDraft && "py-1 @max-sm:gap-x-1.5 @max-sm:ps-3 @max-sm:pe-1",
       )}
     >
       <h3
@@ -149,10 +168,13 @@ function Header({ questions }: { questions: Questions }) {
           destination ? destination.recipientName || destination.recipientAddress : undefined
         }
         className={cn(
-          "flex min-w-0 shrink items-center gap-1.5 font-medium",
+          "flex min-w-0 items-center gap-1.5 font-medium",
+          listed ? "shrink-0" : "shrink",
           isDraft ? "text-foreground" : color,
+          listed && "self-start",
         )}
       >
+        {listed && <DraftAppIcon item={listed} />}
         {current?.itemId ? (
           <button
             type="button"
@@ -166,6 +188,7 @@ function Header({ questions }: { questions: Questions }) {
           heading
         )}
       </h3>
+      {listed && <DraftTo item={listed} showAddress={!!ambiguous} />}
       {owner && <ForkShownFrom threadRef={owner} />}
       {isShelved && (
         <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
@@ -175,7 +198,9 @@ function Header({ questions }: { questions: Questions }) {
       <span
         className={cn(
           "ms-auto flex shrink-0 items-center gap-0.5",
-          twoRows && "@max-sm:w-full @max-sm:justify-between",
+          twoRows && "@max-sm:w-full @max-sm:justify-end",
+          listed && "self-start",
+          items.length > 1 && twoRows && "@max-sm:justify-between",
         )}
       >
         {answered && (

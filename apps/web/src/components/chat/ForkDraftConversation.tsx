@@ -325,7 +325,12 @@ export function ForkDraftConversation({
           role="group"
           aria-label={gt`Messages`}
           aria-busy={busy}
-          className="h-auto max-h-[min(12rem,20dvh)]"
+          className={cn(
+            "h-auto max-h-[min(12rem,20dvh)]",
+            draftRecipient(item).isGroup
+              ? "@max-sm/draft:max-h-[15.5dvh]"
+              : "@max-sm/draft:max-h-[18dvh]",
+          )}
           onScrollCapture={onScroll}
         >
           {history.nextCursor ? (

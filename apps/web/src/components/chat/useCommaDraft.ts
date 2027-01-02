@@ -2,7 +2,6 @@
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  emailDraftLinkInfo,
   emailDraftSendTarget,
   isEditableEmailDraft,
   shouldSkipCommaConversation,
@@ -77,7 +76,6 @@ export function useCommaDraft(props: CommaDraftProps) {
   const edit = commaDraftEdit(edits, source);
   const { text, subject, toText, ccText } = edit;
   const recipientValidation = editableEmail ? validateEmailDraftRecipients(toText, ccText) : null;
-  const linkInfo = emailDraftLinkInfo(item);
   const skipConversation = shouldSkipCommaConversation(item);
   const disabled = busy || !canAct || props.held === true;
   const canSend =
@@ -140,7 +138,6 @@ export function useCommaDraft(props: CommaDraftProps) {
     recipientValidation,
     sendTarget:
       editableEmail && recipientValidation ? emailDraftSendTarget(recipientValidation.to) : null,
-    linkInfo,
     skipConversation,
     edited: edit.isEdited,
     isBehind: edit.isBehind,

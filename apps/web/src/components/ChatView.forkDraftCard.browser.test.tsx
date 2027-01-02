@@ -369,6 +369,48 @@ it("does not send when the window closes in that time, and leaves it for the nex
   ]);
 });
 
+it("gives a discarded draft back with the user's text, and a second press leaves the next one", async () => {
+  await using drafts = await openDrafts("draft-discarded");
+  await message("Maya Lane").fill("We start at 7:15.");
+  await settled();
+  await page.getByRole("button", { name: "Discard" }).dblClick();
+  await expect.element(message("Jonas Reed")).toBeVisible();
+  await settled();
+  await userEvent.click(undo);
+  await expect.element(message("Maya Lane")).toHaveValue("We start at 7:15.");
+  await expect.element(undo).not.toBeInTheDocument();
+  await inboxSession.flush();
+  expect(line("Maya Lane")).toContain("Not sent yet");
+  expect(line("Jonas Reed")).toContain("Not sent yet");
+  expect(drafts.acts).toEqual([]);
+});
+
+it("shows the number of a new chat on the composer and in the Inbox", async () => {
+  const name = "draft-new-chat";
+  const people = [
+    { name: "Maya Lane", address: "+1 555 0142" },
+    { name: "Ines Park", address: "+1 555 0189" },
+  ];
+  await using drafts = await openDrafts(name, {
+    newConversation: true,
+    recipientName: "Maya Lane, Ines Park",
+    recipientAddress: "+1 555 0142, +1 555 0189",
+    recipients: people,
+    url: "",
+  });
+  const shown = async () => {
+    await expect.element(page.getByRole("button", { name: "Send in new chat" })).toBeVisible();
+    for (const person of people) {
+      await expect.element(page.getByText(person.address, { exact: true })).toBeVisible();
+    }
+    await expect.element(page.getByRole("link", { name: "Open in Comma" })).not.toBeInTheDocument();
+  };
+  await shown();
+  const item = JSON.stringify([ENVIRONMENT_ID, name, `comma-draft:${name}:Maya Lane`].join("\n"));
+  await drafts.go(`/bots/questions?item=${encodeURIComponent(item)}`);
+  await shown();
+});
+
 it("asks what its agent has to know first, and gives it the answer", async () => {
   const name = "draft-asks";
   await using _drafts = await openDrafts(name, {
