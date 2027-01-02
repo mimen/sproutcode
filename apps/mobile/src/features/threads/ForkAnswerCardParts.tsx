@@ -303,7 +303,6 @@ export function AnswerCardBody(props: {
               if (room !== null) setAtEnd(heights.context - room - nativeEvent.contentOffset.y < 4);
             }}
           >
-            {/* Measured without that room, which would keep it cut once it fits. */}
             <View
               className="gap-3 px-4 pb-1 pt-2"
               onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
