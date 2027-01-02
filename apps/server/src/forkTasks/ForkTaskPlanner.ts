@@ -41,7 +41,8 @@ import {
   wallOf,
   windowProblem,
 } from "../orchestration-v2/ForkInboxCalendar.ts";
-import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import { forkParked } from "../serverActivation.ts";
 import {
   FORK_TASK_REFRESH_MESSAGE,
@@ -49,7 +50,8 @@ import {
   forkTaskClearMessage,
 } from "./forkTaskPlanText.ts";
 import * as ForkTasks from "./ForkTasks.ts";
-import { tellForkTaskThread } from "./forkTaskTell.ts";
+import { openForkTaskStore } from "./forkTaskStore.ts";
+import { makeForkTaskTeller } from "./forkTaskTell.ts";
 
 /** A second press of Refresh asks nothing new. */
 const ASK_AGAIN_AFTER = Duration.minutes(5);
@@ -144,9 +146,10 @@ export class ForkTaskPlanner extends Context.Service<
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const threads = yield* Threads.ThreadManagementService;
+  const tellThread = yield* makeForkTaskTeller;
   const tasks = yield* ForkTasks.ForkTasks;
   const random = yield* SecureRandom.SecureRandom;
+  const store = yield* openForkTaskStore(sql);
   const changes = yield* SubscriptionRef.make(0);
   const changed = SubscriptionRef.update(changes, (count) => count + 1);
 
@@ -502,12 +505,7 @@ const make = Effect.gen(function* () {
         if (DateTime.toEpochMillis(now) - last < Duration.toMillis(ASK_AGAIN_AFTER))
           return { block: null };
         const at = DateTime.formatIso(now);
-        yield* tellForkTaskThread(
-          threads,
-          row.threadId,
-          `fork-task-week:${at}`,
-          FORK_TASK_REFRESH_MESSAGE,
-        );
+        yield* tellThread(row.threadId, `fork-task-week:${at}`, FORK_TASK_REFRESH_MESSAGE);
         yield* sql`UPDATE fork_task_week SET asked_at = ${at}`;
         return { block: null };
       }
@@ -583,7 +581,7 @@ const make = Effect.gen(function* () {
     const open = new Set<string>((yield* tasks.open).map(({ id }) => id));
     // Undo can still bring these back.
     const fresh = yield* sql<{ readonly id: string }>`
-      SELECT task_id AS "id" FROM fork_tasks WHERE tell_at IS NOT NULL`;
+      SELECT ${sql(store.id)} AS "id" FROM ${sql(store.table)} WHERE tell_at IS NOT NULL`;
     for (const { id } of fresh) open.add(id);
     for (const saved of yield* holding) {
       const { block } = saved;
@@ -602,17 +600,11 @@ const make = Effect.gen(function* () {
     if (!row) return true;
     const messageId = `fork-task-block:${block.id}:${block.version}`;
     if (block.state !== "booking")
-      return yield* tellForkTaskThread(
-        threads,
-        row.threadId,
-        messageId,
-        forkTaskClearMessage(block),
-      );
+      return yield* tellThread(row.threadId, messageId, forkTaskClearMessage(block));
     const open = new Map((yield* tasks.open).map((task) => [task.id, task]));
     const listed = block.taskIds.flatMap((id) => open.get(id) ?? []);
     const others = row.week.events.filter(({ id }) => !id || id !== block.eventId);
-    return yield* tellForkTaskThread(
-      threads,
+    return yield* tellThread(
       row.threadId,
       messageId,
       forkTaskBookMessage(block, listed, clashes(block, others) !== undefined),
@@ -683,3 +675,9 @@ const sameBooking = (
   block.version === given.version + 1;
 
 export const layer = Layer.effect(ForkTaskPlanner, make);
+
+/** Tasks and their times, with the links that reach a bot on another machine. */
+export const layerWithTasks = layer.pipe(
+  Layer.provideMerge(ForkTasks.layer),
+  Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
+);

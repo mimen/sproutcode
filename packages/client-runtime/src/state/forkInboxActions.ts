@@ -98,6 +98,8 @@ interface MessageJob extends Target {
   readonly text: string;
   /** The item these words are about, which they leave open. */
   readonly talk?: ForkInboxTalkSend | undefined;
+  /** When the user pressed Send, by this device's clock. */
+  readonly typedAt?: number | undefined;
   readonly attachments: readonly ChatAttachment[];
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
@@ -136,11 +138,12 @@ export type ForkInboxJob =
       readonly turnItemId: TurnItemId;
       readonly expected: NonNullable<ForkCommaDraftActInput["expected"]>;
       readonly action: ForkCommaDraftAction;
+      readonly forkAnsweredIn?: ThreadId | undefined;
       readonly recipientName: string;
       /** The draft as it was on screen, for the user's words to go back into it. */
       readonly written?: Pick<
         ForkInboxDraftItem,
-        "text" | "subject" | "recipientAddress" | "platform"
+        "text" | "subject" | "to" | "cc" | "recipientAddress" | "platform"
       >;
     })
   | (Target & {
@@ -266,6 +269,21 @@ function forkInboxOutcomeOf(
   return { type: isUnavailable(failure) ? "unreached" : "refused", error };
 }
 
+/** The server has its own clock, so it is told how old the words are and not when they were typed. */
+const withAge = (talk: ForkInboxTalkSend, typedAt: number | undefined): ForkInboxTalkSend =>
+  typedAt === undefined
+    ? talk
+    : // oxlint-disable-next-line effecttsgo/global-date -- a device's own clock, outside Effect
+      { ...talk, typedMsAgo: Math.max(0, Date.now() - typedAt) };
+
+/** What words were typed in, where the app lets go of them on Send rather than when they leave. */
+export interface ForkInboxReplyBox {
+  /** They were taken back. */
+  readonly onUndo: () => void;
+  /** They are out, so nothing can bring them back. */
+  readonly onSent: () => void;
+}
+
 /** Runs one submission. Running the same one again repeats nothing the server already did. */
 async function runForkInboxJob(
   client: ForkInboxClient,
@@ -314,7 +332,7 @@ async function runForkInboxJob(
             },
             runtimeMode: job.runtimeMode,
             interactionMode: job.interactionMode,
-            ...(job.talk ? { forkInboxTalk: job.talk } : {}),
+            ...(job.talk ? { forkInboxTalk: withAge(job.talk, job.typedAt) } : {}),
             ...(client.holds ? { resendAfterSocketLoss: false } : {}),
             dispatchMode: "auto",
           },
@@ -329,6 +347,7 @@ async function runForkInboxJob(
           turnItemId: job.turnItemId,
           expected: job.expected,
           action: job.action,
+          ...(job.forkAnsweredIn ? { forkAnsweredIn: job.forkAnsweredIn } : {}),
           ...(sendBy === undefined ? {} : { sendBy }),
         },
       });
@@ -402,18 +421,28 @@ export const forkInboxSends = (
   giveBack: ForkInboxHolding<ForkInboxJob>["sends"]["giveBack"],
 ): ForkInboxHolding<ForkInboxJob>["sends"] => ({
   giveBack,
-  explain: (_job, title, reason) => {
+  explain: (job, title, reason) => {
     const m = client.messages;
+    const about =
+      job.type === "draft"
+        ? { about: forkInboxEntryId({ ...job, key: String(job.turnItemId) }) }
+        : {};
     if (reason === "unconfirmed") {
       client.notify({
         type: "error",
         title: m(msg("Couldn't confirm this was sent")),
         description: title,
+        ...about,
       });
       return m(msg("Couldn't confirm this was sent. Check in Comma before you send it again."));
     }
     const why = m(msg("It could not go out within a minute of Send. Press Send to try again."));
-    client.notify({ type: "error", title: m(msg`Not sent: ${{ title }}`), description: why });
+    client.notify({
+      type: "error",
+      title: m(msg`Not sent: ${{ title }}`),
+      description: why,
+      ...about,
+    });
     return `${m(msg("Not sent"))}. ${why}`;
   },
 });
@@ -497,6 +526,7 @@ export function createForkInboxActions(
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
       readonly onLeave?: (() => void) | undefined;
+      readonly onUndo?: (() => void) | undefined;
       /** The same words without what is still being prepared. */
       readonly words?: ForkInboxJob | null;
       readonly staysOpen?: boolean;
@@ -522,6 +552,7 @@ export function createForkInboxActions(
       message: options.message,
       undoTo: options.undoTo,
       onLeave: options.onLeave,
+      onUndo: options.onUndo,
       submitted: options.submitted,
       ...(preparing && options.words
         ? {
@@ -584,7 +615,7 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "words"
+      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "onUndo" | "words"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -719,6 +750,7 @@ export function createForkInboxActions(
     environmentId: EnvironmentId,
     item: ForkInboxDraftItem,
     action: ForkCommaDraftAction,
+    answeredIn?: ThreadId,
   ): ForkInboxJob => ({
     type: "draft",
     environmentId,
@@ -726,6 +758,7 @@ export function createForkInboxActions(
     turnItemId: item.id,
     expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
     action,
+    ...(answeredIn ? { forkAnsweredIn: answeredIn } : {}),
     recipientName: item.recipientName,
     ...(action.type === "send"
       ? {
@@ -734,6 +767,8 @@ export function createForkInboxActions(
             recipientAddress: item.recipientAddress,
             platform: item.platform,
             ...(item.subject === undefined ? {} : { subject: item.subject }),
+            ...(item.to === undefined ? {} : { to: item.to }),
+            ...(item.cc === undefined ? {} : { cc: item.cc }),
           },
         }
       : {}),
@@ -845,7 +880,10 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedReply>,
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
+      box?: ForkInboxReplyBox,
     ) {
+      // oxlint-disable-next-line effecttsgo/global-date -- when the user pressed Send, outside Effect
+      const typedAt = Date.now();
       const messageId = MessageId.make(client.newId());
       const draft = item.type === "comma_draft" ? shownDraft(entry.environmentId, item) : undefined;
       const edited =
@@ -865,7 +903,7 @@ export function createForkInboxActions(
           prepared.attachments,
           messageId,
         );
-        return "error" in job ? job : { ...job, talk: { ...talk, text: prepared.text } };
+        return "error" in job ? job : { ...job, typedAt, talk: { ...talk, text: prepared.text } };
       };
       submitEntry(entry, "reply", map(ready, jobOf), {
         words: wordsOf(text, jobOf),
@@ -878,6 +916,7 @@ export function createForkInboxActions(
           ...(attachments?.length ? { attachments } : {}),
         },
         onLeave,
+        ...box,
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.
@@ -1086,7 +1125,12 @@ export function createForkInboxActions(
       if (item.type === "secret_request")
         return submitEntry(entry, "dismiss", decline(environmentId, item));
       if (item.type === "comma_draft")
-        return submitEntry(entry, "dismiss", draft(environmentId, item, { type: "discard" }));
+        return submitEntry(
+          entry,
+          "dismiss",
+          draft(environmentId, item, { type: "discard" }, entry.answeredIn),
+          { submitted: submitted(entry, "dismiss") },
+        );
       const target = {
         environmentId,
         threadId: item.threadId,
@@ -1112,7 +1156,7 @@ export function createForkInboxActions(
     },
 
     sendDraft(entry: ForkInboxEntry, item: ForkInboxDraftItem, action: ForkCommaDraftAction) {
-      submitEntry(entry, "send", draft(entry.environmentId, item, action));
+      submitEntry(entry, "send", draft(entry.environmentId, item, action, entry.answeredIn));
     },
 
     async snooze(
@@ -1423,6 +1467,7 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedReply>,
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
+      box?: ForkInboxReplyBox,
     ) {
       const item = forkInboxUpdateItem(update);
       const messageId = MessageId.make(client.newId());
@@ -1448,6 +1493,7 @@ export function createForkInboxActions(
           ...(attachments?.length ? { attachments } : {}),
         },
         onLeave,
+        ...box,
         undoTo: client.undoesReplies ? forkInboxUpdateId(update) : undefined,
       });
     },

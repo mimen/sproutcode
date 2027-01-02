@@ -171,12 +171,14 @@ it("keeps a bot's updates under its name when grouped by bot", async () => {
   const list = (grouping: "bot" | "kind") => (
     <div className="flex h-120 w-86 flex-col">
       <InboxList
+        mixed
         inbox={{
           open,
           bots: [],
           snoozed: [],
           waiting: [],
           updates,
+          toRead: [],
           briefings: [],
           deprioritized: {
             open: [],
@@ -234,12 +236,14 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxList
+          mixed
           inbox={{
             open: [openEntry],
             bots: [],
             snoozed: [],
             waiting: [],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: emptyDeprioritized,
             more: 0,
@@ -299,12 +303,14 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxFoot
+          news={false}
           inbox={{
             open: [],
             bots: [],
             snoozed: [snoozedEntry],
             waiting: [waitingEntry],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: emptyDeprioritized,
             more: 0,
@@ -360,12 +366,14 @@ describe("InboxList right-click menu", () => {
     await using screen = await render(
       <div className="flex h-120 w-86 flex-col">
         <InboxFoot
+          news={false}
           inbox={{
             open: [],
             bots: [],
             snoozed: [],
             waiting: [],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: {
               ...emptyDeprioritized,

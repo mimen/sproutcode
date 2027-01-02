@@ -17,6 +17,8 @@ import { FORK_GOOD_TO_KNOW } from "@t3tools/client-runtime/state/fork-inbox-stre
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { useAtomValue } from "@effect/atom-react";
+import { forkInboxPlaceLabels } from "@t3tools/client-runtime/state/fork-inbox-folders";
+import { forkInboxMessageGroupLabel } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
@@ -38,7 +40,7 @@ import {
   useForkInbox,
   useInboxBots,
 } from "../../state/fork-inbox-list";
-import { inboxView, useArrangedInbox } from "../../state/fork-inbox-view";
+import { inboxPlaceAtom, inboxView, useArrangedInbox } from "../../state/fork-inbox-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "../home/thread-swipe-actions";
 import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
@@ -61,6 +63,8 @@ import {
 } from "./InboxRow";
 import { InboxFilterSheet } from "./InboxFilterSheet";
 import { InboxFilterIcon, InboxListChips, InboxListTools } from "./InboxListTools";
+import { useInboxLastMessages } from "./useInboxLastMessages";
+import { InboxPlaceSheet } from "./InboxPlaceSheet";
 import { InboxListToast } from "./InboxToast";
 import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
 
@@ -78,7 +82,16 @@ const FOOT_ICONS: Record<ForkInboxFoot, AppSymbolName> = {
 
 const ServerOff = withUniwind(IconServerOff);
 /** Everything bots need the user for, in one list. Its host brings the bar and the search. */
-export function InboxList(props: {
+export function InboxList(props: InboxListProps) {
+  const place = useAtomValue(inboxPlaceAtom);
+  const [first] = useState(place);
+  // Another place is another list: from the top, with its own folds.
+  return (
+    <InboxListAt key={place} {...props} {...(place === first ? {} : { initialScrollOffset: 0 })} />
+  );
+}
+
+interface InboxListProps {
   readonly search: string;
   /** Its host has no room for them in a bar. */
   readonly tools?: boolean;
@@ -92,7 +105,9 @@ export function InboxList(props: {
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
   readonly onOpenThread: (update: ForkInboxUpdateEntry) => void;
   readonly onHistory: () => void;
-}) {
+}
+
+function InboxListAt(props: InboxListProps) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
@@ -103,7 +118,6 @@ export function InboxList(props: {
   const bots = useInboxBots();
   const kinds = useInboxKinds();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const [openFoot, setOpenFoot] = useState<ReadonlySet<ForkInboxFoot>>(new Set());
   const [snoozing, setSnoozing] = useState<ForkInboxEntry | null>(null);
   const openSwipeable = useRef<SwipeableMethods | null>(null);
   const openOneSwipeable = (methods: SwipeableMethods) => {
@@ -123,8 +137,13 @@ export function InboxList(props: {
   const selected = layout.usesSplitView ? reading?.id : undefined;
   const search = props.search.trim();
   const standing = forkInboxStanding(whole);
-  const { inbox, placed, places, filters, arranged } = useArrangedInbox(whole, search);
+  const { place, here, inbox, placed, places, filters, arranged } = useArrangedInbox(whole, search);
+  const [openFoot, setOpenFoot] = useState<ReadonlySet<ForkInboxFoot>>(
+    // That page is about what there is to read, so all of it starts unfolded.
+    new Set(place === "updates" ? ["quiet", "more", "reports"] : []),
+  );
   const { group } = arranged;
+  useInboxLastMessages(group === "turn", here.open);
   const reports = inbox.briefings.filter(
     (briefing) =>
       search === "" ||
@@ -160,15 +179,16 @@ export function InboxList(props: {
   };
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
-    if (group === "kind") return kinds(key).many;
+    if (group === "kind") return kinds(key);
     if (group === "bot") return bots.name(key);
     if (group === "project") return places.label({ level: "project", key });
+    if (group === "turn" || group === "topic") return forkInboxMessageGroupLabel(key, group, m);
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
 
   const groupIcon = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return null;
-    if (group === "kind") return <InboxKindIcon category={key} size={14} />;
+    if (group === "kind") return <InboxKindIcon of={{ category: key }} size={14} />;
     return group === "bot" || group === "project" ? (
       <InboxFilterIcon filter={{ level: group, key }} places={places} bots={bots} size={15} />
     ) : null;
@@ -259,6 +279,7 @@ export function InboxList(props: {
             bots={bots}
             when={moment(line.update.at)}
             beside={line.beside === true}
+            named={group === "bot"}
             working={placed.waiting.includes(line.update)}
             selected={line.id === selected}
             backgroundColor={colors["--color-screen"]}
@@ -280,7 +301,7 @@ export function InboxList(props: {
             title={line.briefing.report}
             takeaway={line.briefing.takeaway}
             bot={bots.name(forkInboxBotKey(line.briefing))}
-            requests={forkInboxBriefingOpen(line.briefing, inbox.open)}
+            requests={forkInboxBriefingOpen(line.briefing, whole.open)}
             onPress={() => props.onOpenReport(line.id)}
           />
         );
@@ -331,6 +352,12 @@ export function InboxList(props: {
           <Button size="compact" label={gt`Clear filters`} onPress={inboxView.unfilter} />
         ) : null}
       </>
+    ) : place !== "inbox" && standing !== "loading" ? (
+      isEmpty ? (
+        <AppText className="text-foreground-muted">
+          {gt`Nothing in ${{ place: forkInboxPlaceLabels(m)[place] }}`}
+        </AppText>
+      ) : null
     ) : whole.briefings.length > 0 ? null : standing === "loading" ? (
       <AppActivityIndicator
         colorClassName="accent-icon-muted"
@@ -399,7 +426,8 @@ export function InboxList(props: {
         </View>
       ) : null}
       <InboxListToast bottom={props.bottomInset} />
-      <InboxFilterSheet open={whole.open} places={places} bots={bots} />
+      <InboxPlaceSheet inbox={whole} />
+      <InboxFilterSheet open={here.open} places={places} bots={bots} />
       {snoozing ? (
         <CustomSnoozeSheet
           onClose={() => setSnoozing(null)}

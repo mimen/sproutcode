@@ -8,6 +8,7 @@ import {
 import {
   forkInboxUpdateItem,
   forkInboxUpdateTalkId,
+  forkUpdateChoices,
   forkUpdateOutcome,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -44,6 +45,7 @@ import {
 import { INBOX_SETTLE_MS } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 import { inboxCommandOf, inboxShortcut, spendInboxKey } from "./inboxShortcuts";
+import { InboxMedia } from "./InboxMedia";
 import { InboxTalk } from "./InboxTalk";
 import { type InboxUpdateDone, setInboxUpdateDone } from "./inboxUpdateDone";
 import { InboxUpdateDetail } from "./InboxUpdateDetail";
@@ -60,19 +62,29 @@ const COMMANDS: Partial<Record<KeybindingCommand, Choice>> = {
   "inbox.moreLikeThis": "more",
 };
 
-/** The four things to do with an update besides asking about it. None of them answers anything. */
-function UpdateChoices(props: { disabled: boolean; onChoose: (choice: Choice) => void }) {
+/** What to do with an update besides asking about it. None of it answers anything. */
+function UpdateChoices(props: {
+  offered: readonly Choice[];
+  disabled: boolean;
+  onChoose: (choice: Choice) => void;
+}) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const choices: readonly (readonly [Choice, LucideIcon, string, KeybindingCommand])[] = [
+  const all: readonly (readonly [Choice, LucideIcon, string, KeybindingCommand])[] = [
     ["gotIt", CheckIcon, gt`Got it`, "inbox.gotIt"],
     ["lower", ArrowDownIcon, gt`Lower priority`, "inbox.lowerPriority"],
     ["less", ThumbsDownIcon, gt`Less like this`, "inbox.lessLikeThis"],
     ["more", ThumbsUpIcon, gt`More like this`, "inbox.moreLikeThis"],
   ];
+  const choices = all.filter(([choice]) => props.offered.includes(choice));
   return (
     <div className="@container/choices">
-      <div className="grid grid-cols-2 gap-0.5 p-1.5 @xl/choices:flex @xl/choices:justify-between">
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-0.5 p-1.5 @xl/choices:flex",
+          choices.length > 2 && "@xl/choices:justify-between",
+        )}
+      >
         {choices.map(([choice, Icon, label, command]) => {
           const key = inboxShortcut(keybindings, command);
           return (
@@ -161,6 +173,7 @@ export function InboxUpdate(props: {
     outgoing.filter((message) => message.about === about),
   );
   const working = exchange.workingSince !== null;
+  const offered = forkUpdateChoices(update);
 
   useInboxSeen(item, actions);
 
@@ -178,7 +191,7 @@ export function InboxUpdate(props: {
     more: gt`More like this`,
   };
   const choose = (choice: Choice) => {
-    if (!canOperate || !isSettled()) return;
+    if (!canOperate || !isSettled() || !offered.includes(choice)) return;
     const run = {
       gotIt: () => actions.acknowledge([update], update.text),
       lower: () => actions.lower(update),
@@ -189,7 +202,7 @@ export function InboxUpdate(props: {
     setInboxUpdateDone({
       choice,
       // Another item is on screen by then. Without a kind to name, the headline says which it was.
-      ...(choice !== "gotIt" && update.kinds?.length
+      ...(choice !== "gotIt" && !update.review && update.kinds?.length
         ? { text: forkUpdateOutcome(choice, update, { m }) }
         : { text: labels[choice], about: update.text }),
       closes: [id],
@@ -230,7 +243,7 @@ export function InboxUpdate(props: {
       kind={
         <>
           <NewspaperIcon aria-hidden className="size-3.5" />
-          {gt`Update`}
+          {gt`Updates`}
         </>
       }
       due={
@@ -262,7 +275,9 @@ export function InboxUpdate(props: {
           }}
           onSent={props.onClosed}
           // Its bot has it, so there is nothing to do with it but wait or add to the question.
-          choices={!working && <UpdateChoices disabled={!canOperate} onChoose={choose} />}
+          choices={
+            !working && <UpdateChoices offered={offered} disabled={!canOperate} onChoose={choose} />
+          }
         />
       }
     >
@@ -286,6 +301,12 @@ export function InboxUpdate(props: {
           {content?.body && <InboxProse text={content.body} threadRef={threadRef} />}
         </InboxUpdateDetail>
       )}
+      <InboxMedia
+        key={`${content?.id}:media`}
+        media={content?.media}
+        environmentId={update.environmentId}
+        threadRef={threadRef}
+      />
       {url && <UpdateLink url={url} />}
       {content?.earlier && content.earlier.length > 0 && (
         <section aria-label={gt`Earlier`} className="mt-2 flex flex-col gap-4 border-t pt-5">

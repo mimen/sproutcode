@@ -3954,8 +3954,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchHighlight={searchHighlight}
               onClearSearch={clearThreadSearch}
             />
-            {/* fork: inbox */}
-            <SidebarInbox count={forkInbox.total} />
             {scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
@@ -3988,6 +3986,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {/* fork: inbox */}
+          {isSearchingThreads ? null : <SidebarInbox />}
           {showRecentSearches ? (
             <>
               <SidebarRecentSearches

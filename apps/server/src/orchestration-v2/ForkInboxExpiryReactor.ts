@@ -15,6 +15,7 @@ import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import { readableItems } from "./ForkReadableRows.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
@@ -39,7 +40,7 @@ const readDatedInboxRequests = Effect.fn("ForkInboxExpiryReactor.read")(function
         json_extract(i.payload_json, '$.questions[0].forkReportDue') AS due
       FROM orchestration_v2_projection_runtime_requests r
       JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-      JOIN orchestration_v2_projection_turn_items i
+      JOIN ${readableItems(sql)} i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
       WHERE r.status = 'pending' AND r.kind = 'user_input'
         AND r.runtime_request_id GLOB 'fork:inbox:*'

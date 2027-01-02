@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import {
   forkInboxExchange,
@@ -11,7 +12,10 @@ import {
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkShown } from "@t3tools/client-runtime/state/fork-shown-requests";
-import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
+import type {
+  ForkInboxDraftItem,
+  ForkInboxQuestionItem,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
@@ -19,6 +23,7 @@ import {
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   forkPressedRequests,
+  forkThreadDraftEntry,
   forkThreadEntry,
   forkThreadQuestionItem,
   isForkQuestionWithAgent,
@@ -29,6 +34,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import { useEffect } from "react";
@@ -74,12 +80,14 @@ export function useForkThreadAnswers(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly loaded: boolean;
   readonly inline: readonly PendingUserInput[];
+  /** The thread's own open drafts, whose requests are among `inline`. */
+  readonly drafts: readonly ForkInboxDraftItem[];
   /** Requests of other threads. Their words wait here, and everything else names their thread. */
   readonly shown: readonly ForkShown[];
   readonly attached: PendingUserInput | null;
   readonly savedModel: ModelSelection | undefined;
 }) {
-  const { threadRef, loaded, inline, shown, attached } = input;
+  const { threadRef, loaded, inline, drafts, shown, attached } = input;
   const actions = useInboxActions();
   const session = useAtomValue(inboxSession.stateAtom);
   const accepted = useSentAnswers();
@@ -87,6 +95,7 @@ export function useForkThreadAnswers(input: {
 
   const shownOf = (requestId: string) =>
     shown.find(({ request }) => request?.requestId === requestId);
+  const draftOf = (requestId: string) => drafts.find(({ id }) => String(id) === requestId);
   /** The thread that asked. */
   const ownerOf = (requestId: string): ScopedThreadRef | null => {
     const other = threadRef && shownOf(requestId);
@@ -98,13 +107,20 @@ export function useForkThreadAnswers(input: {
     const owner = ownerOf(request.requestId);
     if (!owner || !threadRef) return null;
     const other = shownOf(request.requestId);
+    const draft = draftOf(request.requestId);
+    if (!other && draft) {
+      const listed = readForkInboxRow({ ...owner, key: draft.id });
+      return forkThreadDraftEntry(owner, draft, request.createdAt, listed);
+    }
     if (!other) return entryOf(owner, request);
     return other.item?.type === "comma_draft" && other.entry
       ? other.entry
       : { ...entryOf(owner, request), answeredIn: threadRef.threadId };
   };
   const loadedItem = (requestId: RuntimeRequestId): ForkInboxTalkItem | undefined =>
-    shownOf(requestId)?.item ?? items.find((item) => item.requestId === requestId);
+    shownOf(requestId)?.item ??
+    draftOf(requestId) ??
+    items.find((item) => item.requestId === requestId);
   /** An old question can be open while the page of history it is on is not loaded. */
   const itemOf = (request: PendingUserInput): ForkInboxTalkItem =>
     loadedItem(request.requestId) ?? forkThreadQuestionItem(threadRef!, request);
@@ -155,6 +171,27 @@ export function useForkThreadAnswers(input: {
   useEffect(() => {
     if (news) see();
   }, [news, see]);
+
+  const answer = (
+    request: PendingUserInput,
+    answers: ProviderUserInputAnswers,
+    pick: ModelSelection | undefined,
+    prepare: () => ReturnType<ReturnType<typeof readForkAnswerFiles>["prepare"]>,
+  ) => {
+    // The model picked here is for this thread, and another one goes on with its own.
+    const model = shownOf(request.requestId)
+      ? {}
+      : questionAnswerModel(request, input.savedModel, pick);
+    actions.answer(
+      entryFor(request)!,
+      request.requestId,
+      async () => {
+        const prepared = await prepare();
+        return "error" in prepared ? prepared : { ...prepared, ...model };
+      },
+      answers,
+    );
+  };
 
   return {
     itemOf,
@@ -210,43 +247,58 @@ export function useForkThreadAnswers(input: {
       );
       const words = stored[question.id]?.customAnswer ?? "";
       const both = sendsChoice(question) && picked.length > 0;
-      if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
-      if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
-        // The model picked here is for this thread, and another one goes on with its own.
-        const model = shownOf(request.requestId)
-          ? {}
-          : questionAnswerModel(request, input.savedModel, pick);
-        actions.answer(
-          subject,
-          request.requestId,
-          async () => {
-            const prepared = await files.prepare(draftKey, stored, answers);
-            return "error" in prepared ? prepared : { ...prepared, ...model };
-          },
-          answers,
-        );
-        return true;
+      const item = itemOf(request);
+      // Whatever is said about a draft goes to its agent. Only its own button sends it.
+      const draft = item.type === "comma_draft" ? item : null;
+      const said = draft && both ? choiceWithWords(picked, words) : words;
+      if (!draft) {
+        if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
+        if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
+          answer(request, answers, pick, () => files.prepare(draftKey, stored, answers));
+          return true;
+        }
       }
-      actions.say(
-        subject,
-        itemOf(request),
-        words,
-        async () => {
-          const prepared = await files.prepare(draftKey, stored, { [question.id]: words });
-          if ("error" in prepared) return prepared;
-          const said = prepared.answers[question.id];
-          return {
-            text: typeof said === "string" ? said : words,
-            attachments: prepared.attachmentsByQuestionId?.[question.id] ?? [],
-          };
-        },
-        () => {
-          files.clear();
-          const now = usePendingUserInputAnswers.getState()[draftKey]?.[question.id]?.customAnswer;
-          if (now === words) writeReply(threadRef, request.requestId, question, "");
-        },
-      );
+      const prepare = async () => {
+        const prepared = await files.prepare(draftKey, stored, { [question.id]: said });
+        if ("error" in prepared) return prepared;
+        const whole = prepared.answers[question.id];
+        return {
+          text: typeof whole === "string" ? whole : said,
+          attachments: prepared.attachmentsByQuestionId?.[question.id] ?? [],
+        };
+      };
+      const clear = () => {
+        files.clear();
+        const now = usePendingUserInputAnswers.getState()[draftKey]?.[question.id]?.customAnswer;
+        if ((now ?? "") !== words) return;
+        if (draft) usePendingUserInputAnswers.setState({ [draftKey]: {} });
+        else writeReply(threadRef, request.requestId, question, "");
+      };
+      if (draft && answersWords(request))
+        actions.reply(
+          subject,
+          async () => {
+            const prepared = await prepare();
+            return "error" in prepared
+              ? prepared
+              : { ...prepared, text: forkBotDraftClarificationMessage(draft, prepared.text) };
+          },
+          clear,
+        );
+      else actions.say(subject, item, said, prepare, clear);
       return true;
+    },
+    /** Approves the version there is now, as that option says. Nothing else goes along. */
+    ship(request: PendingUserInput, label: string, pick: ModelSelection | undefined) {
+      if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;
+      const answers = { [request.questions[0]!.id]: label };
+      answer(request, answers, pick, async () => ({ answers }));
+    },
+    /** Sends the message as it is on screen, with the Inbox's own send. */
+    sendDraft(request: PendingUserInput, action: ForkCommaDraftAction) {
+      const item = itemOf(request);
+      if (item.type !== "comma_draft" || isGone(request.requestId) || isWithAgent(request)) return;
+      actions.sendDraft(entryFor(request)!, item, action);
     },
     /** False for a provider's form. */
     dismiss(requestId: RuntimeRequestId) {

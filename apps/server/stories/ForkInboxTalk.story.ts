@@ -91,6 +91,7 @@ const types = (
     draftText?: string;
     draft?: ForkInboxShownDraft;
     undo?: true;
+    typedMsAgo?: number;
   } = {},
   queued = false,
 ): CommandBuilder => ({
@@ -216,6 +217,18 @@ it.effect("keeps an item open for typed words, and takes the rewrite back under 
       assert.equal(found.forkPriorQuestions?.[0]?.question, asked.question);
       assert.isUndefined(found.forkTalk?.awaiting);
     }),
+  ),
+);
+
+it.effect("dates words by when they were typed, and the wait by when they arrived", () =>
+  story(
+    ...opened,
+    Story.when(types("held", "send it", { typedMsAgo: 20 * 60_000 })),
+    Story.turnStarts(bot),
+    talk(({ messages, waitingSince }) =>
+      assert.equal(Date.parse(waitingSince!) - Date.parse(messages[0]!.at), 20 * 60_000),
+    ),
+    Story.emit(Provider.turnCompleted(bot)),
   ),
 );
 
@@ -625,7 +638,10 @@ it.effect("carries where a draft stands to the one that replaces it", () => {
   return story(
     ...Story.runningTurn(bot, "Answer Baptiste"),
     Story.when(becomesBot),
+    Story.when(draft("zero", "open", "Hey")),
+    Story.when(draft("zero", "superseded", "Hey")),
     Story.when(draft("one", "open", "Hi")),
+    card("one", (found) => assert.deepEqual(found.forkReplaces?.map(String), ["comma-draft:zero"])),
     Story.emit(Provider.turnCompleted(bot)),
     Story.when(types("offer", "offer another show", { requestId: draftKey("one"), draft: saw })),
     Story.turnStarts(
@@ -648,6 +664,8 @@ it.effect("carries where a draft stands to the one that replaces it", () => {
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
     ...replaced("one", "two", "Hi, October 30?"),
     card("two", (found) => {
+      // What the user changed in an earlier one is found again by these.
+      assert.deepEqual(found.forkReplaces?.map(String), ["comma-draft:zero", "comma-draft:one"]);
       assert.isUndefined(found.forkQuestion);
       assert.equal(found.forkTalk?.id, "comma-draft:one");
       assert.equal(found.forkTalk?.news, "changed");

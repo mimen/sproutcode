@@ -21,23 +21,27 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
 import { use, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { ForkQuestionsContext } from "../../state/fork-questions-context";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxShipAction } from "../inbox/InboxItemAction";
+import { InboxKindIcon } from "../inbox/InboxFacts";
+import { InboxMedia } from "../inbox/InboxMedia";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
-import { Talk } from "./ForkAnswerCard";
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink";
 import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
 import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
+import { ForkRequestTalk } from "./ForkRequestTalk";
 import { QuestionText } from "./PendingUserInputCard";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
@@ -161,6 +165,7 @@ function QuestionCard({
   const threadRef = questions.ref!;
   const { environmentId, threadId } = threadRef;
   const question = request.questions[0]!;
+  const ships = questions.shipsOf(request);
   const answer = useForkQuestionAnswer(questions, request);
   const attached = questions.attached?.requestId === request.requestId;
   /** With its agent, or on the way there. */
@@ -203,8 +208,22 @@ function QuestionCard({
           {markdown(context)}
         </View>
       ) : null}
-      <Talk questions={questions} request={request} />
-      <ForkPullRequestCard threadRef={threadRef} item={item} />
+      <ForkRequestTalk questions={questions} request={request} />
+      <InboxMedia key={question.id} media={question.forkFacts?.media} threadRef={threadRef} />
+      <ForkPullRequestCard
+        threadRef={threadRef}
+        item={item}
+        action={
+          ships.length > 0 ? (
+            <InboxShipAction
+              ships={ships}
+              lead={answer.lead}
+              disabled={disabled}
+              onShip={answer.ship}
+            />
+          ) : null
+        }
+      />
       {asksForAccess(question) ? (
         <View
           onLayout={({ nativeEvent: { layout } }) =>
@@ -441,6 +460,10 @@ export function AnswerButton(props: {
 /** What is asked and what can be picked, the same in a conversation and in the Inbox. */
 export function QuestionBody(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
+  /** Stands above the question, such as what the answers are beside. */
+  readonly heading?: string | undefined;
+  /** What is around the card says the question already. */
+  readonly named?: boolean;
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
   readonly stopped: boolean;
@@ -450,27 +473,25 @@ export function QuestionBody(props: {
   readonly trailing?: ReactNode;
 }) {
   const gt = useGT();
-  const { question } = props;
+  const { question, heading } = props;
   return (
     <View className="gap-1 px-4 pt-3">
       <View className="flex-row items-start gap-2">
         <View className="h-7 justify-center">
-          <SymbolView
-            name={question.forkTask ? "checkmark.square" : "questionmark.circle"}
-            size={18}
-            weight="medium"
-            tintColorClassName={
-              question.forkTask ? "accent-adaptive-rose-600-400" : "accent-adaptive-indigo-600-300"
-            }
-          />
+          <InboxKindIcon of={{ category: question.forkTask ? "task" : "decision" }} />
         </View>
         <View className="min-w-0 flex-1 pt-0.5">
           <AppText selectable textRole="body" className="font-t3-medium text-foreground">
-            {question.question}
+            {heading ?? question.question}
           </AppText>
         </View>
         {props.trailing}
       </View>
+      {heading !== undefined && !props.named ? (
+        <AppText selectable textRole="body" className="text-foreground">
+          {question.question}
+        </AppText>
+      ) : null}
       {props.stopped ? (
         <AppText textRole="footnote" className="text-foreground-muted">
           {gt`The provider process for this request is no longer available. Interrupt or restart the run to continue.`}
@@ -486,6 +507,10 @@ export function QuestionBody(props: {
   );
 }
 
+/** The height of one line of body text, for what stands beside the first of several. */
+export const useBodyLine = () =>
+  useScaledTextRole("body").lineHeight * useWindowDimensions().fontScale;
+
 /** What can be picked. A row tells only its name while there is no room for more. */
 export function QuestionOptions(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
@@ -496,8 +521,11 @@ export function QuestionOptions(props: {
   readonly brief?: boolean;
   /** The picked one has a ground of its own, where no card is around them. */
   readonly tinted?: boolean;
+  /** The option with a line under it, for those after it that stand apart. */
+  readonly lineAfter?: string | undefined;
 }) {
   const gt = useGT();
+  const line = useBodyLine();
   const { question, draft, disabled, brief, tinted } = props;
   if (question.forkSignInInstanceId) return null;
   return question.options.map((option) => {
@@ -519,22 +547,23 @@ export function QuestionOptions(props: {
           )}
           onPress={() => props.onSelect(value)}
         >
-          <View
-            className={cn(
-              "size-5 items-center justify-center border",
-              !brief && "mt-0.5",
-              question.multiSelect ? "rounded-md" : "rounded-full",
-              selected ? "border-primary bg-primary" : "border-input-border",
-            )}
-          >
-            {selected ? (
-              <SymbolView
-                name="checkmark"
-                size={11}
-                weight="bold"
-                tintColorClassName="accent-primary-foreground"
-              />
-            ) : null}
+          <View className="justify-center" style={{ height: line }}>
+            <View
+              className={cn(
+                "size-5 items-center justify-center border",
+                question.multiSelect ? "rounded-md" : "rounded-full",
+                selected ? "border-primary bg-primary" : "border-input-border",
+              )}
+            >
+              {selected ? (
+                <SymbolView
+                  name="checkmark"
+                  size={11}
+                  weight="bold"
+                  tintColorClassName="accent-primary-foreground"
+                />
+              ) : null}
+            </View>
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
             <View className={cn("flex-row items-center gap-x-2", !brief && "flex-wrap")}>
@@ -545,6 +574,9 @@ export function QuestionOptions(props: {
               >
                 {label}
               </AppText>
+              {question.forkFacts?.words?.includes(value) ? (
+                <SymbolView name="pencil" size={13} tintColorClassName="accent-foreground-muted" />
+              ) : null}
               {recommended ? (
                 <View className="flex-row items-center gap-1">
                   <SymbolView name="star.fill" size={11} tintColorClassName="accent-primary-text" />
@@ -563,6 +595,7 @@ export function QuestionOptions(props: {
           </View>
         </Pressable>
         {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+        {value === props.lineAfter ? <View className="mx-2 my-1 h-px bg-border" /> : null}
       </View>
     );
   });

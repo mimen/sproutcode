@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
+import { forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -15,7 +15,7 @@ import { useProject, useThreadShell } from "../../state/entities";
 import { uploadedFiles } from "../../state/fork-answer-files";
 import { inboxActions } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
-import { clearComposerDraft } from "../../state/use-composer-drafts";
+import { sendFromReplyBox } from "../../state/fork-reply-box";
 import { useInboxExchange } from "./InboxTalk";
 import { inboxOutcomesAtom, useInboxAnswer } from "./useInboxAnswer";
 
@@ -70,14 +70,17 @@ export function useInboxQuestion(input: {
   };
   /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
   const talks = detail.talks === true && item.responseMode === "message" && single !== null;
-  // A choice made in its thread beside words that were there already goes out with them.
-  const picked = single
-    ? normalizeSelectedOptionValues(single, answer.draft?.selectedOptionValues)
-    : [];
-  const both = single !== null && typed !== "" && picked.length > 0 && sendsChoice(single);
+  // A choice made beside words or files that were there already goes out with them.
+  const { picked } = answer;
+  const both =
+    single !== null &&
+    (typed !== "" || answer.files > 0) &&
+    picked.length > 0 &&
+    sendsChoice(single);
   /** Sends what is picked and typed. */
   const submit = () => {
-    if (answers) send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);
+    if (answers && !answer.lacks)
+      send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);
   };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
@@ -87,6 +90,10 @@ export function useInboxQuestion(input: {
       [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
     });
   };
+  /** Approves the version there is now, as its option says. Nothing typed goes along. */
+  const ship = (label: string) => {
+    if (single && answerable && answer.lead !== "off") send({ [single.id]: label });
+  };
   const say = (draftKey: string) => {
     const attachments = uploadedFiles(draftKey, environmentId);
     if (attachments === null)
@@ -95,14 +102,16 @@ export function useInboxQuestion(input: {
         gt`Wait for uploads to finish, or retry failed uploads.`,
       );
     const words = answer.draft?.customAnswer ?? "";
-    inboxActions.say(entry, item, words, { text: words, attachments });
-    // The bot has the words now, so the box is empty for the next ones.
-    clearComposerDraft(draftKey);
+    sendFromReplyBox(draftKey, (box) =>
+      inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+    );
     if (input.onSaid) input.onSaid();
     else onClosed();
   };
   return {
     ...answer,
+    /** The title, the card and its button have said it, so the answers start without it. */
+    isNamed: answer.ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
     canOperate: canOperate && input.current !== false,
     exchange,
     run,
@@ -110,9 +119,11 @@ export function useInboxQuestion(input: {
     talks,
     submit,
     finish,
+    ship,
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
-      if (talks && answer.draftKey && !both) say(answer.draftKey);
+      if (talks && answer.draftKey && !both && (typed !== "" || answer.files > 0 || !picked.length))
+        say(answer.draftKey);
       else if (single?.forkTask && !single.forkSignInInstanceId) finish(false);
       else submit();
     },
@@ -120,7 +131,7 @@ export function useInboxQuestion(input: {
     thread,
     outcome,
     stopped: answer.request.responseCapability === "not_resumable",
-    ready: answerable && answers !== null && !blocked,
+    ready: answerable && answers !== null && !blocked && !answer.lacks,
   };
 }
 export type InboxQuestion = ReturnType<typeof useInboxQuestion>;

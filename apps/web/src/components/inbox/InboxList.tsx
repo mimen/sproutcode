@@ -21,6 +21,7 @@ import {
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxMessageGroupLabel } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   FORK_GOOD_TO_KNOW,
@@ -45,6 +46,7 @@ import { Spinner } from "../ui/spinner";
 import { inboxSession } from "./inboxSession";
 import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { InboxLines } from "./InboxLines";
 import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
@@ -123,6 +125,30 @@ export function InboxLine(props: {
   );
 }
 
+/** What matters most of an open request: that it did not go out, who has it, or when it is due. */
+export function InboxEntryState(props: {
+  entry: ForkInboxEntry;
+  nowMs: number;
+  working?: boolean | undefined;
+}) {
+  const { entry, nowMs } = props;
+  const gt = useGT();
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
+  return returned ? (
+    <span className="text-destructive-foreground">
+      {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+    </span>
+  ) : props.working || entry.talk?.waitingSince ? (
+    <Spinner size="sm" tone="muted" />
+  ) : entry.talk?.news ? (
+    <InboxNews news={entry.talk.news} />
+  ) : entry.due ? (
+    <InboxDue due={entry.due} nowMs={nowMs} />
+  ) : entry.waiting ? (
+    <InboxWaiting waiting={entry.waiting} />
+  ) : null;
+}
+
 export function InboxEntryLine(props: {
   entry: ForkInboxEntry;
   bots: Bots;
@@ -139,13 +165,11 @@ export function InboxEntryLine(props: {
     | undefined;
 }) {
   const { entry, nowMs } = props;
-  const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return (
     <InboxLine
-      icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+      icon={<InboxKindIcon of={entry} />}
       title={entry.title}
       source={
         props.aged ? (
@@ -159,19 +183,9 @@ export function InboxEntryLine(props: {
       end={
         props.closed ? (
           <CircleCheckIcon className="size-3.5 text-success-foreground" />
-        ) : returned ? (
-          <span className="text-destructive-foreground">
-            {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
-          </span>
-        ) : props.working || entry.talk?.waitingSince ? (
-          <Spinner size="sm" tone="muted" />
-        ) : entry.talk?.news ? (
-          <InboxNews news={entry.talk.news} />
-        ) : entry.due ? (
-          <InboxDue due={entry.due} nowMs={nowMs} />
-        ) : entry.waiting ? (
-          <InboxWaiting waiting={entry.waiting} />
-        ) : null
+        ) : (
+          <InboxEntryState entry={entry} nowMs={nowMs} working={props.working} />
+        )
       }
       below={entry.quick && !props.closed ? <InboxQuick /> : null}
       onClick={() => props.onSelect(entry)}
@@ -184,7 +198,7 @@ export function InboxEntryLine(props: {
   );
 }
 
-/** An update: whose it is, what happened, and when. */
+/** An update: what happened, when, and whose it is, unless what stands over it says so. */
 export function InboxUpdateLine(props: {
   update: ForkInboxUpdateEntry;
   bots: Bots;
@@ -193,6 +207,8 @@ export function InboxUpdateLine(props: {
   closed?: boolean | undefined;
   /** Under the request it belongs to. */
   beside?: boolean | undefined;
+  /** Its heading names the source already. */
+  aged?: boolean;
   /** Its bot has it, or is about to. */
   working?: boolean;
   onSelect: (update: ForkInboxUpdateEntry) => void;
@@ -214,7 +230,7 @@ export function InboxUpdateLine(props: {
   const line = (
     <InboxLine
       quiet={!update.talk?.news}
-      icon={<InboxSourceIcon source={forkInboxBotKey(update)} bots={props.bots} />}
+      icon={<InboxPlaceIcon place="updates" className="size-4" />}
       title={update.text}
       selected={props.selected}
       closed={props.closed === true}
@@ -233,7 +249,12 @@ export function InboxUpdateLine(props: {
           </time>
         )
       }
-      source={update.talk?.news && !props.closed ? <InboxNews news={update.talk.news} /> : null}
+      source={
+        props.aged || props.beside ? null : (
+          <InboxSource source={forkInboxBotKey(update)} bots={props.bots} />
+        )
+      }
+      below={update.talk?.news && !props.closed ? <InboxNews news={update.talk.news} /> : null}
       onClick={() => props.onSelect(update)}
       onContextMenu={
         props.closed || !props.onContextMenu
@@ -339,6 +360,8 @@ export function InboxList(props: {
   search: string;
   grouping: ForkInboxGroupBy;
   sort: ForkInboxSort;
+  /** It holds every kind of request, and not those of one place. */
+  mixed: boolean;
   selected: string | null;
   /** The item on screen, when its bot settled it there. */
   settled: ForkInboxEntry | null;
@@ -356,6 +379,7 @@ export function InboxList(props: {
   const { inbox, bots, places, search, grouping, sort } = props;
   const { nowMs } = inbox;
   const gt = useGT();
+  const m = useMessages();
   const kinds = useInboxKinds();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [resting, setResting] = useState(false);
@@ -378,7 +402,12 @@ export function InboxList(props: {
       unfolded,
       // A fold keeps one bot from filling a mixed list. It must not hide what the user asked to
       // see, break an order by age, or fold a bot under its own heading.
-      fold: search === "" && props.filters.length === 0 && grouping !== "bot" && sort === "due",
+      fold:
+        props.mixed &&
+        search === "" &&
+        props.filters.length === 0 &&
+        grouping !== "bot" &&
+        sort === "due",
     },
   );
   const { placed } = props;
@@ -399,14 +428,16 @@ export function InboxList(props: {
 
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
-    if (grouping === "kind") return kinds(key).many;
+    if (grouping === "kind") return kinds(key);
     if (grouping === "bot") return bots.name(key);
     if (grouping === "project") return places.label({ level: "project", key });
+    if (grouping === "turn" || grouping === "topic")
+      return forkInboxMessageGroupLabel(key, grouping, m);
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
   const groupIcon = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return null;
-    if (grouping === "kind") return <InboxKindIcon category={key} className="size-3.5" />;
+    if (grouping === "kind") return <InboxKindIcon of={{ category: key }} className="size-3.5" />;
     if (grouping === "bot") return <InboxSourceIcon source={key} bots={bots} />;
     const project = grouping === "project" ? places.project(key) : null;
     return project && <ProjectFavicon project={project} className="size-3.5" />;
@@ -459,6 +490,7 @@ export function InboxList(props: {
                 selected={line.id === props.selected}
                 closed={line.closed}
                 beside={line.beside}
+                aged={grouping === "bot"}
                 onSelect={props.onUpdate}
                 onContextMenu={props.onUpdateContextMenu}
               />

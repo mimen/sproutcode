@@ -1,3 +1,4 @@
+import type { ForkInboxFiled } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -20,6 +21,7 @@ import {
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -91,6 +93,7 @@ import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxMedia } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
 import {
@@ -103,9 +106,11 @@ import {
 } from "./InboxReader";
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
+import { ShipAction } from "./ItemAction";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
+import { useUnconfirmedSend } from "./useUnconfirmedSend";
 import { useInboxSeen } from "./useInboxSeen";
 import { useThreadCwd } from "./useThreadCwd";
 
@@ -119,7 +124,8 @@ export function InboxFrame(props: {
   entry: Pick<
     ForkInboxEntry | ForkInboxHistoryEntry,
     "environmentId" | "threadId" | "botId" | "title"
-  > & { readonly category?: string; readonly via?: ForkInboxEntry["via"] };
+  > &
+    Partial<ForkInboxFiled>;
   bots: Bots;
   onBack: (() => void) | undefined;
   actions?: ReactNode;
@@ -185,11 +191,10 @@ export function InboxFrame(props: {
                 {props.kind ?? (
                   <>
                     <InboxKindIcon
-                      category={entry.category ?? ""}
-                      via={entry.via}
+                      of={{ ...entry, category: entry.category ?? "decision" }}
                       className="size-3.5"
                     />
-                    {kinds(entry.category ?? "").one}
+                    {kinds(entry.category ?? "")}
                   </>
                 )}
               </span>
@@ -577,6 +582,7 @@ function QuestionItem(
             times={times}
             nowMs={nowMs}
             disabled={!answerable}
+            lead={question.lead}
             onWrite={(windows, labels) => {
               actions.offerTimes(entry, item, windows, labels);
               props.onClosed(entry);
@@ -644,10 +650,26 @@ function QuestionItem(
     >
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
+      <InboxMedia
+        key={single?.id}
+        media={facts?.media}
+        environmentId={entry.environmentId}
+        threadRef={threadRef}
+      />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
         onClosed={() => props.onClosed(entry)}
+        action={
+          question.ships.length > 0 && (
+            <ShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
+          )
+        }
       />
       <ItemError entry={entry} />
       {!calendar && !onReplyBox && (
@@ -669,6 +691,7 @@ function QuestionItem(
                 disabled={!answerable}
                 place={{
                   titled: true,
+                  page: true,
                   onDone: () => finish(true),
                   onDecline: () => {
                     actions.dismiss(entry, item);
@@ -740,6 +763,18 @@ export const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkIte
 export const editInboxMessage = (key: string, customAnswer: string) =>
   usePendingUserInputAnswers.setState({ [key]: { [key]: { customAnswer } } });
 
+/** What is in the reply box of an entry that is not itself a question. */
+function useMessageDraft(entry: ForkInboxSubject, about: ForkInboxTalkItem | null) {
+  const threadRef = inboxThreadRef(entry);
+  const draftKey = messageDraftKey(entry, about);
+  const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
+  const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
+  const box = useInboxReplyBox(entry, about, text);
+  const holdsUnsent = (text.trim() !== "" || !!files.counts[draftKey]) && !box.hidden;
+  return { threadRef, draftKey, files, stored, text, box, holdsUnsent };
+}
+
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
 export function MessageReply(props: {
   entry: ForkInboxSubject;
@@ -762,13 +797,9 @@ export function MessageReply(props: {
 }) {
   const { entry } = props;
   const about = props.about ?? null;
-  const threadRef = inboxThreadRef(entry);
-  const draftKey = messageDraftKey(entry, about);
-  const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
-  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
-  const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
+  const draft = useMessageDraft(entry, about);
+  const { threadRef, draftKey, files, stored, text, box } = draft;
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
-  const box = useInboxReplyBox(entry, about, text);
   // The words stay in the box until they leave, where the entry stays open. Once is enough.
   const sending = useAtomValue(inboxSession.stateAtom, (state) =>
     state.pending.some(
@@ -782,7 +813,7 @@ export function MessageReply(props: {
       bot={props.bot}
       value={box.value}
       onChange={(words) => editInboxMessage(draftKey, words)}
-      ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked && !box.hidden}
+      ready={draft.holdsUnsent && !files.blocked}
       disabled={!canOperate || sending || box.locked}
       onStop={props.onStop}
       placeholder={props.placeholder}
@@ -831,6 +862,7 @@ function OtherItem(
 ) {
   const { entry, item, bots, actions, detail } = props;
   const gt = useGT();
+  const kinds = useInboxKinds();
   const threadRef = inboxThreadRef(entry);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
@@ -839,12 +871,15 @@ function OtherItem(
   const secret = item?.type === "secret_request" && item.secretStatus === "pending" ? item : null;
   const subject = open ? (draft ?? secret) : null;
   const about = detail?.talks === true ? draft : null;
+  const { holdsUnsent } = useMessageDraft(entry, about);
   const exchange = useInboxExchange(entry, draft);
   const working = exchange.workingSince !== null;
   const asks = open && !working ? draft?.forkQuestion : undefined;
+  const unconfirmed = useUnconfirmedSend(entry);
   return (
     <InboxFrame
       entry={entry}
+      kind={draft && !asks ? kinds(entry.category ?? "message") : undefined}
       bots={bots}
       onBack={props.onBack}
       facts={<InboxItemFacts facts={entry} nowMs={props.nowMs} />}
@@ -876,6 +911,7 @@ function OtherItem(
             onTakeBack={
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }
+            askedIn={draft?.id}
             onThread={
               (draft && entry.startedThreadId) || isForkInboxThreadSource(entry.botId)
                 ? undefined
@@ -933,13 +969,15 @@ function OtherItem(
           environmentId={entry.environmentId}
           item={draft}
           held={working}
+          unconfirmed={unconfirmed}
+          lead={forkItemLead({ isPicked: false, holdsUnsent })}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);
             props.onClosed(entry);
           }}
         />
       ) : item?.type === "secret_request" ? (
-        <ForkCredentialCard environmentId={entry.environmentId} item={item} />
+        <ForkCredentialCard environmentId={entry.environmentId} item={item} held={holdsUnsent} />
       ) : (
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span className="min-w-0 flex-1">{gt`This waits for you in the bot's thread.`}</span>
@@ -1093,7 +1131,7 @@ export function SettledDraft(props: {
         <SettledAs entry={entry} item={item} actions={props.actions} />
         <div className="flex flex-col gap-1.5 px-4 py-3 text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
-            <InboxKindIcon category="message" via={item.platform} />
+            <InboxKindIcon of={{ category: "message", via: item.platform }} />
             <span className="min-w-0 flex-1 truncate">{item.recipientName}</span>
             <span className="shrink-0">{gt`Not sent`}</span>
           </div>
@@ -1278,6 +1316,11 @@ export function ClosedItem(props: {
       }
     >
       {question?.forkContext && <InboxProse text={question.forkContext} threadRef={threadRef} />}
+      <InboxMedia
+        media={question?.forkFacts?.media}
+        environmentId={entry.environmentId}
+        threadRef={threadRef}
+      />
       <ForkPullRequestCard threadRef={threadRef} item={item} />
       <ClosedCard entry={entry} item={item} chosen={chosen} typed={typed} actions={props.actions}>
         <div className="mt-2 border-t pt-2.5">

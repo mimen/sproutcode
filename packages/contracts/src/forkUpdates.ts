@@ -5,6 +5,7 @@ import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import type { ForkBotReport } from "./forkBots.ts";
 import { ForkInboxTalk, forkInboxHandled } from "./forkInboxTalk.ts";
+import { ForkMedia, ForkMediaInput } from "./forkMedia.ts";
 
 /**
  * Fork: news a bot tells the user, with nothing to decide. The report carries a light row for each,
@@ -16,7 +17,7 @@ import { ForkInboxTalk, forkInboxHandled } from "./forkInboxTalk.ts";
 const MAX_UPDATES = 20;
 const MAX_PAST = 10;
 const MAX_SEEN = 100;
-const MAX_LOWERED = 50;
+const MAX_RATED = 50;
 const MAX_EARLIER = 5;
 /** All one bot's updates may add to its thread record, which every change to a report rewrites. */
 export const FORK_UPDATE_BYTES = 64 * 1024;
@@ -47,8 +48,9 @@ export type ForkUpdateDetailInput = typeof ForkUpdateDetailInput.Type;
 export const ForkBotUpdateInput = Schema.Struct({
   text: text(160),
   url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
-  body: Schema.optional(text(1200)).annotate({
-    description: "Only if your own instructions ask for one, or to answer the user about it",
+  body: Schema.optional(text(2400)).annotate({
+    description:
+      "Only for a review, if your own instructions ask for one, or to answer the user about it",
   }),
   kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
     description: 'Kinds of news the user could want less of, main one first, such as "Refunds"',
@@ -58,6 +60,8 @@ export const ForkBotUpdateInput = Schema.Struct({
   /** The open `decide` id or requestId it belongs beside. */
   request: Schema.optional(text(256)),
   detail: Schema.optional(ForkUpdateDetailInput),
+  review: Schema.optional(Schema.Boolean),
+  media: Schema.optional(ForkMediaInput),
 });
 export type ForkBotUpdateInput = typeof ForkBotUpdateInput.Type;
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
@@ -69,6 +73,7 @@ export const ForkBotUpdateSent = Schema.Struct({
   kinds: ForkBotUpdateInput.fields.kinds,
   story: ForkBotUpdateInput.fields.story,
   request: ForkBotUpdateInput.fields.request,
+  review: Schema.optional(Schema.Literal(true)),
   id: Schema.optional(TrimmedNonEmptyString),
   detail: Schema.optional(TrimmedNonEmptyString),
   content: Schema.optional(Schema.Literal(true)),
@@ -97,6 +102,8 @@ export type ForkUpdateDetail = typeof ForkUpdateDetail.Type;
 export const ForkUpdateContent = Schema.Struct({
   body: Schema.optional(Schema.String),
   detail: Schema.optional(ForkUpdateDetail),
+  /** In the order it is looked at. */
+  media: Schema.optional(ForkMedia),
 });
 export type ForkUpdateContent = typeof ForkUpdateContent.Type;
 
@@ -111,8 +118,13 @@ const RowFields = {
   kinds: Schema.optional(Schema.Array(Schema.String)),
   story: Schema.optional(TrimmedNonEmptyString),
   request: Schema.optional(TrimmedNonEmptyString),
-  /** The type of its detail. */
+  /** The type of its detail, or `media`. */
   detail: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * From a thread that is no bot: work it merged that the user has not seen. Without it, what such a
+   * thread still carries from when it was a bot would show.
+   */
+  review: Schema.optional(Schema.Literal(true)),
   /** The user gave it lower priority. It stays unread. */
   lowered: Schema.optional(Schema.Literal(true)),
 };
@@ -154,6 +166,20 @@ export type ForkOpenedUpdate = typeof ForkOpenedUpdate.Type;
 export const ForkUpdateRating = Schema.Literals(["more", "less"]);
 export type ForkUpdateRating = typeof ForkUpdateRating.Type;
 
+/** An update the user rated, with all it takes to put it back unread. */
+export const ForkRatedUpdate = Schema.Struct({
+  ...EntryFields,
+  url: RowFields.url,
+  kinds: RowFields.kinds,
+  botId: TrimmedNonEmptyString,
+  rating: ForkUpdateRating,
+  reason: Schema.optional(Schema.String),
+  /** `bot`: everything its bot sends, not only this kind. */
+  scope: Schema.optional(Schema.String),
+  ratedAt: IsoDateTime,
+});
+export type ForkRatedUpdate = typeof ForkRatedUpdate.Type;
+
 /** What the user last said of a kind of news, or of all of a bot's. Clients place updates by it. */
 export const ForkUpdateVerdict = Schema.Struct({
   botId: TrimmedNonEmptyString,
@@ -176,7 +202,9 @@ export const ForkBotReportUpdateFields = {
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
   /** The last acknowledged updates, for undo and for a story that moves on. */
   pastUpdates: Schema.optional(Schema.Array(ForkBotUpdate)),
-  /** Lower priority. What the user wants more or less of is not here, but in `forkFeedback.ts`. */
+  /** Acknowledged updates the user wants more or less of, oldest rating first. Every bot reads them. */
+  ratedUpdates: Schema.optional(Schema.Array(ForkRatedUpdate)),
+  /** Apart from the ratings: a server from before it would refuse a third rating, and the report. */
   loweredUpdates: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -291,12 +319,13 @@ const replaced = (report: ForkBotReport, change: Kept): ForkBotReport => {
   const next = { ...report, ...change };
   const kept = withinStoryLimit(next);
   return {
-    ...without(report, "updates", "seenUpdates", "pastUpdates", "loweredUpdates"),
+    ...without(report, "updates", "seenUpdates", "pastUpdates", "ratedUpdates", "loweredUpdates"),
     ...optional({
       updates: kept.updates,
       seenUpdates: next.seenUpdates?.slice(-MAX_SEEN),
       pastUpdates: kept.pastUpdates,
-      loweredUpdates: next.loweredUpdates?.slice(-MAX_LOWERED),
+      ratedUpdates: next.ratedUpdates?.slice(-MAX_RATED),
+      loweredUpdates: next.loweredUpdates?.slice(-MAX_RATED),
     }),
   } as ForkBotReport;
 };
@@ -328,7 +357,10 @@ export function addForkUpdates(
     const old = seen.includes(id) || prior?.earlier?.some((entry) => entry.id === id);
     const goesOn = entries.slice(index + 1).some((entry) => entry.id === prior?.id);
     if (prior ? prior.id === id || (old && goesOn) : old) continue;
+    // The user asked about it, so this is the same news with the answer in it, and not the next.
+    const rewritten = prior?.talk?.awaiting !== undefined;
     seen = seen.filter((known) => known !== id && known !== prior?.id);
+    if (rewritten) seen.push(prior.id);
     updates = updates.filter((update) => !same(update));
     past = past.filter((update) => !same(update));
     updates.push({
@@ -336,11 +368,13 @@ export function addForkUpdates(
         ...without(said, "text"),
         earlier:
           prior &&
-          [entryOf(prior), ...(prior.earlier ?? [])]
+          [...(rewritten ? [] : [entryOf(prior)]), ...(prior.earlier ?? [])]
             .filter((entry) => entry.id !== id)
             .slice(0, MAX_EARLIER),
         talk: prior?.talk && forkInboxHandled(prior.talk, "changed"),
         lowered: current?.lowered,
+        // Until it is read, what comes after it or answers it is part of it.
+        review: said.review ?? current?.review,
       }),
       ...holds,
       id,
@@ -353,6 +387,7 @@ export function addForkUpdates(
       updates: newest(updates),
       seenUpdates: seen.slice(-MAX_SEEN),
       pastUpdates: past,
+      ratedUpdates: previous?.ratedUpdates,
       loweredUpdates: previous?.loweredUpdates,
     }),
   );
@@ -429,26 +464,67 @@ export function lowerForkUpdate(
 }
 
 /**
- * Puts an update whose rating was taken back unread again. A report that no longer remembers it
- * whole gets `rated`, what its rating kept of it.
+ * Rates an update, which acknowledges it, or changes the rating it has. Null takes the rating back
+ * and leaves the update unread again. An update another device already cleared cannot be rated.
  */
-export function unrateForkUpdate(report: ForkBotReport, rated: ForkBotUpdate): ForkBotReport {
-  const past = report.pastUpdates?.find(({ id }) => id === rated.id);
-  // Its story moved on, or came back to it, and that news is unread.
-  const superseded =
-    !past &&
-    report.updates?.some(
-      (update) => update.id === rated.id || update.earlier?.some(({ id }) => id === rated.id),
-    );
-  return superseded ? report : replaced(report, unread(report, [past ?? rated]));
+export function rateForkUpdate(
+  report: ForkBotReport,
+  change: {
+    readonly botId: string;
+    readonly updateId: string;
+    readonly rating: ForkUpdateRating | null;
+    readonly reason?: string | undefined;
+    readonly scope?: string | undefined;
+  },
+  now: DateTime.Utc,
+): ForkBotReport {
+  const { botId, updateId, rating, reason, scope } = change;
+  const rated = report.ratedUpdates?.find(({ id }) => id === updateId);
+  const others = (report.ratedUpdates ?? []).filter(({ id }) => id !== updateId);
+  const past = report.pastUpdates?.find(({ id }) => id === updateId);
+  if (rating === null) {
+    if (!rated) return report;
+    const back = past ?? without(rated, "botId", "rating", "reason", "scope", "ratedAt");
+    // Its story moved on, or came back to it, and that news is unread.
+    const superseded =
+      !past &&
+      report.updates?.some(
+        (update) => update.id === updateId || update.earlier?.some(({ id }) => id === updateId),
+      );
+    return replaced(report, {
+      ...(superseded ? {} : unread(report, [back])),
+      ratedUpdates: others,
+    });
+  }
+  const update = rated ?? report.updates?.find(({ id }) => id === updateId);
+  if (!update) return report;
+  return replaced(clearForkUpdates(report, new Set([updateId])), {
+    ratedUpdates: [
+      ...others,
+      {
+        ...optional({ url: update.url, kinds: update.kinds, reason, scope }),
+        ...entryOf(update),
+        botId,
+        rating,
+        ratedAt: DateTime.formatIso(now),
+      },
+    ],
+  });
 }
 
-/** The kinds of news a report says the user gave lower priority. */
-export const forkLoweredVerdicts = (report: Kept): readonly ForkUpdateVerdict[] =>
-  (report.loweredUpdates ?? []).flatMap((update): ForkUpdateVerdict[] => {
+/** What a report says of the kinds of news the user wants. Without a kind there is nothing to match. */
+export const forkUpdateVerdicts = (report: Kept): readonly ForkUpdateVerdict[] => [
+  ...(report.ratedUpdates ?? []).flatMap((update): ForkUpdateVerdict[] => {
+    const { botId, rating: verdict, ratedAt: at, scope, reason } = update;
+    if (scope === "bot") return [{ botId, verdict, at }];
+    const kind = forkRatedKind(update, reason);
+    return kind ? [{ botId, kind, verdict, at }] : [];
+  }),
+  ...(report.loweredUpdates ?? []).flatMap((update): ForkUpdateVerdict[] => {
     const kind = forkRatedKind(update);
     return kind ? [{ botId: update.botId, kind, verdict: "lower", at: update.at }] : [];
-  });
+  }),
+];
 
 /** The entries whose saved content a report still points at. */
 export const forkUpdateContentIds = (report: Kept | null | undefined): ReadonlySet<string> =>

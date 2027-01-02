@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { MessageId } from "./baseSchemas.ts";
 import {
   acknowledgeForkBotUpdates,
   ForkBotReport,
@@ -15,12 +16,11 @@ import {
   forkUpdateBody,
   forkUpdateKey,
   forkUpdateRow,
-  forkLoweredVerdicts,
+  forkUpdateVerdicts,
   lowerForkUpdate,
+  rateForkUpdate,
   restoreForkUpdates,
   talkedForkUpdate,
-  clearForkUpdates,
-  unrateForkUpdate,
 } from "./forkUpdates.ts";
 
 const at = (minute: number) =>
@@ -51,6 +51,17 @@ const OldReport = Schema.Struct({
   due: Schema.Boolean,
   updates: Schema.optional(Schema.Array(Schema.Struct(oldUpdate))),
   seenUpdates: Schema.optional(Schema.Array(Schema.String)),
+  ratedUpdates: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        ...oldUpdate,
+        botId: Schema.String,
+        rating: Schema.Literals(["more", "less"]),
+        reason: Schema.optional(Schema.String),
+        ratedAt: Schema.String,
+      }),
+    ),
+  ),
   reportedAt: Schema.String,
 });
 
@@ -68,12 +79,17 @@ it("reads old updates, and lets old apps and servers read new ones", () => {
   ]);
   const [maya, refunds, ads] = ids(sent) as [string, string, string];
   const lowered = lowerForkUpdate(sent, { botId: "cfo", updateId: refunds }, at(2));
-  const report = clearForkUpdates(lowered, new Set([ads]));
+  const report = rateForkUpdate(
+    lowered,
+    { botId: "cfo", updateId: ads, rating: "less", scope: "bot" },
+    at(3),
+  );
   const old = decodeOldReport(encodeReport(report));
   expect(old.updates?.map(({ id, text }) => [id, text])).toEqual([
     [maya, "Maya said yes"],
     [refunds, "Refunds went out"],
   ]);
+  expect(old.ratedUpdates?.[0]?.rating).toBe("less");
 
   const list = {
     rows: [],
@@ -83,7 +99,7 @@ it("reads old updates, and lets old apps and servers read new ones", () => {
       threadId: "bot",
       botId: "cfo",
     })),
-    verdicts: forkLoweredVerdicts(report),
+    verdicts: forkUpdateVerdicts(report),
   };
   expect(decodeOldList(list).updates[0]).toMatchObject({
     text: "Maya said yes",
@@ -153,9 +169,12 @@ it("says so when a story returns to an earlier headline, and stays quiet for a r
 
   // Taking back a rating of the first time leaves the news of the second as it is.
   const first = sends(1, [down]);
-  const rated = clearForkUpdates(first, new Set(ids(first)));
+  const change = { botId: "ops", updateId: ids(first)[0]! };
+  const rated = rateForkUpdate(first, { ...change, rating: "less" }, at(2));
   const returned = sends(4, [down], sends(3, [back], rated));
-  expect(unrateForkUpdate(returned, first.updates![0]!)).toBe(returned);
+  const unrated = rateForkUpdate(returned, { ...change, rating: null }, at(5));
+  expect(unrated.updates).toEqual(returned.updates);
+  expect(unrated).not.toHaveProperty("ratedUpdates");
 });
 
 it("takes every choice back", () => {
@@ -176,13 +195,24 @@ it("takes every choice back", () => {
   const change = { botId: "cfo", updateId: id };
   const lowered = lowerForkUpdate(many, change, at(8));
   expect(lowered.updates?.[0]?.lowered).toBe(true);
-  expect(forkLoweredVerdicts(lowered)).toMatchObject([{ kind: "News", verdict: "lower" }]);
+  expect(forkUpdateVerdicts(lowered)).toMatchObject([{ kind: "News", verdict: "lower" }]);
   expect(lowerForkUpdate(lowered, { ...change, undo: true }, at(9)).updates).toEqual(many.updates);
 
-  // Long after, when the report no longer remembers it whole.
-  const { pastUpdates: _past, ...forgot } = clearForkUpdates(many, new Set([id]));
-  expect(ids(forgot)).not.toContain(id);
-  expect(ids(unrateForkUpdate(forgot, many.updates![0]!)).toSorted()).toEqual(ids(many).toSorted());
+  const rated = rateForkUpdate(many, { ...change, rating: "less" }, at(8));
+  expect(ids(rated)).not.toContain(id);
+  const unrated = rateForkUpdate(rated, { ...change, rating: null }, at(9));
+  expect(ids(unrated).toSorted()).toEqual(ids(many).toSorted());
+  expect(unrated).not.toHaveProperty("ratedUpdates");
+});
+
+it("keeps a review one until it is read, whatever its bot adds to it", () => {
+  const first = sends(1, [{ text: "Evening orders are right", story: "orders", review: true }]);
+  const more = sends(2, [{ text: "The export is right too", story: "orders" }], first);
+  expect(more.updates).toMatchObject([{ text: "The export is right too", review: true }]);
+  const read = acknowledgeForkBotUpdates(more, ids(more), at(3));
+  const news = sends(4, [{ text: "A record evening", story: "orders" }], read);
+  expect(texts(news)).toEqual(["A record evening"]);
+  expect(news.updates?.[0]).not.toHaveProperty("review");
 });
 
 it("brings a read update back for its bot's answer, and not for opening it", () => {
@@ -197,6 +227,34 @@ it("brings a read update back for its bot's answer, and not for opening it", () 
   const opened = talkedForkUpdate(cleared, key, talk);
   expect(opened).not.toHaveProperty("updates");
   expect(opened.pastUpdates?.map((update) => update.talk)).toEqual([talk]);
+});
+
+it("shows a rewrite that answers the user as it is now, and keeps real news under Earlier", () => {
+  const first = sends(1, [{ text: "Presale opens at ten", story: "rooftop" }]);
+  const second = sends(2, [{ text: "Half are gone", story: "rooftop" }], first);
+  const key = forkUpdateKey(second.updates![0]!);
+  const asked = talkedForkUpdate(second, key, {
+    id: key,
+    messages: [],
+    awaiting: MessageId.make("words"),
+    waitingSince: "2026-12-01T00:02:00.000Z",
+  });
+  const earlier = (report: ForkBotReport) => report.updates?.[0]?.earlier?.map(({ text }) => text);
+  const answer = { text: "Half are gone", story: "rooftop", id: "answer" };
+  const answered = sends(3, [answer], asked);
+  expect(texts(answered)).toEqual(["Half are gone"]);
+  expect(earlier(answered)).toEqual(["Presale opens at ten"]);
+  // The same run sends its whole report again, which ends where the story stands.
+  const whole = [{ text: "Half are gone", story: "rooftop" }, answer];
+  expect(sends(4, whole, answered).updates).toEqual(answered.updates);
+  // Once the run is over, what it says next is news, and the answer is what came before.
+  const { awaiting: _over, ...talk } = answered.updates![0]!.talk!;
+  const news = sends(
+    5,
+    [{ text: "It sold out", story: "rooftop" }],
+    talkedForkUpdate(answered, key, talk),
+  );
+  expect(earlier(news)).toEqual(["Half are gone", "Presale opens at ten"]);
 });
 
 it("stays within its size with everything full, and gives up history before anything unread", () => {

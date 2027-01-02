@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   readRecentFeedback,
   saveForkItemFeedback,
+  takeForkRatings,
 } from "../orchestration-v2/forkItemFeedbackTable.ts";
 
 /** What the user thought of an item, as an agent reads it before it writes one of its own. */
@@ -58,6 +59,8 @@ export const layer = Layer.effect(
       receive: Effect.fn("ForkFeedback.receive")(
         function* (threadId, feedback) {
           for (const given of feedback ?? []) yield* saveForkItemFeedback(sql, threadId, given);
+          // From a machine on an older build they came in the report alone.
+          if (!feedback) yield* takeForkRatings(sql);
         },
         (effect, threadId) =>
           effect.pipe(

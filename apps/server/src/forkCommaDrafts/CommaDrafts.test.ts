@@ -18,6 +18,7 @@ import * as CommaDraftCards from "./CommaDraftCards.ts";
 import * as CommaDrafts from "./CommaDrafts.ts";
 import type { CommaDraftItem } from "./commaDraftStatus.ts";
 import { GO_AHEAD_REFUSALS } from "./draftGoAhead.ts";
+import { type GogGmailClient, gogGmailConversationId } from "./gogGmailDrafts.ts";
 
 const threadId = ThreadId.make("thread:drafts");
 const expected = { draftId: "draft1", draftUpdatedAt: 100 };
@@ -80,6 +81,7 @@ const harness = (
     readonly messages?: ReadonlyArray<unknown>;
     readonly watches?: () => readonly CommaDraftCards.ReplyWatch[];
   } = {},
+  gog?: GogGmailClient,
 ) => {
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
   const steered: Array<string> = [];
@@ -145,6 +147,7 @@ const harness = (
         apiOrigin: "https://api.test",
         appOrigin: "https://comma.test",
       }),
+      gog,
     ),
   ).pipe(
     Layer.provide(
@@ -995,6 +998,34 @@ it.effect("a reply from another app closes an untouched draft, and Reopen keeps 
   );
 });
 
+it.effect("a draft to a group names everybody and goes to the group's chat, once", () => {
+  const people = [{ name: "Maya Lane", address: "(555) 014-2231" }, { address: "(555) 014-2232" }];
+  const { comma, now, act, sync, run } = scene({
+    ...fresh,
+    conversationId: "reading-crew",
+    recipientName: "Reading crew",
+    recipientAddress: people.map(({ address }) => address).join(", "),
+    recipients: people,
+  } as OrchestrationV2TurnItem);
+  return run(
+    Effect.gen(function* () {
+      comma.state.direct = false;
+      yield* sync;
+      expect((yield* act({ type: "send", text: "Doors at 6:30", seenMovedAt: null })).outcome).toBe(
+        "sent",
+      );
+      const sends = comma.calls.filter(({ route }) => route === "send");
+      // The chat alone says who gets it. No one person's address goes along.
+      expect(sends).toHaveLength(1);
+      expect(sends[0]!.body).toMatchObject({
+        conversationId: "reading-crew",
+        text: "Doors at 6:30",
+      });
+      expect(now()).toMatchObject({ draftStatus: "sent", recipients: people });
+    }),
+  );
+});
+
 it.effect("a reply never closes a group's draft, an edited one, or one from before baselines", () =>
   Effect.gen(function* () {
     for (const kind of [
@@ -1661,3 +1692,74 @@ it.effect.each(refusals.map(([why, what, ...rest]) => ({ why, what, rest })))(
     });
   },
 );
+
+it.effect("asks Comma once who wrote last, in the call that is made anyway", () => {
+  const asked: Array<ReadonlyArray<{ key: string; baseline: { at: number | null } }>> = [];
+  const fetch = (async (_: string | URL, init?: RequestInit) => {
+    const raw = init?.body;
+    const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
+    const { items } = JSON.parse(text) as { items: (typeof asked)[number] };
+    asked.push(items);
+    const standing = { draft: "current", edited: false, direct: false, delivery: null, mine: null };
+    return reply({
+      items: items.map(({ key, baseline }) => ({
+        key,
+        ...standing,
+        theirs: baseline.at === null ? { at: 70, senderName: "Jordan Lee" } : null,
+      })),
+    });
+  }) as typeof globalThis.fetch;
+  const { layer, drafts } = harness([{ ...card } as OrchestrationV2TurnItem], null);
+  return Effect.gen(function* () {
+    const service = yield* CommaDrafts.CommaDrafts;
+    yield* service.sync({ threadId });
+    expect(drafts()[0]?.forkLastMessage).toEqual({ by: "them", at: 70 });
+    yield* service.sync({ threadId });
+    expect(asked.map((items) => items.map(({ key }) => key))).toEqual([
+      [card.id, `last:${card.id}`],
+      [card.id],
+    ]);
+  }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+});
+
+it.effect("reads an email thread again when someone looks, at most every ten minutes", () => {
+  const account = "me@example.com";
+  const email = {
+    ...card,
+    platform: "gmail",
+    conversationId: gogGmailConversationId(account, "draft1"),
+    fromAccount: account,
+    gmailThreadId: "thread1",
+    forkLastMessage: { by: "me", at: 50 },
+  } as unknown as OrchestrationV2TurnItem;
+  let reads = 0;
+  const gog = {
+    threadHistory: () =>
+      Effect.sync(() => {
+        reads += 1;
+        const line = { id: "1", text: "", sender: "", attachments: [] };
+        return {
+          messages: [
+            { ...line, isFromMe: true, sentAt: 50 },
+            { ...line, isFromMe: false, sentAt: 80 },
+          ],
+        };
+      }),
+  } as unknown as GogGmailClient;
+  const { layer, drafts } = harness([email], null, {}, gog);
+  return Effect.gen(function* () {
+    yield* TestClock.adjust("1 hour");
+    const service = yield* CommaDrafts.CommaDrafts;
+    yield* service.readLastMessages();
+    yield* TestClock.adjust("1 second");
+    expect(drafts()[0]?.forkLastMessage).toEqual({ by: "them", at: 80 });
+    yield* service.readLastMessages();
+    yield* TestClock.adjust("8 minutes");
+    expect(reads).toBe(1);
+    yield* service.readLastMessages();
+    yield* TestClock.adjust("2 minutes");
+    yield* service.readLastMessages();
+    yield* TestClock.adjust("1 second");
+    expect(reads).toBe(2);
+  }).pipe(Effect.provide(layer));
+});

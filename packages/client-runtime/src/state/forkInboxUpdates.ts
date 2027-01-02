@@ -55,6 +55,14 @@ export const holdForkUpdateNews = (
   );
 };
 
+const CHOICES = ["gotIt", "lower", "less", "more"] as const;
+export type ForkUpdateChoice = (typeof CHOICES)[number];
+
+/** What to do with an update besides asking about it. More or less of a review means nothing. */
+export const forkUpdateChoices = (
+  update: Pick<ForkInboxUpdateEntry, "review">,
+): readonly ForkUpdateChoice[] => (update.review ? CHOICES.slice(0, 2) : CHOICES);
+
 type Standing = "quiet" | "more" | "plain";
 
 /** The last word on each kind counts. Less of a kind goes for every bot, lower priority for one. */
@@ -87,6 +95,13 @@ export interface ForkInboxRequestLine<T extends ForkInboxEntry> {
 const newestFirst = (left: ForkInboxUpdateEntry, right: ForkInboxUpdateEntry) =>
   right.at.localeCompare(left.at) || left.id.localeCompare(right.id);
 
+/** Whether its bot has the user's words about it, or is about to. Such an update is not to read now. */
+export const isForkUpdateWithBot = (
+  update: ForkInboxUpdateEntry,
+  held: ForkInboxHeld | undefined,
+): boolean =>
+  Boolean(update.talk?.waitingSince || held?.sending.has(forkInboxUpdateTalkId(update)));
+
 /**
  * The Inbox as one stream: requests due today, up to five updates worth knowing, later requests, and
  * the quiet rest. `open` comes ordered and stays so. Only requests count as open.
@@ -103,12 +118,13 @@ export function placeForkInbox<T extends ForkInboxEntry>(
   const verdicts = inbox.verdicts ?? [];
   const beside = new Map<T, ForkInboxUpdateEntry[]>();
   const answered: ForkInboxUpdateEntry[] = [];
+  const reviews: ForkInboxUpdateEntry[] = [];
   const more: ForkInboxUpdateEntry[] = [];
   const plain: ForkInboxUpdateEntry[] = [];
   const quiet: ForkInboxUpdateEntry[] = [];
   const waiting: ForkInboxUpdateEntry[] = [];
   for (const update of [...inbox.updates].sort(newestFirst)) {
-    if (update.talk?.waitingSince || held?.sending.has(forkInboxUpdateTalkId(update))) {
+    if (isForkUpdateWithBot(update, held)) {
       waiting.push(update);
       continue;
     }
@@ -131,6 +147,11 @@ export function placeForkInbox<T extends ForkInboxEntry>(
       beside.set(asked, [...(beside.get(asked) ?? []), update]);
       continue;
     }
+    // Work the user has not seen stays in front until they say so, however old it gets.
+    if (update.review) {
+      (update.lowered ? quiet : reviews).push(update);
+      continue;
+    }
     const standing = forkUpdateStanding(update, verdicts);
     if (standing === "quiet" || nowMs - Date.parse(update.at) > FRESH_MS) quiet.push(update);
     else (standing === "more" ? more : plain).push(update);
@@ -141,7 +162,7 @@ export function placeForkInbox<T extends ForkInboxEntry>(
   });
   const isToday = (entry: T) => forkInboxSection(entry, nowMs) === "today";
   // An answer the user asked for is never the one that has to wait.
-  const front = [...more, ...plain];
+  const front = [...reviews, ...more, ...plain];
   const room = Math.max(0, FORK_GOOD_TO_KNOW_MAX - answered.length);
   return {
     today: inbox.open.filter(isToday).map(line),
@@ -159,7 +180,7 @@ export type ForkInboxPlaced<T extends ForkInboxEntry = ForkInboxEntry> = ReturnT
 /** What a choice did, in the one line that says so. */
 export function forkUpdateOutcome(
   choice: "lower" | "less" | "more",
-  update: Pick<ForkInboxUpdateEntry, "kinds">,
+  update: Pick<ForkInboxUpdateEntry, "kinds" | "review">,
   options: {
     readonly m: M;
     readonly reason?: string | undefined;
@@ -168,7 +189,8 @@ export function forkUpdateOutcome(
   },
 ): string {
   const { m, bot } = options;
-  const kind = forkRatedKind(update, options.reason);
+  // A review comes back in front whatever was said of its kind.
+  const kind = update.review ? undefined : forkRatedKind(update, options.reason);
   switch (choice) {
     case "lower":
       return kind

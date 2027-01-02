@@ -6,10 +6,15 @@ import {
   type ForkInboxPlaces,
   type ForkInboxSort,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
+  type ForkInboxPlace,
+  forkInboxPlaceLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ArrowDownWideNarrowIcon,
+  Columns3Icon,
   ListFilterIcon,
   LayoutListIcon,
   SearchIcon,
@@ -35,8 +40,10 @@ import {
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { InboxFilterIcon, InboxFilterPicker } from "./InboxFilter";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { inboxCommandOf, inboxShortcut } from "./inboxShortcuts";
 
+export type InboxView = "list" | "columns";
 type Choices<T extends string> = readonly (readonly [T, string])[];
 
 function ChoiceMenu<T extends string>(props: {
@@ -109,6 +116,9 @@ export function InboxListTop(props: {
   history: boolean;
   bots: ReturnType<typeof useInboxBots>;
   places: ForkInboxPlaces;
+  place: ForkInboxPlace;
+  /** What the place holds, before the filter. */
+  total: number;
   /** Every open request, before the filter. */
   open: readonly ForkInboxEntry[];
   filters: readonly ForkInboxFilter[];
@@ -116,13 +126,19 @@ export function InboxListTop(props: {
   onClear: () => void;
   grouping: ForkInboxGroupBy;
   onGrouping: (grouping: ForkInboxGroupBy) => void;
+  /** Messages can also stand side by side, and be grouped by whose turn it is. */
+  messages: boolean;
+  /** Null where there is no room for columns. */
+  view: InboxView | null;
+  onView: (view: InboxView) => void;
   sort: ForkInboxSort;
   onSort: (sort: ForkInboxSort) => void;
   search: string;
   onSearch: (search: string) => void;
 }) {
-  const { filters, grouping, sort, history, places, bots } = props;
+  const { filters, grouping, sort, history, places, bots, place } = props;
   const gt = useGT();
+  const placeName = forkInboxPlaceLabels(useMessages())[place];
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const button = useRef<HTMLButtonElement>(null);
   /** The chip the picker opened from. It can go while the picker is open. */
@@ -148,12 +164,26 @@ export function InboxListTop(props: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onKeyDown]);
   const [searching, setSearching] = useState(props.search !== "");
-  const groupings: Choices<ForkInboxGroupBy> = [
-    ["priority", gt`Due date`],
-    ["kind", gt`Kind`],
-    ["bot", gt`Bot or thread`],
-    ["project", gt`Project`],
-    ["none", gt`No groups`],
+  const columns = props.view === "columns";
+  const forMessages: Choices<ForkInboxGroupBy> = [
+    ["turn", gt`Whose turn it is`],
+    ["topic", gt`What it's about`],
+  ];
+  const groupings: Choices<ForkInboxGroupBy> = columns
+    ? forMessages
+    : [
+        ["priority", gt`Due date`],
+        ["kind", gt`Kind`],
+        ["bot", gt`Bot or thread`],
+        ["project", gt`Project`],
+        ...(props.messages ? forMessages : []),
+        ["none", gt`No groups`],
+      ];
+  /** What the chip's cross goes back to. */
+  const resting: ForkInboxGroupBy = columns ? "turn" : "priority";
+  const views: Choices<InboxView> = [
+    ["list", gt`List`],
+    ["columns", gt`Columns`],
   ];
   const sorts: Choices<ForkInboxSort> = [
     ["due", gt`Due date`],
@@ -164,8 +194,9 @@ export function InboxListTop(props: {
     filter: gt({ context: "verb, narrow the inbox" })`Filter`,
     group: gt({ context: "verb, arrange the list under headings" })`Group`,
     sort: gt({ context: "verb, order the list" })`Sort`,
+    view: gt({ context: "how the list is laid out" })`View`,
   };
-  const grouped = !history && grouping !== "priority";
+  const grouped = !history && grouping !== resting;
   const sorted = !history && sort !== "due";
   const set = filters.length + Number(grouped) + Number(sorted);
   const closeSearch = () => {
@@ -181,7 +212,7 @@ export function InboxListTop(props: {
         reserveNativeControls={isElectron && props.alone}
         className="@container/list gap-0.5"
       >
-        <h1 className="sr-only">{gt`Inbox`}</h1>
+        {place === "inbox" && <h1 className="sr-only">{placeName}</h1>}
         <span className="-ms-2.5 flex shrink-0">
           <Popover
             open={picking}
@@ -237,6 +268,17 @@ export function InboxListTop(props: {
           <ArrowDownWideNarrowIcon />
           <span className={word}>{names.sort}</span>
         </ChoiceMenu>
+        {props.view && !history && (
+          <ChoiceMenu
+            trigger={<Button size="sm" variant="ghost-muted" title={names.view} />}
+            choices={views}
+            value={props.view}
+            onChange={props.onView}
+          >
+            <Columns3Icon />
+            <span className={word}>{names.view}</span>
+          </ChoiceMenu>
+        )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {searching && (
             <Input
@@ -262,6 +304,13 @@ export function InboxListTop(props: {
           </span>
         </div>
       </WorkspacePageHeader>
+      {place !== "inbox" && !history && (
+        <h1 className="flex shrink-0 items-center gap-2 px-4.5 pt-0.5 pb-2 text-sm font-medium">
+          <InboxPlaceIcon place={place} className="size-4" />
+          <span className="truncate">{placeName}</span>
+          <span className="font-normal text-muted-foreground tabular-nums">{props.total}</span>
+        </h1>
+      )}
       {set > 0 && (
         <ul
           aria-label={gt`Set on this list`}
@@ -289,7 +338,7 @@ export function InboxListTop(props: {
             );
           })}
           {grouped && (
-            <Chip arranges label={names.group} onRemove={() => props.onGrouping("priority")}>
+            <Chip arranges label={names.group} onRemove={() => props.onGrouping(resting)}>
               <ChoiceMenu
                 trigger={<button type="button" className={CHIP_NAME} />}
                 choices={groupings}

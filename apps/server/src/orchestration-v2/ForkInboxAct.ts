@@ -22,6 +22,7 @@ import {
 } from "@t3tools/contracts/forkInbox";
 import { forkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { lowerForkUpdate, restoreForkUpdates } from "@t3tools/contracts/forkUpdates";
+import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
@@ -533,7 +534,11 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
           case "restore":
             return restoreForkUpdates(report, new Set(change.updateIds));
           case "lower":
-            return botId ? lowerForkUpdate(report, { ...change, botId }, now) : report;
+            return lowerForkUpdate(
+              report,
+              { ...change, botId: botId ?? forkInboxThreadSource(threadId) },
+              now,
+            );
         }
       })();
       // Another device got there first.

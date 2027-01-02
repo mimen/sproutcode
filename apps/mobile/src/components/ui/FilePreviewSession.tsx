@@ -185,6 +185,7 @@ function ResolvedFilePreview(
         ...item,
         name: filePreviewName(item),
         sourceIdentifier: filePreviewSourceIdentifier(item),
+        ...(item.forkTitle ? { name: item.forkTitle } : {}), // fork: inbox
         ...(uri ? { uri } : uri === null ? { failed: true } : {}),
       };
     });

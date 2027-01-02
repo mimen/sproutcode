@@ -44,6 +44,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isActiveRun } from "./CommandPolicy.ts";
 import { applyToProjection, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
+import { readablePayload } from "./ForkReadableRows.ts";
 
 const MINUTE_MS = 60_000;
 /** A limit reported without a reset is tried again after as long as it has lasted, within these. */
@@ -526,7 +527,7 @@ const make = Effect.gen(function* () {
     }>`
       SELECT item.updated_at AS at,
         json_extract(item.payload_json, '$.failure.resetAt') AS "resetAt",
-        json_extract(run.payload_json, '$.modelSelection.model') AS model
+        json_extract(${readablePayload(sql, "run")}, '$.modelSelection.model') AS model
       FROM orchestration_v2_projection_turn_items item
       JOIN orchestration_v2_projection_runs run ON run.run_id = item.run_id
       WHERE ${isLimitFailure}
@@ -559,22 +560,22 @@ const make = Effect.gen(function* () {
         min(CASE WHEN started_at > ${latestAt} THEN started_at END) AS "acceptedAfter",
         max(CASE WHEN started_at <= ${latestAt} THEN started_at END) AS "acceptedBefore"
       FROM (
-        SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
-          json_extract(payload_json, '$.startedAt') AS started_at
-        FROM orchestration_v2_projection_runs
+        SELECT json_extract(${readablePayload(sql, "accepted")}, '$.modelSelection.model') AS model,
+          json_extract(${readablePayload(sql, "accepted")}, '$.startedAt') AS started_at
+        FROM orchestration_v2_projection_runs accepted
         WHERE provider_instance_id IN ${sql.in(instances)}
           AND status = 'completed'
           AND completed_at > ${lookbackAt}
-          AND json_extract(payload_json, '$.startedAt') > ${lookbackAt}
+          AND json_extract(${readablePayload(sql, "accepted")}, '$.startedAt') > ${lookbackAt}
         UNION ALL
-        SELECT json_extract(payload_json, '$.modelSelection.model') AS model,
-          json_extract(payload_json, '$.startedAt') AS started_at
-        FROM orchestration_v2_projection_runs
+        SELECT json_extract(${readablePayload(sql, "accepted")}, '$.modelSelection.model') AS model,
+          json_extract(${readablePayload(sql, "accepted")}, '$.startedAt') AS started_at
+        FROM orchestration_v2_projection_runs accepted
         WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
           AND status IN ('running', 'waiting')
           AND provider_instance_id IN ${sql.in(instances)}
-          AND json_extract(payload_json, '$.startedAt') > ${lookbackAt}
-          AND json_extract(payload_json, '$.startedAt') <= ${acceptedCutoff}
+          AND json_extract(${readablePayload(sql, "accepted")}, '$.startedAt') > ${lookbackAt}
+          AND json_extract(${readablePayload(sql, "accepted")}, '$.startedAt') <= ${acceptedCutoff}
       )
       GROUP BY model
     `.pipe(NodeSqliteClient.readOnly);
@@ -619,7 +620,7 @@ const make = Effect.gen(function* () {
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
         AND run.status = 'failed'
         AND run.completed_at > ${iso(now - MAX_COOLDOWN_MS)}
-        AND json_extract(run.payload_json, '$.startedAt') IS NULL
+        AND json_extract(${readablePayload(sql, "run")}, '$.startedAt') IS NULL
     `.pipe(NodeSqliteClient.readOnly);
     return row?.at == null ? null : Date.parse(row.at) + MAX_COOLDOWN_MS;
   });
@@ -639,7 +640,7 @@ const make = Effect.gen(function* () {
         AND run.provider_instance_id IN ${sql.in(instances)}
         AND run.thread_id <> ${threadId}
         AND json_extract(thread.payload_json, '$.botId') IS NOT NULL
-        AND coalesce(json_extract(run.payload_json, '$.startedAt') > ${iso(now - ACCEPTED_AFTER_MS)}, 1)
+        AND coalesce(json_extract(${readablePayload(sql, "run")}, '$.startedAt') > ${iso(now - ACCEPTED_AFTER_MS)}, 1)
     `.pipe(NodeSqliteClient.readOnly);
     return row?.starts ?? 0;
   });

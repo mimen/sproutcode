@@ -44,7 +44,7 @@ import {
 } from "react";
 import { Keyboard, Platform, View } from "react-native";
 import { isSettleComposerCommand } from "@t3tools/shared/composerTrigger"; // fork: settle-command
-import { ForkQuestionsButton, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
+import { ForkQuestionsButton, type ForkReply, forkSendAs, sendForkReply } from "./forkComposer"; // fork: questions-button, inbox
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -173,15 +173,7 @@ export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
-  /** fork: inbox. The draft is an answer to a question instead of a message. */
-  readonly forkReply?: {
-    readonly settingsDraftKey: string | undefined;
-    readonly ready: boolean;
-    readonly bar: ReactNode;
-    readonly send: () => Promise<void>;
-    /** Leaves the bot on the model it runs on. */
-    readonly hidesModel?: boolean;
-  };
+  readonly forkReply?: ForkReply; // fork: inbox
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
@@ -387,10 +379,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     AuthOrchestrationOperateScope,
   );
   const uploadStates = useAtomValue(composerAttachmentUploadsAtom);
-  const stripAttachments = composerStripAttachments(
+  const withoutChips = composerStripAttachments(
+    // fork: inbox
     draftAttachments,
     (attachment) => uploadStates[composerAttachmentUploadKey(props.environmentId, attachment.id)],
   );
+  // fork: inbox. An answer's text has no chips, so the strip shows its documents too.
+  const stripAttachments = props.forkReply ? draftAttachments : withoutChips;
   const attachmentsUploading =
     props.connectionState === "connected" &&
     composerAttachmentsStillUploading({
@@ -1457,6 +1452,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     size={usesLargeControls ? "large" : "regular"}
                     accessibilityLabel={sendBlockedReason ?? sendLabel}
                     presentation={sendPresentation}
+                    {...forkSendAs(props.forkReply)} // fork: inbox
                     disabled={!canTapSend}
                     onSend={submitDraft}
                   />

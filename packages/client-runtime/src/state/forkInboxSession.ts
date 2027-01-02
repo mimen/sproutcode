@@ -94,6 +94,8 @@ export interface ForkInboxSubmission<Job> {
   readonly submitted?: ForkInboxSubmitted | undefined;
   /** It can no longer be undone, and is kept here from now on rather than where it was typed. */
   readonly onLeave?: (() => void) | undefined;
+  /** It was taken back before it left, so what it was typed in gets it back. */
+  readonly onUndo?: (() => void) | undefined;
   /** Resolves once the list was read again after the attempt. Past `sendBy`, it must not leave. */
   readonly dispatch: (sendBy?: number) => Promise<ForkInboxOutcome>;
   /**
@@ -459,6 +461,7 @@ export function createForkInboxSession<Job = never>(options: {
   const takeBack = (id: string, entry: Waiting<Job>) => {
     if (entry.timer !== null) clearTimeout(entry.timer);
     waiting.delete(id);
+    entry.submission.onUndo?.();
     publish();
     reopen(entry.submission.closes, null, entry.submission.undoTo);
   };
@@ -528,6 +531,7 @@ export function createForkInboxSession<Job = never>(options: {
       const entry = waiting.get(id);
       if (!entry?.submission.message || !isEditable(entry)) return null;
       waiting.delete(id);
+      entry.submission.onUndo?.();
       publish();
       return entry.submission.message.text;
     },
@@ -548,6 +552,17 @@ export function createForkInboxSession<Job = never>(options: {
       if (!found) return false;
       takeBack(...found);
       return true;
+    },
+    /** The user looked, and what nobody could confirm did not go out. Only then can it be sent anew. */
+    release(closed: string) {
+      for (const [id, { phase, submission }] of waiting)
+        if (phase === "failed" && submission.kind === "send" && submission.closes.includes(closed))
+          waiting.delete(id);
+      publish();
+      update((state) => ({
+        errors: new Map([...state.errors].filter(([id]) => id !== closed)),
+        unconfirmed: new Set([...state.unconfirmed].filter((id) => id !== closed)),
+      }));
     },
     /**
      * Stops repeating what closed exactly these versions and may have left already. Resolves once no

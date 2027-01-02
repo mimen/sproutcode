@@ -27,7 +27,9 @@ import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { PageScroller } from "../../state/fork-card-typing";
+import { inboxNoticeAtom, inboxSession } from "../../state/fork-inbox-list";
 import { InboxPageHeader, type InboxPageSource, usePageColumnWidth } from "./InboxPageHeader";
 import { InboxSwipeArea, InboxSwipedPage } from "./InboxSwipe";
 import { inboxSettlingAtom } from "./useInboxStep";
@@ -37,6 +39,8 @@ const fromEdge = Platform.OS === "ios";
 
 /** How much of the page's lower edge the reply box covers, for content that ends just above it. */
 export const InboxCovered = createContext(0);
+/** How much of its content the page shows between its bar and the reply box, once that is laid out. */
+export const InboxRoom = createContext<number | null>(null);
 
 const TOP = 8;
 const WIDEST = 720;
@@ -88,14 +92,18 @@ export function InboxPageFrame({
   readonly version: string;
   readonly onBack: () => void;
   readonly children: ReactNode;
-  readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+  /** `room` is what the page leaves free for it, once it is laid out. */
+  readonly renderReply?:
+    | ((onHeight: (height: number) => void, room: number | null) => ReactNode)
+    | undefined;
   /** Where the entry stands with its bot, on the reply box. */
   readonly talk?: ReactNode;
   /** What to do with it besides writing, on top of the reply box. The keyboard takes its place. */
   readonly tray?: ReactNode;
   /** Stays above the reply box while the page scrolls under it. */
   readonly pinned?: ReactNode;
-  readonly renderFloating?: ((bottom: number) => ReactNode) | undefined;
+  /** `bottom` is the place of the line with Undo, `foot` is right above the reply box. */
+  readonly renderFloating?: ((bottom: number, foot: number) => ReactNode) | undefined;
   readonly scrollRef?: RefObject<ScrollViewInstance | null>;
   readonly onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
@@ -146,6 +154,17 @@ export function InboxPageFrame({
   });
   const trayStyle = useAnimatedStyle(() => ({ opacity: 1 - keyboard.progress.get() }));
   const { source } = props;
+  // It opened under the Undo of the last item. That line keeps to the top, with room made for it,
+  // however tall this item turns out: it must not move while a finger is on its way.
+  const [underLine] = useState(
+    () =>
+      source !== undefined &&
+      (appAtomRegistry.get(inboxSession.stateAtom).pending.length > 0 ||
+        appAtomRegistry.get(inboxNoticeAtom) !== null),
+  );
+  const foot = covered + 12;
+  // A short item ends where the line would lie, so there it takes the free room at the top.
+  const onTop = underLine || (!props.loading && free > UNDO_ROOM);
   const renderHeader = () =>
     source ? <InboxPageHeader source={source} columnWidth={columnWidth} /> : null;
   const ownRef = useRef<ScrollViewInstance>(null);
@@ -226,7 +245,7 @@ export function InboxPageFrame({
                 maxWidth: WIDEST,
                 alignSelf: "center",
                 paddingHorizontal: 16,
-                paddingTop: bar,
+                paddingTop: underLine ? bar + UNDO_ROOM : bar,
                 paddingBottom: covered,
               }}
             >
@@ -244,7 +263,13 @@ export function InboxPageFrame({
                   <>
                     {heading}
                     <InboxCovered value={covered}>
-                      <PageScroller value={scroller}>{props.children}</PageScroller>
+                      <InboxRoom
+                        value={
+                          replyHeight > 0 ? room - covered - (underLine ? UNDO_ROOM : 0) : null
+                        }
+                      >
+                        <PageScroller value={scroller}>{props.children}</PageScroller>
+                      </InboxRoom>
                     </InboxCovered>
                   </>
                 )}
@@ -305,14 +330,14 @@ export function InboxPageFrame({
                   {props.tray}
                 </Animated.View>
               ) : null}
-              {props.renderReply?.(setReplyHeight)}
+              {props.renderReply?.(
+                setReplyHeight,
+                contentHeight > 0 ? room - contentHeight - covered + replyHeight : null,
+              )}
             </View>
           </KeyboardStickyView>
         </InboxSwipedPage>
-        {/* A short item ends where this would lie, so there it takes the free room at the top. */}
-        {props.renderFloating?.(
-          !props.loading && free > UNDO_ROOM ? room - UNDO_ROOM : covered + 12,
-        )}
+        {props.renderFloating?.(onTop ? room - UNDO_ROOM : foot, foot)}
       </ScreenContent>
     </>
   );

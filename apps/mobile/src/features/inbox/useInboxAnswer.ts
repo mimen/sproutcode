@@ -1,3 +1,6 @@
+import { asksWords, lacksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
+import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
+import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   takesReply,
@@ -13,7 +16,7 @@ import { useGT } from "gt-react-native";
 import { useLayoutEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { letGoOfPick } from "../../state/fork-answer-drafts";
+import { letGoOfPick, pickBesideWords } from "../../state/fork-answer-drafts";
 import { prepareAnswer } from "../../state/fork-answer-files";
 import { mirrorReply, replyDraftKey } from "../../state/fork-question-replies";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
@@ -36,13 +39,14 @@ export function useInboxAnswer(input: {
   const { item, detail, threadRef, thread } = input;
   const { environmentId, threadId } = threadRef;
   const gt = useGT();
+  // The pull request's card has the button that ships it.
+  const asked = item.questions.map((raw) =>
+    splitForkShips({ ...raw, multiSelect: raw.multiSelect ?? false }),
+  );
   const request: ThreadPendingUserInput = {
     requestId: item.requestId,
     createdAt: input.createdAt,
-    questions: item.questions.map((question) => ({
-      ...question,
-      multiSelect: question.multiSelect ?? false,
-    })),
+    questions: asked.map(({ question }) => question),
     ...(item.responseMode ? { responseMode: item.responseMode } : {}),
     responseCapability: detail.responseCapability ?? "message",
     // Dismissing sits with the page's own actions.
@@ -74,8 +78,31 @@ export function useInboxAnswer(input: {
   const draft = single ? drafts[single.id] : undefined;
   const blocked = request.questions.some(({ id }) => drafts[id]?.attachmentsBlocked);
   const answerable = input.canOperate && request.responseCapability !== "not_resumable";
+  const lead = forkItemLead({
+    isPicked: request.questions.some(
+      (question) =>
+        normalizeSelectedOptionValues(question, drafts[question.id]?.selectedOptionValues).length >
+        0,
+    ),
+    holdsUnsent: Object.values(drafts).some(
+      (one) => !!one.customAnswer?.trim() || !!one.attachmentCount,
+    ),
+  });
+  const picked = single ? normalizeSelectedOptionValues(single, draft?.selectedOptionValues) : [];
   return {
     request,
+    picked,
+    tags: single ? pickedTags(single, picked) : [],
+    asks: single !== null && asksWords(single, picked),
+    lacks:
+      single !== null &&
+      lacksWords(single, {
+        picked,
+        words: draft?.customAnswer ?? "",
+        hasFiles: (draft?.attachmentCount ?? 0) > 0,
+      }),
+    lead,
+    ships: single ? asked[0]!.ships : [],
     single,
     draftKey,
     drafts,
@@ -87,6 +114,8 @@ export function useInboxAnswer(input: {
     typed: draft?.customAnswer?.trim() ?? "",
     files: draft?.attachmentCount ?? 0,
     select: (question: ThreadPendingUserInput["questions"][number], value: string) => {
+      // The words stay and go out with it, as on the card in a thread.
+      if (draftKey) return pickBesideWords(outcomeKey, question, value);
       if (letGoOfPick(outcomeKey, question, value)) return;
       state.onSelectUserInputOption(item.requestId, question, value);
       if (draftKey) setComposerDraftText(draftKey, "");

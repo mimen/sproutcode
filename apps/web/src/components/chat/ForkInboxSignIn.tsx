@@ -18,6 +18,7 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 /** What the place that shows a sign-in or a command adds to its card. */
 export interface AccessPlace {
   readonly start?: ReactNode;
+  readonly page?: boolean;
   readonly disabled?: boolean;
   readonly onDecline?: (() => void) | undefined;
 }
@@ -109,6 +110,7 @@ function SignInFrame({
       line={isProviderSignInActive(auth.data) ? props.description : card.account}
       where={card.where}
       start={card.start}
+      page={card.page}
       end={
         <>
           {card.onDecline ? (

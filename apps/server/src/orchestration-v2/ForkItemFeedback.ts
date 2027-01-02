@@ -2,7 +2,7 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkItemFeedback } from "@t3tools/contracts/forkFeedback";
 import { forkInboxItemRequestId, type ForkInboxAct } from "@t3tools/contracts/forkInbox";
 import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
-import { clearForkUpdates, unrateForkUpdate } from "@t3tools/contracts/forkUpdates";
+import { rateForkUpdate } from "@t3tools/contracts/forkUpdates";
 import { RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2AppThread,
@@ -91,37 +91,23 @@ export const rateItem = Effect.fn("ForkItemFeedback.rate")(function* (
         });
 
   const unread = report?.updates?.find(({ id }) => id === key);
-  const known = yield* store.itemFeedback.read(threadId, key);
-  if (report && (unread || known?.type === "update")) {
-    if (rating === null) {
-      if (!known) return [];
-      yield* store.itemFeedback.remove(threadId, key);
-      // It came back as news of its own since.
-      if (unread) return [botSet({ ...thread, updatedAt: now })];
-      const { title: text, at, url, kinds } = known;
-      const botReport = unrateForkUpdate(report, {
-        id: key,
-        text,
-        at,
-        ...(url ? { url } : {}),
-        ...(kinds ? { kinds } : {}),
-      });
-      return [botSet({ ...thread, botReport, updatedAt: now })];
-    }
-    yield* given(
-      unread
-        ? {
-            itemId: key,
-            type: "update",
-            title: unread.text,
-            at: unread.at,
-            ...(unread.url ? { url: unread.url } : {}),
-            ...(unread.kinds ? { kinds: unread.kinds } : {}),
-          }
-        : known!,
-    );
-    const botReport = clearForkUpdates(report, new Set([key]));
-    return [botSet({ ...thread, botReport, updatedAt: now })];
+  const rated = report?.ratedUpdates?.find(({ id }) => id === key);
+  const update = unread ?? rated;
+  if (report && update) {
+    // One that tells of finished work is not to get less.
+    if (unread?.review && !rated) return [];
+    yield* given({
+      itemId: key,
+      type: "update",
+      title: update.text,
+      at: update.at,
+      ...(update.url ? { url: update.url } : {}),
+      ...(update.kinds ? { kinds: update.kinds } : {}),
+    });
+    const botId = thread.botId ?? forkInboxThreadSource(threadId);
+    // The report has it too, which places later updates and is what an older build reads.
+    const botReport = rateForkUpdate(report, { botId, updateId: key, rating, reason, scope }, now);
+    return botReport === report ? [] : [botSet({ ...thread, botReport, updatedAt: now })];
   }
 
   const reported = report?.items?.find((item) => forkInboxItemRequestId(threadId, item) === key);
@@ -136,7 +122,11 @@ export const rateItem = Effect.fn("ForkItemFeedback.rate")(function* (
   }
   // One another device cleared, and a password or code card, have nothing to file it under.
   const item = yield* findItem(threadId, key, store);
-  if (!item) return [];
+  if (!item) {
+    // An update that its report let go of since.
+    if (rating === null) yield* store.itemFeedback.remove(threadId, key);
+    return [];
+  }
   yield* given(aboutItem(item));
   return isOpen(item) ? [updatedTalkItem(item, now)] : [];
 });

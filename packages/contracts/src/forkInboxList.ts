@@ -30,7 +30,13 @@ const RowFields = {
   category: TrimmedNonEmptyString,
   /** The app a draft goes out through. */
   via: Schema.optional(TrimmedNonEmptyString),
+  /** What the user thought of it. It answers nothing. */
   feedback: Schema.optional(ForkGivenFeedback),
+  /**
+   * Where a message goes out that is not a draft to edit yet, as `via` names it, or `mass` for one to
+   * many people at once. Absent when its words don't tell.
+   */
+  sendsBy: Schema.optional(TrimmedNonEmptyString),
 };
 
 /** One line of the Inbox: what a list needs to order, fold and draw it, and nothing to answer it. */
@@ -42,6 +48,15 @@ export const ForkInboxRow = Schema.Struct({
   reported: Schema.optional(Schema.Literal(true)),
   due: Schema.optional(ForkBotItemDue),
   waiting: ForkInboxFactFields.waiting,
+  /** What they want and what a draft says, in a line, and the matter it belongs to. From its bot. */
+  gist: Schema.optional(TrimmedNonEmptyString),
+  topic: Schema.optional(TrimmedNonEmptyString),
+  /** Who a draft goes to. */
+  person: Schema.optional(TrimmedNonEmptyString),
+  /** Who wrote last in its conversation: `me`, `them`, or `nobody` yet. Absent when T3 can't know. */
+  lastMessage: Schema.optional(
+    Schema.Struct({ by: TrimmedNonEmptyString, at: Schema.optional(Schema.Number) }),
+  ),
   quick: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
   snoozedUntil: Schema.optional(IsoDateTime),

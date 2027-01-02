@@ -9,6 +9,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef } from "react";
+import type { SharedValue } from "react-native-reanimated";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
@@ -22,7 +23,7 @@ import {
   setComposerDraftText,
   useComposerDraft,
 } from "../../state/use-composer-drafts";
-import { useReplyFiles } from "../threads/ForkReplyComposer";
+import { useFocusForWords, useReplyFiles } from "../threads/ForkReplyComposer";
 import { ThreadComposer } from "../threads/ThreadComposer";
 import { uploadedFiles } from "../../state/fork-answer-files";
 
@@ -45,8 +46,14 @@ export function InboxReplyBox(props: {
   readonly onFocusChange?: ((focused: boolean) => void) | undefined;
   /** For a page that moves the focus itself. */
   readonly editorRef?: InboxEditorRef | undefined;
+  /** An answer is picked that needs words. */
+  readonly asksWords?: boolean;
   /** What the reply is to, where the page has more than one thing to reply to. */
   readonly target?: ReactNode;
+  /** The height of the box's own row, for what has to fit over it. */
+  readonly rowHeight?: SharedValue<number | null>;
+  /** More is asked after this, so the arrow goes on, under this name, and the keyboard stays. */
+  readonly next?: string | undefined;
 }) {
   const gt = useGT();
   const { thread, draftKey } = props;
@@ -55,11 +62,16 @@ export function InboxReplyBox(props: {
   const { presentation } = useEnvironmentPresentation(thread.environmentId);
   const serverConfig = useEnvironmentServerConfig(thread.environmentId);
   const files = useReplyFiles(draftKey, serverConfig);
+  useFocusForWords(props.asksWords === true, () => editor.current?.focus());
   return (
     <ThreadComposer
       editorRef={editor}
       canOperateThread={!props.disabled}
-      placeholder={props.placeholder ?? gt`Reply to ${{ bot: props.bot }}`}
+      placeholder={
+        props.asksWords
+          ? gt`Add the details`
+          : (props.placeholder ?? gt`Reply to ${{ bot: props.bot }}`)
+      }
       promptSuggestion={null}
       bottomInset={useComposerBottomInset()}
       connectionState={presentation?.connection.phase ?? "offline"}
@@ -92,6 +104,7 @@ export function InboxReplyBox(props: {
       onShowUsageLimits={nothing}
       canSwitchProvider={false}
       onHeightChange={props.onHeightChange}
+      {...(props.rowHeight ? { rowHeight: props.rowHeight } : {})}
       {...(props.onFocusChange ? { onEditorFocusChange: props.onFocusChange } : {})}
       forkReply={{
         settingsDraftKey: undefined,
@@ -100,9 +113,10 @@ export function InboxReplyBox(props: {
         bar: props.target ?? null,
         send: async () => {
           // `Keyboard.dismiss` does not reach the native editor.
-          editor.current?.blur();
+          if (props.next === undefined) editor.current?.blur();
           props.onSend();
         },
+        next: props.next,
       }}
     />
   );

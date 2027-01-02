@@ -3,7 +3,14 @@ import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/at
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
-import { type ComponentProps, useLayoutEffect, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Pressable, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -39,8 +46,19 @@ type Props = ThreadComposerProps & {
   readonly canRunThreadCommand: boolean;
 };
 
+/** Brings up the keyboard once an answer that needs words is picked, and not when one is restored. */
+export function useFocusForWords(asks: boolean, focus: () => void) {
+  const before = useRef(asks);
+  const open = useEffectEvent(focus);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native editor takes the focus once the pick is drawn, which can be made on any of several cards
+  useEffect(() => {
+    if (asks && !before.current) open();
+    before.current = asks;
+  }, [asks]);
+}
+
 /** The composer's own strip of files, which takes room from what is over it. */
-const FILES_HEIGHT = 84;
+export const FILES_HEIGHT = 84;
 
 /** The thread's composer. While a question is open on it, what it holds is the answer to that. */
 export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: Props) {
@@ -64,6 +82,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
     return () => setComposer?.(null);
   }, [setComposer, editorRef]);
   const isTyping = isFocused && hasKeyboard;
+  useFocusForWords(answer.asks, () => editorRef?.current?.focus());
   const own = {
     ...props,
     onEditorFocusChange: (focused: boolean) => {
@@ -124,7 +143,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
       <ThreadComposer
         {...own}
         draftKey={draftKey}
-        placeholder={gt`Reply to the agent`}
+        placeholder={answer.asks ? gt`Add the details` : gt`Reply to the agent`}
         promptSuggestion={null}
         compactBeforeSend={null}
         onFreshSession={undefined}

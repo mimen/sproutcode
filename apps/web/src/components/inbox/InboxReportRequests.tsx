@@ -17,10 +17,13 @@ import { QuestionBody } from "../chat/ForkQuestionBody";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
+import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useCalendarWords } from "./InboxCalendar";
 import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
+import { ShipAction } from "./ItemAction";
 import { inboxSession } from "./inboxSession";
+import { InboxMedia } from "./InboxMedia";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -30,9 +33,9 @@ type OpenRequest = Extract<ForkInboxBriefingRequest, { state: "open" }>;
 type ClosedRequest = Extract<ForkInboxBriefingRequest, { state: "closed" }>;
 const stay = () => undefined;
 
-/** What it is about, and what can be done with it, only fits on a page of its own. */
+/** A week only fits on a page of its own. */
 const hasOwnPage = (question: ForkInboxQuestionItem["questions"][number]) =>
-  question.forkFacts?.pullRequest !== undefined || question.forkCalendar !== undefined;
+  question.forkCalendar !== undefined;
 
 /** Its question and options go on the report's reply box. */
 export const goesOnReplyBox = (question: ForkInboxQuestionItem["questions"][number]) =>
@@ -192,13 +195,12 @@ function OpenCard(props: {
     >
       <ItemError entry={entry} />
       {hasOwnPage(single) ? (
-        // Its own page shows the pull request, or the week, with what can be done there.
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">
             {single.question}
           </span>
           <Button size="sm" onClick={props.onOpen}>
-            {single.forkCalendar ? gt`Pick the times` : gt`Open the PR review`}
+            {gt`Pick the times`}
           </Button>
         </div>
       ) : goesOnReplyBox(single) ? (
@@ -206,8 +208,28 @@ function OpenCard(props: {
           {single.forkContext && (
             <InboxProse text={single.forkContext} threadRef={question.threadRef} />
           )}
+          <InboxMedia
+            key={single.id}
+            media={single.forkFacts?.media}
+            environmentId={entry.environmentId}
+            threadRef={question.threadRef}
+          />
+          <ForkPullRequestCard
+            threadRef={question.threadRef}
+            item={item}
+            action={
+              question.ships.length > 0 && (
+                <ShipAction
+                  ships={question.ships}
+                  lead={question.lead}
+                  disabled={disabled}
+                  onShip={question.ship}
+                />
+              )
+            }
+          />
           <div className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
-            {!attached && (
+            {!attached && !question.isNamed && (
               <span dir="auto" className="me-auto min-w-0 font-medium wrap-anywhere">
                 {single.question}
               </span>

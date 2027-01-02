@@ -3,6 +3,8 @@ import {
   ForkCommaDraftDelivery,
   type ForkCommaDraftStatus,
   forkCommaDraftState,
+  ForkCommaDraftLastMessage,
+  ForkCommaDraftMoved,
 } from "@t3tools/contracts/forkCommaDrafts";
 import {
   forkBriefingNames,
@@ -12,6 +14,7 @@ import {
 } from "@t3tools/contracts/forkBriefings";
 import {
   FORK_INBOX_THREAD_SOURCE,
+  isForkInboxThreadSource,
   type ForkInboxBriefingRow,
   type ForkInboxBriefingsInput,
   type ForkInboxBriefingsResult,
@@ -23,7 +26,6 @@ import {
   ForkInboxReadError,
   type ForkInboxRow,
 } from "@t3tools/contracts/forkInboxList";
-import { forkFeedbackVerdict } from "@t3tools/contracts/forkFeedback";
 import { forkInboxItemRequestId, isForkInboxItemRequest } from "@t3tools/contracts/forkInbox";
 import { ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import { ForkOffered } from "@t3tools/contracts/forkCalendar";
@@ -34,7 +36,7 @@ import {
   type ForkUpdateContent,
   forkUpdateRow,
   type ForkUpdateVerdict,
-  forkLoweredVerdicts,
+  forkUpdateVerdicts,
   isForkUpdateKey,
 } from "@t3tools/contracts/forkUpdates";
 import type { ForkInboxTalkRun } from "@t3tools/contracts/forkInboxTalk";
@@ -57,18 +59,21 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { readableItems } from "./ForkReadableRows.ts";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
 import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
-import { forkFeedbackKey, readForkFeedbackOn, readRatedUpdates } from "./forkItemFeedbackTable.ts";
+import { isForkItemMoved } from "../forkItems/forkItemsTable.ts";
+import { type KeptUpdates, readForkUpdates } from "../forkItems/forkUpdateItems.ts";
+import { forkFeedbackKey, givenFeedback, readForkFeedbackOn } from "./forkItemFeedbackTable.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
-  inboxItemCategory,
+  inboxItemKind,
   inboxItemTitle,
-  inboxQuestionCategory,
+  inboxQuestionKind,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
 
@@ -83,6 +88,10 @@ const decodeQuestion = Schema.decodeUnknownOption(
 );
 const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
 const decodeOffered = Schema.decodeUnknownOption(Schema.fromJsonString(ForkOffered));
+const decodeMoved = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftMoved));
+const decodeLastMessage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ForkCommaDraftLastMessage),
+);
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftDelivery));
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 const decodeStrings = Schema.decodeUnknownOption(
@@ -136,6 +145,9 @@ interface BotRow {
   readonly botId: string;
   readonly report: string;
 }
+/** What the list shows of a thread that is no bot, whose report holds nothing else. */
+const reviewsOf = (report: KeptUpdates | undefined) =>
+  (report?.updates ?? []).filter(({ review }) => review);
 const briefingRows = (
   { threadId, botId, report }: BotRow,
   pick: typeof pastForkBriefings,
@@ -163,6 +175,10 @@ interface DraftRow {
   readonly recipientAddress: string | null;
   readonly subject: string | null;
   readonly title: string | null;
+  readonly gist: string | null;
+  readonly topic: string | null;
+  readonly last: string | null;
+  readonly moved: string | null;
   readonly text: string | null;
   readonly version: number | null;
 }
@@ -184,11 +200,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   const notRolledBack = sql`NOT EXISTS (
     SELECT 1 FROM orchestration_v2_projection_runs run
     WHERE run.run_id = i.run_id AND run.status = 'rolled_back')`;
-  // A line needs the wording. What the person reads and picks from loads with the item.
-  const questionLine = sql`json_set(
-    json_remove(json_extract(i.payload_json, '$.questions[0]'), '$.forkContext',
-      '$.forkCalendar', '$.forkFacts.facts'),
-    '$.options', json('[]'))`;
+  // Its options and context tell what kind it is. They stay here: a line goes out without them.
+  const questionLine = sql`json_remove(json_extract(i.payload_json, '$.questions[0]'),
+    '$.forkCalendar', '$.forkFacts.facts')`;
   const talkColumn = sql`CASE WHEN json_type(i.payload_json, '$.forkTalk') = 'object'
     THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
       'waitingSince', json_extract(i.payload_json, '$.forkTalk.waitingSince'),
@@ -201,6 +215,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     json_extract(i.payload_json, '$.recipientAddress') AS "recipientAddress",
     json_extract(i.payload_json, '$.subject') AS subject,
     json_extract(i.payload_json, '$.forkTitle') AS title,
+    json_extract(i.payload_json, '$.forkGist') AS gist,
+    json_extract(i.payload_json, '$.forkTopic') AS topic,
+    json_extract(i.payload_json, '$.forkLastMessage') AS last,
+    json_extract(i.payload_json, '$.moved') AS moved,
     substr(json_extract(i.payload_json, '$.text'), 1, 200) AS text,
     json_extract(i.payload_json, '$.draftUpdatedAt') AS version`;
 
@@ -221,6 +239,19 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     category: "message",
     via: draft.platform,
   });
+  /** What a list says of a message, and who wrote last: Comma's word, then what came after the draft. */
+  const describeMessage = (draft: DraftRow) => {
+    const person = draft.recipientName?.trim() || draft.recipientAddress?.trim();
+    const last =
+      Option.getOrUndefined(decodeMoved(draft.moved ?? "null")) ??
+      Option.getOrUndefined(decodeLastMessage(draft.last ?? "null"));
+    return {
+      ...(person ? { person } : {}),
+      ...(draft.gist ? { gist: draft.gist } : {}),
+      ...(draft.topic ? { topic: draft.topic } : {}),
+      ...(last ? { lastMessage: { by: last.by, ...(last.at ? { at: last.at } : {}) } } : {}),
+    };
+  };
   const describeQuestion = (row: QuestionRow, question: OrchestrationV2UserInputQuestion) => {
     const title = inboxQuestionTitle(question);
     return {
@@ -230,7 +261,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       type: "question",
       version: String(question.forkRevision ?? ""),
       title,
-      category: inboxQuestionCategory(question, title),
+      ...inboxQuestionKind(question, title),
     };
   };
 
@@ -250,34 +281,47 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     );
     return rows.map((row) => {
       const feedback = given.get(forkFeedbackKey(row.threadId, feedbackId(row)));
-      if (!feedback) return row;
-      const { rating, reason, words } = feedback;
-      return {
-        ...row,
-        feedback: { rating, ...(reason ? { reason } : {}), ...(words ? { words } : {}) },
-      };
+      return feedback ? { ...row, feedback: givenFeedback(feedback) } : row;
     });
   });
 
   // The list shows rows alone. What the user cleared never leaves the server.
-  const listedReport = sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates')`;
+  const listedReport = (hasRows: boolean) =>
+    sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates'
+      ${hasRows ? sql`, '$.updates'` : sql``})`;
   const wholeReport = sql`json_extract(t.payload_json, '$.botReport')`;
-  const botReports = (which: Statement.Fragment, report = wholeReport) => sql<BotRow>`
-    SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
+  /** A review stays until the user has read it, and merging settles its thread. */
+  const hasReviews = sql`json_type(t.payload_json, '$.botReport.updates') = 'array'`;
+  const botReports = (
+    which: Statement.Fragment,
+    report = wholeReport,
+    whose: Statement.Fragment = isBot,
+  ) => sql<BotRow>`
+    SELECT t.thread_id AS "threadId", ${sourceId} AS "botId",
       coalesce(${report}, 'null') AS report
     FROM orchestration_v2_projection_threads t
-    WHERE ${keptThread} AND ${isBot} AND ${which}
+    WHERE ${keptThread} AND ${whose} AND ${which}
     ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
       json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
+
+  /** Until updates have moved to their own rows, their report is where they are. */
+  const movedUpdates = Effect.fnUntraced(function* (which: Parameters<typeof readForkUpdates>[1]) {
+    return (yield* isForkItemMoved(sql, "updates"))
+      ? yield* readForkUpdates(sql, which)
+      : undefined;
+  });
 
   const list = Effect.fn("ForkInboxIndex.list")(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
+    const moved = yield* movedUpdates("unread");
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
       botReports(
-        sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`,
-        listedReport,
+        sql`((${isBot} AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
+          OR (NOT ${isBot} AND ${hasReviews}))`,
+        listedReport(moved !== undefined),
+        sql`1 = 1`,
       ),
       sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
@@ -286,7 +330,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-        JOIN orchestration_v2_projection_turn_items i
+        JOIN ${readableItems(sql)} i
           ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
           AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
         WHERE r.status = 'pending' AND r.kind = 'user_input' AND ${liveThread}
@@ -304,7 +348,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ${talkColumn} AS talk, json_extract(i.payload_json, '$.forkQuestion') AS question,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil",
           json_extract(i.payload_json, '$.forkThreadId') AS "startedThreadId"
-        FROM orchestration_v2_projection_turn_items i
+        FROM ${readableItems(sql)} i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${liveThread}
           AND json_extract(i.payload_json, '$.draftStatus') = 'open' AND ${notRolledBack}
@@ -333,7 +377,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread, which takes seconds.
-        CROSS JOIN orchestration_v2_projection_turn_items i
+        CROSS JOIN ${readableItems(sql)} i
           ON i.thread_id = t.thread_id AND i.type = 'secret_request' AND i.status = 'waiting'
         CROSS JOIN orchestration_v2_projection_runs run ON run.run_id = i.run_id
         WHERE ${liveThread} AND ${openSecretCard(sql)}
@@ -366,20 +410,24 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     let today: TodayPublication | undefined;
     const resolved = new Map<string, Set<string>>();
     const seen = new Set<string>();
-    const heard: string[] = [];
     for (const { threadId: id, botId, report } of bots) {
       if (seen.has(botId)) continue;
       seen.add(botId);
       const decoded = Option.getOrUndefined(decodeReport(report));
       const threadId = ThreadId.make(id);
+      const kept = moved ? moved.get(id) : decoded;
+      if (isForkInboxThreadSource(botId)) {
+        for (const review of reviewsOf(kept))
+          updates.push({ ...forkUpdateRow(review), threadId, botId });
+        continue;
+      }
       if (decoded?.today && (!today || today.at < decoded.today.at) && isToday(decoded.today, now))
         today = { ...decoded.today, threadId, botId };
       if (decoded?.resolvedItems?.length)
         resolved.set(id, new Set(decoded.resolvedItems.map(({ itemId }) => itemId)));
-      for (const update of decoded?.updates ?? [])
+      for (const update of kept?.updates ?? [])
         updates.push({ ...forkUpdateRow(update), threadId, botId });
-      if (decoded) verdicts.push(...forkLoweredVerdicts(decoded));
-      heard.push(id);
+      if (decoded) verdicts.push(...forkUpdateVerdicts(decoded));
       for (const briefing of unreadForkBriefings(decoded?.briefings))
         briefings.push({ ...briefing, threadId, botId });
       for (const item of decoded?.items ?? []) {
@@ -393,7 +441,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           itemId: item.id,
           reported: true,
           title,
-          category: inboxItemCategory(item, title),
+          ...inboxItemKind(item, title),
           createdAt: item.since ?? decoded!.reportedAt,
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
@@ -411,9 +459,14 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const asks = Option.getOrUndefined(decodeQuestion(draft.question ?? "null"));
       rows.push({
         ...describeDraft(draft),
+        ...describeMessage(draft),
         // Its bot has to know something first, so it is a question until that is answered.
         ...(asks
-          ? { category: inboxQuestionCategory(asks, inboxQuestionTitle(asks)), via: undefined }
+          ? {
+              category: inboxQuestionKind(asks, inboxQuestionTitle(asks)).category,
+              via: undefined,
+              sendsBy: draft.platform,
+            }
           : {}),
         createdAt: draft.at,
         ...(startedThreadId ? { startedThreadId } : {}),
@@ -446,8 +499,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ),
         )
       : new Set<string>();
-    const [given, rated] = yield* Effect.all([withFeedback(rows), readRatedUpdates(sql, heard)]);
-    verdicts.push(...rated.flatMap((feedback) => forkFeedbackVerdict(feedback) ?? []));
+    const given = yield* withFeedback(rows);
     const list: ForkInboxListResult = {
       ...(today ? { today: yield* readToday(sql, today, rows, resolved) } : {}),
       rates: true,
@@ -547,7 +599,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       SELECT r.runtime_request_id AS key, r.status AS status,
         json_extract(i.payload_json, '$.completedAt') AS "closedAt"
       FROM orchestration_v2_projection_runtime_requests r
-      JOIN orchestration_v2_projection_turn_items i
+      JOIN ${readableItems(sql)} i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
       WHERE r.thread_id = ${threadId} AND r.kind = 'user_input'
         AND json_extract(i.payload_json, '$.questions[0].forkReportItemId') = ${itemId}
@@ -607,11 +659,17 @@ export const makeForkInboxIndex = Effect.gen(function* () {
 
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
-    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
+    const [bot] = yield* botReports(
+      sql`t.thread_id = ${threadId}`,
+      wholeReport,
+      isForkUpdateKey(input.key) ? sql`1 = 1` : isBot,
+    );
     const report = bot && Option.getOrUndefined(decodeReport(bot.report));
     if (isForkUpdateKey(input.key)) {
-      const update = findForkUpdate(report, input.key);
-      if (!update) return { item: null } satisfies ForkInboxItemResult;
+      const moved = yield* movedUpdates({ threadId });
+      const update = bot && findForkUpdate(moved ? moved.get(threadId) : report, input.key);
+      if (!update || (!update.review && isForkInboxThreadSource(bot!.botId)))
+        return { item: null } satisfies ForkInboxItemResult;
       const { awaiting, waitingSince } = update.talk ?? {};
       const run = waitingSince && awaiting ? yield* talkRun(threadId, awaiting) : undefined;
       return {
@@ -721,8 +779,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
             FROM json_tree(i.payload_json, '$.questionAnswer.answers') WHERE type = 'text') AS answer
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-        JOIN orchestration_v2_projection_turn_items i
-          ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
+        JOIN ${readableItems(sql)} i
+          -- The plus leaves the index on threads alone, so SQLite finds the item by its node. By thread
+          -- it read the JSON of every question in the thread, for each closed request.
+          ON +i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
         WHERE r.runtime_request_id GLOB 'fork:inbox:*' AND r.status <> 'pending' AND ${keptThread}
           AND json_extract(i.payload_json, '$.completedAt') IS NOT NULL
         ORDER BY at DESC LIMIT ${HISTORY_LIMIT}`,
@@ -744,7 +804,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.draftStatus') AS "draftStatus",
           json_extract(i.payload_json, '$.draftDelivery') AS delivery,
           json_extract(i.payload_json, '$.repliedAt') AS "repliedAt"
-        FROM orchestration_v2_projection_turn_items i
+        FROM ${readableItems(sql)} i
         JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
         WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft' AND ${keptThread}
           -- A replaced draft lives on in the newer one.

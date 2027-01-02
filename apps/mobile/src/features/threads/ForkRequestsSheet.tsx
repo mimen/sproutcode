@@ -15,7 +15,7 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { Sheet } from "../../components/ui/Sheet";
 import { inboxActions } from "../../state/fork-inbox-list";
 import type { ForkQuestions } from "../../state/use-fork-questions";
-import { InboxKindIcon, InboxQuick } from "../inbox/InboxFacts";
+import { InboxKindIcon, InboxQuick, useInboxKinds } from "../inbox/InboxFacts";
 import { InboxLine } from "../inbox/InboxRow";
 import { InboxNews } from "../inbox/InboxTalk";
 
@@ -28,12 +28,13 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
+  const kinds = useInboxKinds();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { items, snoozed, nowMs, list } = questions;
   const line = (entry: ForkInboxEntry, topic: string, end: ReactNode) => (
     <InboxLine
-      icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+      icon={<InboxKindIcon of={entry} />}
       title={entry.title}
       {...(topic && topic !== entry.title ? { subtitle: topic } : {})}
       end={end}
@@ -59,18 +60,19 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
         {items.map((item) => {
           const { entry } = item;
           const isCurrent = questions.current?.key === item.key;
+          const topic = item.topic || kinds(entry.category);
           return (
             <RowPressable
               key={item.key}
               accessibilityRole="button"
-              accessibilityLabel={[entry.title, item.topic].filter(Boolean).join(", ")}
+              accessibilityLabel={[entry.title, topic].join(", ")}
               accessibilityState={{ selected: isCurrent }}
               className={isCurrent ? "bg-primary/10 active:bg-subtle" : "active:bg-subtle"}
               onPress={() => list.pick(item)}
             >
               {line(
                 entry,
-                item.topic,
+                topic,
                 entry.talk?.news ? (
                   <InboxNews news={entry.talk.news} />
                 ) : (

@@ -1,11 +1,14 @@
 import { type ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import {
-  forkTaskDayLabel,
+  forkTaskAmountLabel,
+  forkTaskDue,
   forkTaskEndedLabel,
+  forkTaskWaitingLabel,
   forkTaskMinutesLabel,
-  isForkTaskDayOver,
+  forkTaskPaymentLine,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useState } from "react";
@@ -18,6 +21,7 @@ import { cn } from "../../lib/cn";
 import type { InboxBots } from "../../state/fork-inbox-list";
 import { checkOffForkTask, undoForkTask, useCanActOnForkTasks } from "../../state/fork-tasks";
 import { InboxPill } from "../inbox/InboxRow";
+import { PaymentIcon } from "../inbox/InboxServiceMark";
 import { ForkBotIcon } from "../threads/forkBotIcon";
 
 export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
@@ -25,17 +29,14 @@ export const FORK_TASK_KIND_ICONS: Record<ForkTaskKind, AppSymbolName> = {
   computer: "laptopcomputer",
   errand: "figure.walk",
   hands: "hammer",
+  payment: "creditcard",
 };
 
-/** "Jan 22", or "Was due Jan 22" once that day is over. */
+/** A task's last day: how it reads, and whether that is today or past. */
 export function useForkTaskDue(nowMs: number) {
-  const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
-  return (day: string) => {
-    const date = forkTaskDayLabel(day, nowMs, locale);
-    const over = isForkTaskDayOver(day, nowMs);
-    return { over, date, label: over ? gt`Was due ${{ date }}` : date };
-  };
+  return (day: string) => forkTaskDue(day, nowMs, locale, m);
 }
 
 function Fact(props: { readonly icon: ReactNode; readonly children: string }) {
@@ -50,7 +51,9 @@ function Fact(props: { readonly icon: ReactNode; readonly children: string }) {
 }
 
 /** Checks a task off without opening it. */
-function ForkTaskCheck({ task }: { readonly task: ForkTaskEntry }) {
+function ForkTaskCheck(props: { readonly task: ForkTaskEntry; readonly onOpen: () => void }) {
+  const { task } = props;
+  const outcome = task.outcomes?.[0]?.label;
   const gt = useGT();
   const [checked, setChecked] = useState(false);
   const canAct = useCanActOnForkTasks(task.environmentId);
@@ -60,14 +63,21 @@ function ForkTaskCheck({ task }: { readonly task: ForkTaskEntry }) {
     <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
-      accessibilityLabel={gt`Mark done: ${{ title: task.title }}`}
+      accessibilityLabel={
+        outcome === undefined
+          ? gt`Mark done: ${{ title: task.title }}`
+          : gt`${{ outcome }}: ${{ title: task.title }}`
+      }
       disabled={disabled}
       className="self-start pb-3 pl-4 pr-3 active:opacity-60"
       // Level with the title's first line, 23 high at the usual text size.
       style={{ paddingTop: 10.5 + (23 * (fontScale - 1)) / 2 }}
       onPress={() => {
         setChecked(true);
-        void checkOffForkTask(task).then(() => setChecked(false));
+        void checkOffForkTask(task).then((checks) => {
+          setChecked(false);
+          if (!checks) props.onOpen();
+        });
       }}
     >
       <SymbolView
@@ -95,29 +105,34 @@ export function useForkTaskFacts({ task, bots, nowMs }: About) {
   const dueOf = useForkTaskDue(nowMs);
   const due = task.deadline && dueOf(task.deadline.date);
   const preparing = task.state === "preparing";
+  const standing = preparing ? gt`Still being prepared` : forkTaskWaitingLabel(task, m);
   const bot = bots.name(forkInboxBotKey(task));
-  const minutes = forkTaskMinutesLabel(task.minutes, m);
+  const locale = useLocale();
+  const minutes = task.payment
+    ? forkTaskAmountLabel(task.payment, locale)
+    : forkTaskMinutesLabel(task.minutes, m);
+  const pay = task.payment && forkTaskPaymentLine(task.payment, m);
+  const title = task.payment?.payee ?? task.title;
   const who = task.person ?? task.contact?.name;
   const where = who === undefined ? task.place?.name : undefined;
   const label = [
-    task.title,
-    preparing && gt`Still being prepared`,
+    title,
+    standing,
     minutes,
-    who ?? where,
-    bot,
-    due && (due.over ? due.label : gt`Due ${{ date: due.date }}`),
+    pay?.text ?? who ?? where,
+    task.payment?.method ?? bot,
+    due?.spoken,
   ]
     .filter(Boolean)
     .join(", ");
-  return { due, preparing, bot, minutes, who, where, label };
+  return { due, standing, bot, minutes, who, where, pay, title, label };
 }
 
 export function ForkTaskSummary(props: About) {
   const { task, bots } = props;
-  const gt = useGT();
   // Text this large leaves no room beside the title.
   const stacked = useWindowDimensions().fontScale >= 1.5;
-  const { due, preparing, bot, minutes, who, where } = useForkTaskFacts(props);
+  const { due, standing, bot, minutes, who, where, pay, title } = useForkTaskFacts(props);
   return (
     <>
       <View className={stacked ? undefined : "flex-row gap-3"}>
@@ -126,26 +141,34 @@ export function ForkTaskSummary(props: About) {
           className={cn(
             "font-t3-medium",
             !stacked && "min-w-0 flex-1",
-            preparing && "text-foreground-muted",
+            standing && "text-foreground-muted",
           )}
         >
-          {task.title}
+          {title}
         </AppText>
         <AppText
           textRole="footnote"
-          className="tabular-nums text-foreground-muted"
+          className={cn("tabular-nums", pay ? "font-t3-medium" : "text-foreground-muted")}
           style={{ lineHeight: stacked ? undefined : 23 }}
         >
           {minutes}
         </AppText>
       </View>
       <View className="mt-1 gap-1">
-        {preparing ? (
+        {standing ? (
           <AppText textRole="footnote" className="text-foreground-muted">
-            {gt`Still being prepared`}
+            {standing}
           </AppText>
         ) : null}
-        {(who ?? where) ? (
+        {pay && !standing ? (
+          <AppText
+            textRole="footnote"
+            className={pay.careful ? "text-warning-foreground" : "text-foreground-muted"}
+          >
+            {pay.text}
+          </AppText>
+        ) : null}
+        {!pay && (who ?? where) ? (
           <Fact
             icon={
               <SymbolView
@@ -159,18 +182,22 @@ export function ForkTaskSummary(props: About) {
           </Fact>
         ) : null}
         <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
+          {task.payment ? (
+            <PaymentIcon method={task.payment.method} link={task.links?.[0]?.url} />
+          ) : (
+            <Fact icon={<ForkBotIcon bot={bots.of(forkInboxBotKey(task))} size={15} />}>{bot}</Fact>
+          )}
           {due ? (
             <View className="flex-row items-center gap-1">
               <SymbolView
                 name="hourglass"
                 size={12}
                 weight="medium"
-                tintColorClassName={due.over ? "accent-danger-foreground" : "accent-foreground"}
+                tintColorClassName={due.late ? "accent-danger-foreground" : "accent-foreground"}
               />
               <AppText
                 textRole="footnote"
-                className={cn("tabular-nums", due.over && "text-danger-foreground")}
+                className={cn("tabular-nums", due.late && "text-danger-foreground")}
               >
                 {due.label}
               </AppText>
@@ -199,7 +226,7 @@ export function ForkTaskRow(
         props.faded && "opacity-45",
       )}
     >
-      <ForkTaskCheck task={props.task} />
+      <ForkTaskCheck task={props.task} onOpen={props.onPress} />
       <RowPressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -230,6 +257,59 @@ export function ForkTaskUndo({ task }: { readonly task: ForkTaskEntry }) {
   );
 }
 
+/** Ends a snooze before its time. */
+export function ForkTaskBringBack({ task }: { readonly task: ForkTaskEntry }) {
+  const gt = useGT();
+  const [busy, setBusy] = useState(false);
+  const canAct = useCanActOnForkTasks(task.environmentId);
+  return (
+    <InboxPill
+      label={gt({ context: "verb, end a task's snooze" })`Bring back`}
+      accessibilityLabel={gt`Bring back ${{ title: task.title }}`}
+      disabled={busy || !canAct || task.offline === true}
+      onPress={() => {
+        setBusy(true);
+        void undoForkTask(task).then(() => setBusy(false));
+      }}
+    />
+  );
+}
+
+/** One the user put away, with when it is back. */
+export function ForkTaskSnoozedRow(props: {
+  readonly task: ForkTaskEntry;
+  readonly nowMs: number;
+  readonly first: boolean;
+  readonly onPress: () => void;
+}) {
+  const { task } = props;
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <View
+      className={cn("flex-row items-center gap-3 pr-4", !props.first && "border-t border-border")}
+    >
+      <RowPressable
+        accessibilityRole="button"
+        className="min-w-0 flex-1 gap-0.5 py-3 pl-4 active:bg-subtle"
+        onPress={props.onPress}
+      >
+        <AppText textRole="body">{task.title}</AppText>
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {gt`Snoozed ${{
+            time: snoozeWakeLabel(
+              task.snoozedUntil!,
+              { now: new Date(props.nowMs).toISOString() },
+              m,
+            ),
+          }}`}
+        </AppText>
+      </RowPressable>
+      <ForkTaskBringBack task={task} />
+    </View>
+  );
+}
+
 export function ForkTaskEndedRow(props: { readonly task: ForkTaskEntry; readonly first: boolean }) {
   const { task } = props;
   const m = useMessages();
@@ -243,7 +323,7 @@ export function ForkTaskEndedRow(props: { readonly task: ForkTaskEntry; readonly
       <View className="min-w-0 flex-1 gap-0.5">
         <AppText textRole="body">{task.title}</AppText>
         <AppText textRole="footnote" className="text-foreground-muted">
-          {forkTaskEndedLabel(task.state, m)}
+          {forkTaskEndedLabel(task, m)}
         </AppText>
       </View>
       <ForkTaskUndo task={task} />

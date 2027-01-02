@@ -12,6 +12,7 @@ import type { M } from "gt-i18n";
 import { accessReason } from "../forkAccessCard.ts";
 import { splitChoice } from "./forkAnswering.ts";
 import { type ForkCalendarWords, forkOfferedLabels } from "./forkCalendarText.ts";
+import { forkInboxFiledIn, forkInboxPlaceLabels } from "./forkInboxFolders.ts";
 import type { ForkInboxLess } from "./forkInboxAtoms.ts";
 import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
 
@@ -24,19 +25,11 @@ export type ForkInboxQuestionItem = Extract<
 export type ForkInboxDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
 export type ForkInboxSecretItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" }>;
 
+/** What an item is, by the name of its folder. A message is a draft, whichever app it is for. */
 export function forkInboxKindLabels(m: M) {
-  const kinds: Record<string, { readonly one: string; readonly many: string }> = {
-    decision: { one: m(msg("Question")), many: m(msg("Questions")) },
-    message: { one: m(msg("Message to send")), many: m(msg("Messages to send")) },
-    date: { one: m(msg("Schedule")), many: m(msg("Schedule")) },
-    code: { one: m(msg("PR review")), many: m(msg("PR reviews")) },
-    command: { one: m(msg("Command")), many: m(msg("Commands")) },
-    access: { one: m(msg("Credential")), many: m(msg("Credentials")) },
-    review: { one: m(msg("Design review")), many: m(msg("Design reviews")) },
-    task: { one: m(msg("Task for you")), many: m(msg("Tasks for you")) },
-  };
-  // A kind this version does not know is still a question.
-  return (category: string) => kinds[category] ?? kinds.decision!;
+  const places = forkInboxPlaceLabels(m);
+  return (category: string) =>
+    category === "task" ? m(msg("Task for you")) : places[forkInboxFiledIn({ category })];
 }
 
 /**

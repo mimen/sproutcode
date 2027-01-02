@@ -82,6 +82,10 @@ interface InboxComposerProps {
   composerFormRef?: RefObject<HTMLFormElement | null> | undefined;
   /** Sends on the user's send shortcut. Without it, Enter only starts a new line. */
   onSubmit?: () => void;
+  /** Another answer in the same box, with its own caret and undo steps, but the same files. */
+  slot?: string | undefined;
+  /** Up or down from the edge of the words. Returns whether it went anywhere. */
+  onStep?: ((by: 1 | -1) => boolean) | undefined;
   /** Optional provider snapshot override for browser tests. */
   providersOverride?: ReadonlyArray<ServerProvider> | undefined;
 }
@@ -167,6 +171,8 @@ function AnswerEditor({
   autoFocus,
   composerFormRef,
   onSubmit,
+  slot,
+  onStep,
   providersOverride,
 }: InboxComposerProps) {
   const gt = useGT();
@@ -256,7 +262,8 @@ function AnswerEditor({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focus requested by the clarification action after the editor mounts.
   useLayoutEffect(() => {
     if (autoFocus) editor.current?.focusAtEnd();
-  }, [autoFocus]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- asked for again with every answer the box turns to
+  }, [autoFocus, slot]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- send staged files to the environment that owns this question.
   useEffect(() => {
     if (!supportsAttachmentUploads || disabled) return;
@@ -434,7 +441,7 @@ function AnswerEditor({
           <ComposerContextActionsContext value={contextActions}>
             <ComposerPromptEditorTiptap
               editorRef={editor}
-              draftKey={key}
+              draftKey={slot === undefined ? key : `${key}\n${slot}`}
               answeringQuestion
               ariaLabel={ariaLabel}
               suggestionListId={menu.suggestionListId}
@@ -460,6 +467,12 @@ function AnswerEditor({
               }
               onCommandKeyDown={(key, event) => {
                 if (menu.handleMenuCommandKey(key, event)) return true;
+                const by = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : null;
+                if (by !== null && onStep && !event.shiftKey && !event.altKey && !event.metaKey)
+                  return (
+                    editor.current?.isCaretOnVisualEdge(by === -1 ? "start" : "end") === true &&
+                    onStep(by)
+                  );
                 if (key !== "Enter" || !onSubmit || event.shiftKey || event.isComposing)
                   return false;
                 if (

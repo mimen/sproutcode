@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ForkMedia } from "./forkMedia.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -27,8 +28,11 @@ export const ForkBotItemId = TrimmedNonEmptyString.check(Schema.isMaxLength(64))
 
 const text = (max: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(max));
 
-/** What a request is about, when its own shape does not say. */
-const FORK_INBOX_CATEGORIES = ["decision", "date", "review"] as const;
+/**
+ * What a request is about, when its own shape does not say. Stored items also hold `decision`, `date`
+ * and `review` from before money and access had a name, so a `decision` there can be any of them.
+ */
+const FORK_INBOX_CATEGORIES = ["choice", "money", "access", "scheduling", "content"] as const;
 
 /** The user is always the one asked, so naming them says nothing and would lift the request. */
 const someoneElse = text(60).check(
@@ -127,7 +131,11 @@ export const ForkInboxFactFields = {
   /** Server time when this question first started following this conversation. */
   replySince: Schema.optional(NonNegativeInt),
   ...taskFacts,
+  /** What the user looks at before they answer, in order. */
+  media: Schema.optional(ForkMedia),
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
+  /** The options that go out only with words or a file beside them, by label. */
+  words: Schema.optional(Schema.Array(Schema.String)),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 
@@ -157,7 +165,8 @@ export function forkReplyLink(
 
 /** The facts in a tool input or stored item, without the rest of it. */
 export function forkInboxFacts(input: FactInput): ForkInboxFacts {
-  const { title, afterDue, waiting, quick, category, facts, outcome, pullRequest } = input;
+  const { title, afterDue, waiting, quick, category, facts, outcome, media, pullRequest, words } =
+    input;
   return Object.fromEntries(
     Object.entries({
       replyConversationId: input.replyConversationId,
@@ -169,7 +178,9 @@ export function forkInboxFacts(input: FactInput): ForkInboxFacts {
       category,
       facts,
       outcome,
+      media,
       pullRequest,
+      words,
     }).filter(([, value]) => value !== undefined && value !== false),
   );
 }

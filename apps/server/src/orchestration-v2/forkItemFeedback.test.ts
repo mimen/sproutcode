@@ -6,12 +6,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import {
-  OrchestrationV2AppThreadJson,
-  type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 
 import * as ForkFeedback from "../mcp/forkFeedback.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -20,7 +16,7 @@ import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
 import { actOnInbox } from "./ForkInboxAct.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
-import { ensureForkItemFeedback, saveForkItemFeedback } from "./forkItemFeedbackTable.ts";
+import { saveForkItemFeedback, takeForkRatings } from "./forkItemFeedbackTable.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T00:00:00.000Z`;
@@ -51,7 +47,7 @@ const savedRows = Effect.flatMap(
     FROM fork_item_feedback ORDER BY rated_at, item_id`,
 );
 
-it.effect("moves every old rating out of the reports once, and only newer ones after that", () =>
+it.effect("takes the ratings bots' reports have, and later what an older build did to them", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const rated = (id: string, n: number, more: object = {}) => ({
@@ -64,86 +60,82 @@ it.effect("moves every old rating out of the reports once, and only newer ones a
       ratedAt: day(n),
       ...more,
     });
-    const before = report({
-      updates: [{ id: "open", text: "North Bay Ferries wrote", at: day(1) }],
-      loweredUpdates: [{ id: "low", botId: "travel", at: day(1) }],
-    });
-    yield* insertThread("travel", {
-      botId: "travel",
-      botReport: {
-        ...before,
-        ratedUpdates: [
-          rated("a", 2, { reason: "Delays" }),
-          rated("b", 3, { scope: "bot", url: "https://example.com" }),
-        ],
-      },
-    });
+    const ratings = (...ratedUpdates: ReadonlyArray<object>) =>
+      sql`UPDATE orchestration_v2_projection_threads
+        SET payload_json = ${JSON.stringify({ botId: "travel", botReport: report({ ratedUpdates }) })}
+        WHERE thread_id = 'travel'`;
+    // A database without the table is open already, so its first move comes now.
+    yield* sql`DELETE FROM fork_item_moves WHERE name = 'feedback'`;
+    yield* insertThread("travel", { botId: "travel" });
     yield* insertThread("plain", { botId: null, note: 'says "ratedUpdates" and no more' });
-    yield* ensureForkItemFeedback(sql);
+    yield* ratings(
+      rated("a", 2, { reason: "Delays" }),
+      rated("b", 3, { scope: "bot", url: "https://example.com" }),
+      rated("c", 4),
+    );
+    const payload = sql`SELECT payload_json FROM orchestration_v2_projection_threads ORDER BY 1`;
+    const before = yield* payload;
+    yield* takeForkRatings(sql);
     const moved = yield* savedRows;
+    assert.deepEqual({ ...moved[0] }, {
+      thread_id: "travel",
+      item_id: "a",
+      title: "Ferry a is late",
+      kinds_json: '["Delays"]',
+      rating: "less",
+      reason: "Delays",
+      scope: null,
+      rated_at: day(2),
+    } as never);
     assert.deepEqual(
-      moved.map((row) => ({ ...row })),
+      moved.map(({ item_id, scope }) => [item_id, scope]),
       [
-        {
-          thread_id: "travel",
-          item_id: "a",
-          title: "Ferry a is late",
-          kinds_json: '["Delays"]',
-          rating: "less",
-          reason: "Delays",
-          scope: null,
-          rated_at: day(2),
-        },
-        {
-          thread_id: "travel",
-          item_id: "b",
-          title: "Ferry b is late",
-          kinds_json: '["Delays"]',
-          rating: "less",
-          reason: null,
-          scope: "bot",
-          rated_at: day(3),
-        },
+        ["a", null],
+        ["b", "bot"],
+        ["c", null],
       ],
     );
-    const payload = sql<{ readonly report: string }>`
-      SELECT json_extract(payload_json, '$.botReport') AS report
-      FROM orchestration_v2_projection_threads WHERE thread_id = 'travel'`;
-    assert.deepEqual(JSON.parse((yield* payload)[0]!.report), before);
+    // The reports keep theirs for an older build.
+    assert.deepEqual(yield* payload, before);
 
-    yield* ensureForkItemFeedback(sql);
+    // With nothing to take, a start writes nothing, so it waits for nobody.
+    yield* sql`PRAGMA query_only = 1`;
+    yield* takeForkRatings(sql);
+    yield* sql`PRAGMA query_only = 0`;
     assert.deepEqual(yield* savedRows, moved);
 
-    // An older build ran in between and wrote a later rating, and one this table changed since.
-    yield* sql`UPDATE orchestration_v2_projection_threads
-      SET payload_json = json_set(payload_json, '$.botReport.ratedUpdates', json(${JSON.stringify([
-        rated("a", 9, { rating: "more" }),
-        rated("b", 1, { rating: "more" }),
-      ])})) WHERE thread_id = 'travel'`;
-    yield* ensureForkItemFeedback(sql);
+    // An older build rated one again, took one back and rated another.
+    yield* saveForkItemFeedback(sql, ThreadId.make("travel"), {
+      itemId: "a",
+      botId: "travel",
+      type: "update",
+      title: "Ferry a is late",
+      at: day(1),
+      rating: "less",
+      words: "Only when it is over an hour",
+      ratedAt: day(2),
+    });
+    yield* ratings(rated("a", 2), rated("b", 9, { rating: "more" }), rated("d", 8));
+    yield* takeForkRatings(sql);
+    const rows = yield* sql`SELECT item_id, rating, words FROM fork_item_feedback ORDER BY 1`;
     assert.deepEqual(
-      (yield* savedRows).map(({ item_id, rating }) => [item_id, rating]),
+      rows.map((row) => Object.values(row)),
       [
-        ["b", "less"],
-        ["a", "more"],
+        ["a", "less", "Only when it is over an hour"],
+        ["b", "more", null],
+        ["d", "less", null],
       ],
+    );
+
+    // A report keeps its latest 50. What fell out of it is still what the user thinks.
+    yield* ratings(rated("e", 10));
+    yield* takeForkRatings(sql);
+    assert.deepEqual(
+      (yield* savedRows).map(({ item_id }) => item_id),
+      ["a", "d", "b", "e"],
     );
   }).pipe(Effect.provide(TestLayer)),
 );
-
-const Kept = OrchestrationV2AppThreadJson.mapFields(({ botReport }) => ({ botReport }));
-const decodeKept = Schema.decodeSync(Kept);
-const encodeKept = Schema.encodeSync(Kept);
-
-it("drops the ratings an event from before still holds when its thread is written again", () => {
-  const old = report({
-    ratedUpdates: [
-      { id: "a", text: "Late", at: day(1), botId: "b", rating: "less", ratedAt: day(2) },
-    ],
-  });
-  const read = decodeKept({ botReport: old });
-  assert.deepEqual(encodeKept(read), { botReport: report({}) });
-});
 
 const bookings = ThreadId.make("bookings");
 /** Sends one Inbox command the way the server does, and writes what it changed. */
@@ -267,6 +259,7 @@ it.effect("keeps feedback on a request wherever the request goes, and never move
     // One that is already cleared elsewhere cannot be rated.
     yield* act("read", { type: "acknowledge", updateIds: ["two"] });
     assert.deepEqual(yield* rate("late", {}, "two"), []);
+    assert.isEmpty(yield* savedRows);
   }).pipe(Effect.provide(TestLayer)),
 );
 

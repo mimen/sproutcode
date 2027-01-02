@@ -22,10 +22,24 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       updated_at TEXT NOT NULL,
       tell_at TEXT
     )`;
+  const missing = sql<{ readonly name: string }>`
+    SELECT name FROM pragma_table_info('fork_tasks')`.pipe(
+    Effect.map((known) =>
+      ["snoozed_until", "waiting_since"].filter(
+        (column) => !known.some(({ name }) => name === column),
+      ),
+    ),
+  );
+  // Looked at again inside, as a server and a command can open the database at once. Not only there:
+  // a transaction takes the write lock, which every command would then wait for on a live database.
+  if ((yield* missing).length)
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        for (const column of yield* missing)
+          yield* sql`ALTER TABLE fork_tasks ADD COLUMN ${sql(column)} TEXT`;
+      }),
+    );
   yield* sql`CREATE INDEX IF NOT EXISTS fork_tasks_state_idx ON fork_tasks(state, updated_at)`;
-  yield* sql`
-    CREATE INDEX IF NOT EXISTS fork_tasks_tell_idx ON fork_tasks(tell_at)
-    WHERE tell_at IS NOT NULL`;
   yield* sql`
     CREATE TABLE IF NOT EXISTS fork_task_history (
       task_id TEXT NOT NULL,

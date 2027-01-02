@@ -82,6 +82,7 @@ vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: vi.fn(() => Promise.resolve(mocks.database)),
 }));
 
+import { forkInboxGroupedBy, forkInboxOrder } from "../persistence/forkPreferences"; // fork: inbox
 import * as MobileDatabase from "../persistence/mobile-database";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
@@ -201,6 +202,29 @@ describe("mobile connection storage", () => {
     }).pipe(Effect.provide(PreferencesLayer)),
   );
 
+  it.effect("saves what the app noticed only on top of preferences it could read", () =>
+    Effect.gen(function* () {
+      const saveNoticed = (patch: Partial<MobilePreferences.Preferences>) =>
+        Store.pipe(Effect.flatMap((store) => store.saveNoticed(patch)));
+      mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 17 }), 10);
+      mocks.setDatabaseFailures(true, true);
+      expect(yield* loadPreferences).toEqual({});
+      yield* saveNoticed({ hingelessDeviceModel: "iPhone16,1" });
+      expect(mocks.getStoredValue("t3code.preferences.fallback")).toBeNull();
+
+      // Also when only the read failed: the row it would replace is intact.
+      mocks.setDatabaseFailures(true, false);
+      yield* saveNoticed({ hingelessDeviceModel: "iPhone16,1" });
+      expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ baseFontSize: 17 });
+
+      mocks.setDatabaseFailures(false, false);
+      yield* saveNoticed({ hingelessDeviceModel: "iPhone16,1" });
+      const expected = { baseFontSize: 17, hingelessDeviceModel: "iPhone16,1" };
+      expect(yield* loadPreferences).toEqual(expected);
+      expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual(expected);
+    }).pipe(Effect.provide(PreferencesLayer)),
+  );
+
   it.effect(
     "discards malformed saved PR and issue views without discarding other preferences",
     () =>
@@ -266,5 +290,35 @@ describe("mobile connection storage", () => {
       expect(yield* loadPreferences).toEqual({ baseFontSize: 21 });
       expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ baseFontSize: 21 });
     }).pipe(Effect.provide(PreferencesLayer)),
+  );
+});
+
+// fork: inbox
+describe("how the Inbox is arranged", () => {
+  beforeEach(mocks.clear);
+
+  it.effect("keeps a grouping of messages over a restart, and out of every other place", () =>
+    Effect.gen(function* () {
+      // Each read is a start of the app: nothing but the file is left.
+      const group = (place: "drafts" | "imessage" | "money") =>
+        loadPreferences.pipe(
+          Effect.map((saved) => forkInboxOrder(saved, place).group),
+          Effect.provide(PreferencesLayer, { local: true }),
+        );
+      const pick = (...[next, place]: Parameters<typeof forkInboxGroupedBy>) =>
+        savePreferencesPatch(forkInboxGroupedBy(next, place)).pipe(
+          Effect.provide(PreferencesLayer, { local: true }),
+        );
+      yield* pick("none", "drafts");
+      yield* pick("turn", "drafts");
+      expect(yield* group("drafts")).toBe("turn");
+      expect(yield* group("money")).toBe("none");
+      yield* pick("topic", "imessage");
+      yield* pick("bot", "money");
+      expect(yield* group("drafts")).toBe("topic");
+      expect(yield* group("money")).toBe("bot");
+      yield* pick("none", "drafts");
+      expect(yield* group("imessage")).toBe("none");
+    }),
   );
 });

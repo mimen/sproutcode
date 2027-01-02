@@ -112,7 +112,7 @@ export function InboxLine(props: {
 }
 
 /** Whose it is, with the icon it has everywhere else. */
-function InboxSource(props: { readonly source: string; readonly bots: InboxBots }) {
+export function InboxSource(props: { readonly source: string; readonly bots: InboxBots }) {
   return (
     <View className="flex-row items-center gap-1.5">
       <ForkBotIcon bot={props.bots.of(props.source)} size={13} />
@@ -202,7 +202,7 @@ export function InboxEntryRow(props: {
         onPress={() => props.onOpen(entry)}
       >
         <InboxLine
-          icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+          icon={<InboxKindIcon of={entry} />}
           title={entry.title}
           source={
             age !== null ? (

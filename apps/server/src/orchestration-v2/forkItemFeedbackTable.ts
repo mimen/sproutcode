@@ -1,10 +1,17 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { FORK_NOT_WORTH_ASKING, ForkItemFeedback } from "@t3tools/contracts/forkFeedback";
+import {
+  FORK_NOT_WORTH_ASKING,
+  type ForkGivenFeedback,
+  ForkItemFeedback,
+} from "@t3tools/contracts/forkFeedback";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+
+import { isForkItemMoved, markForkItemMoved } from "../forkItems/forkItemsTable.ts";
 
 // Fork: what the user thought of Inbox items, one row for each. No event holds these rows, so
 // rebuilding projections must leave this table alone.
@@ -26,48 +33,70 @@ const createTable = (sql: SqlClient.SqlClient) => sql`
     PRIMARY KEY (thread_id, item_id)
   )`;
 
-/**
- * Ratings of updates used to sit in each bot's report. They move here whole. The report's schema no
- * longer knows them, so neither a later event nor a rebuild writes them back. Run again it finds
- * none, unless an older build ran in between: then the later rating of an item counts.
- */
-const moveRatedUpdates = (sql: SqlClient.SqlClient) => {
-  const rated = sql.literal(`CASE WHEN json_valid(t.payload_json)
-    THEN json_extract(t.payload_json, '$.botReport.ratedUpdates') END`);
-  // Reading every thread's JSON takes longer than looking for the word in it.
-  const holds = sql.literal(`instr(t.payload_json, '"ratedUpdates"') > 0`);
-  return sql.withTransaction(
-    Effect.gen(function* () {
-      yield* sql`
-        INSERT INTO fork_item_feedback (thread_id, item_id, bot_id, type, title, url, kinds_json,
-          rating, reason, scope, at, rated_at)
-        SELECT t.thread_id, json_extract(r.value, '$.id'), json_extract(r.value, '$.botId'),
-          'update', json_extract(r.value, '$.text'), json_extract(r.value, '$.url'),
-          json_extract(r.value, '$.kinds'), json_extract(r.value, '$.rating'),
-          json_extract(r.value, '$.reason'), json_extract(r.value, '$.scope'),
-          json_extract(r.value, '$.at'), json_extract(r.value, '$.ratedAt')
-        FROM orchestration_v2_projection_threads t, json_each(${rated}) r
-        WHERE ${holds}
-        ON CONFLICT (thread_id, item_id) DO UPDATE SET
-          rating = excluded.rating, reason = excluded.reason, scope = excluded.scope,
-          words = NULL, rated_at = excluded.rated_at
-        WHERE excluded.rated_at > fork_item_feedback.rated_at`;
-      yield* sql`
-        UPDATE orchestration_v2_projection_threads AS t
-        SET payload_json = json_remove(payload_json, '$.botReport.ratedUpdates')
-        WHERE ${holds} AND ${rated} IS NOT NULL`;
-    }),
-  );
-};
-
 export const ensureForkItemFeedback = Effect.fn("ForkItemFeedback.ensure")(function* (
   sql: SqlClient.SqlClient,
 ) {
   yield* createTable(sql);
   yield* sql`CREATE INDEX IF NOT EXISTS fork_item_feedback_rated_idx
     ON fork_item_feedback (rated_at)`;
-  yield* moveRatedUpdates(sql);
 });
+
+/**
+ * Ratings of updates, from the bots' reports, which keep them as well for one release. So an older
+ * build still has them, and what it rates or takes back is found here at the next start. It looks
+ * without the write lock, and only at the threads with updates once all have been gone through.
+ */
+export const takeForkRatings = Effect.fn("ForkItemFeedback.take")(
+  function* (sql: SqlClient.SqlClient) {
+    const isFirst = !(yield* isForkItemMoved(sql, "feedback"));
+    const whose = isFirst
+      ? sql`instr(t.payload_json, '"ratedUpdates"') > 0`
+      : sql`t.thread_id IN (SELECT thread_id FROM fork_items WHERE type = 'update'
+        UNION SELECT thread_id FROM fork_item_feedback WHERE type = 'update')`;
+    const rated = sql.literal(`json_extract(CASE WHEN json_valid(t.payload_json)
+    THEN t.payload_json ELSE '{}' END, '$.botReport.ratedUpdates')`);
+    const newer = sql`
+    FROM orchestration_v2_projection_threads t, json_each(${rated}) r
+    LEFT JOIN fork_item_feedback f ON f.thread_id = t.thread_id AND f.item_id = r.value ->> '$.id'
+    WHERE ${whose} AND (f.item_id IS NULL OR r.value ->> '$.ratedAt' > f.rated_at)`;
+    // A report keeps its latest 50. One that is later than its oldest and not in it was taken back.
+    const undone = sql`
+    SELECT f.rowid FROM fork_item_feedback f
+    JOIN orchestration_v2_projection_threads t ON t.thread_id = f.thread_id
+    WHERE f.type = 'update' AND t.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM json_each(${rated}) r WHERE r.value ->> '$.id' = f.item_id)
+      AND f.rated_at > coalesce(
+        (SELECT min(r.value ->> '$.ratedAt') FROM json_each(${rated}) r), '')`;
+    const [found] = yield* sql<{ readonly work: number }>`
+    SELECT EXISTS (SELECT 1 ${newer}) OR EXISTS (${undone}) AS work`;
+    if (!isFirst && !found?.work) return;
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`DELETE FROM fork_item_feedback WHERE rowid IN (${undone})`;
+        yield* sql`
+        INSERT INTO fork_item_feedback (thread_id, item_id, bot_id, type, title, url, kinds_json,
+          rating, reason, scope, at, rated_at)
+        SELECT t.thread_id, r.value ->> '$.id', r.value ->> '$.botId', 'update',
+          r.value ->> '$.text', r.value ->> '$.url', r.value -> '$.kinds', r.value ->> '$.rating',
+          r.value ->> '$.reason', r.value ->> '$.scope', r.value ->> '$.at',
+          r.value ->> '$.ratedAt' ${newer}
+        ON CONFLICT (thread_id, item_id) DO UPDATE SET
+          rating = excluded.rating, reason = excluded.reason, scope = excluded.scope,
+          words = NULL, rated_at = excluded.rated_at`;
+        yield* markForkItemMoved(sql, "feedback");
+      }),
+    );
+    const [kept] = yield* sql<{ readonly n: number }>`
+    SELECT count(*) AS n FROM fork_item_feedback WHERE type = 'update'`;
+    yield* Effect.logInfo(
+      isFirst ? "fork feedback: moved" : "fork feedback: taken from an older build",
+      { ratings: kept?.n ?? 0 },
+    );
+  },
+  Effect.catchCause((cause) =>
+    Effect.logError("fork feedback: MOVE FAILED", { cause: Cause.pretty(cause) }),
+  ),
+);
 
 interface Row {
   readonly threadId: string;
@@ -135,17 +164,23 @@ export const readForkFeedbackOn = (
       )
     : Effect.succeed(new Map<string, ForkItemFeedback>());
 
+/** What of it an app shows. */
+export const givenFeedback = ({ rating, reason, words }: ForkItemFeedback): ForkGivenFeedback => ({
+  rating,
+  ...(reason ? { reason } : {}),
+  ...(words ? { words } : {}),
+});
+
+export const removeForkItemFeedback = (
+  sql: SqlClient.SqlClient,
+  threadId: ThreadId,
+  itemId: string,
+) => sql`DELETE FROM fork_item_feedback WHERE thread_id = ${threadId} AND item_id = ${itemId}`;
+
 export const forkFeedbackKey = (threadId: string, itemId: string) => `${threadId}\n${itemId}`;
 
-const VERDICT_ROWS = 1000;
-/** The latest ratings of these threads' updates. */
-export const readRatedUpdates = (sql: SqlClient.SqlClient, threadIds: readonly string[]) =>
-  threadIds.length
-    ? readRows(sql, sql`type = 'update' AND ${sql.in("thread_id", threadIds)}`, VERDICT_ROWS).pipe(
-        Effect.map((rows) => rows.map(({ feedback }) => feedback)),
-      )
-    : Effect.succeed([]);
-
+/** The most of one thread that moves along with it. */
+const PACKED = 1000;
 const RECENT = 20;
 /**
  * What an agent reads: the latest, and older "Not worth asking" beside them, since that one lasts. A
@@ -176,7 +211,7 @@ export const readRecentFeedback = Effect.fn("ForkItemFeedback.recent")(function*
 
 /** Everything on one thread's items, for a bot that moves to another machine. */
 export const packForkItemFeedback = (sql: SqlClient.SqlClient, threadId: string) =>
-  readRows(sql, sql`thread_id = ${threadId}`, VERDICT_ROWS).pipe(
+  readRows(sql, sql`thread_id = ${threadId}`, PACKED).pipe(
     Effect.map((rows) => rows.map(({ feedback }) => feedback)),
     Effect.catchCause((cause) =>
       Effect.logWarning("inbox: feedback stays behind", { threadId, cause }).pipe(Effect.as([])),
@@ -221,8 +256,7 @@ export const forkItemFeedbackStore = <E>(
       Effect.asVoid,
     ),
   remove: (threadId: ThreadId, itemId: string) =>
-    sql`DELETE FROM fork_item_feedback
-      WHERE thread_id = ${threadId} AND item_id = ${itemId}`.pipe(
+    removeForkItemFeedback(sql, threadId, itemId).pipe(
       Effect.mapError(failed(threadId)),
       Effect.asVoid,
     ),

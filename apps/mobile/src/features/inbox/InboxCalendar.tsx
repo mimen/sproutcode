@@ -1,3 +1,5 @@
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import { InboxItemActionHint } from "./InboxItemAction";
 import {
   forkCalendarNow,
   forkCalendarPages,
@@ -54,6 +56,8 @@ import { InboxCovered } from "./InboxPageFrame";
 const WEEK_WIDTH = 620;
 const HEAD = 48;
 const FOOT = 68;
+/** The line under the button that says why it is off. */
+const HINT = 24;
 const LEAST = 340;
 /** Between the card and the reply box, and the card's own border. */
 const GAP = 12 + 2;
@@ -77,6 +81,7 @@ export function InboxCalendar(props: {
   readonly times: ForkRequestTimes;
   readonly nowMs: number;
   readonly disabled: boolean;
+  readonly lead: ForkItemLead;
   readonly selected: ForkTimeWindow | null;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
   readonly onWrite: (windows: ForkWindows, labels: readonly string[]) => void;
@@ -99,7 +104,8 @@ export function InboxCalendar(props: {
   const now = forkCalendarNow(calendar.timeZone, nowMs);
   const elsewhere = forkTimesElsewhere(pages, page, windows, words);
   // An open time has its own sheet, which takes the place of the button and the reply box.
-  const foot = selected ? 0 : FOOT;
+  const isOff = props.lead === "off";
+  const foot = selected ? 0 : isOff ? FOOT + HINT : FOOT;
   const height = Math.max(LEAST, window.height - barInset - box.top - covered - GAP - HEAD - foot);
 
   const open = (index: number) => {
@@ -236,12 +242,15 @@ export function InboxCalendar(props: {
         <View style={{ height }} />
       )}
       {selected ? null : (
-        <View className="justify-center border-t border-border px-3" style={{ minHeight: FOOT }}>
+        <View
+          className="justify-center gap-1.5 border-t border-border px-3"
+          style={{ minHeight: foot }}
+        >
           <Button
             fullWidth
-            tone="primary"
+            tone={props.lead === "quiet" ? "secondary" : "primary"}
             label={words.m(forkDraftMessageLabel)}
-            disabled={disabled || windows.length === 0}
+            disabled={disabled || isOff || windows.length === 0}
             onPress={() =>
               props.onWrite(
                 windows,
@@ -249,6 +258,7 @@ export function InboxCalendar(props: {
               )
             }
           />
+          <InboxItemActionHint lead={props.lead} />
         </View>
       )}
     </View>

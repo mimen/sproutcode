@@ -4,7 +4,6 @@ import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import {
   buildPendingUserInputAnswers,
   type PendingUserInputDraftAnswer,
-  setPendingUserInputCustomAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   seedUserInputDraftAnswers,
@@ -32,20 +31,18 @@ export const userInputDraftsByRequestKeyAtom = Atom.make<Record<string, ForkDraf
 );
 
 /**
- * Writes start from the suggested answer the user was looking at. The first words let go of a pick,
- * and one made after them stays beside them.
+ * Writes start from the suggested answer the user was looking at. Words stay beside a pick, but in a
+ * provider's own form they take its place.
  */
 export function setUserInputDraftCustomAnswer(
   requestKey: string,
   question: ThreadUserInputQuestion,
   customAnswer: string,
+  requestId: string,
 ): void {
   appAtomRegistry.update(userInputDraftsByRequestKeyAtom, (all) => {
     const seeded = seedUserInputDraftAnswers([question], all[requestKey] ?? {})[question.id];
-    const answer =
-      question.allowCustomAnswer === false
-        ? setPendingUserInputCustomAnswer(question, seeded, customAnswer)
-        : typeWords(question, seeded ?? {}, customAnswer);
+    const answer = typeWords(requestId, question, seeded, customAnswer);
     return { ...all, [requestKey]: { ...all[requestKey], [question.id]: answer } };
   });
 }

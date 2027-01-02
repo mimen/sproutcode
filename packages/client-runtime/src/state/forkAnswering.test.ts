@@ -13,6 +13,7 @@ import {
   putAwayIds,
   letGoOfChoice,
   pickChoice,
+  shownChoice,
   splitChoice,
   stepAnswering,
   typeWords,
@@ -79,11 +80,14 @@ it("a pick can be taken back, and the first typed words take its place unless it
   expect(pickChoice(one, email, "Stories")).toEqual({ selectedOptionValues: ["Stories"] });
   expect(pickChoice(one, email, "Email")).toEqual({});
 
-  const typed = typeWords(one, email, "N");
-  expect(typed).toEqual({ customAnswer: "N" });
-  const both = typeWords(one, pickChoice(one, typed, "Email"), "No rush");
+  const both = typeWords("fork:inbox:1", one, email, "No rush");
   expect(both).toEqual({ customAnswer: "No rush", selectedOptionValues: ["Email"] });
   expect(pickChoice(one, both, "Email")).toEqual({ customAnswer: "No rush" });
+
+  // It goes out with the words, so it shows as picked. Words about a pull request go alone.
+  expect(shownChoice(one, both)).toEqual({ selectedOptionValues: ["Email"] });
+  const ship = { ...one, forkFacts: { pullRequest: { repository: "a/b", number: 1 } } };
+  expect(shownChoice(ship as never, both)).toBe(both);
 
   // The phones ask first, since a new pick there also moves the words out of the way.
   expect(letGoOfChoice(one, email, "Email")).toEqual({});
@@ -92,7 +96,12 @@ it("a pick can be taken back, and the first typed words take its place unless it
 
   const several = { ...one, multiSelect: true };
   const checked = pickChoice(several, pickChoice(several, {}, "Email"), "Stories");
-  expect(typeWords(several, checked, "Now")).toEqual({ ...checked, customAnswer: "Now" });
+  expect(typeWords("fork:task:1", several, checked, "Now")).toEqual({
+    ...checked,
+    customAnswer: "Now",
+  });
+  // A provider's own form takes one or the other.
+  expect(typeWords("call-1", one, email, "Now")).toEqual({ customAnswer: "Now" });
 });
 
 it("opens what came back, then a question once its agent is done, and nothing the user closed", () => {

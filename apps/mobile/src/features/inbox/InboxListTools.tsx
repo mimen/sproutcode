@@ -6,9 +6,14 @@ import {
   type ForkInboxPlaces,
   type ForkInboxSort,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
+  forkInboxPlaceCount,
+  forkInboxPlaceLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
+import { isForkInboxMessagePlace } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { forkInboxKeyThread } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react-native";
-import { type ReactNode, useState } from "react";
+import { useGT, useMessages } from "gt-react-native";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -21,6 +26,8 @@ import { type InboxBots, useForkInbox } from "../../state/fork-inbox-list";
 import {
   inboxFiltersAtom,
   inboxFilterSheetAtom,
+  inboxPlaceAtom,
+  inboxPlaceSheetAtom,
   inboxView,
   useInboxOrder,
 } from "../../state/fork-inbox-view";
@@ -35,12 +42,19 @@ type Choices<T extends string> = readonly (readonly [T, string])[];
 /** What the list can be arranged by, in the web's words. */
 function useChoices() {
   const gt = useGT();
+  const messages = isForkInboxMessagePlace(useAtomValue(inboxPlaceAtom));
   return {
     groups: [
       ["priority", gt`Due date`],
       ["kind", gt`Kind`],
       ["bot", gt`Bot or thread`],
       ["project", gt`Project`],
+      ...(messages
+        ? ([
+            ["turn", gt`Whose turn it is`],
+            ["topic", gt`What it's about`],
+          ] as const)
+        : []),
       ["none", gt`No groups`],
     ] satisfies Choices<ForkInboxGroupBy>,
     sorts: [
@@ -85,18 +99,12 @@ function ChoiceMenu<T extends string>(props: {
   );
 }
 
-const ICON = 17;
-/** Three symbols with their gaps, and the three words beside them at the phone's usual size. */
-const SYMBOLS_WIDTH = 100;
-const WORDS_WIDTH = 119;
-/** UIKit gives a title this much less than it says. */
-const TITLE_GAPS = 30;
+/** The size the bar's own title stops growing at. */
 const MAX_SCALE = 1.2;
 
 function Tool(props: {
   readonly icon: AppSymbolName;
   readonly label: string;
-  readonly named: boolean;
   readonly disabled?: boolean;
   readonly onPress?: () => void;
 }) {
@@ -107,67 +115,122 @@ function Tool(props: {
       disabled={props.disabled}
       hitSlop={{ left: 8, right: 8 }}
       className={cn(
-        "min-h-[44px] flex-row items-center gap-1.5 active:opacity-60",
-        !props.named && "px-2",
+        "min-h-[44px] flex-row items-center px-2 active:opacity-60",
         props.disabled && "opacity-45",
       )}
       onPress={props.onPress}
     >
       <SymbolView
         name={props.icon}
-        size={props.named ? ICON : ICON + 4}
+        size={21}
         weight="medium"
         tintColorClassName="accent-foreground-muted"
       />
-      {props.named ? (
-        <AppText
-          textRole="body"
-          numberOfLines={1}
-          maxFontSizeMultiplier={MAX_SCALE}
-          className="text-foreground-muted"
-        >
-          {props.label}
-        </AppText>
-      ) : null}
     </Pressable>
   );
 }
 
-/**
- * What can be done to the list. It says nothing of what is set, and so never moves. Where the words
- * don't fit, the symbols stand alone.
- */
-export function InboxListTools({
-  inBar = false,
-}: {
-  /** In the phone's own bar. */ readonly inBar?: boolean;
-}) {
+/** The place the list shows, which opens the others. */
+function PlaceTitle() {
+  const gt = useGT();
+  const place = useAtomValue(inboxPlaceAtom);
+  const label = forkInboxPlaceLabels(useMessages())[place];
+  const total = forkInboxPlaceCount(useForkInbox(), place);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={gt`${{ place: label }}, ${{ count: total }}. Choose a place`}
+      className="min-h-[44px] shrink flex-row items-center gap-1.5 active:opacity-60"
+      onPress={() => appAtomRegistry.set(inboxPlaceSheetAtom, true)}
+    >
+      <AppText
+        textRole="body"
+        numberOfLines={1}
+        maxFontSizeMultiplier={MAX_SCALE}
+        className="shrink font-t3-bold"
+      >
+        {label}
+      </AppText>
+      <AppText
+        textRole="footnote"
+        maxFontSizeMultiplier={MAX_SCALE}
+        className="tabular-nums text-foreground-muted"
+      >
+        {String(total)}
+      </AppText>
+      <SymbolView
+        name="chevron.down"
+        size={12}
+        weight="semibold"
+        tintColorClassName="accent-foreground-muted"
+      />
+    </Pressable>
+  );
+}
+
+/** Group and Sort in one menu. Two buttons would leave no room for the longest name beside them. */
+function ArrangeMenu() {
+  const gt = useGT();
   const { groups, sorts, names } = useChoices();
   const { group, sort } = useInboxOrder();
+  const section = <T extends string>(
+    id: string,
+    title: string,
+    choices: Choices<T>,
+    value: T,
+    onChange: (value: T) => void,
+  ) => ({
+    action: {
+      id,
+      title,
+      displayInline: true,
+      subactions: choices.map(([choice, label]) => ({
+        id: `${id}:${choice}`,
+        title: label,
+        state: choice === value ? ("on" as const) : ("off" as const),
+      })),
+    },
+    pick: (event: string) => {
+      const picked = choices.find(([choice]) => `${id}:${choice}` === event);
+      if (picked) onChange(picked[0]);
+    },
+  });
+  const sections = [
+    section("group", names.group, groups, group, inboxView.group),
+    section("sort", names.sort, sorts, sort, inboxView.sort),
+  ];
+  const label = gt({ context: "verb, group and sort the list" })`Arrange`;
+  return (
+    <Menu
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      actions={sections.map(({ action }) => action)}
+      onPressAction={({ nativeEvent }) => {
+        for (const { pick } of sections) pick(nativeEvent.event);
+      }}
+    >
+      <Tool icon={SORT_ICON} label={label} />
+    </Menu>
+  );
+}
+
+/** The place, and what can be done to its list. They say nothing of what is set, and so never move. */
+export function InboxListTools() {
+  const { names } = useChoices();
   const filters = useAtomValue(inboxFiltersAtom);
   const { open } = useForkInbox();
-  const { fontScale } = useWindowDimensions();
-  const [width, setWidth] = useState(0);
-  const room = width - (inBar ? TITLE_GAPS : 0);
-  const named = fontScale <= MAX_SCALE && room >= SYMBOLS_WIDTH + WORDS_WIDTH * fontScale;
   return (
-    <View
-      className={cn("flex-row items-center", named ? "gap-4" : "gap-2")}
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-    >
+    // The bar gives this a little more width than is free beside its own buttons.
+    <View className="flex-row items-center gap-2 pr-3">
+      <PlaceTitle />
       <Tool
         icon="line.3.horizontal.decrease"
         label={names.filter}
-        named={named}
         disabled={open.length === 0 && filters.length === 0}
         onPress={openSheet}
       />
-      <ChoiceMenu title={names.group} choices={groups} value={group} onChange={inboxView.group}>
-        <Tool icon={GROUP_ICON} label={names.group} named={named} />
-      </ChoiceMenu>
-      <ChoiceMenu title={names.sort} choices={sorts} value={sort} onChange={inboxView.sort}>
-        <Tool icon={SORT_ICON} label={names.sort} named={named} />
-      </ChoiceMenu>
+      <ArrangeMenu />
     </View>
   );
 }

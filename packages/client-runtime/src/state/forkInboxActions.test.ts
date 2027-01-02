@@ -431,7 +431,12 @@ it("sends typed words at once, about the version on screen, and again as the sam
   expect(state().closed.size).toBe(0);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(sent).toHaveLength(2);
-  expect(sent[1]).toEqual(sent[0]);
+  // The server knows it by its id. Only how long ago it was typed has changed.
+  const again = sent[1]!.input as { readonly forkInboxTalk: object };
+  const typedMsAgo = expect.any(Number);
+  expect({ ...again, forkInboxTalk: { ...again.forkInboxTalk, typedMsAgo } }).toEqual(
+    sent[0]!.input,
+  );
   expect(sent[0]!.input).toMatchObject({
     message: { text: "[Inbox reply · Restart the Mac Mini]\nshorter" },
     forkInboxTalk: {

@@ -1,12 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import {
-  ForkUpdateRating,
-  ForkUpdateRowFields,
-  forkRatedKind,
-  type ForkUpdateVerdict,
-} from "./forkUpdates.ts";
+import { ForkUpdateRating, ForkUpdateRowFields } from "./forkUpdates.ts";
 
 /**
  * Fork: what the user thought of an Inbox item, kept apart from the item and its bot's report. Only a
@@ -31,7 +26,7 @@ export const ForkGivenFeedback = Schema.Struct({
 });
 export type ForkGivenFeedback = typeof ForkGivenFeedback.Type;
 
-/** One item's feedback, with all it takes to put a rated update back unread. */
+/** One item's feedback, with what an agent needs to know which item that was. */
 export const ForkItemFeedback = Schema.Struct({
   ...ForkGivenFeedback.fields,
   /** The update's id, the bot's own id of a request, or the key of any other request or draft. */
@@ -47,12 +42,3 @@ export const ForkItemFeedback = Schema.Struct({
   ratedAt: IsoDateTime,
 });
 export type ForkItemFeedback = typeof ForkItemFeedback.Type;
-
-/** What a rated update says of its kind. Without a kind there is nothing to match. */
-export function forkFeedbackVerdict(feedback: ForkItemFeedback): ForkUpdateVerdict | undefined {
-  const { botId, rating: verdict, ratedAt: at, reason } = feedback;
-  if (feedback.type !== "update") return undefined;
-  if (feedback.scope === "bot") return { botId, verdict, at };
-  const kind = forkRatedKind(feedback, reason);
-  return kind ? { botId, kind, verdict, at } : undefined;
-}

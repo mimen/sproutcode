@@ -35,6 +35,12 @@ const realServer = "scripts/fork/server.test.ts";
 
 export const FEATURES: ReadonlyArray<Feature> = [
   {
+    id: "environment-mirror",
+    does: "The phone follows Mini and can finish known pairings through M5.",
+    labels: ["environment-mirror"],
+    tests: [`${runtime}/forkEnvironmentMirror.test.ts`],
+  },
+  {
     id: "collab",
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],
@@ -67,6 +73,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
     ],
+    also: [`${v2}/ProjectionSettlement.test.ts`],
   },
   {
     id: "access-card",
@@ -118,6 +125,29 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-places",
+    does: "Each request is filed under one kind of work, which opens as a page of its own.",
+    labels: [],
+    tests: [
+      `${v2}/ForkInboxTitles.test.ts`,
+      `${v2}/ForkInboxAnswer.test.ts`,
+      `${runtime}/state/forkItem.test.ts`,
+      "apps/web/src/components/inbox/InboxItem.browser.test.tsx",
+      `${runtime}/state/forkInboxFolders.test.ts`,
+      `${runtime}/state/forkTaskFolder.test.ts`,
+    ],
+  },
+  {
+    id: "inbox-messages",
+    does: "Messages to send stand in columns by whose turn it is or what they are about, as Comma and their bots say.",
+    labels: ["inbox"],
+    tests: [
+      `${runtime}/state/forkInboxMessages.test.ts`,
+      "apps/server/src/mcp/forkMessageTopics.test.ts",
+      "apps/mobile/src/lib/storage.test.ts",
+    ],
+  },
+  {
     id: "inbox-search",
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],
@@ -126,14 +156,22 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [`${v2}/ThreadFind.test.ts`],
   },
   {
+    id: "item-feedback",
+    does: "More or less like this, on every open item from a thumb beside Snooze. Every agent reads it, and it is never an answer or a yes.",
+    labels: ["item-feedback"],
+    tests: [`${v2}/forkItemFeedback.test.ts`, `${server}/forkTasks/ForkTasks.test.ts`],
+  },
+  {
     id: "inbox-updates",
     does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
     labels: ["inbox-updates"],
-    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    tests: [`${v2}/ForkUpdateContents.test.ts`, `${server}/forkItems/moveForkItems.test.ts`],
     also: [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,
       `${runtime}/state/forkInboxStream.test.ts`,
+      `${runtime}/state/forkPaymentCard.test.ts`,
+      `${runtime}/state/forkPaymentMarks.test.ts`,
       `${runtime}/state/forkInboxPhoneStream.test.ts`,
       "apps/web/src/components/inbox/inboxShortcuts.browser.test.ts",
       "apps/web/src/components/inbox/inboxUpdateDone.test.ts",
@@ -169,9 +207,13 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/ChatView.forkDrafts.browser.test.tsx`,
+      `${web}/ChatView.forkDraftCard.browser.test.tsx`,
+      `${runtime}/state/forkDraftPeople.test.ts`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${web}/forkLeftApps.browser.test.tsx`,
+      `${web}/chat/ForkAnswerPanel.browser.test.tsx`,
       `${runtime}/state/forkAnswering.test.ts`,
       "apps/web/src/forkRequestEntries.test.ts",
       `${runtime}/state/threadRequests.test.ts`,
@@ -203,6 +245,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/features/threads/useForkRequestsList.test.ts",
       `${runtime}/state/forkAnswering.test.ts`,
       `${runtime}/state/forkInboxPhone.test.ts`,
+      "apps/mobile/src/state/fork-reply-box.test.ts",
+      "apps/mobile/src/features/inbox/InboxToast.test.tsx",
+      "apps/mobile/src/features/inbox/inboxStageHeight.test.ts",
+      "apps/mobile/src/features/inbox/splitForkInboxLink.test.ts",
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",
     ],
@@ -242,7 +288,6 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
       `${v2}/Adapters/CodexAdapter.test.ts`,
       `${server}/mcp/forkOpenRequests.test.ts`,
-      `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
@@ -336,6 +381,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/threadGroups.forkBots.test.ts`,
     ],
     also: [
+      `${v2}/ForkReadableRows.test.ts`,
+      `${v2}/ProjectionRecovery.test.ts`,
+      `${v2}/PullRequestWatchReactor.test.ts`,
       `${v2}/forkSqliteIndexes.test.ts`,
       `${v2}/ForkBotHubReporter.test.ts`,
       `${v2}/ForkBotInboxReactor.test.ts`,
@@ -368,6 +416,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Settled threads stay in settlement order across groups on the phone.",
     labels: ["flat-settled"],
     tests: ["apps/mobile/src/features/threads/threadList.test.ts"],
+  },
+  {
+    id: "limit-switch",
+    does: "A thread that hit its usage limit offers a model that has room, and one tap continues there.",
+    labels: ["limit-switch"],
+    tests: [
+      `${runtime}/state/forkLimitSwitch.test.ts`,
+      `${web}/chat/ForkLimitSwitch.test.tsx`,
+      "apps/server/stories/ForkLimitSwitch.story.ts",
+    ],
   },
   {
     id: "settle-command",
@@ -407,6 +465,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/features/threads/useCommaConversation.test.ts",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
     ],
+    also: [
+      `${runtime}/state/forkEmailDraft.test.ts`,
+      `${server}/forkCommaDrafts/gogGmailDrafts.test.ts`,
+    ],
   },
   {
     id: "tasks",
@@ -417,9 +479,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/provider/AgentContextBudget.test.ts`,
       realServer,
       `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/forkTasksTable.test.ts`,
       `${server}/forkTasks/ForkTaskPlanner.test.ts`,
+      `${server}/forkTasks/forkTasksMove.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
+      `${runtime}/state/forkTaskAnswer.test.ts`,
+      `${runtime}/state/forkQuestionGroup.test.ts`,
+      `${web}/tasks/TaskAnswerCard.browser.test.tsx`,
+      "apps/mobile/src/state/fork-answer-drafts.test.ts",
+      "apps/mobile/src/features/threads/forkAnswerCardLayout.test.ts",
+      "apps/mobile/src/features/tasks/useForkTaskFinish.test.tsx",
     ],
   },
   {
@@ -637,7 +707,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
   {
     id: "cross-project-delegate",
     does: "An agent can hand work to another project.",
-    labels: ["cross-project-delegate"],
+    labels: [],
+    upstream: {
+      path: `${server}/mcp/OrchestratorMcpService.ts`,
+      lines: /^\s*: yield\* requireProject\(input\.target\.projectId\);$/,
+    },
     tests: [`${server}/mcp/OrchestratorMcpService.test.ts`],
   },
   {
@@ -749,7 +823,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
     tests: [`${server}/provider/antigravityAuthSupport.fork.test.ts`],
-    also: [`${server}/provider/antigravityAuthSupport.test.ts`],
+    also: [
+      `${server}/provider/Drivers/AntigravityRuntimeHealth.test.ts`,
+      `${server}/provider/antigravityAuthSupport.test.ts`,
+    ],
   },
   {
     id: "natural-snooze",
@@ -835,6 +912,7 @@ export const BUILD_LABELS: ReadonlySet<string> = new Set([
   "apple-speech-skip",
   "mock-allowlist",
   "upstream-catalogs",
+  "test-harness",
   "test-harness-provider-safety",
 ]);
 

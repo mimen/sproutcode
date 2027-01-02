@@ -109,6 +109,21 @@ it("follows the user's last word on a kind, and puts an answer first", () => {
   expect(place(updates, {}, { sending }).waiting.toSorted()).toEqual(["asked", "plain"]);
 });
 
+it("keeps reviews in front until they are read, before any other news", () => {
+  const less = { botId: "bot", verdict: "less", at: ago(1) };
+  const updates = [
+    ...[1, 2, 3, 4].map((hours) => update(`h${hours}`, hours)),
+    update("old review", 900, { review: true }),
+    update("new review", 5, { review: true }),
+    update("put off", 6, { review: true, lowered: true }),
+  ];
+  expect(place(updates)).toMatchObject({
+    know: ["new review", "old review", "h1", "h2", "h3"],
+    quiet: ["h4", "put off"],
+  });
+  expect(place(updates, { verdicts: [less] }).know).toEqual(["new review", "old review"]);
+});
+
 it("says what a choice did, about the same kind the rating goes by", () => {
   const said = update("payout", 1, { kinds: ["Ticket money", "Deposits"] });
   const line = (...[choice, more]: ["lower" | "less" | "more", object?]) =>

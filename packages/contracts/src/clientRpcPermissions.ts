@@ -119,6 +119,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Send stores and sends a report from a thread's turn: the bar of running that thread.
   [WS_METHODS.agentFeedbackAnswerRequest]: AuthOrchestrationOperateScope,
   [WS_METHODS.forkCommaDraftHistory]: AuthOrchestrationOperateScope, // fork: comma-drafts
+  [WS_METHODS.forkCommaDraftLastMessages]: AuthOrchestrationOperateScope, // fork: comma-drafts
   [WS_METHODS.forkCommaDraftAct]: AuthOrchestrationOperateScope, // fork: comma-drafts
   [WS_METHODS.forkTaskAct]: AuthOrchestrationOperateScope, // fork: tasks
   [WS_METHODS.forkTaskPlan]: AuthOrchestrationOperateScope, // fork: tasks

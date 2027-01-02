@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
+import {
+  answerCardMaxHeight,
+  answerCardStartsFolded,
+  answerContextRoom,
+  answersCoverAction,
+} from "./forkAnswerCardLayout";
 
 const at = (windowHeight: number, more: object = {}) =>
   answerCardMaxHeight({
@@ -33,4 +38,29 @@ it("scrolls the context alone, or everything when the options leave it no room",
   // A short one that fits stays where it is.
   expect(answerContextRoom({ maxHeight: 420, around: 370, context: 40 })).toBe(50);
   expect(answerContextRoom({ maxHeight: 420, around: 430, context: 0 })).toBeNull();
+});
+
+it("starts a task's card open where the page stays readable over it, and as one line on a call", () => {
+  const starts = (more: object) =>
+    answerCardStartsFolded({
+      isReadMeanwhile: false,
+      options: 5,
+      windowHeight: 852,
+      fontScale: 1,
+      ...more,
+    });
+  expect(starts({})).toBe(false);
+  expect(starts({ isReadMeanwhile: true })).toBe(true);
+  expect(starts({ windowHeight: 667 })).toBe(true);
+  expect(starts({ fontScale: 1.9 })).toBe(true);
+});
+
+it("folds the answers only where they would lie over the button of the page", () => {
+  const covers = (more: object) =>
+    answersCoverAction({ hasAction: true, openHeight: 260, room: 300, ...more });
+  expect(covers({})).toBe(false);
+  expect(covers({ room: 240 })).toBe(true);
+  // A page with nothing to press scrolls over them, and one not laid out yet is not judged.
+  expect(covers({ room: 240, hasAction: false })).toBe(false);
+  expect(covers({ room: null })).toBe(false);
 });

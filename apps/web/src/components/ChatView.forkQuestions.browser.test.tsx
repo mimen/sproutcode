@@ -293,13 +293,20 @@ it("the message and each reply have a draft of their own, and Escape goes back t
   await expect.element(editor).not.toHaveTextContent("For later");
   await userEvent.keyboard("{Alt>}1{/Alt}");
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
+  // Escape lets go of the pick first, and Backspace does in an empty box.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await userEvent.keyboard("{Alt>}1{/Alt}");
+  await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await expect.element(openRequest("Fee")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("For later");
   await expect.element(openRequest("Fee")).not.toBeInTheDocument();
 
   await userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
   await expect.element(openRequest("Fee")).toBeVisible();
-  await expect.element(choice).toHaveAttribute("aria-pressed", "true");
 });
 
 it("an answer in a thread leaves at once, can be undone, and is kept until it is out", async () => {
@@ -319,16 +326,17 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
   expect(stored()).not.toContain('"type":"answer"');
 
-  // A pick can be taken back, and words take its place. One picked after them goes out as well.
+  // A pick can be taken back. Words keep it, and it goes out with them.
   await userEvent.click(choice);
   await expect.element(choice).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(choice);
   await userEvent.click(editor);
   await userEvent.keyboard("From May on");
-  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Clear Fifteen" }));
   await expect.element(page.getByText(/^Only your words go out/)).toBeVisible();
+  await expect.element(editor).toHaveTextContent("From May on");
   await userEvent.click(choice);
-  await expect.element(page.getByText("Your words go out with Fifteen")).toBeVisible();
   await userEvent.click(send);
   await expect.element(openRequest("Venue")).toBeVisible();
   inboxSession.flush();
@@ -361,7 +369,7 @@ it("an answer is a line where it was given, from the press on, and Undo takes it
   await settled();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(openRequest("Fee")).toBeVisible();
-  expect(line()).toBeNull();
+  await vi.waitFor(() => expect(line()?.textContent).toContain("Not answered yet"));
 
   await settled();
   await userEvent.click(send);
@@ -431,8 +439,8 @@ it("typed words leave a request open with its agent, whose rewrite brings it bac
   const { messageId } = sent()[0] as unknown as { messageId: string };
   const mine = { ...said, id: messageId, from: "user", text: "Is the roof covered" };
   answered([mine], { waitingSince: said.at });
-  // It is with the agent, so nobody is asked anything and the chat says nothing of it.
-  expect(passage("Venue")).toBe("");
+  // It is with the agent, so nobody is asked anything, and its line says so.
+  await vi.waitFor(() => expect(passage("Venue")).toContain("With the agent"));
   await expect
     .element(page.getByRole("button", { name: /^Open the first/ }))
     .not.toBeInTheDocument();
@@ -506,9 +514,12 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
-  // The card has the whole question, and the chat none of it.
+  // The card has the whole question, and the chat a line for each.
   await expect.element(page.getByText(/^Venue context\./)).toBeVisible();
-  expect([passage("Fee"), passage("Venue")]).toEqual(["", ""]);
+  for (const topic of ["Fee", "Venue"]) {
+    expect(passage(topic)).toContain("Not answered yet");
+    expect(passage(topic)).not.toContain("context.");
+  }
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
   await expect.element(openRequest("Fee")).toBeVisible();
   // A secure card is answered where it is, so its line has to lead there.
@@ -722,7 +733,7 @@ it.each(["is opened", "comes after an answer"] as const)(
   },
 );
 
-it("a question that is over is one line with what it last asked, and an open one is not in the chat", async () => {
+it("a question that is over is one line with what it last asked, and so is an open one", async () => {
   await page.viewport(1440, 900);
   const name = "folded-contexts";
   const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue", "Crew"]);
@@ -789,10 +800,11 @@ it("a question that is over is one line with what it last asked, and an open one
   const line = (of: Element) => of.querySelector<HTMLElement>("button[aria-expanded]")!;
   await vi.waitFor(() => expect(passage("Fee")).not.toBeNull());
   expect(line(passage("Fee")).textContent).toBe("FeeFifteen");
-  expect(passage("Fee").offsetHeight).toBeLessThan(40);
-  expect(passage("Venue")).toBeNull();
+  expect(passage("Fee").offsetHeight).toBeLessThan(50);
+  expect(passage("Venue").textContent).toContain("Not answered yet");
+  expect(passage("Venue").offsetHeight).toBeLessThan(50);
   expect(line(passage("Crew")).textContent).toBe("Crew?Withdrawn");
-  expect(passage("Crew").offsetHeight).toBeLessThan(40);
+  expect(passage("Crew").offsetHeight).toBeLessThan(50);
   await settled();
   await userEvent.click(line(passage("Crew")));
   await expect.element(page.getByText("The crew is complete.")).toBeVisible();
@@ -808,7 +820,7 @@ it("a question that is over is one line with what it last asked, and an open one
   expect(revealFolded(match!.range, container)).toBe(false);
 });
 
-it("a message draft saves edits, gives the agent's words back, and shows where it went", async () => {
+it("a message draft gives the agent's words back, and its line shows where it went", async () => {
   await page.viewport(1280, 900);
   const name = "message-draft";
   const history = threadWithHistory(name, 1);
@@ -853,15 +865,8 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   );
   const acts: ForkCommaDraftActInput[] = [];
   using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
-    const input = payload as ForkCommaDraftActInput;
-    acts.push(input);
-    if (input.action.type !== "save") return Effect.succeed({ outcome: "sent" });
-    const draftUpdatedAt = acts.length + 1;
-    updateFakeThread(withDraft({ text: input.action.text, draftUpdatedAt, kept: "edited" }));
-    return Effect.succeed({
-      outcome: "saved",
-      savedVersion: { draftId: draft.draftId, draftUpdatedAt },
-    });
+    acts.push(payload as ForkCommaDraftActInput);
+    return Effect.succeed({ outcome: "sent" });
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -877,31 +882,24 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   const message = page.getByLabelText("Message to Elena Ruiz");
   const undo = page.getByRole("button", { name: "Undo edits" });
   await expect.element(undo).not.toBeInTheDocument();
-  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
-  expect(logos()).toBe(1);
   await message.fill("Here is the new plan.");
-  await userEvent.click(page.getByTestId("composer-editor"));
-  await vi.waitFor(() => expect(acts).toHaveLength(1));
-
-  // Comma has the user's words by now, and Undo still knows the agent's.
+  await settled();
   await userEvent.click(undo);
-  await vi.waitFor(() =>
-    expect(acts).toMatchObject([
-      { expected: { draftUpdatedAt: 1 }, action: { type: "save", text: "Here is the new plan." } },
-      { expected: { draftUpdatedAt: 2 }, action: { type: "save", text: "Here is the plan." } },
-    ]),
-  );
   await expect.element(message).toHaveValue("Here is the plan.");
   await expect.element(undo).not.toBeInTheDocument();
+  expect(acts).toEqual([]);
 
   await userEvent.click(message);
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await inboxSession.flush();
   await vi.waitFor(() =>
-    expect(acts[2]).toMatchObject({ expected: { draftUpdatedAt: 3 }, action: { type: "send" } }),
+    expect(acts).toMatchObject([{ expected: { draftUpdatedAt: 1 }, action: { type: "send" } }]),
   );
+  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
   updateFakeThread(
     withDraft({ draftStatus: "sent", draftDelivery: { state: "sent", at: 3_000, attempt: 1 } }),
   );
+  await settled();
   await userEvent.click(page.getByRole("button", { name: "View message" }));
   await expect.element(page.getByText("I need it by 2.")).toBeVisible();
   await expect.element(page.getByText("Here is the plan.")).toBeVisible();
@@ -923,6 +921,117 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
     await expect.element(page.getByText(label)).toBeVisible();
     expect(logos(), String(label)).toBe(1);
   }
+});
+
+it("an editable email draft lets the user edit To, Cc, Subject and Body, validates recipients, and sends them", async () => {
+  await page.viewport(1280, 900);
+  const name = "editable-email-draft";
+  const history = threadWithHistory(name, 1);
+  const { messageId: _, ...base } = history.items[0] as Extract<
+    (typeof history.items)[number],
+    { type: "user_message" }
+  >;
+  const draft = {
+    ...base,
+    type: "comma_draft" as const,
+    id: TurnItemId.make("comma-draft:fletch"),
+    ordinal: 2,
+    conversationId: "gmail:new:fletch",
+    draftId: "r-fletch-1",
+    draftUpdatedAt: 1,
+    platform: "gmail" as const,
+    recipientName: "James Agent",
+    recipientAddress: "james@agency.example",
+    fromAccount: "milad@afternoonumbrellafriends.com",
+    to: ["james@agency.example"],
+    cc: [],
+    subject: "Umbrella Weekend 2027",
+    text: "Hi Dave, checking avails for UW27.",
+    attachments: [],
+    url: "https://mail.google.com/mail/u/0/#drafts?compose=r-fletch-1",
+    draftStatus: "open" as const,
+  };
+  const withDraft = (change: object) => ({
+    ...history,
+    items: [...history.items, { ...draft, ...change }],
+  });
+  using _environment = installFakeEnvironment([withDraft({})], { acceptCommands: true });
+  const historyCalls: unknown[] = [];
+  using _history = answerRpc(WS_METHODS.forkCommaDraftHistory, (payload) => {
+    historyCalls.push(payload);
+    return Effect.succeed({ messages: [] });
+  });
+  const acts: ForkCommaDraftActInput[] = [];
+  using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
+    const input = payload as ForkCommaDraftActInput;
+    acts.push(input);
+    if (input.action.type !== "save") return Effect.succeed({ outcome: "sent" });
+    const draftUpdatedAt = acts.length + 1;
+    updateFakeThread(
+      withDraft({
+        text: input.action.text,
+        ...(input.action.subject !== undefined ? { subject: input.action.subject } : {}),
+        ...(input.action.to !== undefined ? { to: input.action.to } : {}),
+        ...(input.action.cc !== undefined ? { cc: input.action.cc } : {}),
+        draftUpdatedAt,
+        kept: "edited",
+      }),
+    );
+    return Effect.succeed({
+      outcome: "saved",
+      savedVersion: { draftId: draft.draftId, draftUpdatedAt },
+    });
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${name}`] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+
+  await expect.element(page.getByText("milad@afternoonumbrellafriends.com")).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Open in Gmail" })).toBeVisible();
+  expect(historyCalls).toHaveLength(0);
+
+  const toField = page.getByLabelText("To");
+  const subjectField = page.getByLabelText("Subject");
+  const sendBtn = page.getByRole("button", { name: /^Send/ });
+  await expect.element(toField).toHaveValue("james@agency.example");
+  await expect.element(sendBtn).toHaveTextContent("Send to james@agency.example");
+
+  // Invalid address blocks Send and shows an alert.
+  await toField.fill("not-an-email");
+  await expect.element(page.getByText("Check recipient address: not-an-email")).toBeVisible();
+  await expect.element(sendBtn).toBeDisabled();
+
+  // Switch recipient to Dave, open Cc, edit Subject, and send.
+  await toField.fill("Dave <dave@agency.example>");
+  await expect.element(sendBtn).toHaveTextContent("Send to Dave");
+  // It opened by itself, so the first moment takes no press.
+  await settled();
+  await userEvent.click(page.getByRole("button", { name: "+ Cc" }));
+  const ccField = page.getByLabelText("Cc");
+  await ccField.fill("team@afternoonumbrellafriends.com");
+  await subjectField.fill("The Trip — Umbrella Weekend 2027");
+  await userEvent.click(sendBtn);
+  await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  expect(acts).toEqual([]);
+  await inboxSession.flush();
+
+  await vi.waitFor(() =>
+    expect(acts.at(-1)).toMatchObject({
+      action: {
+        type: "send",
+        to: ["Dave <dave@agency.example>"],
+        cc: ["team@afternoonumbrellafriends.com"],
+        subject: "The Trip — Umbrella Weekend 2027",
+        text: "Hi Dave, checking avails for UW27.",
+      },
+    }),
+  );
+  // The next test presses at once.
+  await settled();
 });
 
 it("the second click of a double click on an answer never sends the draft that opens next", async () => {
@@ -1046,7 +1155,7 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
         botId: "bot",
         createdAt: "2026-01-01T00:00:00.000Z",
         due: `2020-01-0${index + 1}`,
-        key,
+        key: `fork:inbox:${key}`,
         title,
         type: "question",
         version: "1",
@@ -1056,15 +1165,16 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
       more: 0,
     } as never),
   );
-  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
-    Effect.succeed({
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key: id }) => {
+    const key = String(id).replace("fork:inbox:", "");
+    return Effect.succeed({
       responseCapability: "message",
       talks: true,
       item: {
         ...item,
         id: key,
         type: "user_input_request",
-        requestId: key,
+        requestId: id,
         status: "waiting",
         completedAt: null,
         responseMode: "message",
@@ -1080,8 +1190,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
           },
         ],
       },
-    } as never),
-  );
+    } as never);
+  });
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");
@@ -1111,9 +1221,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await write("For hour");
   await userEvent.keyboard("{ArrowLeft>4/}an ");
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
-  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "false");
-  await option("Leila").click();
-  await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();
+  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("button", { name: "Clear Leila" })).toBeVisible();
   await send.click();
   await expect.element(page.getByText("What about price?")).toBeVisible();
   expect(answers()).toEqual([{ "decision-1": "Leila\n\nFor an hour" }]);
@@ -1267,4 +1376,42 @@ it.each([
     await userEvent.keyboard("{Alt>}1{/Alt}");
     expect(sent()).toEqual([]);
   }
+});
+
+it("a thread's card ships by its own button, and never with words still in the composer", async () => {
+  const name = "thread-ships";
+  const asking = threadAsking(name, 1);
+  const asked = asking.items.at(-1) as Extract<
+    (typeof asking.items)[number],
+    { type: "user_input_request" }
+  >;
+  const question = {
+    ...asked.questions[0]!,
+    options: ["Ship today", "Not yet"].map((label) => ({ label, description: label })),
+    forkFacts: {
+      pullRequest: { repository: "larkspur/shop", number: 212, ships: ["Ship today"] },
+    },
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...asking, items: [...asking.items.slice(0, -1), { ...asked, questions: [question] }] }],
+    { acceptCommands: true },
+  );
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  await expect.element(openRequest("Pull requests")).toBeVisible();
+  await settled();
+  const ship = page.getByRole("button", { name: "Ship today", exact: true });
+  await expect.element(ship).toBeEnabled();
+  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("Only after the sale");
+  await expect.element(ship).toBeDisabled();
+  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.click(ship);
+  inboxSession.flush();
+  await expect
+    .poll(sent)
+    .toMatchObject([{ type: "runtime-request.respond", answers: { [question.id]: "Ship today" } }]);
 });

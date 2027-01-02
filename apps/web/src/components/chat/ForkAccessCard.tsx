@@ -55,6 +55,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { OnePasswordIcon } from "../Icons";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
+import { ItemActionHint } from "../inbox/ItemAction";
 import { Button } from "../ui/button";
 import {
   ACCESS_LABEL,
@@ -75,6 +76,8 @@ export function ForkAccessCard(props: {
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   /** An Inbox page has its own snooze. */
   readonly page?: boolean;
+  /** Words wait in the page's reply box, which would be left behind. */
+  readonly held?: boolean;
 }) {
   const { item } = props;
   const m = useMessages();
@@ -205,10 +208,12 @@ function OpenCard({
   environmentId,
   item,
   page = false,
+  held = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly page?: boolean;
+  readonly held?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -273,7 +278,8 @@ function OpenCard({
       }),
     );
     const input = accessAnswer(item, reply, choices);
-    if (input === null || inFlight.current || !canOperate) return;
+    if (input === null || inFlight.current || !canOperate || (held && reply.type !== "decline"))
+      return;
     inFlight.current = true;
     setSubmitting(true);
     setFailure(null);
@@ -310,7 +316,7 @@ function OpenCard({
   };
   const press = () => {
     const { button } = view;
-    if (!button || disabled) return;
+    if (!button || disabled || held) return;
     if (!ready) return;
     if (button.act !== "save") {
       // In the click, or the browser blocks the page.
@@ -327,7 +333,7 @@ function OpenCard({
       type="button"
       size="sm-touch"
       variant="ghost-muted"
-      disabled={disabled}
+      disabled={disabled || held}
       onClick={() => void send({ type: "vault" })}
     >
       <OnePasswordIcon />
@@ -370,6 +376,7 @@ function OpenCard({
         link={view.link}
         error={error}
         errorId={errorId}
+        page={page}
         start={
           view.snooze && !page && item.forkRevision !== undefined ? (
             <CardSnooze
@@ -378,6 +385,8 @@ function OpenCard({
               revision={item.forkRevision}
               disabled={disabled}
             />
+          ) : held ? (
+            <ItemActionHint lead="off" />
           ) : null
         }
         above={
@@ -400,7 +409,7 @@ function OpenCard({
             </Button>
             {view.button ? (
               <span className="ml-1">
-                <Button type="submit" disabled={disabled || !ready}>
+                <Button type="submit" disabled={disabled || held || !ready}>
                   {view.button.label}
                   {view.button.opens ? <ArrowUpRightIcon aria-hidden /> : null}
                 </Button>

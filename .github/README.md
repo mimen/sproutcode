@@ -98,6 +98,8 @@ In a well-configured system, you might go weeks without opening a particular bot
 
 ## The right information, in the right hands
 
+My phone picks up new machines from my Mac mini. If the Mini goes offline, my M5 can finish pairing machines the Mini already listed. Removing a machine from the phone keeps it off the phone while it stays on the same list. <!-- features: environment-mirror -->
+
 An agent responsible for an event is only as useful as its understanding of what's happening with that event.
 
 A venue changes its production schedule over email. A teammate makes a commitment during a meeting. A vendor confirms a delivery over text. Each of those conversations changes what the agent needs to know.
@@ -287,7 +289,7 @@ A bot writes a short briefing around your schedule. See what needs a decision, w
 
 #### Tasks
 
-Some work needs a person: a call only you can make, a signature, an errand. A bot does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Mark one done with your answers, hand it back or drop it, and the bot hears about it. You can undo each of these. Turn a bot off for this under **Settings → Bots**. <!-- features: tasks -->
+Some work needs a person: a call only you can make, a signature, an errand. A bot does everything else first, then hands you that one part with what it already did, what stopped it and what you need to finish. **Tasks** lists them from every machine as conversations, computer work, errands and hands-on jobs. Filter by bot, department, length or place. Open one and it starts with what to do. Then pick how it turned out, give it back to the bot or say you won't do it, with words and files if you like. Words alone ask the bot something and leave the task open. What you pick can bring up to three more questions, which you answer one after the other before anything goes out. You can snooze a task, and undo each of these. On a phone the answer card sits on the reply box, and stays one line while you read what to say on a call. Turn a bot off for this under **Settings → Bots**. <!-- features: tasks -->
 
 #### Messages between agents
 
@@ -297,7 +299,7 @@ Agents often write to each other in the middle of your conversation. Each of tho
 
 With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_ask_user`](../apps/server/src/mcp/toolkits/thread/forkInbox.ts) to ask a question. The tool returns a request ID immediately. Answer in the Inbox or in the conversation on desktop, web or mobile. The answer arrives as a message in the original thread. Questions from your own threads sit in the Inbox beside those from bots. <!-- features: inbox -->
 
-- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to open it. A question opens whole on a card above the composer, with its context and its options. Tasks, sign-ins, calendars and message drafts stay in the conversation, where their buttons are.
+- On desktop and web, a **Requests** box under the thread details lists everything the thread is asking. Click one to open it. A question opens whole on a card above the composer, with its context and its options, and so does a message draft. Tasks, sign-ins and calendars stay in the conversation, where their buttons are. Each open question or draft also has a line in the conversation that opens it.
 - On a phone the same card sits on the composer, without the keyboard. Its context makes room while you type. The list button beside **+**, or the count on the card, opens **Requests**: everything the thread is asking, and what you snoozed.
 - Once you answer a question, the conversation has one line with what you said, at the moment you said it. Click the line to read the context again.
 - A request on the composer has its own draft. Choose an option, add words to it or just reply, and step to the next one from there. Escape goes back to your message. `mod+alt+r` opens the first request.
@@ -305,12 +307,14 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 - The Inbox page answers the same way on desktop and web. You read the request, and its question and options sit on the reply box, with one button that sends what you picked and typed. Questions in a report and on Today work like this too.
 - A request shows as it reads now, in the Inbox and in History. Type about it and it goes to the agent. It comes back rewritten, with the answer to what you asked as its first sentence. Older versions and messages don't show. The thread keeps them.
 - Picking an option only selects it. Click it again to clear it, or pick another. Nothing goes out until you press Send, and then you have a few seconds to undo.
-- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. This works on phones too. Typed words go to the agent and leave the question open.
+- An answer in a thread works as in the Inbox. It leaves at once, you can undo it for a few seconds, and it still goes out after you quit or lose the connection. This works on phones too. Typed words go to the agent and leave the question open, and you can undo those as well. The words and files go back into the box.
 - Ask an agent to go through what your other threads want, and it puts their requests on its own card, one after the other. You can do the same with **Bring into a thread…** in a request's menu on desktop and web. The card names the thread that asked. Your answer goes there, closes the request everywhere, and leaves a line in both chats. Only the thread that asked acts on it. Passwords, codes and sign-ins stay where they were asked, and it works within one machine.
 - A password, key or code an agent asks for has no time limit. The secure card stays open after the agent's turn, through other messages and restarts, until you answer or decline it or the agent takes it back. Your answer wakes the agent. <!-- features: secure-cards -->
 - One card covers every password, code, sign-in, phone approval, unlock and captcha. The same card changes from step to step and shows what the agent is doing. You pick where a value is saved, or use it once. If the agent never says whether a value worked, the card says **Sent, not confirmed** instead of asking again. <!-- features: access-card -->
 - Pick **Quick** in the filter for short decisions. Snooze an item (including natural-language times on desktop and web), revisit it in History or undo an answer. <!-- features: natural-snooze -->
-- Updates that need nothing from you share the list with requests. Up to five recent ones sit under **Good to know**, one about an open request sits beside it, and the rest wait in **Quiet updates**. Group the list by bot, and each bot's updates sit under its own name. With no groups they come first, without a heading. Each opens with its text, picture, video, file, chart or payment. Say **Got it**, give it lower priority, or ask for less or more like it. Type to ask about it, and the answer comes back as the newest update of that story. On desktop and web each choice has a key: `Space`, `P`, `L` and `M`. On the iPhone, swipe an update right for **Got it** or left for the rest. <!-- features: inbox-updates -->
+- Updates that need nothing from you share the list with requests. Up to five recent ones sit under **Good to know**, one about an open request sits beside it, and the rest wait in **Quiet updates**. Group the list by bot, and each bot's updates sit under its own name. With no groups they come first, without a heading. Each opens with its text, picture, video, file, chart or payment. Say **Got it** or give it lower priority. Type to ask about it, and the answer comes back as the newest update of that story. Any thread can also send a review of work it merged before you saw it: what changed, how it was tested, and its screenshots. Reviews come first and stay until you say **Got it**. A question can show what it is about in the same viewer: up to 20 pictures, videos and pages in order, one large with the rest in a strip below. Two pictures stand side by side where there is room. On desktop and web each choice has a key: `Space` and `P`. On the iPhone, swipe an update right for **Got it** or left for the rest. <!-- features: inbox-updates -->
+- Tell your bots what to send more or less of, with the thumb beside Snooze on every question, draft, task and update. After **Less like this** you can add a reason or a few words. Every bot reads it, and it never answers or approves anything. On desktop and web `R` opens it, and `M` and `L` rate at once. <!-- features: item-feedback -->
+- The Inbox also opens by kind of work. **Drafts** has the messages to send, by app, with those to many people apart. **Reviews** has pull requests and content. **Decisions**, **Money**, **Access**, **Scheduling** (times to offer, invites and clashes) and **Updates** sit under the Inbox, which still shows everything. Each place is the same list, reader and reply box, and after an answer the next item comes from the same place. They are folders in the sidebar on desktop and web, where a row shows how many it holds, and behind the Inbox's title on a phone. Drafts can also stand in columns, by whose turn it is or by what they are about. A card says who it goes to, what it is about and who wrote last, and never shows its text. **Tasks** is a folder beside them, by how each task is done. A request has the icon of its place in the list, on its own page and in its thread. What it is made of decides where it goes, and its agent says the rest. <!-- features: inbox -->
 - **Filter** narrows the Inbox to a department, bot, thread, project or machine, or to quick decisions. **Group** and **Sort** arrange what is left, with a bot's own threads under it. What you set shows as chips above the list. Reports, snoozed items and History are under **More**. This works on desktop, web and the iPhone. On desktop and web, `F` opens the filter.
 - On desktop and web, drag the edge of the list to make it wider or narrower. The app remembers the width.
 - Rate a bot's reports to help it decide what to send next.
@@ -328,7 +332,7 @@ With SproutCode's Model Context Protocol (MCP) tools enabled, agents use [`t3_as
 
 #### Message drafts
 
-With the Comma messaging integration, agents can prepare drafts for review. Each one is a small compose window, in the thread and in the Inbox. Type in it right away, then send, snooze or discard it. Undo edits brings back the agent's words. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it: press Send, or reply to the draft in the Inbox with a plain "yes, send it". You can name a change too, like "send it but drop the last line". If the draft or conversation changed since you wrote, or more than 15 minutes passed, nothing goes out. Agents are told to leave contracts, negotiations, legal, money and investor letters for the button. <!-- features: comma-drafts -->
+With the Comma messaging integration, agents can prepare drafts for review. On desktop and web, each one opens above the thread's composer, and in the Inbox. Type in it right away, then send, snooze or discard it. Your changes stay on this device until then, also when the agent rewrites the draft meanwhile, and Undo edits brings back the agent's words. The reply box below goes to the agent. You can take back a send for a few seconds, and one that nobody can confirm is never sent again until you say it did not go out. On a phone, drafts are still small windows in the conversation. The card shows the latest message and opens the conversation. After sending, View message shows what went out. Only you can send it: press Send, or reply to the draft in the Inbox with a plain "yes, send it". You can name a change too, like "send it but drop the last line". If the draft or conversation changed since you wrote, or more than 15 minutes passed since you typed it, nothing goes out. Agents are told to leave contracts, negotiations, legal, money and investor letters for the button. <!-- features: comma-drafts -->
 
 </details>
 
@@ -338,6 +342,7 @@ With the Comma messaging integration, agents can prepare drafts for review. Each
 #### Threads
 
 - Pick `/settle` from the slash menu or send it as the whole message. Settled threads appear as individual rows. Unsettle one to return it to its group. <!-- features: settle-command flat-settled -->
+- When a thread hits its usage limit, tap to continue on the suggested model or choose another from the arrow beside it. The notice lists models with room and prefers Opus 5.6, then GPT-6.3 Astra. <!-- features: limit-switch -->
 - A one-shot thread stays open if it's pinned, still busy or waiting for an answer. <!-- features: one-shot -->
 - A tinted title with a small refresh mark, in the list and the open thread's header, means the work has moved on from it. Press the mark to write a new title. In an open thread on a phone, use the title's menu. The text generation model checks the title every five of your messages. <!-- features: title-drift -->
 - Use `/q` for open questions and the droplet (`/squeeze`) to look for unfinished work. Codex receives `$q` and `$squeeze` automatically. Nitro offers **Squeeze thread** under **+**. These shortcuts require the corresponding skills to be installed separately. <!-- features: questions-button -->
@@ -360,7 +365,6 @@ An underline marks the active view in groups of tabs, including those on Today. 
 #### Tools for agents
 
 - **Thread search** also covers archived threads, messages from other agents and the answers you gave to questions. <!-- features: fleet-search -->
-- **Delegation** can target another project on the same machine. <!-- features: cross-project-delegate -->
 - **Scheduled tasks** can each name their model and an optional gate script that skips runs unless it exits 0. <!-- features: scheduled-task-model scheduled-task-gate-script -->
 - **New thread notices** can go to one thread you pick. <!-- features: new-thread-notify -->
 - **Pull requests** can open from a checkout outside the thread's own folder. <!-- features: pr-repository -->
@@ -380,5 +384,5 @@ The source code is [MIT licensed](../LICENSE), like the original. The T3 Code na
 
 <!--
 Internal changes, not features. scripts/fork/readme-check.sh reads this list too.
-features: live-turn-guard auto-update env-name upstream-catalogs mobile-channel apple-speech-skip pairing-hash mock-allowlist antigravity-env-strip fork-default-origin test-harness-provider-safety
+features: live-turn-guard auto-update env-name upstream-catalogs mobile-channel apple-speech-skip pairing-hash mock-allowlist antigravity-env-strip fork-default-origin test-harness test-harness-provider-safety
 -->

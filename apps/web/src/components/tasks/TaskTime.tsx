@@ -39,7 +39,7 @@ import {
 import { useForkTasks } from "../../state/forkTasks";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { type Bots, TASK_CARD, TaskRow } from "./TaskParts";
+import { type Bots, TASK_CARD, TaskRow, useTaskKind } from "./TaskParts";
 
 /** fork: tasks. When the user does a task, on the list and on the task itself. */
 
@@ -68,14 +68,16 @@ const LOOKS: Record<
 
 /** Opens the week to choose a time, for a whole group or one task. */
 function ChooseTime({ at, ...props }: { at: string } & ComponentProps<typeof Button>) {
-  return <Button {...props} render={<Link to="/bots/tasks" search={{ when: at }} />} />;
+  const kind = useTaskKind();
+  return <Button {...props} render={<Link to="/bots/tasks" search={{ ...kind, when: at }} />} />;
 }
 
 /** When it is and how sure that is, with what can be done to it. */
-function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boolean }) {
+function TimeHead({ group, inCard = false }: { group: ForkTaskGroup; inCard?: boolean }) {
   const gt = useGT();
   const m = useMessages();
   const words = useCalendarWords();
+  const kind = useTaskKind();
   const nowMs = useNowMs();
   const { block, status, key, tasks } = group;
   const { icon: Icon, tone, head } = LOOKS[status];
@@ -84,7 +86,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
   const ref = { blockId: block.id, version: block.version };
   const note = error ?? forkTaskTimeNote(group);
   return (
-    <header className={cn("py-2 ps-3 pe-1.5", head)}>
+    <header className={cn("py-2 ps-3 pe-1.5", !inCard && head)}>
       <div className={cn("flex h-6 items-center gap-1.5 text-xs", tone)}>
         <Icon aria-hidden className="size-3.5" />
         <span className="flex-1">{forkTaskStatusLabel(status, m)}</span>
@@ -94,7 +96,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
               {gt({ context: "verb, change a scheduled time" })`Change`}
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem render={<Link to="/bots/tasks" search={{ when: key }} />}>
+              <MenuItem render={<Link to="/bots/tasks" search={{ ...kind, when: key }} />}>
                 <CalendarDaysIcon />
                 {gt`Another time`}
               </MenuItem>
@@ -113,7 +115,7 @@ function TimeHead({ group, closes = true }: { group: ForkTaskGroup; closes?: boo
               </MenuItem>
             </MenuPopup>
           </Menu>
-        ) : closes ? (
+        ) : !inCard ? (
           <Button
             size="icon-xs"
             variant="ghost-muted"
@@ -241,16 +243,16 @@ export function TaskTimeCard(props: { task: ForkTaskEntry; className?: string })
         aria-label={gt`When`}
         className={cn(
           TASK_CARD,
-          "flex items-center gap-2 pe-2 max-sm:flex-wrap",
+          "flex items-center max-sm:flex-wrap",
           LOOKS[group.status].edge,
           LOOKS[group.status].head,
           props.className,
         )}
       >
-        <div className="min-w-0 flex-1 [&>header]:bg-transparent">
-          <TimeHead group={group} closes={false} />
+        <div className="min-w-0 flex-1">
+          <TimeHead group={group} inCard />
         </div>
-        <span className="max-sm:ps-2 max-sm:pb-2">
+        <span className="px-2 empty:hidden max-sm:pb-2">
           <TimeButton group={group} />
         </span>
       </section>

@@ -6,6 +6,7 @@ import type {
   ForkTaskKind,
   ForkTasksSnapshot,
 } from "@t3tools/contracts/forkTasks";
+import { isForkTaskOpen } from "@t3tools/contracts/forkTasks";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -118,7 +119,13 @@ export function mergeForkTasks(
   };
 }
 
-const FORK_TASK_KINDS: readonly ForkTaskKind[] = ["conversation", "computer", "errand", "hands"];
+const FORK_TASK_KINDS: readonly ForkTaskKind[] = [
+  "payment",
+  "conversation",
+  "computer",
+  "errand",
+  "hands",
+];
 export const FORK_TASK_LENGTHS = ["any", "15", "30", "60", "long"] as const;
 export type ForkTaskLength = (typeof FORK_TASK_LENGTHS)[number];
 
@@ -173,9 +180,22 @@ export function forkTaskPicks(
   }));
 }
 
+/** Those on the list now, and those the user put away for later, the soonest back first. */
+export function splitForkTasks(tasks: readonly ForkTaskEntry[], nowMs: number) {
+  const isAway = ({ snoozedUntil }: ForkTaskEntry) =>
+    snoozedUntil !== undefined && Date.parse(snoozedUntil) > nowMs;
+  return {
+    awake: tasks.filter((task) => !isAway(task)),
+    snoozed: tasks
+      .filter(isAway)
+      .sort((a, b) => Date.parse(a.snoozedUntil!) - Date.parse(b.snoozedUntil!)),
+  };
+}
+
 /** What can be done now first, then a real deadline, then the shortest. */
 const byEase = (a: ForkTaskEntry, b: ForkTaskEntry) =>
   Number(a.state === "preparing") - Number(b.state === "preparing") ||
+  Number(a.waitingSince !== undefined) - Number(b.waitingSince !== undefined) ||
   (a.deadline?.date ?? "9999").localeCompare(b.deadline?.date ?? "9999") ||
   a.minutes - b.minutes ||
   a.createdAt.localeCompare(b.createdAt) ||
@@ -229,6 +249,12 @@ export function arrangeForkTasks(
   });
 }
 
+/** One kind on its own, for a link to it. A kind that is not on the page opens all of it. */
+export const findForkTaskKind = (
+  columns: readonly ForkTaskColumn[],
+  kind: string | undefined,
+): ForkTaskColumn | null => columns.find((column) => column.kind === kind) ?? null;
+
 /** What an app draws for a kind, or `other` for one it does not know. */
 export const ofForkTaskKind = <T>(known: Record<ForkTaskKind, T>, kind: string, other: T): T =>
   Object.hasOwn(known, kind) ? known[kind as ForkTaskKind] : other;
@@ -248,17 +274,15 @@ export interface ForkTaskDraft {
   readonly answers: Readonly<Record<string, string>>;
   readonly note: string;
 }
-type Drafts = ReadonlyMap<string, ForkTaskDraft>;
-const EMPTY_DRAFT: ForkTaskDraft = { answers: {}, note: "" };
 
 /** What goes to the server: an answer for each question, in order. Empty when none has one. */
-export function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
+function forkTaskAnswers({ questions = [] }: ForkTask, { answers }: ForkTaskDraft) {
   const given = questions.map((question) => answers[question]?.trim() ?? "");
   return given.some(Boolean) ? given : [];
 }
 
 /** Marks a task done with whatever was written on it, from its page or straight from the list. */
-export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
+function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
   const answers = forkTaskAnswers(task, draft);
   const note = draft.note.trim();
   return {
@@ -268,43 +292,25 @@ export function forkTaskDone(task: ForkTask, draft: ForkTaskDraft) {
   } satisfies ForkTaskAction;
 }
 
-/** What the user typed on a task and did not send, kept while they look at something else. */
-export function createForkTaskDrafts() {
-  const draftsAtom = Atom.make<Drafts>(new Map()).pipe(Atom.keepAlive);
-  const of = (drafts: Drafts, key: string) => drafts.get(key) ?? EMPTY_DRAFT;
-  return {
-    draftsAtom,
-    of,
-    note: (drafts: Drafts, key: string, note: string): Drafts =>
-      new Map(drafts).set(key, { ...of(drafts, key), note }),
-    answer(drafts: Drafts, key: string, question: string, answer: string): Drafts {
-      const before = of(drafts, key);
-      return new Map(drafts).set(key, {
-        ...before,
-        answers: { ...before.answers, [question]: answer },
-      });
-    },
-    /** Forgets what an action sent. The rest stays, for an undo to find. */
-    sent(drafts: Drafts, key: string, action: ForkTaskAction["type"]): Drafts {
-      const draft = drafts.get(key);
-      if (!draft || action === "drop" || action === "undo") return drafts;
-      const next = new Map(drafts);
-      if (action === "done") next.delete(key);
-      else next.set(key, { ...draft, note: "" });
-      return next;
-    },
-    /** After an undo, what was sent is there to change. Anything still here wins. */
-    restore(drafts: Drafts, task: ForkTaskEntry): Drafts {
-      const key = forkTaskKey(task);
-      const { answers: kept, note } = of(drafts, key);
-      const sent = (task.questions ?? []).flatMap((question, index) => {
-        const answer = task.result?.answers?.[index];
-        return answer ? [[question, answer] as const] : [];
-      });
-      return new Map(drafts).set(key, {
-        answers: { ...Object.fromEntries(sent), ...kept },
-        note: note || (task.result?.note ?? ""),
-      });
-    },
-  };
+/**
+ * What the circle in the list does: the likeliest outcome, with what was written on the task. Null
+ * when that outcome asks something, which takes the task itself.
+ */
+export function forkTaskChecked(task: ForkTask, draft: ForkTaskDraft): ForkTaskAction | null {
+  // What changed has to be read before it is paid.
+  if (task.payment?.payeeDetails === "changed") return null;
+  const [first] = task.outcomes ?? [];
+  if (!first) return forkTaskDone(task, draft);
+  if (first.questions?.length || first.words) return null;
+  const note = draft.note.trim();
+  return { type: "done", outcome: first.label, ...(note ? { note } : {}) };
 }
+
+/** Takes back the last thing done with a task. A snooze is not news to its bot, so it just ends. */
+export const forkTaskUndo = (task: ForkTask): ForkTaskAction =>
+  isForkTaskOpen(task.state) && task.snoozedUntil !== undefined
+    ? { type: "snooze", until: null }
+    : { type: "undo" };
+/** Whether an action only takes something back, which leaves nothing to undo. */
+export const isForkTaskUndo = (action: ForkTaskAction) =>
+  action.type === "undo" || (action.type === "snooze" && action.until === null);

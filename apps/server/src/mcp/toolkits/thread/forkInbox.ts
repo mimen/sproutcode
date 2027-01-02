@@ -7,6 +7,7 @@ import {
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   ForkInboxQuestion,
+  ForkInboxReplacement,
   ForkInboxEvidence,
   ForkInboxWork,
   ForkInboxUpdate,
@@ -16,6 +17,7 @@ import {
 import { ForkTaskCommitment, ForkBotItem } from "@t3tools/contracts/forkBots";
 import { isForkSecretCardId } from "@t3tools/contracts/forkSecretCards";
 import { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
+import { ForkMediaInput } from "@t3tools/contracts/forkMedia";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -30,7 +32,12 @@ import {
   recentUserMessages,
 } from "../../../orchestration-v2/ForkInboxDecisions.ts";
 import { availableTaskCommitments } from "../../../orchestration-v2/ForkTaskGate.ts";
-import { inboxRequestIds, inboxEvidence } from "../../../orchestration-v2/ForkInbox.ts";
+import {
+  inboxRequestIds,
+  inboxEvidence,
+  withoutCopies,
+} from "../../../orchestration-v2/ForkInbox.ts";
+import * as ForkUpdateContents from "../../../orchestration-v2/ForkUpdateContents.ts";
 import {
   currentDraft,
   talkRevision,
@@ -87,6 +94,10 @@ export const draftsToHandle = (
         ...(shown
           ? {
               conversationId: item.conversationId,
+              draftId: item.draftId,
+              ...(item.fromAccount ? { fromAccount: item.fromAccount } : {}),
+              ...(item.to ? { toAddresses: [...item.to] } : {}),
+              ...(item.cc ? { cc: [...item.cc] } : {}),
               ...(item.subject ? { subject: item.subject } : {}),
               text: item.text,
               ...(item.forkContext ? { context: item.forkContext } : {}),
@@ -113,13 +124,24 @@ const common = {
   ],
 };
 const ask = Schema.Struct({
-  questions: Schema.Array(ForkInboxQuestion).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
+  questions: Schema.Array(
+    Schema.Struct({
+      ...ForkInboxQuestion.fields,
+      media: Schema.optional(ForkMediaInput).annotate({
+        description:
+          "What the user looks at to answer, in order, instead of in context: pictures and .mp4 or .mov videos by path, html_render pages by attachmentId, each with an alt caption. Of a video send a viewing copy, H.264 about 1080p.",
+      }),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(8)),
   clientRequestId: Schema.optional(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
   ),
 });
 const Update = Schema.Struct({
   ...ForkInboxUpdate.fields,
+  replacement: Schema.optional(
+    Schema.Struct({ ...ForkInboxReplacement.fields, media: Schema.optional(ForkMediaInput) }),
+  ),
   sendDraft: Schema.optional(Schema.Literal(true)).annotate({
     description: "Sends that comma-draft now. Goes alone with requestId and revision.",
   }),
@@ -131,7 +153,7 @@ export const inboxTools = [
     ...common,
     parameters: ask,
     description:
-      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context, 60 words at most, with a recommendation. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
+      "Ask async any time, here and in a bot's Inbox. Give each decision its own Markdown context that makes sense without opening the thread (with a real example if abstract) and a recommendation; aim for about 60 words, running longer if needed. title names the act. True facts only: due with afterDue (what happens then; closes unanswered), waiting {who,by?} if another person is blocked, quick if a tap settles it. category: money to pay, bill or record; access for passwords, account security or sharing; scheduling for an invite, a clash or when something happens; content to look over, such as a flyer, video or page; else choice. A message to send is t3_comma_draft, not a question. Empty options: free text or sign-in (exact signInInstanceId). For task:true pass commitment {itemId,quote} from t3_list_requests, its exact title as question, steps in context, facts (phone, address, hours), outcome to ask for. For a sign-in that is one terminal command use task:true, manualAuth:true, preparedAction {command,cwd,verify?,expiresAt?}: one-line POSIX, absolute cwd, UTC expiry. Every other sign-in is request_secret. A reply returns work. Done confirms only the task. Never bundle later approvals, include login URLs or secrets, or ask for credentials or permissions. reportItemId asks a reported item. Reuse clientRequestId only for retries.",
     success: Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId), note: Schema.String }),
   })
     .annotate(Tool.Destructive, false)
@@ -146,7 +168,7 @@ export const inboxTools = [
       elsewhere: Schema.optional(Schema.Literal(true)),
     }),
     description:
-      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `feedback` is what the user thought of updates and requests from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
+      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `feedback` is what the user thought of items from any bot, never permission. Reason `Not worth asking` means: decide this kind yourself if you are allowed to. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
       elsewhere: Schema.optional(
         Schema.Array(
@@ -243,6 +265,10 @@ export const inboxTools = [
             to: Schema.String,
             revision: Schema.Number,
             conversationId: Schema.optional(Schema.String),
+            draftId: Schema.optional(Schema.String),
+            fromAccount: Schema.optional(Schema.String),
+            toAddresses: Schema.optional(Schema.Array(Schema.String)),
+            cc: Schema.optional(Schema.Array(Schema.String)),
             subject: Schema.optional(Schema.String),
             text: Schema.optional(Schema.String),
             context: Schema.optional(Schema.String),
@@ -302,7 +328,16 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
     });
   const threadId = projection.thread.id;
   const commandId = key
-    ? CommandId.make("fork:ask:" + canonicalJsonDigest([threadId, key, change]))
+    ? CommandId.make(
+        "fork:ask:" +
+          canonicalJsonDigest([
+            threadId,
+            key,
+            change.type === "ask"
+              ? { ...change, questions: change.questions.map(withoutCopies) }
+              : change,
+          ]),
+      )
     : yield* newCommandId();
   if (key && change.type === "ask") {
     if (change.questions.length > 1) {
@@ -325,6 +360,26 @@ const record = Effect.fn("ForkInbox.recordForCaller")(function* (
     })
     .pipe(Effect.mapError(dispatchFailure));
   return change.type === "ask" ? inboxRequestIds(threadId, commandId, change) : [];
+});
+
+/** Copies what a question shows into T3, or refuses the question with what is wrong. */
+const takeMedia = Effect.fn("ForkInboxTools.takeMedia")(function* (
+  media: typeof ForkMediaInput.Type,
+) {
+  const { projection } = yield* readThread();
+  const contents = yield* ForkUpdateContents.ForkUpdateContents;
+  return yield* contents
+    .takeMedia(projection.thread.id, media)
+    .pipe(
+      Effect.mapError(
+        ({ message }) => new OrchestratorMcpFailure({ code: "invalid_request", message }),
+      ),
+    );
+});
+/** Removes what a question no longer shows, once it was asked anew. */
+const sweepMedia = Effect.fn("ForkInboxTools.sweepMedia")(function* () {
+  const { projection } = yield* readThread();
+  yield* (yield* ForkUpdateContents.ForkUpdateContents).sweep(projection.thread.id);
 });
 
 /** A bot that hands over tasks has one place for them. */
@@ -441,10 +496,13 @@ export const inboxHandlers = {
             questions: input.questions,
           })
         : [];
-      const requestIds = yield* record(
-        { type: "ask", questions: input.questions },
-        input.clientRequestId,
+      const questions = yield* Effect.forEach(input.questions, ({ media, ...question }) =>
+        media
+          ? Effect.map(takeMedia(media), (taken) => ({ ...question, media: taken }))
+          : Effect.succeed(question),
       );
+      const requestIds = yield* record({ type: "ask", questions }, input.clientRequestId);
+      if (questions.some((question) => "media" in question)) yield* sweepMedia();
       return {
         requestIds,
         note: `Posted. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
@@ -587,8 +645,14 @@ export const inboxHandlers = {
     Effect.gen(function* () {
       if (input.sendDraft) return yield* sendDraft(input, activeRunId);
       if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
-      const { sendDraft: _send, ...change } = input;
-      yield* record({ ...change, type: "update" });
+      const { sendDraft: _send, replacement, ...change } = input;
+      const media = replacement?.media && (yield* takeMedia(replacement.media));
+      yield* record({
+        ...change,
+        ...(replacement ? { replacement: { ...replacement, media } } : {}),
+        type: "update",
+      });
+      if (media) yield* sweepMedia();
       return {
         requestId: input.requestId,
         open: input.withdrawReason === undefined && input.settledAs === undefined && !input.work,

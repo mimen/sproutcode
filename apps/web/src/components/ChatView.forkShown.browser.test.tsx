@@ -39,7 +39,7 @@ const ERIN = {
 };
 
 const openRequest = (topic: string) =>
-  page.getByRole("heading", { name: new RegExp(`^(Show )?${topic}( in the chat)?$`) });
+  page.getByRole("heading", { name: new RegExp(`^(Email )?${topic}$`) });
 const editor = page.getByTestId("composer-editor");
 const send = page.getByRole("button", { name: "Submit message" });
 const line = (title: string) => page.getByRole("button", { name: new RegExp(`\\. ${title}`) });
@@ -75,7 +75,8 @@ async function openShown(name: string, asked: readonly SceneRequest[]) {
 it("answers another thread's request from here, and keeps one line of it", async () => {
   const name = "shown-answer";
   await using scene = await openShown(name, [HALL, INVOICE]);
-  expect(from()).toEqual(["fromSpring show"]);
+  // On the composer, and on each line in the chat.
+  expect(from().toSorted()).toEqual(["fromJanuary books", "fromSpring show", "fromSpring show"]);
   await expect.element(page.getByText("1/2")).toBeVisible();
   await expect.element(page.getByText("Reply to Spring show")).toBeVisible();
 
@@ -84,7 +85,11 @@ it("answers another thread's request from here, and keeps one line of it", async
   // The next one comes up, and the answer is a line here before the server has it.
   await expect.element(openRequest("Invoice")).toBeVisible();
   await expect.element(line("Sign the hall")).toBeVisible();
-  expect(from().toSorted()).toEqual(["fromJanuary books", "sent toSpring show"]);
+  expect(from().toSorted()).toEqual([
+    "fromJanuary books",
+    "fromJanuary books",
+    "sent toSpring show",
+  ]);
 
   await inboxSession.flush();
   await vi.waitFor(() =>
@@ -150,7 +155,7 @@ it("closes here when it is answered elsewhere, and keeps words that did not go o
   expect(sent()).toEqual([]);
 });
 
-it("sends another thread's draft from its card, and words about it to that thread", async () => {
+it("sends another thread's draft, and words about it to that thread", async () => {
   const name = "shown-draft";
   const acts: ForkCommaDraftActInput[] = [];
   using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (input) => {
@@ -178,9 +183,20 @@ it("sends another thread's draft from its card, and words about it to that threa
     ]),
   );
   expect(acts).toEqual([]);
+  // Its agent has it now, so there is nothing to send until it is back.
+  await expect.element(page.getByText("With the agent")).toBeVisible();
+});
 
-  await settled();
-  await userEvent.click(page.getByRole("button", { name: /^Send to Erin/ }));
+it("sends another thread's draft from here", async () => {
+  const name = "shown-draft-sent";
+  const acts: ForkCommaDraftActInput[] = [];
+  using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (input) => {
+    acts.push(input as ForkCommaDraftActInput);
+    return Effect.succeed({ outcome: "sent" });
+  });
+  await using scene = await openShown(name, [ERIN]);
+  await userEvent.click(page.getByRole("button", { name: /^Send to/ }));
+  await inboxSession.flush();
   await vi.waitFor(() =>
     expect(acts).toMatchObject([
       {
@@ -251,12 +267,20 @@ it("follows a draft its agent wrote anew, and shows that it was sent", async () 
   await userEvent.keyboard("Say nine");
   // Its card has another id, and nothing says so but the thread that asked.
   const key = `comma-draft:${name}:second`;
-  await scene.change("Erin Vale", { id: key, text: "The van leaves at 9." }, { key });
+  await scene.change(
+    "Erin Vale",
+    { id: key, text: "The van leaves at 9.", forkReplaces: [scene.find("Erin Vale").key] },
+    { key },
+  );
+  await expect.element(page.getByText("This message changed while you were writing")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Reply to the new version" }));
   await expect.element(page.getByText("The van leaves at 9.")).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "Move to message" }).first());
   await expect.element(editor).toHaveTextContent("Say nine");
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
   await settled();
-  await userEvent.click(page.getByRole("button", { name: /^Send to Erin/ }));
+  await userEvent.click(page.getByRole("button", { name: /^Send to/ }));
+  await inboxSession.flush();
   await vi.waitFor(() =>
     expect(acts).toMatchObject([
       {
@@ -272,7 +296,7 @@ it("follows a draft its agent wrote anew, and shows that it was sent", async () 
     { draftStatus: "sent", draftDelivery: { state: "sent", at: 1 }, forkAnsweredIn: name },
     null,
   );
-  await expect.element(page.getByRole("button", { name: /^Send to Erin/ })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: /^Send to/ })).not.toBeInTheDocument();
   await expect.element(page.getByText(/^Sent/).first()).toBeVisible();
   expect(from()).toContain("fromBand travel");
 });

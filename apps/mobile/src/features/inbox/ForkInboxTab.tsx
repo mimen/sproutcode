@@ -1,3 +1,4 @@
+import { forkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
@@ -8,12 +9,12 @@ import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useContentTopInset } from "../../components/ui/useBarInset";
-import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
-import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
+import { inboxView } from "../../state/fork-inbox-view";
 import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { InboxList } from "./InboxList";
 import { InboxListTools } from "./InboxListTools";
 import { useInboxNavigation } from "./useInboxNavigation";
@@ -21,9 +22,18 @@ import { useInboxNavigation } from "./useInboxNavigation";
 /** fork: inbox. The Inbox as a workspace tab, whose bar and search the workspace draws. */
 export function ForkInboxTab() {
   const workspace = useWorkspaceTabControls()!;
+  const isSearching = useWorkspaceTabsSelector(
+    (state) => state.tabs.inbox.searchMode !== "resting",
+  );
   const search = useWorkspaceTabsSelector((state) =>
     state.tabs.inbox.searchMode === "resting" ? "" : state.tabs.inbox.query,
   );
+  // Only the search types in the list. Any other keyboard belongs to the item that was just
+  // answered, and the line with Undo must not stand on it and drop as it leaves.
+  const keyboard = usePageKeyboardHeight();
+  const { bottomClearance } = workspace;
+  const [resting, setResting] = useState(bottomClearance);
+  if (keyboard === 0 && resting !== bottomClearance) setResting(bottomClearance);
   const topInset = useContentTopInset();
   const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
   const [initialScrollOffset] = useState(() => workspace.getScrollOffset("inbox"));
@@ -31,7 +41,7 @@ export function ForkInboxTab() {
     <InboxList
       search={search ?? ""}
       topInset={topInset}
-      bottomInset={workspace.bottomClearance}
+      bottomInset={isSearching ? bottomClearance : resting}
       initialScrollOffset={initialScrollOffset}
       onScrollOffset={(offset) => workspace.recordScrollOffset("inbox", offset)}
       onOpen={openEntry}
@@ -43,9 +53,9 @@ export function ForkInboxTab() {
   );
 }
 
-/** What can be done to the list takes the place of its name, which the tab under it says. */
+/** Which place is open, and what can be done to its list. */
 export function ForkInboxTabTitle() {
-  return <InboxListTools inBar />;
+  return <InboxListTools />;
 }
 
 /** The day's briefing, beside the search of the Inbox. */
@@ -61,27 +71,26 @@ export function useForkTodayButton(tab: string) {
   ) : null;
 }
 
-/** The Inbox as a page: how Android reaches it from Chats, and where a link to it leads. */
+/** The Inbox as a page, where it has no tab: from Chats on Android, or by link. */
 export function InboxRouteScreen({
   route,
-}: StaticScreenProps<{ readonly item?: string } | undefined>) {
+}: StaticScreenProps<{ readonly item?: string; readonly place?: string } | undefined>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
-  const hasTab = useEnabledNavigationTabs().includes("inbox");
-  const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
   const item = route.params?.item;
+  const place = route.params?.place;
   const settle = () => {
-    // Where the Inbox has a tab, a link opens that rather than a second one over it.
-    if (hasTab) selectTab("inbox");
+    // An item opens in the whole Inbox, wherever it is filed.
+    inboxView.place(forkInboxPlace(item ? undefined : place));
     if (item) openEntry(item);
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it hand over to the tab and the entry it names
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it open what it names
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each link: a second one can reach this page while it is open
     settle();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for the link that opened this page
-  }, []);
+  }, [item, place]);
   return (
     <>
       <AppBar

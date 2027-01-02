@@ -1,5 +1,10 @@
 // fork: comma-drafts. A draft that is no longer open: one row, and for a sent one its conversation.
-import { commaDraftClosedLabel } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  commaDraftClosedLabel,
+  emailDraftLinkInfo,
+  formatEmailAddressList,
+} from "@t3tools/client-runtime/state/fork-bots";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
@@ -13,6 +18,7 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { CommaDraftRecipient } from "./CommaDraftRecipient";
 import { ConversationMessages, DRAFT_COLUMNS } from "./ForkDraftConversation";
+import { REQUEST_LINE } from "./ForkRequestLine";
 import { commaDraftSentAt, useSentConversation } from "./useCommaConversation";
 import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 
@@ -81,6 +87,25 @@ function SentConversation({
         </ol>
       ) : null}
       <ol className="border-t border-border/70 py-2.5">
+        {item.fromAccount || (item.to && item.to.length > 0) || (item.cc && item.cc.length > 0) ? (
+          <li className="space-y-0.5 px-4 pb-2 text-xs text-muted-foreground">
+            {item.fromAccount ? (
+              <div className="truncate">
+                <T context="email sender account">From</T>: {item.fromAccount}
+              </div>
+            ) : null}
+            {item.to && item.to.length > 0 ? (
+              <div className="wrap-anywhere">
+                <T context="who a message goes to">To</T>: {formatEmailAddressList(item.to)}
+              </div>
+            ) : null}
+            {item.cc && item.cc.length > 0 ? (
+              <div className="wrap-anywhere">
+                <T context="email carbon copy recipients">Cc</T>: {formatEmailAddressList(item.cc)}
+              </div>
+            ) : null}
+          </li>
+        ) : null}
         <ConversationMessages
           bubbles={bubbles}
           messages={[sent]}
@@ -105,19 +130,18 @@ export function CommaClosedDraft(props: {
   const arrived = state === "sent" || state === "delivered";
   const label = useClosedLabel(item);
   const open = sent && viewing;
+  const linkInfo = emailDraftLinkInfo(item);
   const Chevron = viewing ? ChevronUpIcon : ChevronDownIcon;
   return (
     <section
       data-v2-item-type={item.type}
-      className={cn("@container/draft max-w-[36rem] overflow-clip", DRAFT_SHEET)}
+      className={cn("@container/draft overflow-clip", REQUEST_LINE)}
     >
       <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-2 pl-2.5">
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
           <CommaDraftRecipient item={item}>
             <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              {open
-                ? item.recipientAddress !== item.recipientName && item.recipientAddress
-                : item.subject || item.text}
+              {open ? draftRecipient(item).line : item.subject || item.text}
             </span>
           </CommaDraftRecipient>
         </span>
@@ -132,13 +156,13 @@ export function CommaClosedDraft(props: {
             {arrived ? <CheckCircle2Icon aria-hidden className="size-3.5 shrink-0" /> : null}
             {label}
           </span>
-          {state === "unknown" ? (
+          {state === "unknown" && linkInfo !== null ? (
             <Button
               size="xs"
               variant="ghost-muted"
-              render={<a href={item.url} target="_blank" rel="noopener noreferrer" />}
+              render={<a href={linkInfo.url} target="_blank" rel="noopener noreferrer" />}
             >
-              <T>Check in Comma</T>
+              {linkInfo.kind === "gmail" ? <T>Check in Gmail</T> : <T>Check in Comma</T>}
               <ArrowUpRightIcon aria-hidden />
             </Button>
           ) : null}

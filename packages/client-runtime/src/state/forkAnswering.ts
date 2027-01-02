@@ -7,6 +7,7 @@ import { recommendedOption } from "../work-log/forkQuestionPassages.ts";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
+  setPendingUserInputCustomAnswer,
   togglePendingUserInputOptionSelection,
 } from "./pendingUserInput.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
@@ -196,12 +197,40 @@ export function dueToOpen<Item>(input: {
   return [...input.news, ...asks].filter(({ id }) => !input.isWeighed(id));
 }
 
+type Asked = ThreadPendingUserInput["questions"][number];
+
 /**
- * Whether a choice goes out with the words typed beside it. "Ship it" approves only as it stands, so
- * words about a pull request go to the agent on their own and approve nothing.
+ * Whether a choice goes out with the words typed beside it. One that ships approves only as it
+ * stands, so it never does: where such an option is still among the answers, words go alone.
  */
-export const sendsChoice = (question: ThreadPendingUserInput["questions"][number]) =>
-  question.forkFacts?.pullRequest === undefined;
+export const sendsChoice = ({ forkFacts, options }: Asked) => {
+  if (forkFacts?.pullRequest === undefined) return true;
+  const { ships = [] } = forkFacts.pullRequest;
+  return ships.length > 0 && !options.some(({ label }) => ships.includes(label));
+};
+
+/** What is picked, as the reply box shows it beside the words that go out with it. */
+export const pickedTags = (question: Asked, picked: readonly string[]) =>
+  sendsChoice(question)
+    ? question.options.flatMap((option) => {
+        const value = option.value ?? option.label;
+        return picked.includes(value) ? [{ value, label: recommendedOption(option).label }] : [];
+      })
+    : [];
+
+/** Whether something picked says little by itself, such as "Something's off". */
+export const asksWords = ({ forkFacts }: Asked, picked: readonly string[]) =>
+  picked.some((value) => forkFacts?.words?.includes(value) === true);
+
+/** The same, and there is nothing beside it yet. Then it does not go out. */
+export const lacksWords = (
+  question: Asked,
+  given: {
+    readonly picked: readonly string[];
+    readonly words: string;
+    readonly hasFiles: boolean;
+  },
+) => asksWords(question, given.picked) && !given.words.trim() && !given.hasFiles;
 
 type ChoiceQuestion = Parameters<typeof togglePendingUserInputOptionSelection>[0];
 
@@ -225,6 +254,18 @@ export function pickChoice(
   };
 }
 
+/**
+ * What of a draft to show as picked. A choice stays picked beside the words it goes out with, where
+ * a provider's form lets the words take its place.
+ */
+export const shownChoice = (
+  question: ThreadPendingUserInput["questions"][number],
+  draft: PendingUserInputDraftAnswer | undefined,
+): PendingUserInputDraftAnswer | undefined =>
+  sendsChoice(question)
+    ? { selectedOptionValues: normalizeSelectedOptionValues(question, draft?.selectedOptionValues) }
+    : draft;
+
 /** The draft without the single choice, when `value` is what it holds, or null for a new pick. */
 export function letGoOfChoice(
   question: ChoiceQuestion,
@@ -238,19 +279,18 @@ export function letGoOfChoice(
 }
 
 /**
- * Sets the typed words. The first of them make it a reply, so they let go of a single choice. One
- * picked after that goes out with them. Several checked options are too much to lose to a key press.
+ * Sets the typed words, beside what is picked. Only in a provider's own form do they take its place,
+ * since there the provider decides what it accepts.
  */
-export function typeWords(
+export const typeWords = (
+  requestId: string,
   question: ChoiceQuestion,
-  draft: PendingUserInputDraftAnswer,
+  draft: PendingUserInputDraftAnswer | undefined,
   words: string,
-): PendingUserInputDraftAnswer {
-  if (question.multiSelect || draft.customAnswer?.trim() || !words.trim())
-    return { ...draft, customAnswer: words };
-  const { selectedOptionValues: _, ...rest } = draft;
-  return { ...rest, customAnswer: words };
-}
+): PendingUserInputDraftAnswer =>
+  requestId.startsWith("fork:") && question.allowCustomAnswer !== false
+    ? { ...draft, customAnswer: words }
+    : setPendingUserInputCustomAnswer(question, draft, words);
 
 /** What goes out for a choice and the words typed beside it. */
 export const choiceWithWords = (picked: readonly string[], words: string) =>

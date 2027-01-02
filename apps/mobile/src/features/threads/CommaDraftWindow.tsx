@@ -1,5 +1,9 @@
 // fork: comma-drafts. The parts of the small compose window a draft is written in. They only draw.
-import { isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import { Button } from "../../components/ui/Button";
+import { InboxItemActionHint } from "../inbox/InboxItemAction";
+import { emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
+import { draftRecipient, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react-native";
@@ -71,27 +75,33 @@ export function DraftLine(props: {
 /** A channel, group or number has no initials, so there the app's logo is in the chip. */
 export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
   const gt = useGT();
-  const { platform, recipientName: name, recipientAddress: address } = item;
+  const { platform, recipientName: name } = item;
+  const { isPerson: person, isGroup, line: address } = draftRecipient(item);
   const logo = <CommaServiceIcon platform={platform} size={19} />;
-  const person = isPerson(name);
+  const linkInfo = emailDraftLinkInfo(item);
   return (
     <DraftLine
       label={gt({ context: "who a message goes to" })`To`}
       end={
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={gt`Open in Comma`}
-          className="-my-1.5 -mr-3 min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-3 px-3 active:opacity-60"
-          onPress={() => void Linking.openURL(item.url)}
-        >
-          {person ? logo : null}
-          <SymbolView
-            name="arrow.up.right"
-            size={14}
-            weight="medium"
-            tintColorClassName="accent-foreground-muted"
-          />
-        </Pressable>
+        linkInfo ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={
+              linkInfo.customLabel ??
+              (linkInfo.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`)
+            }
+            className="-my-1.5 -mr-3 min-h-[44px] min-w-[44px] flex-row items-center justify-center gap-3 px-3 active:opacity-60"
+            onPress={() => void Linking.openURL(linkInfo.url)}
+          >
+            {person ? logo : null}
+            <SymbolView
+              name="arrow.up.right"
+              size={14}
+              weight="medium"
+              tintColorClassName="accent-foreground-muted"
+            />
+          </Pressable>
+        ) : undefined
       }
     >
       <View className="min-h-8 max-w-full flex-row items-center gap-1.5 self-start rounded-lg bg-foreground/5 py-1 pl-1.5 pr-2.5">
@@ -100,9 +110,9 @@ export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
           {name}
         </AppText>
       </View>
-      {address !== "" && address !== name ? (
+      {address !== "" ? (
         <AppText selectable className="pt-0.5 text-sm leading-5 text-foreground-muted">
-          {forkPhoneNumber(address)}
+          {isGroup ? address : forkPhoneNumber(address)}
         </AppText>
       ) : null}
     </DraftLine>
@@ -167,6 +177,7 @@ export function DraftActions({
   readonly onUndo: (() => void) | undefined;
   readonly onDiscard?: () => void;
   readonly sendLabel: string;
+  readonly lead: ForkItemLead;
   readonly canSend: boolean;
   readonly onSend: () => void;
 }) {
@@ -215,31 +226,17 @@ export function DraftActions({
           quiet
         )
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={props.sendLabel}
-        accessibilityState={{ disabled: !props.canSend }}
-        disabled={!props.canSend}
-        onPress={props.onSend}
-        className={cn(
-          "min-h-[44px] flex-row items-center justify-center gap-2 rounded-[13px] bg-foreground px-4 active:opacity-80",
-          !stacked && "shrink",
-          !props.canSend && "opacity-60",
-        )}
-      >
-        <AppText
-          numberOfLines={stacked ? 2 : 1}
-          className="shrink font-t3-medium text-base text-screen"
-        >
-          {props.sendLabel}
-        </AppText>
-        <SymbolView
-          name="paperplane"
-          size={15}
-          weight="medium"
-          tintColorClassName="accent-screen"
+      <View className={cn("gap-1.5", !stacked && "min-w-0 shrink items-end")}>
+        <Button
+          fullWidth={stacked}
+          tone={props.lead === "quiet" ? "secondary" : "primary"}
+          icon="paperplane"
+          label={props.sendLabel}
+          disabled={!props.canSend}
+          onPress={props.onSend}
         />
-      </Pressable>
+        <InboxItemActionHint lead={props.lead} />
+      </View>
     </View>
   );
 }

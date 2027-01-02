@@ -1,3 +1,8 @@
+import {
+  type ForkInboxFiled,
+  forkInboxFiledIn,
+  type ForkInboxPlace,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxDueLabel,
@@ -7,48 +12,39 @@ import {
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useLocale, useMessages } from "gt-react";
-import {
-  CalendarDaysIcon,
-  EyeIcon,
-  HourglassIcon,
-  SendIcon,
-  SquareTerminalIcon,
-  UserIcon,
-  ZapIcon,
-} from "lucide-react";
-import type { ComponentType } from "react";
+import { HourglassIcon, UserIcon, ZapIcon } from "lucide-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { COMMA_DRAFT_ICON } from "../chat/CommaDraftRecipient";
-import { ForkRequestIcon, type RequestKind } from "../chat/ForkRequestIdentity";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { useForkInputColor } from "../chat/forkInputColor";
+import { ForkRequestIcon } from "../chat/ForkRequestIdentity";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
-type KindIcon = ComponentType<{ className?: string }>;
-/** Question, credential and task look as they do in a thread. The rest follow their lead. */
-const ICONS: Record<string, { readonly icon: KindIcon; readonly tone: string }> = {
-  message: { icon: SendIcon, tone: "text-primary" },
-  date: { icon: CalendarDaysIcon, tone: "text-sky-500" },
-  code: { icon: PullRequestGlyph.pullRequest, tone: "text-success" },
-  command: { icon: SquareTerminalIcon, tone: "text-muted-foreground" },
-  review: { icon: EyeIcon, tone: "text-fuchsia-500" },
+const TONES_BY_PLACE: Partial<Record<ForkInboxPlace, string>> = {
+  money: "text-teal-500",
+  access: "text-amber-500",
+  scheduling: "text-sky-500",
+  drafts: "text-primary",
+  mass: "text-primary",
+  instagram: "text-pink-600 dark:text-pink-500",
+  "pull-requests": "text-success",
+  content: "text-fuchsia-500",
 };
-const REQUESTS: Record<string, RequestKind> = { access: "auth", task: "task" };
 
-/** What kind of request it is. A message shows the app it goes out through. */
-export function InboxKindIcon(props: {
-  category: string;
-  via?: string | undefined;
-  className?: string;
-}) {
+/** What a request is, by the icon of the place it is filed in. A message shows its app. */
+export function InboxKindIcon(props: { of: ForkInboxFiled; className?: string }) {
+  const question = useForkInputColor();
+  const { category } = props.of;
   const className = cn("size-4 shrink-0", props.className);
-  const App = props.via && (COMMA_DRAFT_ICON as Record<string, KindIcon>)[props.via];
-  if (App) return <App aria-hidden className={className} />;
-  const kind = ICONS[props.category];
-  if (!kind)
-    return <ForkRequestIcon kind={REQUESTS[props.category] ?? "question"} className={className} />;
-  return <kind.icon aria-hidden className={cn(className, kind.tone)} />;
+  if (category === "task") return <ForkRequestIcon kind="task" className={className} />;
+  const place = forkInboxFiledIn(props.of);
+  return (
+    <InboxPlaceIcon
+      place={place}
+      className={cn(className, place === "decisions" ? question : TONES_BY_PLACE[place])}
+    />
+  );
 }
 
 export const useInboxKinds = () => forkInboxKindLabels(useMessages());

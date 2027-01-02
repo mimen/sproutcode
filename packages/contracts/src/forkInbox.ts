@@ -17,6 +17,7 @@ import {
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
 } from "./forkInboxFacts.ts";
+import { ForkMedia } from "./forkMedia.ts";
 import type { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 import { FORK_FEEDBACK_WORDS_MAX } from "./forkFeedback.ts";
 import { ForkUpdateRating } from "./forkUpdates.ts";
@@ -160,6 +161,9 @@ export const ForkInboxQuestion = Schema.Struct({
       label,
       description: TrimmedNonEmptyString.check(Schema.isMaxLength(1000)),
       preview: ForkOptionPreview,
+      words: Schema.optional(Schema.Boolean).annotate({
+        description: "It needs their words, as Something's off does.",
+      }),
     }),
   ).check(Schema.isMaxLength(12)),
   multiSelect: Schema.optional(Schema.Boolean),
@@ -167,6 +171,8 @@ export const ForkInboxQuestion = Schema.Struct({
   ...ForkInboxRequestFactFields,
   ...ForkInboxTaskFactFields,
   ...ForkInboxPullRequestField,
+  /** As T3 keeps it. An agent passes `ForkMediaInput`. */
+  media: Schema.optional(ForkMedia),
   calendar: ForkCalendarField,
 });
 
