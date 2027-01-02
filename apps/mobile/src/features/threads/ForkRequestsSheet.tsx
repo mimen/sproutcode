@@ -13,6 +13,7 @@ import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { Sheet } from "../../components/ui/Sheet";
+import { useNowMinuteMs } from "../../lib/clock";
 import { inboxActions } from "../../state/fork-inbox-list";
 import type { ForkQuestions } from "../../state/use-fork-questions";
 import { InboxKindIcon, InboxQuick, useInboxKinds } from "../inbox/InboxFacts";
@@ -31,7 +32,8 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
   const kinds = useInboxKinds();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { items, snoozed, nowMs, list } = questions;
+  const { items, snoozed, list } = questions;
+  const nowMs = useNowMinuteMs();
   const line = (entry: ForkInboxEntry, topic: string, end: ReactNode) => (
     <InboxLine
       icon={<InboxKindIcon of={entry} />}

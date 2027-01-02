@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import type { ForkQuestions } from "../../state/use-fork-questions";
 import { CommaServiceIcon } from "./CommaServiceIcon";
@@ -17,10 +18,11 @@ export function ForkDraftLine(props: {
   const { item, questions } = props;
   const gt = useGT();
   const m = useMessages();
+  const nowMs = useNowMinuteMs();
   const request = questions.pending.find(({ requestId }) => String(requestId) === item.id);
   const stage = request ? questions.draftStage(request) : "open";
   const wakes =
-    item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > questions.nowMs
+    item.forkSnoozedUntil && Date.parse(item.forkSnoozedUntil) > questions.lastWokenMs
       ? item.forkSnoozedUntil
       : null;
   const isOnComposer = questions.current?.key === item.id && !questions.isShelved;
@@ -31,7 +33,7 @@ export function ForkDraftLine(props: {
     unconfirmed: gt`Not confirmed`,
     unsent: gt`Not sent`,
     open: wakes
-      ? snoozeWakeLabel(wakes, { now: new Date(questions.nowMs).toISOString() }, m)
+      ? snoozeWakeLabel(wakes, { now: new Date(nowMs).toISOString() }, m)
       : gt`Not sent yet`,
   }[stage];
   const isUrgent = stage === "unconfirmed" || stage === "unsent";
