@@ -17,7 +17,7 @@ import { isMissingIndexEntry } from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { expiredOutputMark, makeStepRetention, shownThreads } from "./StepRetention.ts";
 // fork: live-turn-guard
-import { forkDeleteExpiredOutputMarks } from "./forkStepRetention.ts";
+import { forkPurgeThread } from "./forkStepRetention.ts";
 
 export class ProjectionMaintenanceError extends Schema.TaggedError<ProjectionMaintenanceError>()(
   "ProjectionMaintenanceError",
@@ -765,8 +765,8 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
             last_error = NULL
           WHERE thread_id = ${threadId} AND status = 'failed' AND ${stillDeleted}
         `;
-        // fork: live-turn-guard
-        yield* forkDeleteExpiredOutputMarks(sql, expiredOutputMark(threadId), stillDeleted);
+        // fork: live-turn-guard, items
+        yield* forkPurgeThread(sql, threadId, expiredOutputMark(threadId), stillDeleted);
         // Its v1 events then go with the imported-history prune, and no import refills it.
         yield* sql`
           UPDATE orchestration_v2_legacy_imports
@@ -861,8 +861,8 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
                 last_error = NULL
               WHERE thread_id = ${threadId} AND status = 'failed'
             `;
-            // fork: live-turn-guard
-            yield* forkDeleteExpiredOutputMarks(sql, expiredOutputMark(threadId));
+            // fork: live-turn-guard, items
+            yield* forkPurgeThread(sql, threadId, expiredOutputMark(threadId));
             yield* sql`
               UPDATE orchestration_v2_legacy_imports
               SET transcript_imported_at = ${now}

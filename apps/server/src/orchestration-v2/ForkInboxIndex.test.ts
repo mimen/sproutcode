@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { moveForkItems } from "../forkItems/moveForkItems.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { makeForkBotQueue } from "./ForkBotQueue.ts";
 import { findForkBriefingRender } from "./ForkBriefings.ts";
@@ -180,6 +181,7 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
       yield* request("talent", "fork:inbox:item:paid", { forkReportItemId: "paid" }, over);
       yield* request("talent", "fork:inbox:direct:0", { forkFacts: { title: "Rent it" } }, over);
 
+      yield* moveForkItems(sql);
       const index = yield* makeForkInboxIndex;
       const list = yield* index.list();
       assert.deepStrictEqual(list.today?.closed, [link("paid")]);
@@ -597,6 +599,7 @@ it.effect("opens an item's own text with an answer that was only kept beside it"
     assert.lengthOf(yield* back(event!.payload), 0);
     assert.lengthOf(yield* back(draft("comma-draft:sent", "sent")), 0);
 
+    yield* moveForkItems(sql);
     const index = yield* makeForkInboxIndex;
     const opened = yield* index.item({ threadId, key: "update:tour" });
     assert.equal(opened.update?.body, "It is full.");

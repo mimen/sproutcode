@@ -62,6 +62,8 @@ import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
 import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
+import { isForkItemMoved } from "../forkItems/forkItemsTable.ts";
+import { type KeptUpdates, readForkUpdates } from "../forkItems/forkUpdateItems.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
@@ -130,7 +132,7 @@ interface BotRow {
   readonly report: string;
 }
 /** What the list shows of a thread that is no bot, whose report holds nothing else. */
-const reviewsOf = (report: ForkBotReport | undefined) =>
+const reviewsOf = (report: KeptUpdates | undefined) =>
   (report?.updates ?? []).filter(({ review }) => review);
 const briefingRows = (
   { threadId, botId, report }: BotRow,
@@ -245,6 +247,13 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
       json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
 
+  /** Until updates have moved to their own rows, their report is where they are. */
+  const movedUpdates = Effect.fnUntraced(function* (which: Parameters<typeof readForkUpdates>[1]) {
+    return (yield* isForkItemMoved(sql, "updates"))
+      ? yield* readForkUpdates(sql, which)
+      : undefined;
+  });
+
   const list = Effect.fn("ForkInboxIndex.list")(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
@@ -318,6 +327,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     ]);
 
     const rows: Array<ForkInboxRow> = [];
+    const moved = yield* movedUpdates("unread");
     const updates: Array<ForkInboxListResult["updates"][number]> = [];
     const verdicts: Array<ForkUpdateVerdict> = [];
     const briefings: Array<ForkInboxBriefingRow> = [];
@@ -348,8 +358,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       seen.add(botId);
       const decoded = Option.getOrUndefined(decodeReport(report));
       const threadId = ThreadId.make(id);
+      const kept = moved ? moved.get(id) : decoded;
       if (isForkInboxThreadSource(botId)) {
-        for (const review of reviewsOf(decoded))
+        for (const review of reviewsOf(kept))
           updates.push({ ...forkUpdateRow(review), threadId, botId });
         continue;
       }
@@ -357,7 +368,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         today = { ...decoded.today, threadId, botId };
       if (decoded?.resolvedItems?.length)
         resolved.set(id, new Set(decoded.resolvedItems.map(({ itemId }) => itemId)));
-      for (const update of decoded?.updates ?? [])
+      for (const update of kept?.updates ?? [])
         updates.push({ ...forkUpdateRow(update), threadId, botId });
       if (decoded) verdicts.push(...forkUpdateVerdicts(decoded));
       for (const briefing of unreadForkBriefings(decoded?.briefings))
@@ -595,7 +606,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     );
     const report = bot && Option.getOrUndefined(decodeReport(bot.report));
     if (isForkUpdateKey(input.key)) {
-      const update = findForkUpdate(report, input.key);
+      const moved = yield* movedUpdates({ threadId });
+      const update = bot && findForkUpdate(moved ? moved.get(threadId) : report, input.key);
       if (!update || (!update.review && isForkInboxThreadSource(bot!.botId)))
         return { item: null } satisfies ForkInboxItemResult;
       const { awaiting, waitingSince } = update.talk ?? {};
