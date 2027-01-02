@@ -78,7 +78,7 @@ import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useComposerDraft } from "../../state/use-composer-drafts";
 import { InboxShipAction } from "./InboxItemAction";
 import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "./InboxCalendar";
-import { InboxDraftDays } from "./InboxDraftDays";
+import { InboxMessageDays } from "./InboxMessageDays";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
@@ -831,9 +831,6 @@ const projected = (item: ForkInboxDraftItem | ForkInboxSecretItem) =>
     sourceThreadId: item.threadId,
   }) as OrchestrationV2ProjectedTurnItem;
 
-/** Enough to see what is around the times, with the message still below it. */
-const DAYS_ROOM = 300;
-
 /** A message to send, a secret to enter, or work only the user can finish in the thread. */
 function OtherItem(
   props: OpenPage & {
@@ -909,8 +906,7 @@ function OtherItem(
           }}
         />
       ) : draft ? (
-        <View className="gap-3.5">
-          {days ? <InboxDraftDays isCard days={days} nowMs={nowMs} room={DAYS_ROOM} /> : null}
+        <InboxMessageDays key={draft.id} days={days} nowMs={nowMs}>
           <CommaDraftCard
             threadId={draft.threadId}
             environmentId={environmentId}
@@ -925,7 +921,7 @@ function OtherItem(
               },
             }}
           />
-        </View>
+        </InboxMessageDays>
       ) : secret ? (
         <ForkAccessCard
           threadId={secret.threadId}

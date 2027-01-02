@@ -7,6 +7,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useCalendarWords } from "../inbox/InboxCalendar";
 import { InboxDraftDays } from "../inbox/InboxDraftDays";
+import { QUESTION_CARD } from "./forkQuestionPlaces";
 
 export function ForkDraftDaysLine(props: {
   readonly days: ForkDraftDays;
@@ -15,12 +16,14 @@ export function ForkDraftDaysLine(props: {
   readonly room: number | null;
   readonly isOpen: boolean;
   readonly onOpen: (isOpen: boolean) => void;
+  /** On its Inbox page, where nothing is around it. */
+  readonly isCard?: boolean;
 }) {
   const { days, room } = props;
   const isOpen = props.isOpen && room !== null;
   const line = forkDraftDaysLine(days, useCalendarWords());
   return (
-    <View className="border-y border-border">
+    <View className={props.isCard ? QUESTION_CARD : "border-y border-border"}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={line}
