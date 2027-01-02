@@ -8,7 +8,7 @@ import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thre
 import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Linking, Platform, Pressable, View } from "react-native";
+import { Linking, Platform, Pressable, useWindowDimensions, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
@@ -58,16 +58,18 @@ function Fact(props: {
   readonly tall: boolean;
   readonly children: ReactNode;
 }) {
+  // Beside a large label there is no room for what it names.
+  const isStacked = useWindowDimensions().fontScale > 1.4;
   return (
-    <View className="flex-row gap-3 py-[5px]">
+    <View className={cn("py-[5px]", !isStacked && "flex-row gap-3")}>
       <AppText
         textRole="footnote"
-        className="w-16 text-foreground-muted"
-        style={{ lineHeight: 23, paddingTop: props.tall ? 5 : 1 }}
+        className={cn("text-foreground-muted", !isStacked && "w-16")}
+        style={isStacked ? undefined : { lineHeight: 23, paddingTop: props.tall ? 5 : 1 }}
       >
         {props.label}
       </AppText>
-      <View className="min-w-0 flex-1 gap-1">{props.children}</View>
+      <View className={cn("min-w-0 gap-1", !isStacked && "flex-1")}>{props.children}</View>
     </View>
   );
 }

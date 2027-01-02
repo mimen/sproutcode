@@ -18,10 +18,12 @@ export function ForkDraftDaysLine(props: {
 }) {
   const { days, room } = props;
   const isOpen = props.isOpen && room !== null;
+  const line = forkDraftDaysLine(days, useCalendarWords());
   return (
     <View className="border-y border-border">
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={line}
         accessibilityState={{ expanded: isOpen, disabled: room === null }}
         disabled={room === null}
         className="min-h-[44px] flex-row items-center gap-2 px-4 py-1.5 active:opacity-60"
@@ -33,7 +35,7 @@ export function ForkDraftDaysLine(props: {
           numberOfLines={2}
           className="min-w-0 flex-1 font-t3-medium tabular-nums"
         >
-          {forkDraftDaysLine(days, useCalendarWords())}
+          {line}
         </AppText>
         {room === null ? null : (
           <SymbolView
