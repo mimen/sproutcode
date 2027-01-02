@@ -77,6 +77,7 @@ import {
 } from "./forkOpenedItems";
 import {
   carryReply,
+  moveReplyToDraft,
   moveReplyToMessage,
   pickOption,
   requestHoldsText,
@@ -276,8 +277,24 @@ export function useForkQuestions(
     const next = items[items.findIndex((one) => one.key === key) + 1];
     if (next && isReportedQuestion(next.entry)) void readReportedItem(next.entry);
   };
+  /** The draft its agent wrote in place of this one, which has another id. */
+  const replacementOf = (requestId: string) =>
+    inline.find((request) => {
+      const item = answers.itemOf(request);
+      return (
+        item.type === "comma_draft" && item.forkReplaces?.some((id) => String(id) === requestId)
+      );
+    });
   const follow = useStableCallback(() => {
-    const current = read();
+    const before = read();
+    const anew =
+      before.request && !items.some(({ key }) => key === before.key) && !isDone(before.key!)
+        ? replacementOf(before.request.requestId)
+        : undefined;
+    const current =
+      anew && !holdsWords(before.request)
+        ? openAnswering(before, { key: anew.requestId, request: anew })
+        : before;
     const next = followAnswering(current, {
       items,
       isDone,
@@ -325,7 +342,10 @@ export function useForkQuestions(
     state.request && !state.isShelved && !isBlocked && takesComposer(state.request)
       ? state.request
       : null;
-  const live = state.request && inline.find(({ requestId }) => requestId === state.key);
+  const live =
+    state.request &&
+    (inline.find(({ requestId }) => requestId === state.key) ??
+      replacementOf(state.request.requestId));
   const over = shown.find(({ request }) => request?.requestId === state.key)?.item;
   const status = projection?.runtimeRequests.find(({ id }) => id === state.key)?.status;
   const conflict = answeringConflict(state.request, {
@@ -525,13 +545,6 @@ export function useForkQuestions(
     awake,
     forms,
     answers,
-    /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
-    onComposerIds: inline
-      .filter(
-        (request) => !isAnsweredOnCard(request.questions[0]!) && answers.doneAs(request) === null,
-      )
-      .map(({ requestId }) => requestId)
-      .join("\n"),
     /** What only this device draws in the chat: a bot's items, and requests of other threads. */
     reported: [...reported, ...drawn],
     /** Everything the thread asks, and what of it is put off. */
@@ -626,7 +639,9 @@ export function useForkQuestions(
     onUseNewVersion: useStableCallback(() => {
       const question = live?.questions[0];
       if (!threadRef || !state.request || !live || !question) return;
-      carryReply(threadRef, live.requestId, state.request.questions[0]!.id, question);
+      if (live.requestId === state.request.requestId)
+        carryReply(threadRef, live.requestId, state.request.questions[0]!.id, question);
+      else moveReplyToDraft(threadRef, state.request, live);
       set(openAnswering(read(), { key: live.requestId, request: live }));
       focus();
     }),
