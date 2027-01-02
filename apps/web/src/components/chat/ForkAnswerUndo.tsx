@@ -12,7 +12,10 @@ import { Button } from "../ui/button";
 /** The last thing done, where it was an answer to an agent. Later things hide it, as Undo is theirs. */
 const lastAnswer = ({ pending }: ForkInboxSessionState) => {
   const last = pending.at(-1);
-  return last?.kind === "answer" || last?.kind === "reply" || last?.kind === "dismiss"
+  return last?.kind === "answer" ||
+    last?.kind === "reply" ||
+    last?.kind === "send" ||
+    last?.kind === "dismiss"
     ? last
     : null;
 };
@@ -43,8 +46,9 @@ export function ForkAnswerUndo() {
   const done = {
     answer: gt`Answered`,
     reply: gt`Reply sent`,
+    send: gt`Sending`,
     dismiss: gt`Dismissed`,
-  }[last.kind as "answer" | "reply" | "dismiss"];
+  }[last.kind as "answer" | "reply" | "send" | "dismiss"];
   return (
     <div
       role="status"

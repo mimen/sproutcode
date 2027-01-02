@@ -1,6 +1,6 @@
 import { forkAnswerOutcome, splitChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkInboxKind, forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
-import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
+import { forkInboxHistory, isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
@@ -30,7 +30,7 @@ import { isReportedQuestion } from "./forkOpenedItems";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestIcon } from "./ForkRequestIdentity";
-import { ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
+import { ForkOpenLine, ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
 import { ForkShownFrom } from "./ForkShownFrom";
 import { ForkUnsentReply } from "./ForkPriorDrafts";
 import { QuestionBody } from "./ForkQuestionBody";
@@ -51,6 +51,8 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   const left = request && (questions?.answers.doneAs(request) ?? null);
   const wakes =
     questions && request ? snoozedQuestionUntil(question, Date.parse(questions.now)) : null;
+  if (questions && request && !left && !wakes && !isAnsweredOnCard(question))
+    return <OpenQuestion item={item} request={request} questions={questions} />;
   if (questions && request && !left && !wakes)
     return <OpenCard item={item} request={request} questions={questions} />;
   if (!record) return null;
@@ -137,6 +139,50 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
       )}
       {!request && <UnsentReply item={item} questions={questions} />}
     </section>
+  );
+}
+
+/** An open question where it was asked. */
+function OpenQuestion(props: {
+  item: QuestionItem;
+  request: PendingUserInput;
+  questions: ForkQuestions;
+}) {
+  const gt = useGT();
+  const { item, request, questions } = props;
+  const listed = questions.items.find(({ key }) => key === item.requestId);
+  const question = item.questions[0]!;
+  const title = listed?.entry.title ?? question.forkFacts?.title ?? question.question;
+  const from = shownFrom(questions, item.requestId);
+  const isWithAgent = questions.answers.isWithAgent(request);
+  return (
+    <div className="my-1">
+      <ForkOpenLine
+        data-fork-request={item.requestId}
+        status={isWithAgent ? gt`With the agent` : gt`Not answered yet`}
+        isOnComposer={questions.current?.key === item.requestId && !questions.isShelved}
+        onOpen={isWithAgent ? undefined : () => questions.onReply(request)}
+        after={
+          from && (
+            <span className="pe-2">
+              <ForkShownFrom threadRef={from} />
+            </span>
+          )
+        }
+      >
+        <InboxKindIcon of={listed?.entry ?? { category: "decision" }} />
+        <span
+          dir="auto"
+          data-thread-find-text="true"
+          className="max-w-3/5 min-w-0 shrink-0 truncate font-medium"
+        >
+          {title}
+        </span>
+        <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
+          {question.question !== title && question.question}
+        </span>
+      </ForkOpenLine>
+    </div>
   );
 }
 
@@ -300,7 +346,9 @@ export function ForkRequestActions(props: {
   // Its bot's report has it, where it is put off by the bot's own id for it.
   const reported = row && "createdAt" in row && isReportedQuestion(row) ? row : null;
   const { answers } = questions;
-  const shown = answers.isShown(request.requestId) ? answers.entryOf(request) : null;
+  const isShown = answers.isShown(request.requestId);
+  const shown =
+    isShown || answers.itemOf(request).type === "comma_draft" ? answers.entryOf(request) : null;
   return (
     <span className="-my-1 flex shrink-0 items-center">
       {shown ? (
@@ -343,7 +391,7 @@ export function ForkRequestActions(props: {
             <CopyIcon />
             {gt`Copy ID`}
           </MenuItem>
-          {shown && (
+          {isShown && (
             <MenuItem onClick={() => answers.remove(request)}>
               <UnlinkIcon />
               {gt`Remove from this thread`}

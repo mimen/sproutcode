@@ -138,6 +138,7 @@ export type ForkInboxJob =
       readonly turnItemId: TurnItemId;
       readonly expected: NonNullable<ForkCommaDraftActInput["expected"]>;
       readonly action: ForkCommaDraftAction;
+      readonly forkAnsweredIn?: ThreadId | undefined;
       readonly recipientName: string;
       /** The draft as it was on screen, for the user's words to go back into it. */
       readonly written?: Pick<
@@ -346,6 +347,7 @@ async function runForkInboxJob(
           turnItemId: job.turnItemId,
           expected: job.expected,
           action: job.action,
+          ...(job.forkAnsweredIn ? { forkAnsweredIn: job.forkAnsweredIn } : {}),
           ...(sendBy === undefined ? {} : { sendBy }),
         },
       });
@@ -419,18 +421,28 @@ export const forkInboxSends = (
   giveBack: ForkInboxHolding<ForkInboxJob>["sends"]["giveBack"],
 ): ForkInboxHolding<ForkInboxJob>["sends"] => ({
   giveBack,
-  explain: (_job, title, reason) => {
+  explain: (job, title, reason) => {
     const m = client.messages;
+    const about =
+      job.type === "draft"
+        ? { about: forkInboxEntryId({ ...job, key: String(job.turnItemId) }) }
+        : {};
     if (reason === "unconfirmed") {
       client.notify({
         type: "error",
         title: m(msg("Couldn't confirm this was sent")),
         description: title,
+        ...about,
       });
       return m(msg("Couldn't confirm this was sent. Check in Comma before you send it again."));
     }
     const why = m(msg("It could not go out within a minute of Send. Press Send to try again."));
-    client.notify({ type: "error", title: m(msg`Not sent: ${{ title }}`), description: why });
+    client.notify({
+      type: "error",
+      title: m(msg`Not sent: ${{ title }}`),
+      description: why,
+      ...about,
+    });
     return `${m(msg("Not sent"))}. ${why}`;
   },
 });
@@ -738,6 +750,7 @@ export function createForkInboxActions(
     environmentId: EnvironmentId,
     item: ForkInboxDraftItem,
     action: ForkCommaDraftAction,
+    answeredIn?: ThreadId,
   ): ForkInboxJob => ({
     type: "draft",
     environmentId,
@@ -745,6 +758,7 @@ export function createForkInboxActions(
     turnItemId: item.id,
     expected: { draftId: item.draftId, draftUpdatedAt: item.draftUpdatedAt },
     action,
+    ...(answeredIn ? { forkAnsweredIn: answeredIn } : {}),
     recipientName: item.recipientName,
     ...(action.type === "send"
       ? {
@@ -1111,7 +1125,12 @@ export function createForkInboxActions(
       if (item.type === "secret_request")
         return submitEntry(entry, "dismiss", decline(environmentId, item));
       if (item.type === "comma_draft")
-        return submitEntry(entry, "dismiss", draft(environmentId, item, { type: "discard" }));
+        return submitEntry(
+          entry,
+          "dismiss",
+          draft(environmentId, item, { type: "discard" }, entry.answeredIn),
+          { submitted: submitted(entry, "dismiss") },
+        );
       const target = {
         environmentId,
         threadId: item.threadId,
@@ -1137,7 +1156,7 @@ export function createForkInboxActions(
     },
 
     sendDraft(entry: ForkInboxEntry, item: ForkInboxDraftItem, action: ForkCommaDraftAction) {
-      submitEntry(entry, "send", draft(entry.environmentId, item, action));
+      submitEntry(entry, "send", draft(entry.environmentId, item, action, entry.answeredIn));
     },
 
     async snooze(

@@ -338,11 +338,12 @@ function draftTalk(
   command: Pick<DraftItem, "conversationId" | "draftStatus">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs"> {
+): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkReplaces"> {
   if (existing) {
     if (existing.type !== "comma_draft") return {};
-    const { forkTalk, forkQuestion, forkSettledAs } = existing;
+    const { forkTalk, forkQuestion, forkSettledAs, forkReplaces } = existing;
     return {
+      ...(forkReplaces ? { forkReplaces } : {}),
       ...(forkTalk ? { forkTalk } : {}),
       ...(forkQuestion && command.draftStatus === "open" ? { forkQuestion } : {}),
       ...(forkSettledAs && command.draftStatus === "open" ? { forkSettledAs } : {}),
@@ -358,11 +359,13 @@ function draftTalk(
   if (
     command.draftStatus !== "open" ||
     previous?.draftStatus !== "superseded" ||
-    !previous.forkTalk ||
     previous.forkSettledAs
   )
     return {};
+  const forkReplaces = [...(previous.forkReplaces ?? []), previous.id];
+  if (!previous.forkTalk) return { forkReplaces };
   return {
+    forkReplaces,
     forkTalk: {
       ...forkInboxHandled(previous.forkTalk, "changed"),
       drafts: [
@@ -406,6 +409,7 @@ export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
     messages: [],
   };
   return {
+    ...carried,
     forkTalk: {
       ...talk,
       // A draft counts its own versions, and all of this was said before the first.

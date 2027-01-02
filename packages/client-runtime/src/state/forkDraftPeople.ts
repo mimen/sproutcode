@@ -8,7 +8,7 @@ export const firstName = (name: string) =>
   /[,@\d]/.test(name) ? name : (name.trim().split(/\s+/)[0] ?? name);
 
 /** A person by first name, or a channel. A group, number or address stays out of the button. */
-export function shortRecipient(name: string) {
+function shortRecipient(name: string) {
   if (/^#[\w-]{1,24}$/.test(name)) return name;
   if (name.includes(",")) return null;
   const first = firstName(name);
@@ -23,5 +23,52 @@ export function personFace(name: string, tones: number) {
   return {
     initials: `${Array.from(first)[0] ?? ""}${Array.from(last)[0] ?? ""}`,
     tone: first.length % tones,
+  };
+}
+
+interface Addressed {
+  readonly platform: string;
+  readonly recipientName: string;
+  readonly recipientAddress: string;
+  readonly recipients?:
+    | readonly { readonly name?: string | undefined; readonly address: string }[]
+    | undefined;
+}
+
+/** What still fits on a button. */
+const LONGEST_GROUP = 40;
+
+/** Who a draft goes to. A group has more than one address, whatever it is called. */
+export function draftRecipient(draft: Addressed) {
+  const { platform, recipientName: name, recipientAddress } = draft;
+  const members =
+    draft.recipients ??
+    recipientAddress
+      .split(",")
+      .map((address) => ({ name: undefined, address: address.trim() }))
+      .filter(({ address }) => address !== "");
+  // An email's line also has those in copy, and its card lists them in fields of their own.
+  const isGroup = platform !== "gmail" && members.length > 1;
+  return {
+    isGroup,
+    isPerson: !isGroup && isPerson(name),
+    /** Everybody by name and address, or only the address where nothing says the name. */
+    line: isGroup
+      ? members
+          .map((member) =>
+            member.name && member.name !== member.address
+              ? `${member.name} ${member.address}`
+              : member.address,
+          )
+          .join(", ")
+      : recipientAddress === name
+        ? ""
+        : recipientAddress,
+    /** For the button. Null where it would not fit or is only numbers. */
+    short: isGroup
+      ? /\p{L}/u.test(name) && name.length <= LONGEST_GROUP
+        ? name
+        : null
+      : shortRecipient(name),
   };
 }
