@@ -21,7 +21,6 @@ import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useCalendarWords } from "./InboxCalendar";
 import { ClosedCard, InboxItemFacts, InboxProse, ItemError, ShowInChat } from "./InboxItem";
 import { InboxQuestionReply } from "./InboxQuestionReply";
-import { ShipAction } from "./ItemAction";
 import { inboxSession } from "./inboxSession";
 import { InboxMedia } from "./InboxMedia";
 import { InboxTalk, useInboxExchange } from "./InboxTalk";
@@ -216,20 +215,7 @@ function OpenCard(props: {
             environmentId={entry.environmentId}
             threadRef={question.threadRef}
           />
-          <ForkPullRequestCard
-            threadRef={question.threadRef}
-            item={item}
-            action={
-              question.ships.length > 0 && (
-                <ShipAction
-                  ships={question.ships}
-                  lead={question.lead}
-                  disabled={disabled}
-                  onShip={question.ship}
-                />
-              )
-            }
-          />
+          <ForkPullRequestCard threadRef={question.threadRef} item={item} />
           <div className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-sm">
             {!attached && !question.isNamed && (
               <span dir="auto" className="me-auto min-w-0 font-medium wrap-anywhere">

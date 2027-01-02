@@ -16,7 +16,7 @@ import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 /**
  * Fork: the user picks a way to ship a pull request and its agent lands and releases it. T3 merges
  * nothing. The item closes with the version there at that moment and a print of its changes, so what
- * merges can be told from what was approved. Typed words never do this.
+ * merges can be told from what was approved. Words typed without a pick never do this.
  */
 
 type Respond = Extract<OrchestrationV2Command, { type: "runtime-request.respond" }>;
@@ -34,9 +34,11 @@ export function approvedPullRequest(
   if (command.type !== "runtime-request.respond" || command.decision !== undefined)
     return undefined;
   const question = item?.type === "user_input_request" ? item.questions[0] : undefined;
-  return question && forkShips(question, command.answers?.[question.id])
-    ? question.forkFacts?.pullRequest
-    : undefined;
+  const pullRequest = question?.forkFacts?.pullRequest;
+  if (!question || !pullRequest) return undefined;
+  const hasFiles = Boolean(command.attachmentsByQuestionId?.[question.id]?.length);
+  const ships = forkShips(question, command.answers?.[question.id], hasFiles);
+  return ships ? { ...pullRequest, ...ships } : undefined;
 }
 
 /** The approval an answer carries, or undefined for any other. */
@@ -51,7 +53,13 @@ export const readLanding = Effect.fn("ForkInboxLanding.read")(function* (
   const checked = yield* LandingHeadChecked;
   if (!checked)
     return yield* Effect.fail("Could not check the pull request, so nothing was approved.");
-  return { number: approved.number, ...checked };
+  const { withChanges, number } = approved;
+  const { prints, ...head } = checked;
+  // With changes of theirs, what lands differs by their own wish, so there is nothing to compare.
+  return {
+    withChanges,
+    landing: { number, ...head, ...(prints && !withChanges ? { prints } : {}) },
+  };
 });
 
 /** Notes how an approved pull request ended. Its item stays closed and its bot is told nothing. */

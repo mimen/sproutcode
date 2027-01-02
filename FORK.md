@@ -224,7 +224,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/hooks/useScratchProject.test.ts` | scratch-machine: injects the remembered machine and covers its precedence |
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
-| `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
+| `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks; the send button names the answer that is picked |
 | `apps/web/src/components/chat/useComposerFocus.ts` | inbox: the cursor goes to an open password or code field, never to the reply box under it |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: the open request sits on the composer, a reply that cannot be sent is held, and a button opens the first request; settle-command: runs `/settle`; access-card: pasted keys fill `ForkAccessCard` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
@@ -264,7 +264,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/CommandPaletteThreadActions.tsx` | bots: leaves the Bot submenu out of the palette, where a bare bot name read like a jump to that bot |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx` | bots: the Bots nav icon |
 | `apps/web/src/routeTree.gen.ts` | bots: generated entries for the fork-owned `/settings/bots`, `/bots`, `/bots/questions`, and `/bots/map` routes; today: generated route for /bots/today; tasks: generated route for /bots/tasks |
-| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer; inbox: `ForkUnderOption` draws what stands under an option |
+| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx` | bots: exports `OptionRadio` for the bot questions view; inbox: render the decision context, on a card or bare on the composer; inbox: `ForkUnderOption` draws what stands under an option, `ForkOptionNumber` and `ForkOptionCheck` what is in front of it and behind |
 | `apps/web/src/contextMenuFallback.ts` | bots: `bot` icon for the Bot submenu |
 | `apps/web/src/hooks/useThreadActionMenu.ts` | bots: Bot submenu state and dispatch; bots: the bot menu lists a bot's owned threads |
 | `apps/web/src/hooks/useThreadActionMenu.test.ts` | bots: mocks the bots state module |

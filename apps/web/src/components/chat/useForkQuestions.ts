@@ -1,3 +1,5 @@
+import { withForkShelf } from "@t3tools/client-runtime/state/fork-answers";
+import { useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -14,12 +16,7 @@ import {
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
 import { asksWords } from "@t3tools/client-runtime/state/fork-answering";
-import {
-  splitForkShips,
-  forkItemTopic,
-  withForkTimes,
-  withoutForkShips,
-} from "@t3tools/client-runtime/state/fork-item";
+import { forkItemTopic, withForkTimes } from "@t3tools/client-runtime/state/fork-item";
 import {
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -188,8 +185,8 @@ export function useForkQuestions(
     ...reported.map(({ request }) => request),
     ...openShown.flatMap(({ request }) => request ?? []),
   ];
-  // The pull request's card has the button that ships it, so nothing else here offers that.
-  const inline = requested.map(withoutForkShips).map(withForkTimes);
+  const m = useMessages();
+  const inline = requested.map(withForkTimes).map((request) => withForkShelf(request, m));
   const state = useAnswering((all): Answering<PendingUserInput> =>
     threadKey === null ? NOT_ANSWERING : (all[threadKey] ?? NOT_ANSWERING),
   );
@@ -655,17 +652,6 @@ export function useForkQuestions(
       if (question && asksWords(question, [value])) focus();
     }),
     submit,
-    /** The ways to ship what it asks about, which are none of its answers. */
-    shipsOf: ({ requestId }: PendingUserInput) => {
-      const question = requested.find((one) => one.requestId === requestId)?.questions[0];
-      return question ? splitForkShips(question).ships : [];
-    },
-    /** Sends exactly that way to ship, and never with words still in the composer. */
-    ship: useStableCallback((request: PendingUserInput, label: string) => {
-      if (isInboxSettling(view) || holdsWords(request)) return;
-      answers.ship(request, label, readPick());
-      spendInboxClicks(view, true);
-    }),
     /** Sends the draft, and never with words still in the composer. */
     sendDraft: useStableCallback((request: PendingUserInput, action: ForkCommaDraftAction) => {
       if (isInboxSettling(view) || holdsWords(request)) return;

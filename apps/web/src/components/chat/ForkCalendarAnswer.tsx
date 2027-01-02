@@ -210,8 +210,10 @@ function Halves(props: {
               )}
             >
               <div className="px-4 pt-1.5">
-                {props.about}
+                {isBeside && props.about}
                 {props.answers}
+                {/* Under the days there is room for one of them, and the answers have to be seen. */}
+                {!isBeside && <div className="pb-2">{props.about}</div>}
               </div>
             </ComposerBanner.Scroll>
             {props.action && (

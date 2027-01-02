@@ -240,6 +240,12 @@ export function InboxCalendarWeek(props: {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each page of days
   }, [first, last, props.hours?.from, hourHeight]);
 
+  /** Hours that are drawn in place do not scroll, so a name cut at their edge would stay cut. */
+  const isLabelWhole = (hour: number) => {
+    if (!props.hours || !props.isFixed) return true;
+    const above = (hour - props.hours.from) * hourHeight;
+    return above >= 7 && above <= props.hours.count * hourHeight - 7;
+  };
   const live = drag?.moved ? drag : null;
   const shown = live
     ? [
@@ -415,6 +421,7 @@ export function InboxCalendarWeek(props: {
       </div>
       <div
         ref={scroller}
+        data-inbox-hours
         className={cn(
           "relative min-h-0 overflow-y-auto [scrollbar-width:none]",
           props.hours ? "shrink-0" : "flex-1",
@@ -424,12 +431,14 @@ export function InboxCalendarWeek(props: {
         <div className="relative" style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
             <div key={hour}>
-              <span
-                className="absolute start-0 -translate-y-1/2 text-end text-2xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums"
-                style={{ top: hour * hourHeight, width: GUTTER - 10 }}
-              >
-                {forkTimeLabel(hour * 60, words)}
-              </span>
+              {isLabelWhole(hour) && (
+                <span
+                  className="absolute start-0 -translate-y-1/2 text-end text-2xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums"
+                  style={{ top: hour * hourHeight, width: GUTTER - 10 }}
+                >
+                  {forkTimeLabel(hour * 60, words)}
+                </span>
+              )}
               <span
                 className={cn("absolute end-0 border-t", LINE)}
                 style={{ top: hour * hourHeight, insetInlineStart: GUTTER - 6 }}

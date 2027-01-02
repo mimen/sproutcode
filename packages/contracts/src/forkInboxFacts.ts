@@ -121,7 +121,7 @@ export const ForkInboxPullRequestField = {
     }),
   ).annotate({
     description:
-      "A finished PR you want to ship. T3 draws it under the context, so do not repeat its status there. Say in a few plain sentences what changes for the user, what you tried and what you would do, with a picture when what people see changes. Name only real risks and gaps. Leave out file names, counts and what T3 shows itself, such as checks and conflicts. Ask once. options: 1 to 3, your pick first, each saying what you do and when it is live. T3 adds Not yet. Picking one in ships approves landing and release, both yours to do. T3 never merges. For any other PR question leave this out. Link the PR in the context, say how its checks stand and show screenshots of what people see.",
+      "A finished PR you want to ship. T3 draws it under the context, so do not repeat its status there. Say in a few plain sentences what changes for the user, what you tried and what you would do, with a picture when what people see changes. Name only real risks and gaps. Leave out file names, counts and what T3 shows itself, such as checks and conflicts. Ask once. options: 1 to 3, your pick first, each saying what you do and when it is live. T3 adds Ship with changes (make just those, then ship without asking) and Request changes (show them first). Picking one that ships approves landing and release, both yours to do. T3 never merges. For any other PR question leave this out. Link the PR in the context, say how its checks stand and show screenshots of what people see.",
   }),
 };
 
@@ -136,7 +136,7 @@ export const ForkInboxFactFields = {
   pullRequest: Schema.optional(ForkInboxPullRequestRef),
   /** The options that go out only with words or a file beside them, by label. */
   words: Schema.optional(Schema.Array(Schema.String)),
-  /** The options that accept an invite, by label. They are buttons on the invite's day as well. */
+  /** The options that accept an invite, by label. On the phone they are buttons as well. */
   accepts: Schema.optional(Schema.Array(Schema.String)),
   /** An answer leaves it open, and with its bot, until the bot says what came of it. */
   reports: Schema.optional(Schema.Literal(true)),

@@ -1,3 +1,4 @@
+import { forkItemTopic } from "@t3tools/client-runtime/state/fork-item";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT } from "gt-react";
 import {
@@ -60,14 +61,12 @@ export function InboxQuestionReply(props: QuestionReplyProps) {
 
 export function InboxQuestionPanel({ entry, ...props }: QuestionReplyProps) {
   const kinds = useInboxKinds();
-  const gt = useGT();
   const category = entry.category ?? "decision";
-  const { shown, ships } = props.question;
   return (
     <AnswerPanel
       {...props}
       icon={<InboxKindIcon of={entry} className="size-3.5" />}
-      topic={ships.length > 0 ? gt`Instead of shipping` : shown.header || kinds(category)}
+      topic={forkItemTopic(props.question.request) || kinds(category)}
     />
   );
 }

@@ -177,7 +177,8 @@ const backToChat = page.getByRole("button", { name: "Back to the chat" });
 const form = () => document.querySelector<HTMLElement>("[data-chat-composer-form]")!;
 const showsFile = (name: string) => form().innerHTML.includes(name);
 const openByKey = () => userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
-const sendIt = () => userEvent.click(page.getByRole("button", { name: "Submit message" }));
+const sendIt = () =>
+  userEvent.click(page.getByRole("button", { name: /^(?:Submit message|Send: )/ }));
 
 /** Opens the thread, and closes the question that opens by itself unless it is `asIs`. */
 async function openThread(thread: ReturnType<typeof asking>, asIs = false) {
@@ -546,7 +547,7 @@ it("a second press after an answer sends neither the next request's stored choic
   await userEvent.click(option("Fee"));
 
   const arrow = () =>
-    page.getByRole("button", { name: "Submit message" }).element() as HTMLButtonElement;
+    page.getByRole("button", { name: /^(?:Submit message|Send: )/ }).element() as HTMLButtonElement;
   const key = (init: KeyboardEventInit) =>
     editor
       .element()

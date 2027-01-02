@@ -11,12 +11,9 @@ import {
   pickedTags,
   sendsChoice,
 } from "@t3tools/client-runtime/state/fork-answering";
-import {
-  forkItemLead,
-  forkShipRepeats,
-  splitForkShips,
-} from "@t3tools/client-runtime/state/fork-item";
+import { forkItemLead, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkAccepts } from "@t3tools/client-runtime/state/fork-invite";
+import { sendName, shelfWords, withForkShelf } from "@t3tools/client-runtime/state/fork-answers";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -26,7 +23,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { usePendingUserInputAnswers } from "../../questionAttachments";
@@ -35,6 +32,7 @@ import { inboxThreadRef } from "../../state/forkInbox";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
+import { useReturnedNote } from "../chat/useReturnedNote";
 import { pickOption, readPicked, writeReply } from "../chat/forkQuestionDrafts";
 import { isAnsweredOnCard, staysWithBot } from "@t3tools/contracts/forkInbox";
 import { isInboxSettling } from "./inboxClicks";
@@ -76,30 +74,34 @@ export function useInboxQuestion(input: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const supportsAttachments = (useEnvironment(environmentId)?.serverConfig ?? null) !== null;
   const cwd = useThreadCwd(threadRef);
-  const asked = item.questions.map((raw) => {
-    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
-    return { ...splitForkShips(question), accepts: forkAccepts(question) };
-  });
-  const request: PendingUserInput = {
+  const m = useMessages();
+  /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
+  const talks =
+    detail.talks === true && item.responseMode === "message" && item.questions.length === 1;
+  const plain: PendingUserInput = {
     requestId,
     createdAt: entry.createdAt,
-    questions: asked.map(({ question }) => question),
+    questions: item.questions.map((one) => ({ ...one, multiSelect: one.multiSelect ?? false })),
     ...(item.responseMode ? { responseMode: item.responseMode } : {}),
     responseCapability: detail.responseCapability ?? "message",
     // Dismissing sits with the page's own actions.
     dismissible: false,
   };
+  const request = talks ? withForkShelf(plain, m) : plain;
   const single = request.questions.length === 1 ? request.questions[0]! : null;
   const facts = single?.forkFacts;
-  const ships = asked.length === 1 ? asked[0]!.ships : [];
-  const accepts = asked.length === 1 ? asked[0]!.accepts : [];
   const exchange = useInboxExchange(entry, item);
   const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
+  useReturnedNote({
+    threadRef,
+    requestId,
+    question: single,
+    talk: item.forkTalk,
+    words: (single && stored[single.id]?.customAnswer) ?? "",
+  });
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
   const working = exchange.workingSince !== null;
   const answerable = canOperate && request.responseCapability !== "not_resumable" && !working;
-  /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
-  const talks = detail.talks === true && item.responseMode === "message" && single !== null;
   const run = detail.talkRun;
 
   const type = (question: Question, value: string) =>
@@ -143,11 +145,13 @@ export function useInboxQuestion(input: {
     actions.answer(entry, requestId, () => files.prepare(draftKey, stored, values), values);
     onClosed(entry);
   };
-  /** With `pick`, an answer that was pressed on an invite, and the words beside it. */
+  /** With `pick`, an answer that stays with the bot until it is done, and the words beside it. */
   const say = (pick?: string) => {
     if (!single) return;
     const typed = pick !== undefined && box.hidden ? "" : (drafts[single.id]?.customAnswer ?? "");
-    const words = pick === undefined ? typed : choiceWithWords([pick], typed.trim());
+    // Pressed on the card, it goes whatever else was picked.
+    const shelved = pick === undefined ? shelfWords(given(single).picked[0], typed) : null;
+    const words = shelved ?? (pick === undefined ? typed : choiceWithWords([pick], typed.trim()));
     actions.say(
       entry,
       item,
@@ -166,7 +170,7 @@ export function useInboxQuestion(input: {
         const now = usePendingUserInputAnswers.getState()[draftKey]?.[single.id]?.customAnswer;
         if (now === typed) type(single, "");
         // Whatever else was picked is answered with it, and must not go out later.
-        if (pick !== undefined)
+        if (pick !== undefined || shelved !== null)
           for (const old of readPicked(threadRef, requestId, single))
             pickOption(threadRef, requestId, single, old);
       },
@@ -179,16 +183,11 @@ export function useInboxQuestion(input: {
     isPicked: request.questions.some((question) => given(question).picked.length > 0),
     holdsUnsent: request.questions.some((question) => given(question).holdsWords),
   });
-  /** Approves the version there is now, as its option says. Nothing typed goes along. */
-  const ship = (label: string) => {
-    if (!single || !answerable || lead === "off" || isInboxSettling(window)) return;
-    send({ [single.id]: label });
-  };
+  const accepts = single ? forkAccepts(single) : [];
   /** Accepts the invite as it stands on screen. Nothing typed goes along. */
   const onAccept = (label: string) => {
-    if (!accepts.includes(label) || !answerable || lead === "off" || isInboxSettling(window))
-      return;
-    say(label);
+    if (accepts.includes(label) && answerable && lead !== "off" && !isInboxSettling(window))
+      say(label);
   };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
@@ -226,8 +225,10 @@ export function useInboxQuestion(input: {
     if (next) return goTo(next);
     const { picked, holdsWords } = given(shown);
     const chooses = answerable && picked.length > 0 && sendsChoice(shown);
+    // From the shelf it goes as words.
+    if (chooses && shelfWords(picked[0], "") !== null) say();
     // It stays with its bot until the answer is in the calendar.
-    if (staysWithBot(shown) && chooses) say(picked[0]);
+    else if (staysWithBot(shown) && chooses) say(picked[0]);
     else if (talks && holdsWords && !chooses) say();
     else if (ready) send(answers);
   };
@@ -236,7 +237,8 @@ export function useInboxQuestion(input: {
     cwd,
     single,
     /** Its question and options are on the reply box, not on a card. */
-    onReplyBox: single === null || accepts.length > 0 || !isAnsweredOnCard(single),
+    onReplyBox:
+      single === null || single.forkFacts?.accepts !== undefined || !isAnsweredOnCard(single),
     /** The one on the reply box, of the several a form can ask. */
     shown,
     words: given(shown).words,
@@ -246,6 +248,7 @@ export function useInboxQuestion(input: {
     pick: answerable
       ? {
           tags: pickedTags(shown, given(shown).picked),
+          action: sendName(shown, given(shown).picked, m),
           asks: asksWords(shown, given(shown).picked),
           onClear: (value: string) => pickOption(threadRef, requestId, shown, value),
         }
@@ -263,12 +266,10 @@ export function useInboxQuestion(input: {
     },
     submit,
     lead,
-    ships,
     accepts,
     onAccept,
     /** The title, the card and its button have said it, so the answers start without it. */
-    isNamed: ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
-    ship,
+    isNamed: single !== null && forkShipRepeats(single, entry.title),
     facts,
     request,
     draftKey,

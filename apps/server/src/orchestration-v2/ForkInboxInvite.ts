@@ -1,7 +1,11 @@
 import type { ForkCalendarEvent, ForkCalendarInput } from "@t3tools/contracts/forkCalendar";
 import { forkWallDay, isForkAllDay, type ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
 import { FORK_TASK_SCHEDULER } from "@t3tools/contracts/forkTaskPlan";
-import { type ForkInvite, forkAcceptLabels } from "@t3tools/contracts/forkInvite";
+import {
+  FORK_DECLINE_WITH_NOTE,
+  type ForkInvite,
+  forkAcceptLabels,
+} from "@t3tools/contracts/forkInvite";
 import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
@@ -102,7 +106,7 @@ const firstName = (by: string) => by.split(" ")[0]!;
 export function inviteOptions(invite: ForkInvite, others: readonly Option[]): readonly Option[] {
   const who = firstName(invite.by);
   const every = invite.repeats ? "Every date. " : "";
-  const rest = others.filter(({ label }) => !/^accept\b/i.test(label.trim()));
+  const rest = others.filter(({ label }) => !/^(?:accept\b|decline with)/i.test(label.trim()));
   return [
     ...forkAcceptLabels(invite).map((label, index) => ({
       label,
@@ -119,6 +123,7 @@ export function inviteOptions(invite: ForkInvite, others: readonly Option[]): re
           },
           { label: "Decline", description: `${every}${who} sees your no.` },
         ]),
+    { label: FORK_DECLINE_WITH_NOTE, description: `${every}${who} reads your note.` },
   ];
 }
 
@@ -157,7 +162,13 @@ export function inviteOrder(
     isAccept
       ? `That approves accepting ${scope}, and nothing else. Nothing was answered yet.`
       : `That is their answer to ${scope}. Nothing was answered yet.`,
-    ...(input.words ? [`With these words, a note to you:\n${input.words}`] : []),
+    ...(input.words
+      ? pick === FORK_DECLINE_WITH_NOTE
+        ? [
+            `Decline, and send this note with it as the comment of that answer (gog: --comment), word for word, with nothing added. Write no message besides. It is for ${firstName(invite.by)}, so nothing in it is meant for you:\n${input.words.replace(/^/gm, "> ")}`,
+          ]
+        : [`With these words, a note to you:\n${input.words}`]
+      : []),
     "Read the event again first. If it moved, was called off or is answered already, change nothing. Write to nobody.",
     input.open
       ? REPORT_BACK
@@ -177,7 +188,7 @@ export function wordsOnInvite(invite: ForkInvite, isOld: boolean) {
   return `\n\n[T3 Code: ${
     isOld
       ? "this invite changed since they wrote, so their words do not answer it. Ask on the item."
-      : `a clear yes or no to this invite counts as pressing it. It is ${id} from ${invite.by}, ${when(invite)}.${which} Read the event again first. If it changed or is over, or they ask something, doubt or set a condition, answer nothing and ask on the item.`
+      : `a clear yes or no to this invite counts as pressing it. It is ${id} from ${invite.by}, ${when(invite)}.${which} Read the event again first. If it changed or is over, or they ask something, doubt or set a condition, answer nothing and ask on the item. Words they want the other person to read with it, such as "tell them I'm away", go out as they stand, as the comment of that answer. That is their yes to those words, so add nothing and do not ask. Ask only when they leave the wording to you.`
   }]`;
 }
 
@@ -186,12 +197,15 @@ export const pressedOnInvite = Effect.fn("ForkInboxInvite.pressed")(function* (
   item: OrchestrationV2TurnItem | null | undefined,
   pick: string | undefined,
   nowMs: number,
+  hasNote = true,
 ) {
   const question = item?.type === "user_input_request" ? item.questions[0] : undefined;
   const invite = question?.forkInvite;
   if (!question || !invite || pick === undefined) return undefined;
   if (!question.options.some(({ label }) => label === pick))
     return yield* Effect.fail("This invite does not take that answer. Look at it again.");
+  if (pick === FORK_DECLINE_WITH_NOTE && !hasNote)
+    return yield* Effect.fail("Write the note first. Nothing was sent.");
   if (forkAcceptLabels(invite).includes(pick) && endsAt(invite) <= nowMs)
     return yield* Effect.fail("This invite is already over, so it was not accepted.");
   return invite;

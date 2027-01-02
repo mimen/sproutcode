@@ -382,6 +382,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
                   const content = (
                     <>
+                      <Fork.ForkOptionNumber at={index + 1} /> {/* fork: inbox */}
                       <span className="pointer-events-none flex h-5 shrink-0 items-center">
                         {activeQuestion.multiSelect ? (
                           <CheckboxMark checked={isSelected} />
@@ -405,6 +406,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           </span>
                         ) : null}
                       </Fork.ForkOptionText>
+                      <Fork.ForkOptionCheck isPicked={isSelected} /> {/* fork: inbox */}
                       {/* Not `shortcutOptionCount`: it also drops to 0 while responding or under Settings, which would rewrap the rows. */}
                       {index < 9 && !embedded && !backgroundThread ? ( // fork: inbox
                         <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">

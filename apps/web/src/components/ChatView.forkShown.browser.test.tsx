@@ -41,7 +41,7 @@ const ERIN = {
 const openRequest = (topic: string) =>
   page.getByRole("heading", { name: new RegExp(`^(Email )?${topic}$`) });
 const editor = page.getByTestId("composer-editor");
-const send = page.getByRole("button", { name: "Submit message" });
+const send = page.getByRole("button", { name: /^(?:Submit message|Send: )/ });
 const line = (title: string) => page.getByRole("button", { name: new RegExp(`\\. ${title}`) });
 const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
 const from = () =>

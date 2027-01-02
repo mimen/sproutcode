@@ -541,3 +541,56 @@ export function InboxMedia(
     <InboxMediaViewer {...place} media={media} at={at} onTurn={setAt} />
   ) : null;
 }
+
+/**
+ * The same pieces as small tiles that open large, where the answers below have to stay in sight. A
+ * page is read where it stands, so with one of those the viewer stays.
+ */
+export function InboxMediaTiles(props: Parameters<typeof InboxMedia>[0]) {
+  const { media = [], environmentId } = props;
+  const gt = useGT();
+  const [open, setOpen] = useState<number | null>(null);
+  const pieces = media.flatMap((piece): readonly Piece[] => {
+    const kind = forkMediaKind(piece);
+    return kind && piece.attachmentId ? [{ kind, attachmentId: piece.attachmentId, piece }] : [];
+  });
+  const isRead = pieces.some(({ kind }) => kind === "page");
+  const urls = useAssetUrls(environmentId, isRead ? [] : pieces.map(fileResource));
+  if (isRead) return <InboxMedia {...props} />;
+  if (pieces.length === 0) return null;
+  return (
+    <div role="group" aria-label={gt`Pictures, videos and pages`} className="flex flex-wrap gap-2">
+      {pieces.map((one, index) => (
+        <button
+          key={one.attachmentId}
+          type="button"
+          aria-label={[
+            one.kind === "video"
+              ? gt`Video ${{ number: index + 1 }}`
+              : gt`Picture ${{ number: index + 1 }}`,
+            nameOf(one),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onClick={() => setOpen(index)}
+          className="relative h-14 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border bg-muted/60 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @sm/composer-surface:h-21 @sm/composer-surface:w-36"
+        >
+          <Small {...one} environmentId={environmentId} />
+        </button>
+      ))}
+      {open !== null && (
+        <ExpandedImageDialog
+          preview={{
+            images: pieces.map((one, index) => ({
+              src: urls[index] ?? null,
+              name: nameOf(one),
+              ...(one.kind === "video" ? { type: "video" as const } : {}),
+            })),
+            index: open,
+          }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}

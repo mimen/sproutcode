@@ -13,6 +13,7 @@ import {
   type ForkHours,
   forkInviteCalendar,
   forkInviteDays,
+  forkInviteFit,
   forkInviteHours,
   forkInviteOver,
   forkInviteTells,
@@ -25,11 +26,12 @@ import type { ForkCalendar } from "@t3tools/contracts/forkCalendar";
 import type { ForkInvite } from "@t3tools/contracts/forkInvite";
 import { useGT } from "gt-react";
 import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { useCalendarWords } from "./InboxCalendar";
 import { HOUR, InboxCalendarWeek } from "./InboxCalendarWeek";
+import { usePageRoom } from "./usePageRoom";
 import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
@@ -79,6 +81,9 @@ export const roomIn = (space: number) => ({
   most: Math.min(24, space / LOWEST),
 });
 
+/** The same as on the phone: any lower, and half an hour holds no name. */
+const HOUR_ON_PAGE = { usual: HOUR, lowest: 24 };
+
 const NO_WINDOWS: ForkWindows = [];
 
 /** The day something is about, as the calendar has it, and below it what can be said or done. */
@@ -98,6 +103,8 @@ export function InboxDayCard(props: {
   words: ForkCalendarWords;
   /** On the composer, which has its own frame and little height: how tall an hour is there. */
   onComposer?: number | undefined;
+  /** How tall an hour is on a page that has no room for the usual one. */
+  hourHeight?: number | undefined;
   children?: ReactNode;
 }) {
   const { calendar, days, nowMs, words, lead, onComposer } = props;
@@ -148,6 +155,7 @@ export function InboxDayCard(props: {
           isFixed
           hours={props.hours}
           {...(onComposer ? { hourHeight: onComposer, isLow: true } : {})}
+          {...(props.hourHeight ? { hourHeight: props.hourHeight } : {})}
           {...(props.moved ? { moved: props.moved } : {})}
           now={forkCalendarNow(calendar.timeZone, nowMs)}
           words={words}
@@ -185,10 +193,18 @@ interface InviteProps {
  * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: InviteProps) {
+  const [card, setCard] = useState<HTMLElement | null>(null);
+  const room = usePageRoom(card);
   return (
-    <InviteDay invite={props.invite} nowMs={props.nowMs}>
-      <InviteAccept {...props} isClashAbove />
-    </InviteDay>
+    <div ref={setCard} className="contents">
+      <InviteDay
+        invite={props.invite}
+        nowMs={props.nowMs}
+        fit={room === null ? undefined : forkInviteFit(props.invite, room, HOUR_ON_PAGE)}
+      >
+        <InviteAccept {...props} isClashAbove />
+      </InviteDay>
+    </div>
   );
 }
 
@@ -207,13 +223,15 @@ export function InviteDay(props: {
   nowMs: number;
   /** What the composer has for the hours, in pixels. A page takes the height it needs. */
   space?: number | undefined;
+  /** What a page has, once it is measured. */
+  fit?: ReturnType<typeof forkInviteFit> | undefined;
   children?: ReactNode;
 }) {
-  const { invite, nowMs, space } = props;
+  const { invite, nowMs, space, fit } = props;
   const gt = useGT();
   const words = useCalendarWords();
   const { calendar, days } = forkInviteCalendar(invite);
-  const hours = forkInviteHours(invite, space ? roomIn(space) : ROOM);
+  const hours = fit?.hours ?? forkInviteHours(invite, space ? roomIn(space) : ROOM);
   return (
     <InboxDayCard
       label={gt`Invite`}
@@ -224,6 +242,7 @@ export function InviteDay(props: {
       nowMs={nowMs}
       words={words}
       onComposer={space && space / hours.count}
+      hourHeight={fit?.hourHeight}
     >
       {props.children}
     </InboxDayCard>
@@ -254,18 +273,20 @@ export function InviteAccept(props: InviteProps & { isClashAbove?: boolean }) {
       {!isWaiting && !isPast && (
         <>
           <ItemActionHint lead={props.lead} />
-          {props.accepts.toReversed().map((label) => (
-            <ItemActionButton
-              key={label}
-              lead={props.lead}
-              isSecond={label !== props.accepts[0]}
-              disabled={props.disabled}
-              onPress={() => props.onAccept(label)}
-            >
-              {label}
-              {label === props.accepts[0] && <CheckIcon aria-hidden />}
-            </ItemActionButton>
-          ))}
+          <div className="flex gap-2">
+            {props.accepts.toReversed().map((label) => (
+              <ItemActionButton
+                key={label}
+                lead={props.lead}
+                isSecond={label !== props.accepts[0]}
+                disabled={props.disabled}
+                onPress={() => props.onAccept(label)}
+              >
+                {label}
+                {label === props.accepts[0] && <CheckIcon aria-hidden />}
+              </ItemActionButton>
+            ))}
+          </div>
         </>
       )}
     </>

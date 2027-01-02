@@ -11,7 +11,7 @@ import {
   withForkFacts,
   type ForkInboxFacts,
 } from "@t3tools/contracts/forkInboxFacts";
-import { forkShipOptions } from "@t3tools/contracts/forkInboxPullRequest";
+import { forkShipOptions, FORK_SHIP_WORDS } from "@t3tools/contracts/forkInboxPullRequest";
 import {
   forkBotItemDueMs,
   forkBotResolution,
@@ -36,7 +36,7 @@ import { askAgain } from "./ForkInboxAgain.ts";
 import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
 import { readClash } from "./ForkInboxClash.ts";
 import { inviteOptions, onlyFromScheduler, readInvite } from "./ForkInboxInvite.ts";
-import { forkAcceptLabels } from "@t3tools/contracts/forkInvite";
+import { FORK_DECLINE_WITH_NOTE, forkAcceptLabels } from "@t3tools/contracts/forkInvite";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
   answerDraftTalk,
@@ -176,16 +176,25 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const ship = named && forkShipOptions(options, named.ships);
   if (ship === null)
     return yield* Effect.fail("pullRequest.ships names an option this request does not offer.");
-  if (ship && ship.options.length > 4)
-    return yield* Effect.fail("Give at most 3 options with pullRequest. T3 adds Not yet.");
+  if (ship && ship.options.length > 5)
+    return yield* Effect.fail(
+      "Give at most 3 options with pullRequest. T3 adds the ones that change it.",
+    );
   const pullRequest = named && ship && { ...named, ships: ship.ships };
   const since = pullRequest?.since;
   if (since && !cameBack && !before?.since)
     return yield* Effect.fail("since is only for bringing back one the user approved.");
+  const needWords = [
+    ...words,
+    ...(ship
+      ? FORK_SHIP_WORDS.filter((label) => ship.options.some((option) => option.label === label))
+      : []),
+    ...(invite ? [FORK_DECLINE_WITH_NOTE] : []),
+  ];
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
-    ...forkInboxFacts({ ...facts, pullRequest, words: words.length ? words : undefined }),
+    ...forkInboxFacts({ ...facts, pullRequest, words: needWords.length ? needWords : undefined }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar || invite || clash ? { category: "date" } : {}),
     ...(invite ? { accepts: forkAcceptLabels(invite) } : {}),

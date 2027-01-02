@@ -1,3 +1,4 @@
+import type { sendName } from "@t3tools/client-runtime/state/fork-answers";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ArrowRightIcon, ArrowUpIcon } from "lucide-react";
@@ -39,7 +40,13 @@ export function InboxReply(props: {
   /** What can be done without words, on top of the box. */
   choices?: ReactNode;
   /** The answer that goes out with the words, and whether it needs some. */
-  pick?: (Omit<PickTagsProps, "disabled"> & { readonly asks: boolean }) | undefined;
+  pick?:
+    | (Omit<PickTagsProps, "disabled"> & {
+        readonly asks: boolean;
+        /** What the arrow then does. */
+        readonly action?: ReturnType<typeof sendName>;
+      })
+    | undefined;
   /** It takes one of the choices and no words. */
   choicesOnly?: boolean;
 }) {
@@ -62,6 +69,7 @@ export function InboxReply(props: {
     asked.current = asks;
   }, [asks]);
   const pick = props.pick && { ...props.pick, disabled: props.disabled };
+  const action = group?.hasNext ? null : props.pick?.action;
   return (
     <ComposerSurface.Shell onKeyDown={(event) => pick && clearsPick(event, pick, props.value)}>
       <ComposerSurface.Host>
@@ -80,9 +88,13 @@ export function InboxReply(props: {
             send();
           }}
         >
-          <div className="flex items-end gap-1 py-1.5 pe-2">
+          <div
+            data-fork-named={action ? "" : undefined}
+            // Too narrow for both, the words get the width, and the paperclip and the arrow a row.
+            className="group/reply relative flex items-end gap-1 py-1.5 pe-2 data-fork-named:@max-md/composer-surface:pe-0"
+          >
             <div className="flex min-w-0 flex-1 flex-wrap items-start">
-              {pick && pick.tags.length > 0 && (
+              {pick && pick.tags.length > 0 && (asks || props.value.trim() !== "") && (
                 <span className="flex max-w-full min-w-0 flex-wrap gap-1.5 ps-2 pt-1.25">
                   <PickTags {...pick} />
                 </span>
@@ -119,12 +131,13 @@ export function InboxReply(props: {
             ) : (
               <button
                 type="submit"
-                aria-label={group?.hasNext ? gt`Next question` : gt`Send reply`}
+                aria-label={group?.hasNext ? gt`Next question` : (action?.spoken ?? gt`Send reply`)}
                 // Pressed with the pointer, it leaves the caret for the answer to the next question.
                 onPointerDown={group && ((event) => event.preventDefault())}
                 disabled={!ready || props.disabled}
-                className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground outline-none hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground"
+                className="flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-message-action text-sm font-medium text-message-action-foreground outline-none has-[span]:px-3 group-data-fork-named/reply:@max-md/composer-surface:absolute group-data-fork-named/reply:@max-md/composer-surface:end-2 group-data-fork-named/reply:@max-md/composer-surface:bottom-1.5 hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground"
               >
+                {action && <span dir="auto">{action.name}</span>}
                 <Arrow aria-hidden className="size-4" />
               </button>
             )}

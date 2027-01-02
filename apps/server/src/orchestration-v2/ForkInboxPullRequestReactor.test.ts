@@ -264,7 +264,7 @@ it.effect("an approval carries the version the host has at that moment", () => {
               questions: [
                 {
                   id: "decision-1",
-                  options: [],
+                  options: [{ label: "Ship it" }, { label: "Ship with changes" }],
                   forkFacts: {
                     pullRequest: {
                       repository: "acme/app",
@@ -282,7 +282,13 @@ it.effect("an approval carries the version the host has at that moment", () => {
     );
   return Effect.gen(function* () {
     assert.deepEqual(yield* answer(2), { headSha: HEAD, prints: patchPrints(PATCH) });
-    assert.isNull(yield* answer(2, "Not yet"));
+    // With changes it is the same version, and it approves nothing before they say which.
+    assert.deepEqual(yield* answer(2, "Ship with changes\n\nA shorter title"), {
+      headSha: HEAD,
+      prints: patchPrints(PATCH),
+    });
+    assert.isNull(yield* answer(2, "Ship with changes"));
+    assert.isNull(yield* answer(2, "Request changes\n\nA shorter title"));
     assert.isNull(yield* answer(2, "ship it, but on Monday"));
     assert.match(String(yield* answer(1)), /already merged/);
     assert.match(String(yield* answer(99)), /Could not check/);
