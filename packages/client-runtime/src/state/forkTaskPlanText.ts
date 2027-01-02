@@ -4,14 +4,14 @@ import { type M, msg } from "gt-i18n";
 
 import { forkCalendarNow, forkDateOf, forkDayPlus } from "./forkCalendar.ts";
 import { type ForkCalendarWords, forkTimeLabel, forkWindowRange } from "./forkCalendarText.ts";
-import type { ForkTaskEntry, ForkTaskGroup, ForkTaskGroupStatus } from "./forkTasks.ts";
+import type { ForkTaskEntry, ForkTaskGroup } from "./forkTasks.ts";
 
 /** Fork: what the times on the Tasks page say, the same on every client. */
 
-export const forkTaskStatusLabel = (status: ForkTaskGroupStatus, m: M) =>
+export const forkTaskStatusLabel = ({ status, block }: ForkTaskGroup, m: M) =>
   ({
     passed: m(msg("Time passed")),
-    failed: m(msg("Not booked")),
+    failed: block.unconfirmed ? m(msg("Not confirmed")) : m(msg("Not booked")),
     booking: m(msg("Scheduled")),
     scheduled: m(msg("Scheduled")),
     suggested: m(msg("Suggested")),
