@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -359,4 +360,22 @@ it.effect("a task saved with its own questions still reads, and takes answers ei
     assert.include(sent[0]!, "What is the case number?\n4471");
     assert.include(sent[0]!, "Not answered: When does it arrive?");
   }).pipe(Effect.provide(layer));
+});
+
+it.effect("keeps a change that could not be copied for an older build, and logs which", () => {
+  const { layer } = setup();
+  const logged: string[] = [];
+  const logger = Logger.make(({ message }) => logged.push(JSON.stringify(message)));
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const sql = yield* SqlClient.SqlClient;
+    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    const copied = yield* sql`SELECT state FROM fork_tasks WHERE task_id = ${task.id}`;
+    assert.deepEqual(copied, [{ state: "ready" }]);
+    yield* sql`DROP TABLE fork_tasks`;
+    const done = yield* tasks.act({ taskId: task.id, version: 1, action: { type: "done" } });
+    assert.deepEqual([done.state, (yield* list(tasks)).open], ["done", []]);
+    const line = logged.find((text) => text.includes("an older build will not see this change"));
+    assert.include(line ?? "", task.id);
+  }).pipe(Effect.provide(Layer.merge(layer, Logger.layer([logger]))));
 });
