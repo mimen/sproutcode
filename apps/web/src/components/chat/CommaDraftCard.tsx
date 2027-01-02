@@ -250,7 +250,7 @@ function DraftFields({
           )}
         >
           <div className="mb-0.5 flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1 text-xs font-medium text-primary">
+            <span className="flex items-center gap-1 text-xs font-medium text-info-foreground">
               <PencilIcon aria-hidden className="size-3" />
               <T>Draft</T>
             </span>
@@ -291,13 +291,14 @@ function Notice({
     <div
       role={urgent ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2 px-4 pt-2 pb-1 text-sm leading-5 wrap-anywhere",
+        "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-4 pt-2 pb-1 text-sm leading-5 wrap-anywhere",
+        action && "@sm/draft:grid-cols-[auto_minmax(0,1fr)_auto]",
         urgent ? "font-medium text-destructive-foreground" : "text-muted-foreground",
       )}
     >
       <Glyph aria-hidden className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0 flex-1">{children}</span>
-      {action}
+      <span>{children}</span>
+      {action && <div className="@max-sm/draft:col-start-2">{action}</div>}
     </div>
   );
 }
@@ -369,7 +370,7 @@ function DraftActions({
   const { disabled } = draft;
   const { isGroup, short } = draftRecipient(item);
   const recipient = draft.editableEmail ? draft.sendTarget : short;
-  const namedGroup = isGroup && recipient && !recipient.includes(",");
+  const namedGroup = isGroup && recipient && !recipient.includes(",") ? recipient : null;
   return (
     <div
       className={cn(
@@ -421,6 +422,7 @@ function DraftActions({
               render={
                 <Button
                   variant={lead === "filled" ? "default" : "outline"}
+                  className={cn("min-w-0 shrink", namedGroup && "@max-sm/draft:text-sm")}
                   disabled={!draft.canSend}
                   onClick={draft.send}
                 />
@@ -430,7 +432,7 @@ function DraftActions({
                 {draft.failed ? (
                   <T>Try again</T>
                 ) : namedGroup ? (
-                  gt`Send to ${{ name: recipient }}`
+                  gt`Send to ${{ name: namedGroup }}`
                 ) : (
                   <>
                     <T>Send</T>
@@ -443,7 +445,7 @@ function DraftActions({
                   </>
                 )}
               </span>
-              <SendIcon aria-hidden />
+              <SendIcon aria-hidden className={cn(namedGroup && "@max-sm/draft:hidden")} />
             </TooltipTrigger>
             <TooltipPopup>{gt`Send (⌘↵)`}</TooltipPopup>
           </Tooltip>
