@@ -114,22 +114,22 @@ const offers = (
   }));
 
 it.effect("takes the times once, and the message draft has the item's place", () => {
-  const draft: CommandBuilder = {
+  const draft = (id: string, more: object = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
     threadId: bot,
-    label: "draft",
+    label: `draft ${id}`,
     build: Effect.fn("ForkInboxCalendar.draft")(function* (ctx, threadId) {
       const { runs } = yield* projectionOf(ctx.orchestrator, threadId);
       const run = runs.at(-1)!;
       return {
         type: "comma_draft.record" as const,
-        commandId: ctx.nextCommandId("draft"),
+        commandId: ctx.nextCommandId(`draft ${id}`),
         threadId,
         runId: run.id,
         nodeId: NodeId.make(run.rootNodeId!),
-        turnItemId: TurnItemId.make("comma-draft:one"),
+        turnItemId: TurnItemId.make(`comma-draft:${id}`),
         conversationId: "ada",
-        draftId: "one",
+        draftId: id,
         draftUpdatedAt: 1,
         platform: "gmail" as const,
         recipientName: "Ada",
@@ -138,10 +138,16 @@ it.effect("takes the times once, and the message draft has the item's place", ()
         attachments: [],
         url: "https://comma.example/c/ada",
         draftStatus: "open",
-        forkFollows: key,
+        ...more,
       } as never;
     }),
-  };
+  });
+  const follows = (id: string, request: string | undefined) =>
+    Story.projection(bot, (p) => {
+      const found = p.turnItems.find((i) => i.id === `comma-draft:${id}`);
+      assert.ok(found?.type === "comma_draft");
+      assert.equal(found.forkFollows, request, id);
+    });
   return story(
     ...opened,
     item((found) => {
@@ -185,12 +191,26 @@ it.effect("takes the times once, and the message draft has the item's place", ()
     }),
     Story.when(offers("phone")),
     Story.rejected("OrchestratorDispatchError", /is resolved/),
-    Story.when(draft),
+    Story.when(draft("one", { forkFollows: key })),
     Story.projection(bot, (p) => {
       const found = p.turnItems.find((i) => i.id === "comma-draft:one");
       assert.ok(found?.type === "comma_draft");
       assert.deepEqual(found.forkTalk, { id: key, messages: [], news: "changed" });
     }),
+    // What Comma says later names no request, and a rewrite in the same run need not either.
+    Story.when(draft("one", { text: "Tuesday from 2?" })),
+    follows("one", key),
+    Story.when(draft("one", { draftStatus: "superseded" })),
+    Story.when(draft("two")),
+    follows("two", key),
+    Story.emit(Provider.turnCompleted(bot)),
+    // To the same person in another run, which can be about anything.
+    Story.when(draft("two", { draftStatus: "superseded" })),
+    Story.when(Thread.send(bot, "Ask where to park")),
+    Story.turnStarts(bot),
+    Story.when(draft("three")),
+    follows("three", undefined),
+    Story.emit(Provider.turnCompleted(bot)),
   );
 });
 

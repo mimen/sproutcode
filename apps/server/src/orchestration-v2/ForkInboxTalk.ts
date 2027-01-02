@@ -385,14 +385,15 @@ export const settlingWords = (item: TalkItem) => lastFromUser(item.forkTalk);
  * that is only updated keeps what is on it, since Comma knows nothing of it.
  */
 function draftTalk(
-  command: Pick<DraftItem, "conversationId" | "draftStatus">,
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows" | "runId">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs"> {
+): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkFollows"> {
   if (existing) {
     if (existing.type !== "comma_draft") return {};
-    const { forkTalk, forkQuestion, forkSettledAs } = existing;
+    const { forkTalk, forkQuestion, forkSettledAs, forkFollows } = existing;
     return {
+      ...(forkFollows ? { forkFollows } : {}),
       ...(forkTalk ? { forkTalk } : {}),
       ...(forkQuestion && command.draftStatus === "open" ? { forkQuestion } : {}),
       ...(forkSettledAs && command.draftStatus === "open" ? { forkSettledAs } : {}),
@@ -412,7 +413,12 @@ function draftTalk(
     previous.forkSettledAs
   )
     return {};
+  // Its bot names the request once. Another draft to the same person can be about anything, so only
+  // one that is written on words about this one, or in the same run, still carries the request out.
+  const goesOn = previous.forkTalk.waitingSince !== undefined || previous.runId === command.runId;
+  const follows = command.forkFollows ?? (goesOn ? previous.forkFollows : undefined);
   return {
+    ...(follows ? { forkFollows: follows } : {}),
     forkTalk: {
       ...forkInboxHandled(previous.forkTalk, "changed"),
       drafts: [
@@ -435,7 +441,7 @@ function draftTalk(
  * whose place in the Inbox it then has.
  */
 export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
-  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows" | "runId">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
   { threadId, store }: { readonly threadId: ThreadId; readonly store: Store },
