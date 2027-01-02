@@ -654,7 +654,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
                   {...{ bots, search, nowMs: inbox.nowMs }}
                 />
               </>
-            ) : narrow && isForkInboxEmpty(here) ? (
+            ) : narrow && isForkInboxEmpty(here) && forkInboxPlaceCount(inbox, place) === 0 ? (
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6">
                 {state}
               </div>

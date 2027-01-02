@@ -312,6 +312,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/features/layout/workspace/navigation-tabs.ts` | bots-tab: Bots icon (the `robot` glyph; tab bars draw the lucide `bot` PNG); Bots is hidden off iOS; inbox: the Inbox icon; hidden off iOS, where Chats leads to it |
 | `apps/mobile/src/features/layout/workspace/workspace-tabs-state.ts` | bots-tab: Bots tab state, sharing the Chats search (`forkBotsTabState.ts`); inbox: Inbox tab state with its own search |
 | `apps/mobile/src/features/layout/workspace/WorkspaceTabsContext.tsx` | bots-tab: a Bots scroll offset slot; inbox: an Inbox scroll offset slot |
+| `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx` | inbox: `useForkInboxLink` opens the Inbox's tab for a link to it, and leaves the link's page out of what is drawn |
 | `apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx` | bots-tab: the Bots tab draws Home; inbox: the Inbox tab draws `ForkInboxTab` |
 | `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx` | bots-tab: Bots search reads "Search threads"; inbox: search for the Inbox and the sun that opens Today |
 | `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx` | bots-tab: iOS Chats never returns to a bot thread (`forkChatsSelectionCheck`) |
@@ -351,8 +352,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/Stack.tsx` | inbox: the Inbox's four routes, one page for requests, updates and reports; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks`, and the page to choose a time; agent-messages: the page with everything a thread and one other agent wrote to each other |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
-| `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |
-| `apps/mobile/src/components/ui/FilePreviewSession.tsx` | inbox: passes `forkChoose` through to the viewer |
+| `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does, and `forkTitle`, its caption |
+| `apps/mobile/src/components/ui/FilePreviewSession.tsx` | inbox: passes `forkChoose` through to the viewer, and shows a caption as the title |
 | `apps/mobile/src/features/settings/SettingsRouteScreen.tsx` | inbox: an Inbox with no place in the tab bar leads Settings with its count |
 | `apps/mobile/src/state/presentation.ts` | inbox: exports every machine's connection, which the Inbox list reads; environment-mirror: expose the selected host |
 | `apps/mobile-nitro/src/navigation/appLinks.test.ts` | inbox: `bots/questions` still leads to the Inbox |

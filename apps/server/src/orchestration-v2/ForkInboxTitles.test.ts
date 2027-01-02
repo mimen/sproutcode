@@ -50,6 +50,11 @@ it("never cuts a title inside a bracket, and lets the request's own shape decide
   );
   expect(long).toBe("Send the vendor packet to every supplier who replied");
   expect(inboxCategory({ title: "Land #2368", task: true, category: "date" })).toBe("task");
+  // With screenshots on it a bot calls it content, and it still is a pull request.
+  for (const category of ["content", "choice", "money", "scheduling"])
+    expect(
+      inboxCategory({ title: "Merge the payroll reminder", pullRequest: { number: 42 }, category }),
+    ).toBe("code");
 });
 
 it("tells two drafts to one person apart by their title, or by how they start", () => {

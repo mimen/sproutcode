@@ -116,7 +116,7 @@ export const askForSecret = Effect.fn("ForkSecretCards.ask")(function* (
 
 /** Takes back a card its agent no longer needs, or closes one that did its job. */
 export const withdrawSecretCard = Effect.fn("ForkSecretCards.withdraw")(function* (
-  input: typeof ForkInboxUpdate.Type,
+  input: Omit<typeof ForkInboxUpdate.Type, "replacement"> & { readonly replacement?: unknown },
 ) {
   if (
     (input.withdrawReason === undefined) === (input.settledAs === undefined) ||

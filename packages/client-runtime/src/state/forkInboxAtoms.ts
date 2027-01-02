@@ -25,6 +25,7 @@ import {
   forkInboxVersionId,
   splitForkInbox,
 } from "./forkInboxList.ts";
+import { isForkUpdateWithBot } from "./forkInboxUpdates.ts";
 import type { ForkInboxSessionState } from "./forkInboxSession.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
@@ -404,6 +405,8 @@ export function viewForkInbox(
     ...splitForkInbox(activeEntries, nowMs, held),
     ...(issues ? { issues } : {}),
     updates: activeUpdates,
+    /** Those to read now. One its bot has the user's words about waits with the agents, as a request does. */
+    toRead: activeUpdates.filter((update) => !isForkUpdateWithBot(update, held)),
     ...(verdicts ? { verdicts } : {}),
     /** Unread reports. They ask nothing, so no count of what is open includes them. */
     briefings: activeBriefings,

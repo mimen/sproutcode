@@ -250,6 +250,19 @@ const sameSubject = (
 
 type Ask = Extract<ForkInboxCommand["change"], { type: "ask" }>;
 
+/** Each try copies its files anew, so what they are and not which copy tells one question from another. */
+export const withoutCopies = <Q extends Pick<typeof ForkInboxQuestion.Type, "media">>(
+  question: Q,
+) =>
+  question.media
+    ? {
+        ...question,
+        media: question.media.map(({ attachmentId, ...piece }) =>
+          piece.type === "file" ? piece : { ...piece, attachmentId },
+        ),
+      }
+    : question;
+
 // Key each question as if submitted alone. Reordering or retrying a subset must
 // preserve the original request, including its revisions and terminal state.
 export function inboxRequestIds(threadId: ThreadId, commandId: CommandId, ask: Ask) {
@@ -258,7 +271,11 @@ export function inboxRequestIds(threadId: ThreadId, commandId: CommandId, ask: A
     if (!ask.clientRequestId) return forkInboxRequestId(commandId, index);
     const id = CommandId.make(
       "fork:ask:" +
-        canonicalJsonDigest([threadId, ask.clientRequestId, { type: "ask", questions: [q] }]),
+        canonicalJsonDigest([
+          threadId,
+          ask.clientRequestId,
+          { type: "ask", questions: [withoutCopies(q)] },
+        ]),
     );
     const occurrence = counts.get(id) ?? 0;
     counts.set(id, occurrence + 1);

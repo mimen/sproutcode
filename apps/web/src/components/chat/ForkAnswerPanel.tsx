@@ -14,6 +14,7 @@ import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxMedia } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ShipAction } from "../inbox/ItemAction";
@@ -292,6 +293,12 @@ function About({ questions, request }: { questions: Questions; request: PendingU
           className="text-sm text-foreground/85 tabular-nums"
         />
       )}
+      <InboxMedia
+        key={request.questions[0]!.id}
+        media={request.questions[0]!.forkFacts?.media}
+        environmentId={threadRef.environmentId}
+        threadRef={threadRef}
+      />
       {item.type === "user_input_request" && (
         <ForkPullRequestCard
           threadRef={threadRef}

@@ -57,6 +57,7 @@ const inbox = (over: Partial<ForkInboxView> = {}): ForkInboxView => ({
   snoozed: [],
   waiting: [],
   updates: [update("rig"), update("sold out", { request: "deposit" }), ...quiet],
+  toRead: [],
   briefings: [{ ...scope, id: "weekly", report: "Weekly", takeaway: "", at: "" } as never],
   deprioritized: {
     open: [],
