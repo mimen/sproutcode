@@ -70,6 +70,30 @@ const task = {
   ],
 } as unknown as ForkTask;
 
+const payment = {
+  ...task,
+  id: "payment",
+  kind: "payment",
+  title: "Pay Halyard Sound",
+  part: "Pay them.",
+  doneWhen: "It is sent.",
+  stopped: "It needs you.",
+  payment: {
+    payee: "Halyard Sound",
+    amount: "1250",
+    currency: "USD",
+    for: "Sound for the reading",
+    method: "Zelle",
+    to: "sound@halyard.example",
+    payeeDetails: "changed",
+  },
+  outcomes: [
+    { label: "I paid it" },
+    { label: "Ask Dana to confirm it", confirms: true },
+    { label: "The amount is wrong" },
+  ],
+} as unknown as ForkTask;
+
 const option = (name: RegExp) => page.getByRole("button", { name });
 const send = page.getByRole("button", { name: "Send reply" });
 const next = page.getByRole("button", { name: "Next question" });
@@ -125,7 +149,7 @@ async function openCard(given: ForkTask) {
 }
 
 // First, as the app keeps the list it was first sent.
-it("is read beside its list, and its page takes the answer", async () => {
+it("is read beside its list, and its page takes the answer or pays", async () => {
   const acts: ForkTaskActInput[] = [];
   const content = { part: "Download it.", doneWhen: "You have it.", stopped: "It needs you." };
   const given = {
@@ -139,7 +163,7 @@ it("is read beside its list, and its page takes the answer", async () => {
     return Effect.succeed({ ...given, state: "done", version: 4 });
   });
   using _list = answerRpc(WS_METHODS.subscribeForkTasks, () =>
-    Stream.concat(Stream.make({ open: [given], recent: [] }), Stream.never),
+    Stream.concat(Stream.make({ open: [given, payment], recent: [] }), Stream.never),
   );
   using _environment = installFakeEnvironment([threadWithHistory("scout", 1)], {
     acceptCommands: true,
@@ -162,6 +186,23 @@ it("is read beside its list, and its page takes the answer", async () => {
     note: "Since May",
   });
   await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+
+  await settled();
+  await userEvent.click(page.getByRole("link", { name: /Halyard Sound/ }));
+  // Paying and asking are buttons of its card, and neither is an answer as well.
+  const paid = page.getByRole("button", { name: "I paid it" });
+  const asks = page.getByRole("button", { name: "Ask Dana to confirm it" });
+  await expect.element(asks).toBeEnabled();
+  expect([paid.elements().length, asks.elements().length]).toEqual([1, 1]);
+  await expect.element(option(/^The amount is wrong/)).toBeVisible();
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("Which account?");
+  await expect.element(paid).toBeDisabled();
+  await expect.element(asks).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.dblClick(asks);
+  await vi.waitFor(() => expect(acts).toHaveLength(2));
+  expect(acts[1]!.action).toEqual({ type: "done", outcome: "Ask Dana to confirm it" });
 });
 
 it("asks what the picked outcome brings, one after the other, and sends it all at the end", async () => {
@@ -292,60 +333,4 @@ it("asks what an older task asked under its one outcome", async () => {
       { type: "done", fields: { "question-0": "Monday" } },
     ]),
   );
-});
-
-it("a payment is paid by its own button, and waits while words are in the box", async () => {
-  const acts: ForkTaskActInput[] = [];
-  const given = {
-    ...task,
-    id: "payment",
-    kind: "payment",
-    title: "Pay Halyard Sound",
-    part: "Pay them.",
-    doneWhen: "It is sent.",
-    stopped: "It needs you.",
-    payment: {
-      payee: "Halyard Sound",
-      amount: "1250",
-      currency: "USD",
-      for: "Sound for the reading",
-      method: "Zelle",
-      to: "sound@halyard.example",
-      payeeDetails: "changed",
-    },
-    outcomes: [
-      { label: "I paid it" },
-      { label: "Ask Dana to confirm it", confirms: true },
-      { label: "The amount is wrong" },
-    ],
-  } as never as ForkTask;
-  using _act = answerRpc(WS_METHODS.forkTaskAct, (input) => {
-    acts.push(input as ForkTaskActInput);
-    return Effect.succeed({ ...given, state: "done", version: 4 });
-  });
-  using _list = answerRpc(WS_METHODS.subscribeForkTasks, () =>
-    Stream.concat(Stream.make({ open: [given], recent: [] }), Stream.never),
-  );
-  using _environment = installFakeEnvironment([threadWithHistory("scout", 1)], {
-    acceptCommands: true,
-  });
-  await page.viewport(1440, 900);
-  const at = `/bots/tasks?task=${encodeURIComponent(`${ENVIRONMENT_ID}\n${given.id}`)}`;
-  await using _app = await openApp(at);
-  // Neither of the two is an answer as well.
-  const paid = page.getByRole("button", { name: "I paid it" });
-  const asks = page.getByRole("button", { name: "Ask Dana to confirm it" });
-  await expect.element(asks).toBeEnabled();
-  expect(paid.elements()).toHaveLength(1);
-  expect(asks.elements()).toHaveLength(1);
-  await expect.element(option(/^The amount is wrong/)).toBeVisible();
-
-  await userEvent.click(page.getByTestId("composer-editor"));
-  await userEvent.keyboard("Which account?");
-  await expect.element(paid).toBeDisabled();
-  await expect.element(asks).toBeDisabled();
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await userEvent.dblClick(asks);
-  await vi.waitFor(() => expect(acts).toHaveLength(1));
-  expect(acts[0]!.action).toEqual({ type: "done", outcome: "Ask Dana to confirm it" });
 });
