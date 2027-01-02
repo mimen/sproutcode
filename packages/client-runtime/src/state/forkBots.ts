@@ -329,6 +329,14 @@ export function commaDraftFailureLine(
       return resolve(msg("This wasn't sent. Comma couldn't start sending it in time."));
     case "Messages could not deliver it":
       return resolve(msg("This wasn't delivered. Messages couldn't reach them."));
+    case "Invalid phone number or email":
+      return resolve(msg("This wasn't sent. That phone number or email isn't valid."));
+    case "This email is not registered on iMessage":
+      return resolve(msg("This wasn't sent. That email isn't registered on iMessage."));
+    case "Could not check iMessage availability":
+      return resolve(
+        msg("This wasn't sent. Comma couldn't check iMessage availability. Try again."),
+      );
     default:
       return resolve(msg`This wasn't sent. ${{ app: COMMA_APP[card.platform] }} didn't accept it.`);
   }

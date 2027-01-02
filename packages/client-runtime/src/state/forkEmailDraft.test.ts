@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { commaDraftFailureLine } from "./forkBots.ts";
 import {
   emailAddressListsEqual,
   emailDraftLinkInfo,
@@ -98,11 +99,61 @@ describe("forkEmailDraft", () => {
     ).toBe(false);
     expect(
       shouldSkipCommaConversation({
-        platform: "gmail",
+        platform: "imessage",
+        conversationId: "new:imessage:+18055550199",
+        newConversation: true,
+        url: "https://comma.example/new-chat?draftId=d1",
+      }),
+    ).toBe(true);
+    expect(
+      shouldSkipCommaConversation({
+        platform: "imessage",
         conversationId: "conv-123",
         url: "https://comma.example/c/123",
       }),
     ).toBe(false);
+  });
+
+  it("maps standardized new-thread delivery failures cleanly", () => {
+    const plain = ((value: unknown) =>
+      typeof value === "string" ? value : String(value)) as Parameters<
+      typeof commaDraftFailureLine
+    >[1];
+    expect(
+      commaDraftFailureLine(
+        {
+          platform: "imessage",
+          draftDelivery: { state: "failed", at: 1, reason: "Invalid phone number or email" },
+        },
+        plain,
+      ),
+    ).toBe("This wasn't sent. That phone number or email isn't valid.");
+    expect(
+      commaDraftFailureLine(
+        {
+          platform: "imessage",
+          draftDelivery: {
+            state: "failed",
+            at: 1,
+            reason: "This email is not registered on iMessage",
+          },
+        },
+        plain,
+      ),
+    ).toBe("This wasn't sent. That email isn't registered on iMessage.");
+    expect(
+      commaDraftFailureLine(
+        {
+          platform: "imessage",
+          draftDelivery: {
+            state: "failed",
+            at: 1,
+            reason: "Could not check iMessage availability",
+          },
+        },
+        plain,
+      ),
+    ).toBe("This wasn't sent. Comma couldn't check iMessage availability. Try again.");
   });
 
   it("derives accurate send targets from edited recipients", () => {

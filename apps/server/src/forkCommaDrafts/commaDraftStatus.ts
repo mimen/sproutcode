@@ -20,6 +20,9 @@ const CommaDraftStatus = Schema.Struct({
   delivery: Schema.NullOr(ForkCommaDraftDelivery),
   mine: Schema.NullOr(Schema.Struct({ at: Schema.Number })),
   theirs: Schema.NullOr(Schema.Struct({ at: Schema.Number, senderName: Schema.String })),
+  conversationId: Schema.optional(Schema.String),
+  path: Schema.optional(Schema.String),
+  newConversation: Schema.optional(Schema.Boolean),
 });
 export type CommaDraftStatus = typeof CommaDraftStatus.Type;
 export const CommaDraftStatuses = Schema.Struct({ items: Schema.Array(CommaDraftStatus) });
@@ -57,7 +60,9 @@ export const statusRequest = (item: CommaDraftItem) => ({
 
 /** Who wrote last is asked once. What is written after the draft is on the card as `moved`. */
 export const asksLastMessage = (item: CommaDraftItem) =>
-  item.draftStatus === "open" && item.forkLastMessage === undefined;
+  item.draftStatus === "open" &&
+  item.newConversation !== true &&
+  item.forkLastMessage === undefined;
 export const lastMessageKey = (item: CommaDraftItem) => `last:${item.id}`;
 /** From the start of the conversation, so Comma answers with the newest message of each side. */
 export const lastMessageRequest = (item: CommaDraftItem) => ({
@@ -127,6 +132,18 @@ export function cardChange(
   // A card from before baselines closes too, without a word to its bot about a reply it may be too old to date.
   if (!failed && status.draft === "gone") return { type: "discarded" };
   const moved = movedOf(status);
+  // A promoted chat's newest message can predate the draft's baseline: `send` reports it via
+  // `conversation_changed`, while `status` only scans after baseline. Keep the line so the next
+  // Send carries `seenMovedAt` instead of stopping again.
+  const baselineAt = baselineOf(item).at;
+  if (
+    moved === undefined &&
+    item.moved !== undefined &&
+    baselineAt !== null &&
+    item.moved.at <= baselineAt
+  ) {
+    return null;
+  }
   return moved?.at === item.moved?.at && moved?.by === item.moved?.by
     ? null
     : { type: "moved", moved };

@@ -18,7 +18,7 @@ const topic = Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(40)
 export const CommaDraftInput = Schema.Struct({
   to: TrimmedNonEmptyString.annotate({
     description:
-      "A Comma conversation id, the only way to reach Gmail or Slack. For an existing iMessage chat, also its GUID, phone number or iMessage email.",
+      "A Comma conversation id (required for Slack), an iMessage chat GUID, or a phone number or iMessage email (works even when no conversation exists yet; Send starts a new iMessage or SMS thread). For email, use t3_gmail_draft.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
   context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
@@ -67,6 +67,7 @@ export const CommaDraftResult = Schema.Struct({
   platform: ForkCommaDraftPlatform,
   card: Schema.Boolean,
   requestId: Schema.optional(Schema.String),
+  newConversation: Schema.optional(Schema.Boolean),
   note: Schema.String,
 });
 
@@ -140,7 +141,7 @@ export const CommaDraftToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. The conversation must already exist. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
+      "Prepare an iMessage, SMS, or Slack draft in Comma for the user to edit and send. For iMessage/SMS, works for existing chats or a phone number or email with no thread yet (Send starts a new thread). Slack requires an existing conversation id. For email, use t3_gmail_draft. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),

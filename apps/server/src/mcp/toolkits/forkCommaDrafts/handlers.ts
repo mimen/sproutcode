@@ -74,14 +74,15 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
               new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
           ),
         );
+      const startNote = result.newConversation === true ? " (Send starts a new thread)" : "";
       return {
         ...result,
         note: `${
           result.card
             ? input.wakeOnSend === true
-              ? "The draft is in Comma and on a card in this thread. The user sends it; a run will be queued with the sent text when it goes out."
-              : "The draft is in Comma and on a card in this thread. You are told when it goes out. If the user's words already said to send it with this very change, send it now: t3_update_request with sendDraft and the requestId from their message. Otherwise leave it for them to read."
-            : "The draft is waiting in Comma's Drafts for the user to send."
+              ? `The draft is in Comma and on a card in this thread${startNote}. The user sends it; a run will be queued with the sent text when it goes out.`
+              : `The draft is in Comma and on a card in this thread${startNote}. You are told when it goes out. If the user's words already said to send it with this very change, send it now: t3_update_request with sendDraft and the requestId from their message. Otherwise leave it for them to read.`
+            : `The draft is waiting in Comma's Drafts${startNote} for the user to send.`
         }${topic.note}`,
       };
     }),

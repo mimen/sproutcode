@@ -1224,7 +1224,7 @@ it.effect("tells the agent what to do when `to` has no conversation", () => {
       Effect.flip,
     );
     expect(error.message).toContain("look up the conversation id");
-    expect(error.message).toContain("t3_ask_user");
+    expect(error.message).toContain("pass a phone number or iMessage email");
   }).pipe(Effect.provide(layer));
 });
 
@@ -1763,3 +1763,287 @@ it.effect("reads an email thread again when someone looks, at most every ten min
     expect(reads).toBe(2);
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "prepares a new-thread iMessage draft, skips history, promotes on sync/send, and restores by handle",
+  () => {
+    const runId = RunId.make("run:new-thread");
+    const nodeId = NodeId.make("node:new-thread");
+    const calls: Array<{ route: string; body: Record<string, unknown> }> = [];
+    const state: {
+      promoted: boolean;
+      delivery: {
+        state: "sending" | "sent" | "failed";
+        at: number;
+        attempt: number;
+        reason?: string;
+      } | null;
+      statusCalls: number;
+    } = { promoted: false, delivery: null, statusCalls: 0 };
+    const fetch = (async (input: string | URL, init?: RequestInit) => {
+      const route = String(input).split("/comma/t3-drafts/")[1]!;
+      const raw = init?.body;
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
+      const body = JSON.parse(text) as Record<string, unknown>;
+      calls.push({ route, body });
+      switch (route) {
+        case "prepare":
+          return reply({
+            conversationId: "new:imessage:+18055550199",
+            draftId: "draft-new-1",
+            updatedAt: 500,
+            platform: "imessage",
+            recipient: { name: "(805) 555-0199", address: "(805) 555-0199" },
+            attachments: [],
+            path: "/new-chat?draftId=draft-new-1",
+            baseline: { messageId: null, at: 500 },
+            newConversation: true,
+          });
+        case "discard":
+          return reply({ status: "discarded" });
+        case "status": {
+          state.statusCalls += 1;
+          const items = body.items as ReadonlyArray<{ key: string }>;
+          return reply({
+            items: items.map((entry) => ({
+              key: entry.key,
+              draft: state.delivery ? "gone" : "current",
+              direct: true,
+              delivery: state.delivery,
+              mine: null,
+              theirs: null,
+              ...(state.promoted
+                ? {
+                    conversationId: "conv-real-42",
+                    path: "/c/conv-real-42",
+                    newConversation: false,
+                  }
+                : {}),
+            })),
+          });
+        }
+        case "send":
+          state.promoted = true;
+          return reply({
+            status: "queued",
+            conversationId: "conv-real-42",
+            path: "/c/conv-real-42",
+            newConversation: false,
+          });
+        default:
+          return reply({ error: "unexpected_route" }, 500);
+      }
+    }) as typeof globalThis.fetch;
+
+    const { layer, dispatched, drafts } = harness([], runId, {
+      botId: "uw27",
+      runs: [{ id: runId, rootNodeId: nodeId, userMessageId: "msg:1" }],
+    });
+
+    return Effect.gen(function* () {
+      const service = yield* CommaDrafts.CommaDrafts;
+      const prepared = yield* service.prepare(
+        {
+          to: "+18055550199",
+          text: "Yo want to play Umbrella Weekend?",
+          context: "First outreach to Nozu.",
+        },
+        { threadId },
+      );
+      expect(prepared).toMatchObject({
+        conversationId: "new:imessage:+18055550199",
+        recipient: "(805) 555-0199",
+        platform: "imessage",
+        card: true,
+        newConversation: true,
+      });
+      expect(calls[0]).toEqual({
+        route: "prepare",
+        body: {
+          to: "+18055550199",
+          text: "Yo want to play Umbrella Weekend?",
+        },
+      });
+      const created = drafts()[0]!;
+      expect(created).toMatchObject({
+        conversationId: "new:imessage:+18055550199",
+        url: "https://comma.test/new-chat?draftId=draft-new-1",
+        newConversation: true,
+      });
+
+      // History skips Comma's /history while newConversation is true.
+      const hist = yield* service.history({
+        threadId,
+        turnItemId: created.id,
+        expected: { draftId: created.draftId, draftUpdatedAt: created.draftUpdatedAt },
+      });
+      expect(hist).toEqual({ messages: [] });
+      expect(calls.some((call) => call.route === "history")).toBe(false);
+
+      // Discard + restore re-prepares with recipientAddress rather than the synthetic id.
+      yield* service.act({
+        threadId,
+        turnItemId: created.id,
+        expected: { draftId: created.draftId, draftUpdatedAt: created.draftUpdatedAt },
+        action: { type: "discard" },
+      });
+      const restored = yield* service.act({
+        threadId,
+        turnItemId: created.id,
+        expected: { draftId: created.draftId, draftUpdatedAt: created.draftUpdatedAt },
+        action: { type: "restore" },
+      });
+      expect(restored).toEqual({ outcome: "restored" });
+      const restorePrepare = calls.filter((call) => call.route === "prepare").at(-1)!;
+      expect(restorePrepare.body).toEqual({
+        to: "(805) 555-0199",
+        text: "Yo want to play Umbrella Weekend?",
+      });
+
+      // Promotion via status before Send updates conversationId, url, and clears newConversation.
+      state.promoted = true;
+      yield* service.sync({ threadId });
+      expect(drafts()[0]).toMatchObject({
+        conversationId: "conv-real-42",
+        url: "https://comma.test/c/conv-real-42",
+      });
+      expect(drafts()[0]!.newConversation).toBeUndefined();
+
+      // Send + confirmation reports the real conversation id.
+      const sentResult = yield* service.act({
+        threadId,
+        turnItemId: created.id,
+        expected: { draftId: drafts()[0]!.draftId, draftUpdatedAt: drafts()[0]!.draftUpdatedAt },
+        action: { type: "send", text: "Yo want to play Umbrella Weekend?", seenMovedAt: null },
+      });
+      expect(sentResult).toEqual({ outcome: "sent" });
+      state.delivery = { state: "sent", at: 900, attempt: 1 };
+      yield* service.sync({ threadId });
+      const sentNote = dispatched
+        .filter((command) => command.type === "thread.bot.inbox")
+        .map((command) => command.add?.text ?? "")
+        .at(-1);
+      expect(sentNote).toContain("conversation conv-real-42");
+    }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+  },
+);
+
+it.effect("surfaces invalid_recipient 400 and attachments 422 cleanly on prepare", () => {
+  let mode: "invalid" | "attachments" = "invalid";
+  const fetch = (async () =>
+    mode === "invalid"
+      ? reply({ error: "invalid_recipient", detail: "Invalid phone number or email." }, 400)
+      : reply(
+          { error: "Attachments require an existing conversation" },
+          422,
+        )) as typeof globalThis.fetch;
+  const { layer } = harness([], null);
+  return Effect.gen(function* () {
+    const service = yield* CommaDrafts.CommaDrafts;
+    const bad = yield* Effect.flip(
+      service.prepare({ to: "not-a-handle", text: "Hi" }, { threadId }),
+    );
+    expect(bad.message).toBe("Invalid phone number or email.");
+
+    mode = "attachments";
+    const att = yield* Effect.flip(
+      service.prepare({ to: "+18055550199", text: "Hi" }, { threadId }),
+    );
+    expect(att.message).toContain("Attachments require an existing conversation");
+  }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+});
+
+it.effect(
+  "keeps a pre-baseline moved notice from a promoted chat across status sync so the next Send goes through",
+  () => {
+    const promoted = {
+      ...card,
+      conversationId: "new:imessage:+18055550199",
+      draftId: "draft-promoted-1",
+      draftUpdatedAt: 1_000,
+      newConversation: true,
+      url: "https://comma.test/new-chat?draftId=draft-promoted-1",
+      baseline: { messageId: null, at: 1_000 },
+    } as unknown as OrchestrationV2TurnItem;
+    const sendBodies: Array<Record<string, unknown>> = [];
+    const fetch = (async (input: string | URL, init?: RequestInit) => {
+      const route = String(input).split("/comma/t3-drafts/")[1]!;
+      const raw = init?.body;
+      const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw as Uint8Array);
+      const body = JSON.parse(text) as Record<string, unknown>;
+      if (route === "status") {
+        const items = body.items as ReadonlyArray<{ key: string }>;
+        return reply({
+          items: items.map((entry) => ({
+            key: entry.key,
+            draft: "current",
+            direct: true,
+            delivery: null,
+            mine: null,
+            theirs: null,
+            conversationId: "conv-real-99",
+            path: "/c/conv-real-99",
+            newConversation: false,
+          })),
+        });
+      }
+      if (route === "send") {
+        sendBodies.push(body);
+        if (body.allowChanged !== true) {
+          return reply({
+            status: "conversation_changed",
+            by: "them",
+            at: 500,
+            senderName: "Nozu",
+            conversationId: "conv-real-99",
+            path: "/c/conv-real-99",
+            newConversation: false,
+          });
+        }
+        return reply({
+          status: "queued",
+          conversationId: "conv-real-99",
+          path: "/c/conv-real-99",
+          newConversation: false,
+        });
+      }
+      return reply({ error: "unexpected_route" }, 500);
+    }) as typeof globalThis.fetch;
+
+    const { layer, drafts } = harness([promoted], null);
+    return Effect.gen(function* () {
+      const service = yield* CommaDrafts.CommaDrafts;
+      const first = yield* service.act({
+        threadId,
+        turnItemId: card.id,
+        expected: { draftId: "draft-promoted-1", draftUpdatedAt: 1_000 },
+        action: { type: "send", text: "Running late", seenMovedAt: null },
+      });
+      expect(first).toEqual({
+        outcome: "changed",
+        moved: { by: "them", at: 500, senderName: "Nozu" },
+      });
+      expect(drafts()[0]).toMatchObject({
+        conversationId: "conv-real-99",
+        url: "https://comma.test/c/conv-real-99",
+        moved: { by: "them", at: 500, senderName: "Nozu" },
+      });
+      expect(drafts()[0]!.newConversation).toBeUndefined();
+
+      // A status sync while the user reads the older conversation must not clear `moved`.
+      yield* TestClock.adjust("30 seconds");
+      yield* service.sync({ threadId });
+      expect(drafts()[0]!.moved).toEqual({ by: "them", at: 500, senderName: "Nozu" });
+
+      // Next Send carries `seenMovedAt: 500` and goes through with `allowChanged: true`.
+      const second = yield* service.act({
+        threadId,
+        turnItemId: card.id,
+        expected: { draftId: "draft-promoted-1", draftUpdatedAt: 1_000 },
+        action: { type: "send", text: "Running late", seenMovedAt: 500 },
+      });
+      expect(second).toEqual({ outcome: "sent" });
+      expect(sendBodies.at(-1)?.allowChanged).toBe(true);
+    }).pipe(Effect.provide(layer), Effect.provideService(FetchHttpClient.Fetch, fetch));
+  },
+);

@@ -6,7 +6,7 @@ import { emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
 import { draftRecipient, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
-import { useGT } from "gt-react-native";
+import { T, useGT } from "gt-react-native";
 import type { ComponentRef, ReactNode, RefObject } from "react";
 import { Linking, Pressable, View } from "react-native";
 
@@ -111,9 +111,26 @@ export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
         </AppText>
       </View>
       {address !== "" ? (
-        <AppText selectable className="pt-0.5 text-sm leading-5 text-foreground-muted">
-          {isGroup ? address : forkPhoneNumber(address)}
-        </AppText>
+        <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
+          <AppText selectable className="text-sm leading-5 text-foreground-muted">
+            {isGroup ? address : forkPhoneNumber(address)}
+          </AppText>
+          {item.newConversation === true ? (
+            <View className="rounded-full bg-foreground/8 px-2 py-0.5">
+              <AppText className="font-t3-medium text-xs leading-4 text-foreground-muted">
+                <T>New thread</T>
+              </AppText>
+            </View>
+          ) : null}
+        </View>
+      ) : item.newConversation === true ? (
+        <View className="self-start pt-1">
+          <View className="rounded-full bg-foreground/8 px-2 py-0.5">
+            <AppText className="font-t3-medium text-xs leading-4 text-foreground-muted">
+              <T>New thread</T>
+            </AppText>
+          </View>
+        </View>
       ) : null}
     </DraftLine>
   );
