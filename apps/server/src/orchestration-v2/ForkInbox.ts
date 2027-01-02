@@ -34,6 +34,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { askAgain } from "./ForkInboxAgain.ts";
 import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
+import { inviteOptions, onlyFromScheduler, readInvite } from "./ForkInboxInvite.ts";
+import { forkAcceptLabel } from "@t3tools/contracts/forkInvite";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
   answerDraftTalk,
@@ -72,6 +74,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     readonly facts?: ForkInboxFacts | undefined;
     readonly due?: string | undefined;
     readonly calendar?: OrchestrationV2UserInputQuestion["forkCalendar"];
+    readonly invite?: OrchestrationV2UserInputQuestion["forkInvite"];
     readonly options?: OrchestrationV2UserInputQuestion["options"] | undefined;
   },
   cameBack = false,
@@ -115,16 +118,25 @@ const question = Effect.fn("ForkInbox.question")(function* (
       "A task requires empty options, no multi-select and no provider sign-in.",
     );
   }
-  if (read && (task || signInInstanceId || options.length))
+  if (read?.invite && (task || signInInstanceId || multiSelect))
+    return yield* Effect.fail("An invite stands alone. Its options are what else they can answer.");
+  if (read && !read.invite && (task || signInInstanceId || options.length))
     return yield* Effect.fail(
       "With calendar, leave options empty. T3 lists the times itself, and it is no task or sign-in.",
     );
   // Asked something else on it, the week stays. Options of its own make it another question.
-  const calendar = read
-    ? yield* readCalendar(read, now)
-    : options.length || task
+  const invite = read?.invite
+    ? yield* readInvite(read, read.invite, now)
+    : read || options.length || task
       ? undefined
-      : previous?.calendar;
+      : previous?.invite;
+  const calendar = invite
+    ? undefined
+    : read
+      ? yield* readCalendar(read, now)
+      : options.length || task
+        ? undefined
+        : previous?.calendar;
   const inherited =
     previous?.task && !previous.manualAuth && inheritsTaskTitle(previous.title, text);
   const claim =
@@ -138,6 +150,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     replyConversationId: _id,
     pullRequest: before,
     words: _words,
+    accepts: _accepts,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -162,13 +175,19 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
     ...forkInboxFacts({ ...facts, pullRequest, words: words.length ? words : undefined }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
-    ...(calendar ? { category: "date" } : {}),
+    ...(calendar || invite ? { category: "date" } : {}),
+    ...(invite ? { accepts: forkAcceptLabel(invite) } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {
     header,
     question: text,
-    options: calendar ? calendarOptions(calendar) : (ship?.options ?? options),
+    options: calendar
+      ? calendarOptions(calendar)
+      : invite
+        ? inviteOptions(invite, options)
+        : (ship?.options ?? options),
+    ...(invite ? { forkInvite: invite } : {}),
     ...(calendar
       ? { forkCalendar: calendar, multiSelect: true }
       : multiSelect === undefined
@@ -343,6 +362,12 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
   ) {
     return yield* Effect.fail("The requesting session is no longer running.");
   }
+  const calendars =
+    change.type === "ask"
+      ? change.questions.map(({ calendar }) => calendar)
+      : [change.replacement?.calendar];
+  if (calendars.some((calendar) => calendar?.invite))
+    yield* onlyFromScheduler((yield* store.getThread(threadId)).botId, calendars);
   const now = yield* DateTime.now;
   const events: Omit<OrchestrationV2DomainEvent, "id">[] = [];
   const forkAuthor = { driver: providerThread.driver, at: DateTime.formatIso(now) };
@@ -612,6 +637,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
                     claim: previous.forkTaskClaim,
                     due: reportDue,
                     calendar: previous.forkCalendar,
+                    invite: previous.forkInvite,
                     options: previous.options,
                     // Without its date there is nothing left to happen after it.
                     facts: reportDue

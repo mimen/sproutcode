@@ -247,11 +247,12 @@ type Asked = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>["q
 
 /** Its content and its buttons are on a card in the chat. Any other question is on the composer. */
 export const isAnsweredOnCard = (
-  question: Pick<Asked, "forkTask" | "forkSignInInstanceId" | "forkCalendar">,
+  question: Pick<Asked, "forkTask" | "forkSignInInstanceId" | "forkCalendar" | "forkFacts">,
 ) =>
   question.forkTask === true ||
   question.forkSignInInstanceId !== undefined ||
-  question.forkCalendar !== undefined;
+  question.forkCalendar !== undefined ||
+  question.forkFacts?.accepts !== undefined;
 
 /**
  * What a request asked over time, oldest first. Other words in the question or on its options make

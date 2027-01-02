@@ -38,6 +38,8 @@ export const ForkInboxTalkMessage = Schema.Struct({
   /** The version of the item this was written about. */
   revision: PositiveInt,
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  /** The answer that was pressed on an invite, by label. Typed words never have one. */
+  pick: Schema.optional(Schema.String),
   /** The draft these words were typed under, if it was still the current one when they arrived. */
   draft: Schema.optional(ForkInboxShownDraft),
 });
@@ -106,6 +108,8 @@ export const ForkInboxTalkSend = Schema.Struct({
   /** The times as the user has changed them on the calendar, which its bot has not seen. */
   times: Schema.optional(Schema.Array(ForkTimeWindow)),
   forkAnsweredIn: ForkInboxTalkFields.forkAnsweredIn,
+  /** The answer pressed on an invite, by label, on exactly the version above. */
+  pick: Schema.optional(Schema.String),
   /** Takes back a settlement the bot read out of the user's words. */
   undo: Schema.optional(Schema.Literal(true)),
 });
