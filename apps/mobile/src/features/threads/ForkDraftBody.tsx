@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import {
+  type GestureResponderEvent,
   Keyboard,
   type LayoutChangeEvent,
   Pressable,
@@ -42,6 +43,14 @@ const TEXT = "px-3 pb-1 pt-2.5";
 /** The field's outline, and the room under it. */
 const FIELD_FRAME = 12;
 
+let isInField = false;
+/** Puts the keyboard away if it is up for a field of a draft, and not for any other. */
+export const leaveDraftField = () => {
+  if (isInField) Keyboard.dismiss();
+};
+/** A drag that starts here scrolls or selects, so the card does not take it. */
+const keepsDrag = (event: GestureResponderEvent) => event.stopPropagation();
+
 /**
  * Whether the user writes in one of the draft's fields. The reply box is away for that long. With a
  * hardware keyboard nothing takes its room, so it stays.
@@ -61,6 +70,8 @@ function useWriting(onWriting: ((isWriting: boolean) => void) | undefined) {
     return () => clearTimeout(timer);
   }, [field]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a field that goes with its card never reports a blur
+  useEffect(() => () => void (isInField = false), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a field that goes with its card never reports a blur
   useEffect(() => {
     if (!isWriting) return;
     tell(true);
@@ -76,11 +87,13 @@ function useWriting(onWriting: ((isWriting: boolean) => void) | undefined) {
     /** For a field with this name. Going from one to the next is one stretch of writing. */
     watch: (name: string) => ({
       onFocus: () => {
+        isInField = true;
         clearTimeout(leaving.current);
         setLate(false);
         setField(name);
       },
       onBlur: () => {
+        isInField = false;
         clearTimeout(leaving.current);
         leaving.current = setTimeout(() => setField((now) => (now === name ? null : now)), 50);
       },
@@ -235,6 +248,7 @@ export function ForkDraftBody(props: {
         style={{ flexGrow: 0 }}
         alwaysBounceVertical={false}
         keyboardShouldPersistTaps="handled"
+        onTouchStart={keepsDrag}
         onContentSizeChange={(_width, height) => keep("header", height)}
       >
         {draft.isEmail || item.subject !== undefined ? (
@@ -307,13 +321,15 @@ export function ForkDraftBody(props: {
         ) : null}
       </ScrollView>
       {draft.failed || shouldSkipCommaConversation(item) ? null : (
-        <CommaConversation
-          environmentId={props.environmentId}
-          item={item}
-          isOnPage={!!page}
-          onNeeds={(height) => keep("newest", height)}
-          {...(room === null ? {} : { room: room.conversation })}
-        />
+        <View className="shrink" onTouchStart={keepsDrag}>
+          <CommaConversation
+            environmentId={props.environmentId}
+            item={item}
+            isOnPage={!!page}
+            onNeeds={(height) => keep("newest", height)}
+            {...(room === null ? {} : { room: room.conversation })}
+          />
+        </View>
       )}
       <View onLayout={measure("notices")}>
         {draft.isBehind ? (
@@ -357,6 +373,7 @@ export function ForkDraftBody(props: {
           className={cn(DRAFT_FIELD, TEXT)}
           style={{ maxHeight: room?.fieldMax }}
           onLayout={measure("text")}
+          onTouchStart={keepsDrag}
           onContentSizeChange={page?.reveal}
           {...watch("text")}
         />

@@ -35,6 +35,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkAnswerCard, ForkRequestsButton } from "./ForkAnswerCard";
+import { leaveDraftField } from "./ForkDraftBody";
 import { ForkRequestsSheet } from "./ForkRequestsSheet";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { ThreadComposer, type ThreadComposerProps } from "./ThreadComposer";
@@ -77,7 +78,10 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
     setComposer?.({
       focus: () => editorRef?.current?.focus(),
       // `Keyboard.dismiss` does not reach the native editor.
-      blur: () => editorRef?.current?.blur(),
+      blur: () => {
+        editorRef?.current?.blur();
+        leaveDraftField();
+      },
     });
     return () => setComposer?.(null);
   }, [setComposer, editorRef]);
