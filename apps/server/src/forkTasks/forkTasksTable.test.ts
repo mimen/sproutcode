@@ -22,7 +22,9 @@ it.live("opens twice at once where columns are still to be added", () =>
       );
     const columns = Effect.flatMap(
       SqlClient.SqlClient,
-      (sql) => sql<{ readonly name: string }>`SELECT name FROM pragma_table_info('fork_tasks')`,
+      (sql) => sql<{ readonly name: string }>`
+        SELECT name FROM pragma_table_info('fork_tasks')
+        UNION SELECT name FROM pragma_table_info('fork_task_blocks')`,
     );
     for (let attempt = 0; attempt < 6; attempt++) {
       const file = `${folder}/${attempt}.sqlite`;
@@ -32,7 +34,7 @@ it.live("opens twice at once where columns are still to be added", () =>
           Effect.andThen(
             sql`ALTER TABLE fork_tasks DROP COLUMN snoozed_until`,
             sql`ALTER TABLE fork_tasks DROP COLUMN waiting_since`,
-          ),
+          ).pipe(Effect.andThen(sql`ALTER TABLE fork_task_blocks DROP COLUMN asked_json`)),
         ),
       );
       const opened = yield* Effect.all(
@@ -44,7 +46,7 @@ it.live("opens twice at once where columns are still to be added", () =>
         if (Exit.isSuccess(one))
           assert.includeMembers(
             one.value.map(({ name }) => name),
-            ["snoozed_until", "waiting_since"],
+            ["snoozed_until", "waiting_since", "asked_json"],
           );
       }
     }
