@@ -40,14 +40,15 @@ const endsAt = ({ event, timeZone: name }: Pick<ForkInvite, "event" | "timeZone"
   return DateTime.toEpochMillis(instantOf(end, timeZone));
 };
 
-/** Refuses an invite from a bot that could not answer one. */
+/** Refuses an invite or a clash from a bot that could do nothing about it. */
 export const onlyFromScheduler = (
   botId: string | null | undefined,
   calendars: readonly (ForkCalendarInput | undefined)[],
 ) =>
-  botId !== FORK_TASK_SCHEDULER && calendars.some((calendar) => calendar?.invite)
+  botId !== FORK_TASK_SCHEDULER &&
+  calendars.some((calendar) => calendar?.invite || calendar?.moves?.length)
     ? Effect.fail(
-        "Only the scheduler bot asks about an invite, since it is the one that answers it. Send it the invite with t3_thread_send instead.",
+        "Only the scheduler bot asks about an invite or a clash, since it is the one that writes to the calendar. Send it what you found with t3_thread_send instead.",
       )
     : Effect.void;
 

@@ -30,6 +30,8 @@ export function useAnswerCardHeight(input: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** How much of the page stays in sight above it. */
+  readonly keep?: number | undefined;
   /** The composer's row is away, which leaves its room to the card. */
   readonly isRowFolded?: boolean;
 }) {
@@ -40,7 +42,13 @@ export function useAnswerCardHeight(input: {
   const top = Platform.OS === "android" ? insets.top + 56 : bar;
   const { height: windowHeight } = useWindowDimensions();
   const keyboard = useReanimatedKeyboardAnimation();
-  const limit = { windowHeight, top, bottom: input.bottomInset, filesHeight: input.filesHeight };
+  const limit = {
+    windowHeight,
+    top,
+    bottom: input.bottomInset,
+    filesHeight: input.filesHeight,
+    ...(input.keep === undefined ? {} : { keep: input.keep }),
+  };
   const style = useAnimatedStyle(() => ({
     maxHeight: answerCardMaxHeight({
       ...limit,

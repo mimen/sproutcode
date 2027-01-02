@@ -173,7 +173,8 @@ export function InboxPageFrame({
   const scroller = useMemo(
     () => ({
       covered: inField ? 0 : covered,
-      scroll: (by: number) => pageRef.current?.scrollTo({ y: offset.current + by, animated: true }),
+      scroll: (by: number, animated = true) =>
+        pageRef.current?.scrollTo({ y: offset.current + by, animated }),
     }),
     [covered, inField, pageRef],
   );

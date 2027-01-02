@@ -24,6 +24,7 @@ import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
+import { wordsOnClash } from "./ForkInboxClash.ts";
 import { inviteOrder, pressedOnInvite, wordsOnInvite } from "./ForkInboxInvite.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type {
@@ -157,11 +158,13 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
   if (send.undo) return words;
   if (item.type !== "comma_draft") {
-    const invite = open ? item.questions[0]?.forkInvite : undefined;
+    const question = open ? item.questions[0] : undefined;
+    const isOld = seen < revision;
     return (
       words +
       changedTimes(item.questions[0], send.times) +
-      (invite ? wordsOnInvite(invite, seen < revision) : "")
+      (question?.forkInvite ? wordsOnInvite(question.forkInvite, isOld) : "") +
+      (question?.forkClash ? wordsOnClash(question.forkClash, question.options, isOld) : "")
     );
   }
   // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.

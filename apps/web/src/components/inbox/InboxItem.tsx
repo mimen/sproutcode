@@ -99,6 +99,7 @@ import { Skeleton } from "../ui/skeleton";
 import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxClash } from "./InboxClash";
 import { InboxInvite, InviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
@@ -558,6 +559,7 @@ function QuestionItem(
   const times = useForkTimes(entry, item);
   const { accepts } = question;
   const invite = accepts.length > 0 ? single?.forkInvite : undefined;
+  const clash = single?.forkClash;
   // A card has the picture beside it.
   const { text, picture } = onReplyBox
     ? { text: context, picture: null }
@@ -690,6 +692,14 @@ function QuestionItem(
           )
         }
       />
+      {clash && (
+        <InboxClash
+          key={`clash:${single?.id}`}
+          clash={clash}
+          pick={question.picked[0]}
+          nowMs={nowMs}
+        />
+      )}
       {invite && (
         <InboxInvite
           key={`invite:${single?.id}`}

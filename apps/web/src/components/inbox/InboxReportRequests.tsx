@@ -35,7 +35,9 @@ const stay = () => undefined;
 
 /** A week only fits on a page of its own. */
 const hasOwnPage = (question: ForkInboxQuestionItem["questions"][number]) =>
-  question.forkCalendar !== undefined || question.forkFacts?.accepts !== undefined;
+  question.forkCalendar !== undefined ||
+  question.forkClash !== undefined ||
+  question.forkFacts?.accepts !== undefined;
 
 /** Its question and options go on the report's reply box. */
 export const goesOnReplyBox = (question: ForkInboxQuestionItem["questions"][number]) =>
