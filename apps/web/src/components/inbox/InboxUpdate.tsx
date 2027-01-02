@@ -257,7 +257,7 @@ export function InboxUpdate(props: {
             reasons={forkUpdateReasons(update, bot, m)}
             disabled={!canOperate}
             clears
-            keys="open"
+            keys
             onGive={(given) => {
               if (given) choose(given.rating, given);
               return Promise.resolve(true);

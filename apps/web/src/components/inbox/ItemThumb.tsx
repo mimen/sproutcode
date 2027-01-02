@@ -50,8 +50,8 @@ export function ItemThumb(props: {
   onGive: (given: ForkFeedbackInput | null) => Promise<boolean>;
   /** It clears the item, so nothing is sent while the reasons are still open. */
   clears?: boolean;
-  /** The keys of an Inbox page: R opens it, and on a request M and L rate at once. */
-  keys?: "open" | "all";
+  /** On an Inbox page R opens it, and Z takes back what was just said. */
+  keys?: boolean;
 }) {
   const gt = useGT();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -125,19 +125,12 @@ export function ItemThumb(props: {
     if (command === "inbox.feedback") {
       spendInboxKey(event);
       show();
-    } else if (props.keys === "all" && command === "inbox.lessLikeThis") {
-      spendInboxKey(event);
-      show();
-      press.less();
-    } else if (props.keys === "all" && command === "inbox.moreLikeThis") {
-      spendInboxKey(event);
-      give({ rating: "more" });
-    } else if (props.keys === "all" && command === "inbox.undo" && isFresh.current) {
+    } else if (!clears && command === "inbox.undo" && isFresh.current) {
       spendInboxKey(event);
       press.undo();
     }
   });
-  const hasKeys = props.keys !== undefined;
+  const hasKeys = props.keys === true;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a window key listener for as long as the item is on an Inbox page
   useEffect(() => {
     if (!hasKeys) return;

@@ -117,7 +117,13 @@ try {
   right("Z takes it back", await until(() => given().length === 0, 10), given());
   await page.waitForTimeout(500);
   await page.keyboard.press("m");
-  right("M says more, with no menu", await until(() => given()[0]?.rating === "more", 10), given());
+  await page.keyboard.press("l");
+  await page.waitForTimeout(1500);
+  right("M and L alone leave no rating on a question", given().length === 0, given());
+  await page.keyboard.press("r");
+  await less().waitFor({ timeout: 5_000 });
+  await page.keyboard.press("m");
+  right("after R, M says more", await until(() => given()[0]?.rating === "more", 10), given());
 
   const at = () => page.getByText("When should the doors open").first().boundingBox();
   const before = await at();

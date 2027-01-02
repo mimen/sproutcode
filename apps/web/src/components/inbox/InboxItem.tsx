@@ -1083,7 +1083,7 @@ function EntryThumb(props: {
       given={entry.feedback}
       reasons={forkRequestReasons(m)}
       disabled={props.disabled}
-      keys="all"
+      keys
       onGive={async (given) => {
         // Z is this one's now, not the update's before it.
         setInboxUpdateDone(null);
