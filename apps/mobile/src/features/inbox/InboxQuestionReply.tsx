@@ -39,8 +39,9 @@ export function InboxQuestionReply(props: {
   const rowHeight = useSharedValue<number | null>(null);
   const isTyping = useKeyboardState((keyboard) => keyboard.isVisible);
   const isShip = question.ships.length > 0;
+  const hasAction = isShip || question.accepts.length > 0;
   const { isFolded, onFold, onHeight } = useAnswerFold({
-    hasAction: isShip,
+    hasAction,
     room: props.room,
     isTouched:
       isTyping || question.picked.length > 0 || question.typed !== "" || question.files > 0,

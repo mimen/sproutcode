@@ -66,6 +66,8 @@ function Unsent(props: {
   const { message } = props;
   const gt = useGT();
   const isHeld = message.phase === "held";
+  // The same press would be refused again. The item has its button for a new one.
+  const isRefusedPress = message.pick !== undefined && message.editable;
   const action = (label: string, onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
@@ -102,11 +104,13 @@ function Unsent(props: {
             ? gt`Sends when ${{ machine: props.machine }} is back`
             : (message.error ?? gt`This was not sent.`)}
         </AppText>
-        {isHeld ? null : action(gt`Try again`, () => inboxSession.retry(message.id))}
+        {isHeld || isRefusedPress
+          ? null
+          : action(gt`Try again`, () => inboxSession.retry(message.id))}
         {message.editable
-          ? action(gt`Edit`, () => {
+          ? action(message.pick === undefined ? gt`Edit` : gt`Dismiss`, () => {
               const text = inboxSession.recall(message.id);
-              if (text !== null) props.onEdit(text);
+              if (text !== null && message.pick === undefined) props.onEdit(text);
             })
           : null}
       </View>

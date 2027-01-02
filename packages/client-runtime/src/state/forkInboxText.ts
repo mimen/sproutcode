@@ -12,6 +12,7 @@ import type { M } from "gt-i18n";
 import { accessReason } from "../forkAccessCard.ts";
 import { splitChoice } from "./forkAnswering.ts";
 import { type ForkCalendarWords, forkOfferedLabels } from "./forkCalendarText.ts";
+import { forkInvitePressed } from "./forkInvite.ts";
 import { forkInboxFiledIn, forkInboxPlaceLabels } from "./forkInboxFolders.ts";
 import type { ForkInboxLess } from "./forkInboxAtoms.ts";
 import { type ForkInboxHistoryEntry, forkInboxTone } from "./forkInboxList.ts";
@@ -321,9 +322,12 @@ export function forkInboxClosing(
   const question = item.questions[0];
   const raw = question && item.questionAnswer?.answers[question.id];
   const settledAs = item.forkSettledAs;
+  const pressed = forkInvitePressed(item.forkTalk);
   // What was typed is in the chat. The reading says what it came to.
   const chosen = settledAs
-    ? []
+    ? pressed === undefined
+      ? []
+      : [pressed]
     : item.forkOffered
       ? forkOfferedLabels(item.forkOffered, { locale: undefined, hour12: true, ...clock, m })
       : typeof raw === "string"
@@ -338,7 +342,9 @@ export function forkInboxClosing(
       ? readForkPullRequestEnding(chosen[0])
       : null;
   const ending = settledAs
-    ? m(msg`Settled as: ${{ reading: settledAs }}`)
+    ? pressed === undefined
+      ? m(msg`Settled as: ${{ reading: settledAs }}`)
+      : settledAs
     : item.forkExpired
       ? m(msg("Expired. Nothing was done"))
       : item.status === "cancelled"

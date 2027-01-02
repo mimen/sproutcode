@@ -31,6 +31,7 @@ import {
   forkWindowLabel,
   forkWindowRange,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
   type ForkCalendarEvent,
@@ -39,8 +40,8 @@ import {
   forkWallMinutes,
 } from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react-native";
-import { type ReactNode, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { type ReactNode, useRef, useState } from "react";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -328,17 +329,54 @@ interface Drag {
   readonly next: ForkTimeWindow;
 }
 
+/**
+ * All hours of the days, opened at some of them. Where only a few hours are shown, they are drawn in
+ * their place: iOS uses a scroll view again for another calendar, and it can stand where that one
+ * left it. The events are out of sight there, and a full day looks free.
+ */
+function DayHours(props: {
+  readonly opensAt: number;
+  readonly isFixed: boolean;
+  readonly canScroll: boolean;
+  readonly children: ReactNode;
+}) {
+  const { opensAt } = props;
+  const scroller = useRef<ScrollViewInstance>(null);
+  if (props.isFixed)
+    return (
+      <View className="flex-1 overflow-hidden">
+        <View style={{ marginTop: -opensAt }}>{props.children}</View>
+      </View>
+    );
+  return (
+    <ScrollView
+      ref={scroller}
+      nestedScrollEnabled
+      directionalLockEnabled
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={props.canScroll}
+      contentOffset={{ x: 0, y: opensAt }}
+      onContentSizeChange={() => scroller.current?.scrollTo({ y: opensAt, animated: false })}
+    >
+      {props.children}
+    </ScrollView>
+  );
+}
+
 /** Some days with everything on them, scrolled by hour. The page beside them is another of these. */
 export function InboxCalendarDays(props: {
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
   readonly windows: ForkWindows;
+  /** Shows these hours alone, as tall as they are. A single day then has its name over the calendar. */
+  readonly hours?: ForkHours;
   readonly selected: ForkTimeWindow | null;
   readonly now: { readonly day: string; readonly minutes: number };
   readonly words: ForkCalendarWords;
   readonly disabled: boolean;
   readonly width: number;
-  readonly height: number;
+  /** Of all of it. Not needed with `hours`. */
+  readonly height?: number;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
   /** `next` is the time after the change, or null once it is gone. */
   readonly onChange: (windows: ForkWindows, next: ForkTimeWindow | null) => void;
@@ -377,10 +415,14 @@ export function InboxCalendarDays(props: {
   const best = forkBestWindow(calendar, shown);
   const allDay = forkAllDay(days, calendar.events);
   const rows = Math.max(0, ...allDay.map(({ row }) => row + 1));
-  const above = 62 + rows * 23;
+  const isNamed = props.hours !== undefined && days.length === 1;
+  const above = (isNamed ? 4 : 62) + rows * 23;
+  const height = props.hours ? above + props.hours.count * HOUR : (props.height ?? 0);
   const zone = forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const placedOf = days.map((day) => forkCalendarDay(day, calendar.events, shown));
-  const [firstHour] = useState(() => forkFirstHour(days, windows, (props.height - above) / HOUR));
+  const [firstHour] = useState(() =>
+    props.hours ? props.hours.from : forkFirstHour(days, windows, (height - above) / HOUR),
+  );
 
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
   const columnAt = (x: number) => Math.min(days.length - 1, Math.max(0, Math.floor(x / column)));
@@ -520,8 +562,11 @@ export function InboxCalendarDays(props: {
     .onFinalize(release);
 
   return (
-    <View style={{ width: props.width, height: props.height }}>
-      <View className="flex-row" style={{ height: 58, paddingLeft: GUTTER }}>
+    <View style={{ width: props.width, height }}>
+      <View
+        className={cn("flex-row", isNamed && "hidden")}
+        style={{ height: 58, paddingLeft: GUTTER }}
+      >
         {zone ? (
           <AppText
             {...FIXED}
@@ -595,12 +640,10 @@ export function InboxCalendarDays(props: {
           ))}
         </View>
       </View>
-      <ScrollView
-        nestedScrollEnabled
-        directionalLockEnabled
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={drag === null}
-        contentOffset={{ x: 0, y: firstHour * HOUR }}
+      <DayHours
+        opensAt={firstHour * HOUR}
+        isFixed={props.hours !== undefined}
+        canScroll={drag === null}
       >
         <View style={{ height: HEIGHT }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
@@ -731,7 +774,7 @@ export function InboxCalendarDays(props: {
             </View>
           </GestureDetector>
         </View>
-      </ScrollView>
+      </DayHours>
     </View>
   );
 }

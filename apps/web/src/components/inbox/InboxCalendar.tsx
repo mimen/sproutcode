@@ -1,5 +1,5 @@
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
-import { ItemActionHint } from "./ItemAction";
+import { ItemActionButton, ItemActionHint } from "./ItemAction";
 import {
   forkCalendarNow,
   forkCalendarPages,
@@ -215,20 +215,6 @@ export function InboxCalendar(props: {
               {elsewhere.way === "on" && <ChevronRightIcon className="rtl:-scale-x-100" />}
             </Button>
           )}
-          <ItemActionHint lead={props.lead} />
-          <Button
-            size="sm"
-            variant={props.lead === "quiet" ? "outline" : "default"}
-            disabled={disabled || props.lead === "off" || windows.length === 0}
-            onClick={() =>
-              props.onWrite(
-                windows,
-                forkOfferedLabels({ timeZone: calendar.timeZone, windows }, words),
-              )
-            }
-          >
-            {words.m(forkDraftMessageLabel)}
-          </Button>
         </div>
       </div>
       <InboxCalendarWeek
@@ -242,6 +228,21 @@ export function InboxCalendar(props: {
         onChange={change}
         onKey={onKey}
       />
+      <div className="flex items-center justify-end gap-2 border-t px-3 py-2.5">
+        <ItemActionHint lead={props.lead} />
+        <ItemActionButton
+          lead={props.lead}
+          disabled={disabled || windows.length === 0}
+          onPress={() =>
+            props.onWrite(
+              windows,
+              forkOfferedLabels({ timeZone: calendar.timeZone, windows }, words),
+            )
+          }
+        >
+          {words.m(forkDraftMessageLabel)}
+        </ItemActionButton>
+      </div>
       <span id="inbox-calendar-keys" className="sr-only">
         {gt`Arrow keys move it. Shift with up or down changes its end. Delete removes it.`}
       </span>

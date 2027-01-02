@@ -18,6 +18,7 @@ import {
   threadWithHistory,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
+import { isInboxSettling } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
@@ -78,6 +79,100 @@ const answers = () =>
   dispatchedCommands().flatMap((command) =>
     command.type === "runtime-request.respond" ? [command.answers] : [],
   );
+
+it.each(["button", "answer"])("accepts one date of a series once, by its %s", async (by) => {
+  // The session remembers what was answered.
+  const key = `fork:inbox:invite-${by}:0`;
+  const event = (title: string, start: string, end: string) => ({ title, start, end });
+  const invite = {
+    ...item,
+    id: "item:invite",
+    requestId: key,
+    questions: [
+      {
+        id: "decision-2",
+        forkRevision: 3,
+        header: "Invite",
+        question: "Will you walk through the hall?",
+        options: ["Accept all", "Accept Jan 5", "Decline"].map(option),
+        forkFacts: { accepts: ["Accept all", "Accept Jan 5"] },
+        forkInvite: {
+          id: "evt-walk",
+          by: "Priya Nair",
+          series: "evt-series",
+          repeats: "Every Monday",
+          timeZone: "America/Los_Angeles",
+          readAt: AT,
+          from: "2099-01-05",
+          to: "2099-01-05",
+          event: event("Hall walkthrough", "2099-01-05T14:00", "2099-01-05T15:00"),
+          others: [event("Staff review", "2099-01-05T14:30", "2099-01-05T15:30")],
+        },
+      },
+    ],
+  };
+  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [{ ...row, key, title: "Accept the walkthrough" }],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item: invite, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1280, 900);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await userEvent.click(page.getByText("Accept the walkthrough").first());
+
+  const accept = page
+    .getByRole("region", { name: "Invite" })
+    .getByRole("button", { name: "Accept Jan 5" });
+  await expect.element(accept).toBeEnabled();
+  await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
+  await expect
+    .element(page.getByText("Every date, or only this one. Priya sees your yes."))
+    .toBeVisible();
+
+  // A click right after something opened does not count yet.
+  await expect.poll(() => isInboxSettling(window)).toBe(false);
+  const box = page.getByTestId("composer-editor");
+  await userEvent.click(box);
+  await expect.element(box).toHaveFocus();
+  await userEvent.keyboard("yes");
+  await expect.element(accept).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+
+  if (by === "button") {
+    // What was picked before does not go out as well.
+    await userEvent.click(page.getByRole("button", { name: /^Decline/ }));
+    await userEvent.click(accept);
+  } else {
+    await userEvent.click(page.getByRole("button", { name: /^Accept Jan 5/ }).last());
+    await userEvent.click(box);
+    await userEvent.keyboard("I may be late");
+    await expect.element(accept).toBeDisabled();
+    await userEvent.click(page.getByRole("button", { name: "Send reply" }));
+  }
+  inboxSession.flush();
+  const talks = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
+    );
+  await expect.poll(talks).toMatchObject([
+    {
+      pick: "Accept Jan 5",
+      revision: 3,
+      text: by === "button" ? "Accept Jan 5" : "Accept Jan 5\n\nI may be late",
+    },
+  ]);
+  expect(answers()).toEqual([]);
+});
 
 it("ships by its own button, and never with words still in the box", async () => {
   using _list = answerRpc(WS_METHODS.forkInboxList, () =>

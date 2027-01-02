@@ -25,6 +25,7 @@ import {
 } from "./forkBots.ts";
 import { ForkBriefingIssue } from "./forkBriefings.ts";
 import { ForkCalendar, ForkOffered, ForkOfferTimes } from "./forkCalendar.ts";
+import { ForkInvite } from "./forkInvite.ts";
 import { ForkCommaDraftFields, ForkCommaDraftRecordCommand } from "./forkCommaDrafts.ts";
 import {
   ForkInboxFollower,
@@ -97,6 +98,7 @@ export const QuestionFields = {
   forkContext: Schema.optional(Schema.String),
   forkFacts: Schema.optional(ForkInboxFacts),
   forkCalendar: Schema.optional(ForkCalendar),
+  forkInvite: Schema.optional(ForkInvite),
   forkThreadId: Schema.optional(ThreadId),
   forkAuthor: Schema.optional(Schema.Struct({ driver: ProviderDriverKind, at: IsoDateTime })),
   forkRevision: Schema.optional(PositiveInt),

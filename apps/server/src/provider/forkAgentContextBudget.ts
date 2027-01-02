@@ -3,7 +3,7 @@ const FORK_BYTES = {
   claudeSystemAppendBytes: 1482,
   codexAdditionalContextBytes: 1480,
   // 2727 of these are `t3_user_task_schedule`, which only the scheduler bot is shown.
-  mcpToolListJsonBytes: 39923,
+  mcpToolListJsonBytes: 40076,
 };
 
 export const withForkBytes = (upstream: typeof FORK_BYTES): typeof FORK_BYTES => ({

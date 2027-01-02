@@ -221,7 +221,7 @@ it.effect("sends typed words to the thread that asked", () =>
     ...opened,
     Story.when(shows("show", [key])),
     Story.when(types("typed here", here, "offer him another show")),
-    Story.rejected("OrchestratorDispatchError", /belongs to another thread/),
+    Story.rejected("OrchestratorCommandRejectedError", /belongs to another thread/),
     Story.when(types("typed", owner, "offer him another show")),
     Story.turnStarts(owner, /still open\]\noffer him another show/),
     asked((found, status) => {

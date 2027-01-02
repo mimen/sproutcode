@@ -50,6 +50,7 @@
     "./forkFleetSearch": "./src/forkFleetSearch.ts",
     "./forkFeedback": "./src/forkFeedback.ts",
     "./forkInbox": "./src/forkInbox.ts",
+    "./forkInvite": "./src/forkInvite.ts",
     "./forkMedia": "./src/forkMedia.ts",
     "./forkInboxFacts": "./src/forkInboxFacts.ts",
     "./forkInboxList": "./src/forkInboxList.ts",
