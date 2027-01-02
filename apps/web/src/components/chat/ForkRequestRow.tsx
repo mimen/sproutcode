@@ -253,6 +253,7 @@ export function ForkRequestActions(props: {
       {shown ? (
         <SnoozeMenu
           compact
+          endless
           environmentId={shown.environmentId}
           disabled={false}
           snooze={(until) => void actions.snooze(shown, answers.itemOf(request), until)}
@@ -260,6 +261,7 @@ export function ForkRequestActions(props: {
       ) : reported ? (
         <SnoozeMenu
           compact
+          endless
           environmentId={threadRef.environmentId}
           disabled={false}
           snooze={(until) => void actions.snooze(reported, null, until)}

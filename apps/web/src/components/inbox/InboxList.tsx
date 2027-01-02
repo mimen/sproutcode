@@ -17,6 +17,7 @@ import {
   type ForkInboxEntry,
   forkInboxEntryId,
   forkInboxLines,
+  forkInboxVersionId,
   type ForkInboxUpdateEntry,
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
@@ -33,6 +34,8 @@ import {
   type ForkInboxPlaced,
   forkInboxUpdateTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
+import { forkInboxPickable } from "@t3tools/client-runtime/state/fork-inbox-selection";
+import { forkInboxForeverLabel } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
@@ -48,6 +51,7 @@ import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { InboxLines } from "./InboxLines";
+import { InboxPickable, PICKED_ICON, useInboxSelecting } from "./InboxSelect";
 import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
 type Bots = ReturnType<typeof useInboxBots>;
@@ -63,6 +67,8 @@ export function InboxLine(props: {
   title: string;
   /** What a report says, between its title and its source. */
   takeaway?: string;
+  /** The version on screen, by which it can be picked with others. */
+  pick?: string | undefined;
   /** Whose it is: an `InboxSource`. */
   source?: ReactNode;
   selected?: boolean;
@@ -74,7 +80,7 @@ export function InboxLine(props: {
   onClick: () => void;
   onContextMenu?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
 }) {
-  return (
+  const line = (
     <button
       type="button"
       data-inbox-line
@@ -91,7 +97,12 @@ export function InboxLine(props: {
         props.closed && "opacity-60",
       )}
     >
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
+      <span
+        className={cn(
+          "flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground",
+          PICKED_ICON,
+        )}
+      >
         {props.icon}
       </span>
       <span className="min-w-0 flex-1">
@@ -123,6 +134,13 @@ export function InboxLine(props: {
       </span>
     </button>
   );
+  return props.pick === undefined || props.closed ? (
+    line
+  ) : (
+    <InboxPickable id={props.pick} title={props.title} icon={!!props.icon}>
+      {line}
+    </InboxPickable>
+  );
 }
 
 /** What matters most of an open request: that it did not go out, who has it, or when it is due. */
@@ -140,6 +158,8 @@ export function InboxEntryState(props: {
     </span>
   ) : props.working || entry.talk?.waitingSince ? (
     <Spinner size="sm" tone="muted" />
+  ) : entry.snoozeNews ? (
+    <InboxNews news="rewritten" />
   ) : entry.talk?.news ? (
     <InboxNews news={entry.talk.news} />
   ) : entry.due ? (
@@ -167,10 +187,12 @@ export function InboxEntryLine(props: {
   const { entry, nowMs } = props;
   const locale = useLocale();
   const m = useMessages();
+  const forever = forkInboxForeverLabel(entry.snoozedUntil, m);
   return (
     <InboxLine
       icon={<InboxKindIcon of={entry} />}
       title={entry.title}
+      pick={forkInboxVersionId(entry)}
       source={
         props.aged ? (
           forkInboxAgo(entry.createdAt, { nowMs, locale, m })
@@ -187,7 +209,13 @@ export function InboxEntryLine(props: {
           <InboxEntryState entry={entry} nowMs={nowMs} working={props.working} />
         )
       }
-      below={entry.quick && !props.closed ? <InboxQuick /> : null}
+      below={
+        forever ? (
+          <span className="shrink-0">{forever}</span>
+        ) : entry.quick && !props.closed ? (
+          <InboxQuick />
+        ) : null
+      }
       onClick={() => props.onSelect(entry)}
       onContextMenu={
         props.closed || !props.onContextMenu
@@ -232,6 +260,7 @@ export function InboxUpdateLine(props: {
       quiet={!update.talk?.news}
       icon={<InboxPlaceIcon place="updates" className="size-4" />}
       title={update.text}
+      pick={forkInboxUpdateId(update)}
       selected={props.selected}
       closed={props.closed === true}
       end={
@@ -369,6 +398,9 @@ export function InboxList(props: {
   /** Where each update goes, for what the filter and the search leave. */
   placed: ForkInboxPlaced;
   onUpdate: (update: ForkInboxUpdateEntry) => void;
+  /** For several picked at once. */
+  actions: Parameters<typeof useInboxSelecting>[0]["actions"];
+  onLeft: (versions: ReadonlySet<string>) => void;
   onEntryContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
@@ -426,6 +458,18 @@ export function InboxList(props: {
   if (!holds && (held.view !== view || !sameLines(held.lines, fresh)))
     setHeld({ view, lines: fresh });
 
+  const selecting = useInboxSelecting({
+    open: visible,
+    updates: [
+      ...placed.goodToKnow,
+      ...[...placed.today, ...placed.later].flatMap(({ updates }) => updates),
+    ],
+    nowMs,
+    actions: props.actions,
+    order: () => forkInboxPickable(lines),
+    onLeft: props.onLeft,
+  });
+
   const groupLabel = (key: string) => {
     if (key === FORK_GOOD_TO_KNOW) return gt`Good to know`;
     if (grouping === "kind") return kinds(key);
@@ -450,14 +494,22 @@ export function InboxList(props: {
         className="min-h-0 flex-1"
         onPointerEnter={(event) => event.pointerType === "mouse" && setResting(true)}
         onPointerLeave={() => setResting(false)}
-        onKeyDown={walkInboxLines}
+        onKeyDown={(event) => {
+          walkInboxLines(event);
+          selecting.onKeyDown(event);
+        }}
       >
         {lines.length === 0 && (inbox.open.length > 0 || props.filters.length > 0) && (
           <p role="status" className="px-4.5 pt-3 text-sm text-muted-foreground">
             {gt`No requests match`}
           </p>
         )}
-        <InboxLines lines={lines} selected={props.selected} typeOf={(line) => line.type}>
+        <InboxLines
+          lines={lines}
+          selected={props.selected}
+          typeOf={(line) => line.type}
+          picking={selecting.picking}
+        >
           {(line) =>
             line.type === "group" ? (
               <InboxHeading
@@ -509,6 +561,7 @@ export function InboxList(props: {
           }
         </InboxLines>
       </div>
+      {selecting.bar}
     </div>
   );
 }

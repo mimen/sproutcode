@@ -146,7 +146,9 @@ export function forkInboxBriefingRequests(
       return [
         { id, state: "open", entry, item, detail, current: sameVersion(entry, item, question) },
       ];
-    const undo = session.pending.at(-1)?.closes.includes(forkInboxVersionId(done.about)) ?? false;
+    const last = session.pending.at(-1);
+    // One of several done at once has no Undo of its own.
+    const undo = !last?.together && !!last?.closes.includes(forkInboxVersionId(done.about));
     return [
       {
         id,
@@ -165,6 +167,7 @@ export function forkInboxUndoesIn(
   { pending, submitted }: Pick<ForkInboxSessionState, "submitted" | "pending">,
 ) {
   const last = pending.at(-1);
+  if (last?.together) return false;
   const done = last?.closes.map((id) => submitted.get(id)).find(Boolean);
   return done !== undefined && forkInboxBriefingHas(briefing, done.about);
 }

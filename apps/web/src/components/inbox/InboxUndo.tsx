@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxBriefingEntry } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxUndoesIn } from "@t3tools/client-runtime/state/fork-inbox-requests";
-import { useGT } from "gt-react";
+import { forkInboxTogetherLabel } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, CheckIcon, ThumbsDownIcon, ThumbsUpIcon, Undo2Icon } from "lucide-react";
 
 import { cn } from "../../lib/utils";
@@ -23,12 +24,16 @@ const ICONS = {
 export function UndoStatus({
   reading,
   keys = false,
+  together,
 }: {
   reading: ForkInboxBriefingEntry | null;
   /** The page has a key for it. */
   keys?: boolean;
+  /** Only, or never, what was done to several at once. Beside each other, the list says that. */
+  together?: boolean | undefined;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const session = useAtomValue(inboxSession.stateAtom);
   const done = standingInboxDone(
@@ -39,6 +44,7 @@ export function UndoStatus({
   // The report that is open says it itself, beside the question.
   const isSaid = reading !== null && forkInboxUndoesIn(reading, session);
   if (!done && (!latest || isSaid)) return null;
+  if (together !== undefined && together !== (!done && latest?.together !== undefined)) return null;
   const text =
     latest &&
     {
@@ -50,10 +56,11 @@ export function UndoStatus({
       more: gt`More like this`,
       less: gt`Less like this`,
       lower: gt`Lower priority`,
+      snooze: gt`Snoozed`,
       done: gt({ context: "a task the user finished" })`Done`,
     }[latest.kind];
   const held = latest?.held ? gt`Sends when reconnected` : null;
-  const said = done ? done.text : (held ?? text);
+  const said = done ? done.text : (held ?? (latest && forkInboxTogetherLabel(latest, m)) ?? text);
   const about = done ? (held ?? done.about) : latest?.label;
   const key = keys ? inboxShortcut(keybindings, "inbox.undo") : null;
   return (

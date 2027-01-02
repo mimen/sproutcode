@@ -136,8 +136,10 @@ function newestVerdicts(verdicts: readonly ForkUpdateVerdict[]) {
     .slice(0, VERDICT_LIMIT);
 }
 
-const awake = (until: string | null | undefined, nowMs: number) =>
-  until && Date.parse(until) > nowMs ? { snoozedUntil: until } : {};
+const awake = (until: string | null | undefined, nowMs: number, news?: unknown) =>
+  until && Date.parse(until) > nowMs
+    ? { snoozedUntil: until, ...(news ? { snoozeNews: true as const } : {}) }
+    : {};
 
 /** A closed row with what its feedback is filed under, which stays on the server. */
 type PastRow = ForkInboxHistoryRow & {
@@ -369,6 +371,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly fields: string | null;
           readonly revision: number | null;
           readonly snoozedUntil: string | null;
+          readonly snoozeNews: number | null;
         }
       >`
         SELECT i.turn_item_id AS key, i.thread_id AS "threadId",
@@ -380,7 +383,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkAccess.expiresAt') AS "runsOutAt",
           json_extract(i.payload_json, '$.fields') AS fields,
           json_extract(i.payload_json, '$.forkRevision') AS revision,
-          json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
+          json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil",
+          json_extract(i.payload_json, '$.forkSnoozeNews') AS "snoozeNews"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread, which takes seconds.
         CROSS JOIN ${readableItems(sql)} i
@@ -409,7 +413,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...(question.forkFacts?.waiting ? { waiting: question.forkFacts.waiting } : {}),
         ...(question.forkFacts?.quick ? { quick: true as const } : {}),
         ...(question.forkThreadId ? { startedThreadId: question.forkThreadId } : {}),
-        ...awake(question.forkSnoozedUntil, nowMs),
+        ...awake(question.forkSnoozedUntil, nowMs, question.forkSnoozeNews),
         ...rowTalk(row.talk),
       });
     }
@@ -452,7 +456,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
           ...(item.quick ? { quick: true as const } : {}),
-          ...awake(item.snoozedUntil, nowMs),
+          ...awake(item.snoozedUntil, nowMs, item.snoozeNews),
         });
       }
     }
@@ -494,7 +498,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         createdAt: secret.at,
         ...(secret.revision ? { version: String(secret.revision) } : {}),
         ...(secret.runsOutAt ? { runsOutAt: secret.runsOutAt } : {}),
-        ...awake(secret.snoozedUntil, nowMs),
+        ...awake(secret.snoozedUntil, nowMs, secret.snoozeNews),
       });
     // Once the thread the user took it into is finished, the request is theirs to close again.
     const open = started.size

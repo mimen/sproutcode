@@ -59,6 +59,7 @@
     "./forkInboxPullRequest": "./src/forkInboxPullRequest.ts",
     "./forkInboxTalk": "./src/forkInboxTalk.ts",
     "./forkAccessCard": "./src/forkAccessCard.ts",
+    "./forkSnoozeNews": "./src/forkSnoozeNews.ts",
     "./forkSecretCards": "./src/forkSecretCards.ts",
     "./forkPreparedAction": "./src/forkPreparedAction.ts",
     "./forkTextGeneration": "./src/forkTextGeneration.ts",

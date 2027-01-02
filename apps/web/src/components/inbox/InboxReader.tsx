@@ -211,7 +211,11 @@ export function InboxReaderUndo(props: { reading?: ForkInboxBriefingEntry | null
   if (place === "inside") return null;
   return (
     <div className="pb-2 empty:hidden">
-      <UndoStatus keys reading={props.reading ?? null} />
+      <UndoStatus
+        keys
+        reading={props.reading ?? null}
+        together={place === "column" ? false : undefined}
+      />
     </div>
   );
 }

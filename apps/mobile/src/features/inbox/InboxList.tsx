@@ -65,6 +65,7 @@ import { InboxFilterSheet } from "./InboxFilterSheet";
 import { InboxFilterIcon, InboxListChips, InboxListTools } from "./InboxListTools";
 import { useInboxLastMessages } from "./useInboxLastMessages";
 import { InboxPlaceSheet } from "./InboxPlaceSheet";
+import { InboxPickable, inboxPickableRows, InboxSelectBar } from "./InboxSelect";
 import { InboxListToast } from "./InboxToast";
 import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
 
@@ -157,6 +158,8 @@ function InboxListAt(props: InboxListProps) {
     unfolded,
     open: openFoot,
   });
+  const pickable = inboxPickableRows(rows);
+  const [covered, setCovered] = useState(0);
   const toggle = <T extends string>(
     set: (update: (current: ReadonlySet<T>) => ReadonlySet<T>) => void,
     id: T,
@@ -375,7 +378,7 @@ function InboxListAt(props: InboxListProps) {
       </>
     ) : null;
 
-  return (
+  const page = (
     <View className="flex-1 bg-screen">
       <View style={{ paddingTop: props.topInset }}>
         {props.tools ? (
@@ -405,7 +408,7 @@ function InboxListAt(props: InboxListProps) {
               renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
               contentInsetAdjustmentBehavior="never"
               initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
-              contentContainerStyle={{ paddingBottom: props.bottomInset }}
+              contentContainerStyle={{ paddingBottom: props.bottomInset + covered }}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={Platform.OS !== "android"}
@@ -425,7 +428,8 @@ function InboxListAt(props: InboxListProps) {
           {nothing}
         </View>
       ) : null}
-      <InboxListToast bottom={props.bottomInset} />
+      <InboxSelectBar rows={rows} nowMs={nowMs} bottom={props.bottomInset} onHeight={setCovered} />
+      <InboxListToast bottom={props.bottomInset + (covered > 0 ? covered + 8 : 0)} />
       <InboxPlaceSheet inbox={whole} />
       <InboxFilterSheet open={here.open} places={places} bots={bots} />
       {snoozing ? (
@@ -436,4 +440,5 @@ function InboxListAt(props: InboxListProps) {
       ) : null}
     </View>
   );
+  return <InboxPickable value={pickable}>{page}</InboxPickable>;
 }

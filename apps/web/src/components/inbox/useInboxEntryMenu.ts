@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   canDismissForkInboxEntry,
   canSnoozeForkInboxEntry,
+  canSnoozeForkInboxForever,
   canStartForkInboxThread,
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -48,6 +49,7 @@ import { canMarkLatestRunUnread } from "../threadActionMenu.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { pickForkShowingThread } from "./ForkShowInThread";
 import { buildInboxEntryMenuItems, type InboxEntryMenuActionId } from "./inboxEntryMenu";
+import { inboxSelection } from "./InboxSelect";
 import type { InboxActions } from "./useInboxActions";
 
 type Bots = ReturnType<typeof useInboxBots>;
@@ -106,6 +108,8 @@ export function useInboxEntryMenu(input: {
     target: InboxThreadMenuTarget,
     entry: ForkInboxEntry | null,
     event: MouseEvent<HTMLButtonElement>,
+    /** Its version, where it can be picked with others. */
+    pick?: string,
   ) => {
     const api = readLocalApi();
     if (!api) return;
@@ -135,7 +139,7 @@ export function useInboxEntryMenu(input: {
     const canSnooze = entry !== null && canSnoozeForkInboxEntry(entry, now.getTime());
     const snoozePresets = canSnooze
       ? resolveSnoozePresets(now, timestampFormat, target.environmentId, m).filter(
-          (preset) => preset.id !== "indefinite",
+          (preset) => canSnoozeForkInboxForever(entry) || preset.id !== "indefinite",
         )
       : [];
 
@@ -143,6 +147,7 @@ export function useInboxEntryMenu(input: {
       {
         canOperate,
         canTriage,
+        canSelect: pick !== undefined,
         ...(entry
           ? {
               item: {
@@ -195,6 +200,7 @@ export function useInboxEntryMenu(input: {
     if (clicked._tag !== "Success" || clicked.value === null) return;
     const action: InboxEntryMenuActionId = clicked.value;
 
+    if (action === "select") return inboxSelection.start(pick);
     if (entry) {
       if (action === "wake") {
         void actions.wake(entry);
@@ -314,9 +320,12 @@ export function useInboxEntryMenu(input: {
   };
 
   return {
-    openEntryMenu: (entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) =>
-      void openMenu(entry, entry, event),
-    openThreadMenu: (target: InboxThreadMenuTarget, event: MouseEvent<HTMLButtonElement>) =>
-      void openMenu(target, null, event),
+    openEntryMenu: (entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>, pick?: string) =>
+      void openMenu(entry, entry, event, pick),
+    openThreadMenu: (
+      target: InboxThreadMenuTarget,
+      event: MouseEvent<HTMLButtonElement>,
+      pick?: string,
+    ) => void openMenu(target, null, event, pick),
   };
 }

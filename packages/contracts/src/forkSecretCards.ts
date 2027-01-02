@@ -17,6 +17,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { ForkSnoozeNews } from "./forkSnoozeNews.ts";
 
 /** What a secure card that stays open adds to the turn item. */
 export const ForkSecretCardFields = {
@@ -26,6 +27,7 @@ export const ForkSecretCardFields = {
    */
   forkRevision: Schema.optional(PositiveInt),
   forkSnoozedUntil: Schema.optional(IsoDateTime),
+  forkSnoozeNews: ForkSnoozeNews,
   /** How the card looks and where it stands. It stays open until its agent closes it. */
   forkAccess: Schema.optional(ForkAccessCard),
 };

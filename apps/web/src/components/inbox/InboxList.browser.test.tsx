@@ -43,6 +43,11 @@ const makeEntry = (key: string, overrides?: Partial<ForkInboxEntry>): ForkInboxE
   ...overrides,
 });
 
+const unpicked = {
+  actions: { snoozeTogether: () => {}, dismissTogether: () => {}, acknowledgeTogether: () => {} },
+  onLeft: () => {},
+};
+
 const bots = {
   of: () => undefined,
   name: () => "Scheduler",
@@ -203,6 +208,7 @@ it("keeps a bot's updates under its name when grouped by bot", async () => {
         onSelect={() => {}}
         placed={placeForkInbox({ open, updates }, NOW_MS)}
         onUpdate={() => {}}
+        {...unpicked}
       />
     </div>
   );
@@ -261,6 +267,7 @@ describe("InboxList right-click menu", () => {
           onSelect={() => {}}
           placed={placeForkInbox({ open: [openEntry], updates: [] }, NOW_MS)}
           onUpdate={() => {}}
+          {...unpicked}
           onEntryContextMenu={makeContextMenuHandler(onAction)}
         />
       </div>,

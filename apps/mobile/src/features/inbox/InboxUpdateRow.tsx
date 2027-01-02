@@ -27,6 +27,7 @@ import { cn } from "../../lib/cn";
 import { type InboxBots, inboxSession, warmForkInboxItem } from "../../state/fork-inbox-list";
 import { useEnvironmentScope } from "../../state/session";
 import { InboxLine, InboxSource } from "./InboxRow";
+import { InboxPickRow, startInboxSelection, useInboxPick } from "./InboxSelect";
 import { InboxNews } from "./InboxTalk";
 import {
   chooseInboxUpdate,
@@ -82,22 +83,83 @@ export function InboxUpdateRow(props: {
   const offered = canOperate && !working ? choices : [];
   const run = (action: string) => {
     swipeable.current?.close();
+    if (action === "select") return startInboxSelection(forkInboxUpdateId(update));
     if (action === "open-thread") return props.onOpenThread(update);
     if (offered.some((choice) => choice.id === action))
       chooseInboxUpdate(update, action as InboxUpdateChoice);
   };
+  const pick = useInboxPick(forkInboxUpdateId(update));
   const openThread = {
     id: "open-thread",
     title: gt`Show in chat`,
     image: "arrow.up.right",
   };
   const menu = (left: readonly (typeof choices)[number][]) => [
+    ...(pick.canStart
+      ? [
+          {
+            id: "select",
+            title: gt({ context: "verb, pick several" })`Select`,
+            image: "checkmark.circle",
+          },
+        ]
+      : []),
     ...left.map(({ id, label, icon }) => ({ id, title: label, image: icon as string })),
     openThread,
   ];
   const key = forkInboxBotKey(update);
   const news = update.talk?.news;
   const mark = unsent ? gt`Not sent` : undefined;
+  const spoken = [
+    update.text,
+    mark ?? (working ? gt`Waiting on agent` : props.when),
+    forkInboxNewsLabel(news, m),
+    bots.name(key),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const drawn = (icon: ReactNode) => (
+    <>
+      {props.beside ? (
+        <View
+          pointerEvents="none"
+          className="absolute left-[29px] w-4 rounded-bl-lg border-b border-l border-foreground/20"
+          // Down to the middle of the first line.
+          style={{ top: -7, height: 14 + 12 * fontScale }}
+        />
+      ) : null}
+      <View className={props.beside ? "pl-8" : undefined}>
+        <InboxLine
+          quiet={!news}
+          icon={icon}
+          title={update.text}
+          end={
+            mark ? (
+              <AppText textRole="footnote" className="text-danger-foreground">
+                {mark}
+              </AppText>
+            ) : working ? (
+              <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+            ) : (
+              <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+                {props.when}
+              </AppText>
+            )
+          }
+          source={
+            props.named || props.beside ? undefined : <InboxSource source={key} bots={bots} />
+          }
+          below={news ? <InboxNews news={news} /> : undefined}
+        />
+      </View>
+    </>
+  );
+  if (pick.picking)
+    return (
+      <InboxPickRow label={spoken} picked={pick.picked} onPress={pick.toggle}>
+        {drawn}
+      </InboxPickRow>
+    );
   const line = (
     <Menu
       shouldOpenOnLongPress
@@ -107,59 +169,21 @@ export function InboxUpdateRow(props: {
       <RowPressable
         accessibilityRole="button"
         accessibilityState={{ selected: props.selected === true }}
-        accessibilityLabel={[
-          update.text,
-          mark ?? (working ? gt`Waiting on agent` : props.when),
-          forkInboxNewsLabel(news, m),
-          bots.name(key),
-        ]
-          .filter(Boolean)
-          .join(", ")}
+        accessibilityLabel={spoken}
         accessibilityActions={offered.map(({ id, label }) => ({ name: id, label }))}
         onAccessibilityAction={({ nativeEvent }) => run(nativeEvent.actionName)}
         className={cn("active:bg-subtle", props.selected && "bg-primary/10")}
         onPressIn={() => warmForkInboxItem(forkInboxUpdateItem(update))}
         onPress={() => props.onOpen(id)}
       >
-        {props.beside ? (
-          <View
-            pointerEvents="none"
-            className="absolute left-[29px] w-4 rounded-bl-lg border-b border-l border-foreground/20"
-            // Down to the middle of the first line.
-            style={{ top: -7, height: 14 + 12 * fontScale }}
-          />
-        ) : null}
-        <View className={props.beside ? "pl-8" : undefined}>
-          <InboxLine
-            quiet={!news}
-            icon={
-              <SymbolView
-                name="newspaper"
-                size={18}
-                weight="medium"
-                tintColorClassName="accent-icon-muted"
-              />
-            }
-            title={update.text}
-            end={
-              mark ? (
-                <AppText textRole="footnote" className="text-danger-foreground">
-                  {mark}
-                </AppText>
-              ) : working ? (
-                <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
-              ) : (
-                <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-                  {props.when}
-                </AppText>
-              )
-            }
-            source={
-              props.named || props.beside ? undefined : <InboxSource source={key} bots={bots} />
-            }
-            below={news ? <InboxNews news={news} /> : undefined}
-          />
-        </View>
+        {drawn(
+          <SymbolView
+            name="newspaper"
+            size={18}
+            weight="medium"
+            tintColorClassName="accent-icon-muted"
+          />,
+        )}
       </RowPressable>
     </Menu>
   );

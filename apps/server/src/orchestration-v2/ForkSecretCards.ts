@@ -20,6 +20,7 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
+import { isForkSnoozedForever } from "@t3tools/contracts/forkSnoozeNews";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -89,7 +90,7 @@ const settled = ({
 }: ForkAccessCard) => access;
 
 const closed = (
-  { forkSnoozedUntil: _snoozed, ...item }: SecretCard,
+  { forkSnoozedUntil: _snoozed, forkSnoozeNews: _news, ...item }: SecretCard,
   secretStatus: "saved" | "declined" | "cancelled",
   now: DateTime.Utc,
 ) =>
@@ -243,7 +244,7 @@ const answered = (
   const current =
     !card.forkAccess.released &&
     (expiresAt === undefined || Date.parse(expiresAt) > DateTime.toEpochMillis(now));
-  const { forkSnoozedUntil: _snoozed, ...awake } = card;
+  const { forkSnoozedUntil: _snoozed, forkSnoozeNews: _news, ...awake } = card;
   return updated(
     {
       ...awake,
@@ -393,7 +394,10 @@ export const recordSecretCard = Effect.fn("ForkSecretCards.record")(function* (
       forkAccess: _look,
       ...kept
     } = unconfirmed ? reopened(card) : card;
-    return [updated({ ...kept, ...ask, forkRevision: (card.forkRevision ?? 0) + 1 }, now)];
+    const news = isForkSnoozedForever(kept.forkSnoozedUntil)
+      ? { forkSnoozeNews: true as const }
+      : {};
+    return [updated({ ...kept, ...ask, ...news, forkRevision: (card.forkRevision ?? 0) + 1 }, now)];
   }
   return [
     updated(
@@ -432,7 +436,7 @@ export const snoozeSecretCard = Effect.fn("ForkSecretCards.snooze")(function* (
   );
   if (!card || !isStandingSecretCard(card) || card.forkRevision !== revision)
     return yield* Effect.fail("This secure card changed or closed. Check the current version.");
-  const { forkSnoozedUntil: _before, ...awake } = card;
+  const { forkSnoozedUntil: _before, forkSnoozeNews: _news, ...awake } = card;
   return updated(
     snoozedUntil && Date.parse(snoozedUntil) > DateTime.toEpochMillis(now)
       ? { ...awake, forkSnoozedUntil: snoozedUntil }

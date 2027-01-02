@@ -1,3 +1,5 @@
+import { forkInboxItemRequestId } from "@t3tools/contracts/forkInbox";
+import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import { assert, it } from "@effect/vitest";
 import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -117,6 +119,25 @@ it.layer(layerTest)("snoozing a bot's logged ask", (it) => {
       yield* snooze("again", "DEMO-1", wake);
       yield* report("dropped", [ask("DEMO-2", "Sign Low Tide?")]);
       assert.deepEqual(yield* state, { asks: 1, wakes: [], queued: [["DEMO-2", null]] });
+
+      // Put off without an end, nothing else would show the user what the bot changed about it.
+      const news = orchestrator
+        .getThreadProjection(threadId)
+        .pipe(Effect.map(({ thread }) => thread.botReport?.items?.[0]));
+      yield* snooze("forever", "DEMO-2", INDEFINITE_SNOOZE_UNTIL);
+      yield* report("same", [ask("DEMO-2", "Sign Low Tide?")]);
+      assert.isUndefined((yield* news)?.snoozeNews);
+      yield* report("changed", [ask("DEMO-2", "Sign Low Tide for less?")]);
+      yield* report("changed-again", [ask("DEMO-2", "Sign Low Tide for less?")]);
+      assert.isTrue((yield* news)?.snoozeNews);
+      yield* orchestrator.dispatch({
+        type: "fork.inbox.act",
+        commandId: CommandId.make("bot-snooze-seen"),
+        threadId,
+        change: { type: "seen", requestId: forkInboxItemRequestId(threadId, (yield* news)!) },
+      });
+      assert.deepInclude(yield* news, { snoozedUntil: INDEFINITE_SNOOZE_UNTIL });
+      assert.isUndefined((yield* news)?.snoozeNews);
 
       // Status-only updates preserve existing open items (including snoozes).
       yield* snooze("demo-2", "DEMO-2", wake);

@@ -1,5 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
+import { isForkSnoozedForever } from "@t3tools/contracts/forkSnoozeNews";
+import type { ForkInboxPending } from "./forkInboxSession.ts";
 import { forkBotItemDueMs } from "@t3tools/contracts/forkBots";
 import type { ForkInboxFacts, ForkInboxLanding } from "@t3tools/contracts/forkInboxFacts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -412,3 +414,22 @@ export function forkInboxVersions(item: ForkInboxQuestionItem, m: M) {
     }),
   );
 }
+
+/** What was done to several items at once, in the line that can take it back. */
+export function forkInboxTogetherLabel(
+  { kind, together }: Pick<ForkInboxPending, "kind" | "together">,
+  m: M,
+): string | null {
+  if (!together) return null;
+  const count = String(together.count);
+  if (kind === "snooze") return m(msg`Snoozed ${{ count }}`);
+  return kind === "dismiss" ? m(msg`Dismissed ${{ count }}`) : m(msg`Got it, ${{ count }}`);
+}
+
+/** Of several items done at once, those that are still there. */
+export const forkInboxFailedLabel = (count: number, m: M) =>
+  m(msg`${{ count: String(count) }} did not go through. Try again.`);
+
+/** How a row under Snoozed says that it does not come back by itself. */
+export const forkInboxForeverLabel = (snoozedUntil: string | undefined, m: M) =>
+  isForkSnoozedForever(snoozedUntil) ? m(msg("Until you bring it back")) : null;

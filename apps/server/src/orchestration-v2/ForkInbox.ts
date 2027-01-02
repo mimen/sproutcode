@@ -29,6 +29,7 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
+import { isForkSnoozedForever } from "@t3tools/contracts/forkSnoozeNews";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -255,7 +256,7 @@ export const snoozeInbox = Effect.fn("ForkInbox.snooze")(function* (
     return yield* Effect.fail("This question changed or closed. Check the current revision.");
   const now = yield* DateTime.now;
   const until = activeSnooze(snoozedUntil, DateTime.toEpochMillis(now));
-  const { forkSnoozedUntil: _cleared, ...questionRest } = item.questions[0];
+  const { forkSnoozedUntil: _cleared, forkSnoozeNews: _news, ...questionRest } = item.questions[0];
   return {
     type: "turn-item.updated" as const,
     threadId,
@@ -663,6 +664,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
                 forkAuthor,
                 ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
                 ...(snoozedUntil ? { forkSnoozedUntil: snoozedUntil } : {}),
+                ...(isForkSnoozedForever(snoozedUntil) ? { forkSnoozeNews: true as const } : {}),
                 ...(previous.forkThreadId ? { forkThreadId: previous.forkThreadId } : {}),
                 ...(reportDue ? { forkReportDue: reportDue } : {}),
               },

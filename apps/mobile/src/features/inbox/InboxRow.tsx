@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { forkInboxReturned } from "@t3tools/client-runtime/state/fork-inbox-atoms";
+import { forkInboxForeverLabel } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
+  forkInboxVersionId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   forkInboxAgo,
@@ -30,6 +32,7 @@ import {
   useInboxDueHeading,
   useInboxRequestCount,
 } from "./InboxFacts";
+import { InboxPickRow, startInboxSelection, useInboxPick } from "./InboxSelect";
 import { InboxNews } from "./InboxTalk";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
@@ -148,8 +151,10 @@ export function InboxEntryRow(props: {
   const isWorking = props.working === true || entry.talk?.waitingSince !== undefined;
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
+  const pick = useInboxPick(forkInboxVersionId(entry));
   const menu = useInboxEntryMenu({
     entry,
+    onSelect: pick.canStart ? () => startInboxSelection(forkInboxVersionId(entry)) : undefined,
     bots,
     nowMs,
     onShowInChat: props.onShowInChat,
@@ -160,13 +165,63 @@ export function InboxEntryRow(props: {
   const dueHeading = useInboxDueHeading(nowMs);
   const age = props.aged ? forkInboxAgo(entry.createdAt, { nowMs, locale, m }) : null;
   const { due, waiting } = entry;
+  const news = entry.snoozeNews ? "rewritten" : entry.talk?.news;
+  const forever = forkInboxForeverLabel(entry.snoozedUntil, m);
   /** What is at the end of the title, in words that make sense without seeing where it is. */
   const standing =
     mark ??
     (isWorking
       ? gt`Waiting on agent`
-      : (forkInboxNewsLabel(entry.talk?.news, m) ??
+      : (forkInboxNewsLabel(news, m) ??
         (due ? dueHeading(due).when : waiting ? gt`Waiting on ${{ who: waiting.who }}` : null)));
+  // All the row shows, in its order: a screen reader gets no further into it.
+  const spoken = [
+    entry.title,
+    standing,
+    forever,
+    entry.quick ? gt`Quick` : null,
+    age ?? bots.name(forkInboxBotKey(entry)),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const drawn = (icon: ReactNode) => (
+    <InboxLine
+      icon={icon}
+      title={entry.title}
+      {...(forever ? { subtitle: forever } : {})}
+      source={
+        age !== null ? (
+          <AppText textRole="footnote" className="text-foreground-muted">
+            {age}
+          </AppText>
+        ) : (
+          <InboxSource source={forkInboxBotKey(entry)} bots={bots} />
+        )
+      }
+      end={
+        mark ? (
+          <AppText textRole="footnote" className="text-danger-foreground">
+            {mark}
+          </AppText>
+        ) : isWorking ? (
+          <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+        ) : news ? (
+          <InboxNews news={news} />
+        ) : entry.due ? (
+          <InboxDue due={entry.due} nowMs={nowMs} />
+        ) : entry.waiting ? (
+          <InboxWaiting waiting={entry.waiting} />
+        ) : null
+      }
+      below={entry.quick ? <InboxQuick /> : null}
+    />
+  );
+  if (pick.picking)
+    return (
+      <InboxPickRow label={spoken} picked={pick.picked} onPress={pick.toggle}>
+        {drawn}
+      </InboxPickRow>
+    );
   const line = (
     <Menu
       shouldOpenOnLongPress
@@ -188,48 +243,12 @@ export function InboxEntryRow(props: {
     >
       <RowPressable
         accessibilityRole="button"
-        // All the row shows, in its order: a screen reader gets no further into it.
-        accessibilityLabel={[
-          entry.title,
-          standing,
-          entry.quick ? gt`Quick` : null,
-          age ?? bots.name(forkInboxBotKey(entry)),
-        ]
-          .filter(Boolean)
-          .join(", ")}
+        accessibilityLabel={spoken}
         accessibilityState={{ selected: props.selected === true }}
         className={cn("active:bg-subtle", props.selected && "bg-primary/10")}
         onPress={() => props.onOpen(entry)}
       >
-        <InboxLine
-          icon={<InboxKindIcon of={entry} />}
-          title={entry.title}
-          source={
-            age !== null ? (
-              <AppText textRole="footnote" className="text-foreground-muted">
-                {age}
-              </AppText>
-            ) : (
-              <InboxSource source={forkInboxBotKey(entry)} bots={bots} />
-            )
-          }
-          end={
-            mark ? (
-              <AppText textRole="footnote" className="text-danger-foreground">
-                {mark}
-              </AppText>
-            ) : isWorking ? (
-              <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
-            ) : entry.talk?.news ? (
-              <InboxNews news={entry.talk.news} />
-            ) : entry.due ? (
-              <InboxDue due={entry.due} nowMs={nowMs} />
-            ) : entry.waiting ? (
-              <InboxWaiting waiting={entry.waiting} />
-            ) : null
-          }
-          below={entry.quick ? <InboxQuick /> : null}
-        />
+        {drawn(<InboxKindIcon of={entry} />)}
       </RowPressable>
     </Menu>
   );

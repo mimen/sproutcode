@@ -46,6 +46,8 @@ export function forkInboxNewsLabel(news: string | undefined, m: M): string | nul
       return null;
     case "unfinished":
       return m(msg({ context: "the bot stopped before it was done" })`Not finished`);
+    case "rewritten":
+      return m(msg({ context: "the bot rewrote it while it was put away" })`Changed`);
     default:
       return m(msg({ context: "the bot answered the user" })`Replied`);
   }

@@ -381,7 +381,7 @@ function OpenItem(
   const { entry, detail } = props;
   const gt = useGT();
   const item = detail?.item;
-  const news = entry.talk?.news;
+  const news = entry.snoozeNews ?? entry.talk?.news;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the server that what its bot sent back is on screen, however it got there
   useEffect(() => {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each time it comes back, not for each new entry object

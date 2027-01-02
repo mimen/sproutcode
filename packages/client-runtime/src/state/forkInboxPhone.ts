@@ -41,6 +41,7 @@ import {
 import {
   canDismissForkInboxEntry,
   canSnoozeForkInboxEntry,
+  canSnoozeForkInboxForever,
   canStartForkInboxThread,
   type ForkInboxEntry,
   forkInboxEntryId,
@@ -522,6 +523,8 @@ export function forkInboxEntryMenu(input: {
   readonly m: M;
   readonly onShowInChat: (entry: ForkInboxEntry) => void;
   readonly onCustomSnooze: (entry: ForkInboxEntry) => void;
+  /** Starts picking several with this one, where the list is in front. */
+  readonly onSelect?: (() => void) | undefined;
   /** It left the list by the user's hand. */
   readonly onClosed: (entry: ForkInboxEntry) => void;
   readonly alert: (title: string, message: string) => void;
@@ -534,7 +537,7 @@ export function forkInboxEntryMenu(input: {
     ? resolveThreadListSnoozePresets(
         { secondary: "snooze", now, presets: input.presets },
         m,
-      ).filter(({ id }) => id !== "indefinite")
+      ).filter(({ id }) => canSnoozeForkInboxForever(entry) || id !== "indefinite")
     : [];
   const snooze: readonly ForkInboxMenuItem[] = presets.map((preset) => ({
     id: `snooze:${preset.id}`,
@@ -557,6 +560,15 @@ export function forkInboxEntryMenu(input: {
       ? { id: "dismiss", title: m(msg("Dismiss")), icon: "xmark", disabled }
       : null,
     items: [
+      ...(input.onSelect
+        ? [
+            {
+              id: "select",
+              title: m(msg({ context: "verb, pick several" })`Select`),
+              icon: "checkmark.circle",
+            },
+          ]
+        : []),
       ...(entry.snoozedUntil
         ? [
             {
@@ -596,6 +608,7 @@ export function forkInboxEntryMenu(input: {
     ] satisfies readonly ForkInboxMenuItem[],
     canOperate,
     run(id: string): void {
+      if (id === "select") return input.onSelect?.();
       if (id === "show-in-chat") return input.onShowInChat(entry);
       if (!canOperate) return;
       if (id === "wake") return void actions.wake(entry);

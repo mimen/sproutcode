@@ -26,7 +26,15 @@ export type ForkInboxSubmissionKind =
   | "more"
   | "less"
   | "lower"
+  | "snooze"
   | "done";
+
+/** What was done to several items at once. Each leaves by itself, and one Undo takes all back. */
+export interface ForkInboxTogether {
+  readonly id: string;
+  /** How many items, which can be more than the submissions that carry them. */
+  readonly count: number;
+}
 
 /** What the user did with a question, for whoever still shows it. */
 export interface ForkInboxSubmitted {
@@ -48,6 +56,7 @@ export interface ForkInboxPending {
   readonly did?: ForkInboxDid | undefined;
   /** The undo window is over, and it waits for its machine to come back. */
   readonly held?: true;
+  readonly together?: ForkInboxTogether;
 }
 
 /**
@@ -99,6 +108,7 @@ export interface ForkInboxSubmission<Job> {
   readonly label: string;
   /** What the line with Undo names: the invite it says yes to, or the task that is done. */
   readonly did?: ForkInboxDid | undefined;
+  readonly together?: ForkInboxTogether | undefined;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
@@ -128,6 +138,7 @@ export interface ForkInboxSavedSubmission<Job> {
   readonly id: string;
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
+  readonly together?: ForkInboxTogether | undefined;
   readonly closes: readonly string[];
   readonly staysOpen?: boolean | undefined;
   readonly submitted?: ForkInboxSubmitted | undefined;
@@ -277,6 +288,7 @@ export function createForkInboxSession<Job = never>(options: {
                 closes: submission.closes,
                 ...(submission.did ? { did: submission.did } : {}),
                 ...(phase === "held" ? { held: true as const } : {}),
+                ...(submission.together ? { together: submission.together } : {}),
               },
             ],
       ),
@@ -312,6 +324,7 @@ export function createForkInboxSession<Job = never>(options: {
                 kind: submission.kind,
                 label: submission.label,
                 closes: submission.closes,
+                ...(submission.together ? { together: submission.together } : {}),
                 ...(submission.staysOpen ? { staysOpen: true } : {}),
                 ...(submission.message ? { message: submission.message } : {}),
                 ...(submission.submitted ? { submitted: submission.submitted } : {}),
@@ -332,7 +345,26 @@ export function createForkInboxSession<Job = never>(options: {
     stored.catch(() => undefined);
   };
 
-  const reopen = (closes: readonly string[], error: string | null, undoTo = closes[0]) =>
+  /** Many that move at the same moment are drawn and stored once, not once for each. */
+  let soon: Promise<void> | null = null;
+  const over: string[] = [];
+  const publishSoon = () =>
+    (soon ??= new Promise((resolve) => {
+      setTimeout(() => {
+        soon = null;
+        const gone = new Set(over.splice(0));
+        publish();
+        if (gone.size)
+          update((state) => ({ closed: new Set([...state.closed].filter((id) => !gone.has(id))) }));
+        resolve();
+      }, 0);
+    }));
+
+  const reopen = (
+    closes: readonly string[],
+    error: string | null,
+    undoTo: string | null | undefined = closes[0],
+  ) =>
     update((state) => {
       const errors = new Map(state.errors);
       for (const id of closes) {
@@ -351,6 +383,11 @@ export function createForkInboxSession<Job = never>(options: {
 
   const finish = (id: string, { submission }: Waiting<Job>) => {
     waiting.delete(id);
+    if (submission.together) {
+      over.push(...submission.closes);
+      void publishSoon();
+      return;
+    }
     const { message } = submission;
     if (message)
       update((state) => ({
@@ -391,7 +428,8 @@ export function createForkInboxSession<Job = never>(options: {
     // It comes back when its time is up, not when the connection does.
     if (entry.submission.kind === "send")
       entry.timer = setTimeout(() => void send(id), Math.max(0, sendBy(entry) - Date.now()) + 1);
-    publish();
+    if (entry.submission.together) void publishSoon();
+    else publish();
     if (!failed || retry !== null || !holding) return;
     retry = setTimeout(() => {
       retry = null;
@@ -423,7 +461,8 @@ export function createForkInboxSession<Job = never>(options: {
     const repeated = entry.attempted;
     entry.phase = "sending";
     entry.attempted = true;
-    publish();
+    if (submission.together) await publishSoon();
+    else publish();
     // The mark that it may have left has to outlive the app before it leaves. Where it cannot be
     // stored, sending now still beats losing it.
     if (kept) await stored.catch(() => undefined);
@@ -479,34 +518,42 @@ export function createForkInboxSession<Job = never>(options: {
     publish();
     reopen(entry.submission.closes, null, entry.submission.undoTo);
   };
+  /** All that was done together and can still be taken back. None of it opens, it was not read. */
+  const takeBackTogether = (together: string) => {
+    const closes: string[] = [];
+    for (const [id, entry] of waiting) {
+      if (entry.submission.together?.id !== together || !canTakeBack(entry)) continue;
+      if (entry.timer !== null) clearTimeout(entry.timer);
+      waiting.delete(id);
+      entry.submission.onUndo?.();
+      closes.push(...entry.submission.closes);
+    }
+    publish();
+    reopen(closes, null, null);
+  };
   const canTakeBack = ({ phase, attempted, submission }: Waiting<Job>) =>
     phase !== "sending" && phase !== "failed" && !attempted && undoes(submission);
 
-  return {
-    stateAtom,
-    submit(submission: ForkInboxSubmission<Job>) {
+  const submitAll = (submissions: readonly ForkInboxSubmission<Job>[]) => {
+    if (submissions.length === 0) return;
+    const closes = new Set(submissions.flatMap((submission) => submission.closes));
+    // Whatever the user does with it now, a send of it that came back is over.
+    for (const [old, entry] of waiting)
+      if (
+        entry.phase === "failed" &&
+        entry.submission.kind === "send" &&
+        entry.submission.closes.some((closed) => closes.has(closed))
+      )
+        waiting.delete(old);
+    update((state) => ({
+      closed: new Set([...state.closed, ...closes]),
+      submitted: withSubmitted(state.submitted, submissions),
+      errors: new Map([...state.errors].filter(([id]) => !closes.has(id))),
+      unconfirmed: new Set([...state.unconfirmed].filter((id) => !closes.has(id))),
+      returned: null,
+    }));
+    const entered = submissions.map((submission) => {
       const id = `${stamp}-${++nextId}`;
-      // Whatever the user does with it now, a send of it that came back is over.
-      for (const [old, entry] of waiting)
-        if (
-          entry.phase === "failed" &&
-          entry.submission.kind === "send" &&
-          entry.submission.closes.some((closed) => submission.closes.includes(closed))
-        )
-          waiting.delete(old);
-      update((state) => {
-        const errors = new Map(state.errors);
-        for (const closed of submission.closes) errors.delete(closed);
-        return {
-          closed: new Set([...state.closed, ...submission.closes]),
-          submitted: withSubmitted(state.submitted, [submission]),
-          errors,
-          unconfirmed: new Set(
-            [...state.unconfirmed].filter((closed) => !submission.closes.includes(closed)),
-          ),
-          returned: null,
-        };
-      });
       const { job } = submission;
       const later = job instanceof Promise;
       const entry: Waiting<Job> = {
@@ -517,7 +564,9 @@ export function createForkInboxSession<Job = never>(options: {
               (made) => {
                 if (made === null) return;
                 entry.job = made;
-                if (waiting.get(id) === entry) publish();
+                if (waiting.get(id) !== entry) return;
+                if (submission.together) void publishSoon();
+                else publish();
               },
               () => undefined,
             )
@@ -528,9 +577,17 @@ export function createForkInboxSession<Job = never>(options: {
         pressedAt: Date.now(),
       };
       waiting.set(id, entry);
-      publish();
-      if (!undoes(submission)) void send(id);
-    },
+      return [id, submission] as const;
+    });
+    publish();
+    for (const [id, submission] of entered) if (!undoes(submission)) void send(id);
+  };
+
+  return {
+    stateAtom,
+    submit: (submission: ForkInboxSubmission<Job>) => submitAll([submission]),
+    /** Takes in what was done to several items at once, which the list then drops in one go. */
+    submitAll,
     /** Sends words again that did not go out. It is the same command, so they arrive once. */
     retry(id: string) {
       const entry = waiting.get(id);
@@ -552,7 +609,9 @@ export function createForkInboxSession<Job = never>(options: {
     undoLatest() {
       const latest = [...waiting].findLast(([, entry]) => canTakeBack(entry));
       if (!latest) return false;
-      takeBack(...latest);
+      const { together } = latest[1].submission;
+      if (together) takeBackTogether(together.id);
+      else takeBack(...latest);
       return true;
     },
     /** Takes back what closed exactly these versions, unless it may have left already. */

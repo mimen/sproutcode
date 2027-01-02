@@ -72,6 +72,7 @@ export function ForkQuestionSnooze({
       <SnoozeMenu
         compact={!!compact}
         size={size}
+        endless
         environmentId={environmentId}
         disabled={disabled}
         snooze={snooze}
@@ -110,6 +111,10 @@ export function ForkQuestionSnooze({
 export function SnoozeMenu(props: {
   compact?: boolean;
   size?: "xs" | "sm-touch" | "sm" | undefined;
+  /** It can also stay away until the user brings it back. */
+  endless?: boolean;
+  variant?: "outline";
+  label?: string;
   environmentId: EnvironmentId;
   disabled: boolean;
   snooze: (until: string | null) => void;
@@ -122,7 +127,7 @@ export function SnoozeMenu(props: {
   const presets = open
     ? // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
       resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages).filter(
-        (preset) => preset.id !== "indefinite",
+        (preset) => props.endless || preset.id !== "indefinite",
       )
     : [];
   const items = (
@@ -167,15 +172,15 @@ export function SnoozeMenu(props: {
         render={
           <Button
             size={props.compact ? "icon-sm" : (props.size ?? "xs")}
-            variant="ghost-muted"
-            aria-label={gt`Snooze`}
-            title={gt`Snooze`}
+            variant={props.variant ?? "ghost-muted"}
+            aria-label={props.label ?? gt`Snooze`}
+            title={props.label ?? gt`Snooze`}
             disabled={props.disabled}
           />
         }
       >
         <ClockIcon />
-        {!props.compact && <T context="verb">Snooze</T>}
+        {props.label ?? (!props.compact && <T context="verb">Snooze</T>)}
       </MenuTrigger>
       <MenuPopup side="top" align="end">
         {items}
