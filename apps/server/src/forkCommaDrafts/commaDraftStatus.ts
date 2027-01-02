@@ -132,6 +132,18 @@ export function cardChange(
   // A card from before baselines closes too, without a word to its bot about a reply it may be too old to date.
   if (!failed && status.draft === "gone") return { type: "discarded" };
   const moved = movedOf(status);
+  // A promoted chat's newest message can predate the draft's baseline: `send` reports it via
+  // `conversation_changed`, while `status` only scans after baseline. Keep the line so the next
+  // Send carries `seenMovedAt` instead of stopping again.
+  const baselineAt = baselineOf(item).at;
+  if (
+    moved === undefined &&
+    item.moved !== undefined &&
+    baselineAt !== null &&
+    item.moved.at <= baselineAt
+  ) {
+    return null;
+  }
   return moved?.at === item.moved?.at && moved?.by === item.moved?.by
     ? null
     : { type: "moved", moved };
