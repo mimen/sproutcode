@@ -178,6 +178,7 @@ it("keeps a bot's updates under its name when grouped by bot", async () => {
           snoozed: [],
           waiting: [],
           updates,
+          toRead: [],
           briefings: [],
           deprioritized: {
             open: [],
@@ -242,6 +243,7 @@ describe("InboxList right-click menu", () => {
             snoozed: [],
             waiting: [],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: emptyDeprioritized,
             more: 0,
@@ -308,6 +310,7 @@ describe("InboxList right-click menu", () => {
             snoozed: [snoozedEntry],
             waiting: [waitingEntry],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: emptyDeprioritized,
             more: 0,
@@ -370,6 +373,7 @@ describe("InboxList right-click menu", () => {
             snoozed: [],
             waiting: [],
             updates: [],
+            toRead: [],
             briefings: [],
             deprioritized: {
               ...emptyDeprioritized,
