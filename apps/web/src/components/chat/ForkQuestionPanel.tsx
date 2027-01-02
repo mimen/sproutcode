@@ -376,7 +376,15 @@ export function ForkOptionText({
     return <ForkDecisionOption option={option} mark={words} />;
   return words ? (
     <div className={props.className}>
-      <ForkDecisionOption option={option} mark={words} />
+      <span dir="auto" className="text-sm font-medium">
+        {option.label}
+        {words}
+      </span>
+      {option.description && option.description !== option.label && (
+        <span dir="auto" className="text-2xs text-secondary-label">
+          {option.description}
+        </span>
+      )}
     </div>
   ) : (
     <div {...props} />

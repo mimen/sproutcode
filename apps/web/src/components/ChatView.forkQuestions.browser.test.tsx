@@ -1158,7 +1158,7 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
         botId: "bot",
         createdAt: "2026-01-01T00:00:00.000Z",
         due: `2020-01-0${index + 1}`,
-        key,
+        key: `fork:inbox:${key}`,
         title,
         type: "question",
         version: "1",
@@ -1168,15 +1168,16 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
       more: 0,
     } as never),
   );
-  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
-    Effect.succeed({
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key: id }) => {
+    const key = String(id).replace("fork:inbox:", "");
+    return Effect.succeed({
       responseCapability: "message",
       talks: true,
       item: {
         ...item,
         id: key,
         type: "user_input_request",
-        requestId: key,
+        requestId: id,
         status: "waiting",
         completedAt: null,
         responseMode: "message",
@@ -1192,8 +1193,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
           },
         ],
       },
-    } as never),
-  );
+    } as never);
+  });
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");

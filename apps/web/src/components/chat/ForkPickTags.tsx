@@ -81,11 +81,16 @@ export function clearsPick(
   words: string,
 ): boolean {
   const last = tags.at(-1);
-  if (!last || disabled || event.defaultPrevented || event.nativeEvent.isComposing) return false;
+  if (!last || disabled || event.nativeEvent.isComposing) return false;
   const inBox =
     event.target instanceof Element &&
     event.target.closest('[data-testid="composer-editor"]') !== null;
-  if (event.key !== "Escape" && !(event.key === "Backspace" && inBox && words === "")) return false;
+  // Menus and dictation take Escape first. The editor takes every Backspace, also in an empty box.
+  const clears =
+    event.key === "Escape"
+      ? !event.defaultPrevented
+      : event.key === "Backspace" && inBox && words === "";
+  if (!clears) return false;
   event.preventDefault();
   event.stopPropagation();
   onClear(last.value);

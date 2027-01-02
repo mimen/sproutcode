@@ -83,7 +83,7 @@ export function InboxReply(props: {
           <div className="flex items-end gap-1 py-1.5 pe-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-start">
               {pick && pick.tags.length > 0 && (
-                <span className="flex max-w-full min-w-0 flex-wrap gap-1.5 ps-2 pt-0.5">
+                <span className="flex max-w-full min-w-0 flex-wrap gap-1.5 ps-2 pt-1.25">
                   <PickTags {...pick} />
                 </span>
               )}
