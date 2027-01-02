@@ -38,7 +38,8 @@ export function ForkCommaDraftRow({ row, item }: { row: EventRow; item: CommaDra
   ) {
     return (
       <p className="text-sm whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-        {item.recipientName} · {item.text}
+        <bdi className="me-2 font-medium">{item.recipientName || item.recipientAddress}</bdi>
+        {item.text}
       </p>
     );
   }
@@ -101,7 +102,7 @@ function OpenDraft(props: { item: CommaDraftItem; questions: ForkQuestions | nul
               ? gt`Not confirmed`
               : returned
                 ? gt`Not sent`
-                : gt`Not sent yet`;
+                : gt`Draft`;
   const canOpen = request !== undefined && !done && !isWithAgent && !wakes;
   return (
     <ForkOpenLine
