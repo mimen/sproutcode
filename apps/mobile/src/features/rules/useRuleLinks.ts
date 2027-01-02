@@ -6,6 +6,7 @@ import {
   parseMarkedForkRule,
 } from "@t3tools/shared/forkRuleLinks";
 import { useGT } from "gt-react-native";
+import { Platform } from "react-native";
 
 import type {
   MarkdownFileContextMenu,
@@ -43,7 +44,7 @@ export function useRuleLinks<Props extends RuleLinksProps>(props: Props): Props 
   const over = gt`Stopped`;
   return {
     ...props,
-    markdown: markForkRuleLinks(markdown, look, over),
+    markdown: markForkRuleLinks(markdown, look, { stopped: over, small: Platform.OS === "ios" }),
     linkHandlers: {
       ...linkHandlers,
       onLinkPress: (href: string, ...rest: never[]) => {

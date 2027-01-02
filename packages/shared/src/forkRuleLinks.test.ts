@@ -83,11 +83,16 @@ it("marks each rule with how it stands, and leaves a name where there is none", 
   const marked = markForkRuleLinks(
     "[Small repairs](rule:r1), [Lost parcels](rule:r2), [Gone](rule:r9), `[Code](rule:r1)`",
     look,
-    "Stopped",
+    { stopped: "Stopped" },
   );
   expect(marked).toBe(
     "[Small repairs](t3-rule:r1), [Lost parcels · Stopped](t3-rule:r2#stopped), Gone, `[Code](rule:r1)`",
   );
+  const small = (text: string) => markForkRuleLinks(text, look, { stopped: "", small: true });
+  expect(small("Mended `a^b`. [Small repairs](rule:r1)")).toBe(
+    "Mended `a^b`. ^[Small repairs](t3-rule:r1)^",
+  );
+  expect(small("x^2 [Small repairs](rule:r1)")).toBe("x^2 [Small repairs](t3-rule:r1)");
   expect(parseMarkedForkRule("t3-rule:r2#stopped")).toEqual({ ruleId: "r2", stopped: true });
   expect(parseMarkedForkRule("rule:r2")).toBeNull();
 });

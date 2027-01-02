@@ -1,5 +1,7 @@
 import { decodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import { nativeMarkdown } from "../lib/nativeMarkdownStream";
+import { hasSmallForkRules } from "@t3tools/shared/forkRuleLinks"; // fork: rules
+import { FORK_SMALL_TEXT } from "../features/rules/rulePill"; // fork: rules
 import * as Haptics from "expo-haptics";
 import {
   markdownReferenceDefinitions,
@@ -122,6 +124,7 @@ function enrichedStyle(
       fontWeight: boldFontWeight,
     },
     link: { color: style.linkColor, underline: true },
+    superscript: FORK_SMALL_TEXT, // fork: rules
     code: {
       fontFamily: monospace,
       color: style.inlineCodeColor,
@@ -833,6 +836,7 @@ function EnrichedMarkdownBlock(props: SelectableMarkdownTextProps) {
             latexMath: mathEnabled,
             hardSoftBreaks: props.preserveSoftBreaks ?? false,
             admonitions: true,
+            superscript: hasSmallForkRules(markdown), // fork: rules
             preserveWindowsPaths: true,
           }}
           enableTaskListItemToggle={props.onTaskListItemPress !== undefined}

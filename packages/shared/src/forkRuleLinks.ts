@@ -118,16 +118,23 @@ export function parseMarkedForkRule(href: string) {
   return match ? { ruleId: match[1]!, stopped: match[2] !== undefined } : null;
 }
 
+/** Around a link, it has iOS draw the rule smaller than the text it stands in. */
+const SMALL = "^";
+export const hasSmallForkRules = (markdown: string) =>
+  markdown.includes(`${SMALL}[`) && markdown.includes("](t3-rule:r");
+
 /**
  * For an app that can only tell a link from its address: each rule gets an address that says how it
- * stands, and one there is no rule for becomes plain text.
+ * stands, and one there is no rule for becomes plain text. `small` is given up where the text has that
+ * sign for something else.
  */
 export function markForkRuleLinks(
   markdown: string,
   look: (ruleId: string) => "active" | "stopped" | "plain",
-  stoppedLabel: string,
+  { stopped, small = false }: { readonly stopped: string; readonly small?: boolean },
 ) {
   const text = blankMarkdownCode(markdown);
+  const around = small && !text.includes(SMALL) ? SMALL : "";
   let marked = "";
   let from = 0;
   for (const { 0: link, 1: name = "", 2: ruleId = "", index } of text.matchAll(LINK)) {
@@ -137,8 +144,8 @@ export function markForkRuleLinks(
       now === "plain"
         ? name
         : now === "stopped"
-          ? `[${name} · ${stoppedLabel}](t3-rule:${ruleId}#stopped)`
-          : `[${name}](t3-rule:${ruleId})`;
+          ? `${around}[${name} · ${stopped}](t3-rule:${ruleId}#stopped)${around}`
+          : `${around}[${name}](t3-rule:${ruleId})${around}`;
     from = index + link.length;
   }
   return marked + markdown.slice(from);

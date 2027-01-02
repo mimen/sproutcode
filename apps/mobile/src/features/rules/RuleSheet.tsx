@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useIsFocused } from "@react-navigation/native";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   FORK_RULE_UNDO_MS,
@@ -10,8 +11,9 @@ import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkRuleDetail, ForkRuleUse } from "@t3tools/contracts/forkRules";
 import { useGT } from "gt-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText } from "../../components/ui/AppText";
@@ -37,11 +39,15 @@ const close = () => openForkRule(null);
 export function RuleSheet({ place }: { readonly place: string }) {
   const open = useAtomValue(openForkRuleAtom);
   const gt = useGT();
-  return open?.from === place ? (
+  const isFocused = useIsFocused();
+  const isOpen = open?.from === place;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a sheet stands over every page, so one that opens by a link or a notification has to take it away
+  useEffect(() => {
+    if (isOpen && !isFocused) close();
+  }, [isOpen, isFocused]);
+  return isOpen && isFocused ? (
     <Sheet title={gt`Rule`} onClose={close}>
-      <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 16 }}>
-        <Details key={`${open.ruleId}:${open.messageId}`} place={open} />
-      </SheetScrollView>
+      <Details key={`${open.ruleId}:${open.messageId}`} place={open} />
     </Sheet>
   ) : null;
 }
@@ -143,9 +149,16 @@ function Stop({ rule, place }: { readonly rule: ForkRuleDetail; readonly place: 
     });
   };
   const ended = rule.endedAt ? day(rule.endedAt) : null;
+  const insets = useSafeAreaInsets();
   return (
-    <View className="gap-3 border-t border-border pt-4">
-      <AppText accessibilityLiveRegion="polite" className="text-2xs text-foreground-muted">
+    <View
+      className="flex-row items-center gap-3 border-t border-border bg-sheet px-5 pt-3"
+      style={{ paddingBottom: Math.max(12, insets.bottom) }}
+    >
+      <AppText
+        accessibilityLiveRegion="polite"
+        className="min-w-0 flex-1 text-2xs text-foreground-muted"
+      >
         {failed
           ? gt`That did not work. Try again.`
           : active
@@ -159,13 +172,13 @@ function Stop({ rule, place }: { readonly rule: ForkRuleDetail; readonly place: 
       {active && canStop ? (
         <Button
           tone="danger"
-          fullWidth
+          size="compact"
           label={gt`Stop rule`}
           loading={busy}
           onPress={() => press(true)}
         />
       ) : undoable ? (
-        <Button fullWidth label={gt`Undo`} loading={busy} onPress={() => press(false)} />
+        <Button size="compact" label={gt`Undo`} loading={busy} onPress={() => press(false)} />
       ) : null}
     </View>
   );
@@ -187,107 +200,117 @@ function Details({ place }: { readonly place: ForkRulePlace }) {
   const nameOf = (use: ForkRuleUse) => (use.botId ? botName(use.botId) : use.by);
   if (!rule)
     return first.error ? (
-      <AppText className="text-foreground-muted">{gt`This rule could not be read.`}</AppText>
+      <AppText className="px-5 pt-20 text-foreground-muted">{gt`This rule could not be read.`}</AppText>
     ) : (
-      <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
+      <AppActivityIndicator className="my-28" colorClassName="accent-icon" />
     );
   const shown = forkRuleWords(rule, showsToday);
   const active = rule.state === "active";
   return (
-    <>
-      <View className="gap-2.5">
-        <View className="flex-row items-center justify-between gap-3">
-          <RuleBadge name={shown.name} stopped={!active} />
-          {active && <AppText className="text-2xs text-foreground-muted">{gt`Active`}</AppText>}
-        </View>
-        <AppText selectable className="text-lg text-foreground">
-          “{shown.words}”
-        </AppText>
-        {rule.before && (
-          <View className="flex-row flex-wrap items-center gap-2">
-            <AppText className="text-sm text-foreground-muted">
-              {showsToday ? gt`How it reads today.` : gt`How it read back then.`}
-            </AppText>
-            <LinkText
-              label={showsToday ? gt`Show back then` : gt`Show today`}
-              onPress={() => setShowsToday(!showsToday)}
-            />
-          </View>
-        )}
-      </View>
-      {shown.limits.length > 0 && (
-        <View className="gap-1.5">
-          <AppText accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
-            {gt`Limits`}
-          </AppText>
-          {shown.limits.map((limit) => (
-            <View key={limit} className="flex-row gap-2">
-              <AppText className="text-sm text-foreground-muted">•</AppText>
-              <AppText className="min-w-0 flex-1 text-sm text-foreground">{limit}</AppText>
+    <View className="flex-1">
+      <View className="min-h-0 flex-1">
+        <SheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, gap: 16 }}>
+          <View className="gap-2.5">
+            <View className="flex-row items-center justify-between gap-3">
+              <RuleBadge name={shown.name} stopped={!active} />
+              {active && <AppText className="text-2xs text-foreground-muted">{gt`Active`}</AppText>}
             </View>
-          ))}
-        </View>
-      )}
-      <View className="gap-1.5">
-        {(rule.since || rule.answer) && (
-          <Fact label={gt`Since`}>
-            <View className="flex-row flex-wrap gap-x-3">
-              {rule.since && (
-                <AppText className="text-sm text-foreground">{day(rule.since)}</AppText>
-              )}
-              {rule.answer && (
+            <AppText selectable className="text-lg text-foreground">
+              “{shown.words}”
+            </AppText>
+            {rule.before && (
+              <View className="flex-row flex-wrap items-center gap-2">
+                <AppText className="text-sm text-foreground-muted">
+                  {showsToday ? gt`How it reads today.` : gt`How it read back then.`}
+                </AppText>
                 <LinkText
-                  label={gt`Your answer`}
-                  expanded={showsAnswer}
-                  onPress={() => setShowsAnswer(!showsAnswer)}
+                  label={showsToday ? gt`Show back then` : gt`Show today`}
+                  onPress={() => setShowsToday(!showsToday)}
+                />
+              </View>
+            )}
+          </View>
+          {shown.limits.length > 0 && (
+            <View className="gap-1.5">
+              <AppText
+                accessibilityRole="header"
+                className="font-t3-medium text-sm text-foreground"
+              >
+                {gt`Limits`}
+              </AppText>
+              {shown.limits.map((limit) => (
+                <View key={limit} className="flex-row gap-2">
+                  <AppText className="text-sm text-foreground-muted">•</AppText>
+                  <AppText className="min-w-0 flex-1 text-sm text-foreground">{limit}</AppText>
+                </View>
+              ))}
+            </View>
+          )}
+          <View className="gap-1.5">
+            {(rule.since || rule.answer) && (
+              <Fact label={gt`Since`}>
+                <View className="flex-row flex-wrap gap-x-3">
+                  {rule.since && (
+                    <AppText className="text-sm text-foreground">{day(rule.since)}</AppText>
+                  )}
+                  {rule.answer && (
+                    <LinkText
+                      label={gt`Your answer`}
+                      expanded={showsAnswer}
+                      onPress={() => setShowsAnswer(!showsAnswer)}
+                    />
+                  )}
+                </View>
+                {showsAnswer && (
+                  <AppText selectable className="pt-1 text-sm text-foreground-muted">
+                    “{rule.answer}”
+                  </AppText>
+                )}
+              </Fact>
+            )}
+            <Fact label={gt`For`}>
+              <AppText className="text-sm text-foreground">
+                {rule.followers ? rule.followers.map(botName).join(", ") : gt`Every agent`}
+              </AppText>
+            </Fact>
+          </View>
+          <View className="border-t border-border pt-3">
+            <View className="flex-row items-center justify-between">
+              <AppText
+                accessibilityRole="header"
+                className="font-t3-medium text-sm text-foreground"
+              >
+                {showsAll ? gt`All uses` : gt`Recent uses`}
+              </AppText>
+              {!showsAll && rule.useCount > rule.uses.length && (
+                <LinkText
+                  label={gt`All ${{ count: rule.useCount }}`}
+                  onPress={() => setShowsAll(true)}
                 />
               )}
             </View>
-            {showsAnswer && (
-              <AppText selectable className="pt-1 text-sm text-foreground-muted">
-                “{rule.answer}”
-              </AppText>
+            {rule.uses.length === 0 && (
+              <AppText className="pt-1 text-sm text-foreground-muted">{gt`None yet.`}</AppText>
             )}
-          </Fact>
-        )}
-        <Fact label={gt`For`}>
-          <AppText className="text-sm text-foreground">
-            {rule.followers ? rule.followers.map(botName).join(", ") : gt`Every agent`}
-          </AppText>
-        </Fact>
-      </View>
-      <View className="border-t border-border pt-3">
-        <View className="flex-row items-center justify-between">
-          <AppText accessibilityRole="header" className="font-t3-medium text-sm text-foreground">
-            {showsAll ? gt`All uses` : gt`Recent uses`}
-          </AppText>
-          {!showsAll && rule.useCount > rule.uses.length && (
-            <LinkText
-              label={gt`All ${{ count: rule.useCount }}`}
-              onPress={() => setShowsAll(true)}
-            />
-          )}
-        </View>
-        {rule.uses.length === 0 && (
-          <AppText className="pt-1 text-sm text-foreground-muted">{gt`None yet.`}</AppText>
-        )}
-        {showsAll
-          ? forkRuleDays(rule.uses, day).map(({ day: date, entries }) => (
-              <View key={date}>
-                <AppText className="pt-3 text-2xs text-foreground-muted">{date}</AppText>
-                {entries.map((use) => (
-                  <UseRow
-                    key={use.key}
-                    use={use}
-                    by={nameOf(use)}
-                    time={new Date(use.at).toLocaleTimeString(locale, { timeStyle: "short" })}
-                  />
-                ))}
-              </View>
-            ))
-          : rule.uses.map((use) => <UseRow key={use.key} use={use} by={nameOf(use)} />)}
+            {showsAll
+              ? forkRuleDays(rule.uses, day).map(({ day: date, entries }) => (
+                  <View key={date}>
+                    <AppText className="pt-3 text-2xs text-foreground-muted">{date}</AppText>
+                    {entries.map((use) => (
+                      <UseRow
+                        key={use.key}
+                        use={use}
+                        by={nameOf(use)}
+                        time={new Date(use.at).toLocaleTimeString(locale, { timeStyle: "short" })}
+                      />
+                    ))}
+                  </View>
+                ))
+              : rule.uses.map((use) => <UseRow key={use.key} use={use} by={nameOf(use)} />)}
+          </View>
+        </SheetScrollView>
       </View>
       <Stop rule={rule} place={place} />
-    </>
+    </View>
   );
 }

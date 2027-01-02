@@ -194,7 +194,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/forkFoldRules.test.ts`,
       `${web}/rules/RuleChip.browser.test.tsx`,
     ],
-    also: ["packages/shared/src/forkRuleLinks.test.ts"],
+    also: [
+      "packages/shared/src/forkRuleLinks.test.ts",
+      "apps/mobile/src/features/rules/rulePill.test.ts",
+    ],
   },
   {
     id: "inbox-updates",

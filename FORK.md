@@ -559,5 +559,6 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/lib/nativeMarkdownStream.ts` | unknown-links: a link of a kind the phone does not know is plain text |
 | `apps/mobile/src/native/SelectableMarkdownText.types.ts` | rules: a pill with a look of its own |
 | `apps/mobile/src/native/useEnrichedLinkVariants.ts` | rules: and draws it |
+| `apps/mobile/src/native/EnrichedMarkdownText.tsx` | rules: a rule is smaller than the text it stands in |
 
 <!-- prettier-ignore-end -->
