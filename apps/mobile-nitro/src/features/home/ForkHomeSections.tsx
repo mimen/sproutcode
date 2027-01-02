@@ -15,7 +15,7 @@ import {
   splitBotThreads,
   splitNeedsYou,
 } from "@t3tools/client-runtime/state/fork-bots-section";
-import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
+import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { isForkBotChatting, type ForkBot } from "@t3tools/contracts/forkBots";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";

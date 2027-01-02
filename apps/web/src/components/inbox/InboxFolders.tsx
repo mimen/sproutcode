@@ -70,11 +70,11 @@ export function SidebarFolder(props: {
   );
 }
 
-/** How many are in it. Those of the parts are quieter, so a long list of them stays calm. */
-export function SidebarCount({ count, part = false }: { count: number; part?: boolean }) {
+/** How many are in it. An open folder leaves that to its parts. */
+export function SidebarCount({ count }: { count: number }) {
   return count > 0 ? (
-    <Badge size="sm" variant={part ? "secondary" : "input"}>
-      <span className={cn("tabular-nums", part && "text-sidebar-muted-foreground")}>{count}</span>
+    <Badge size="sm" variant="secondary">
+      <span className="text-sidebar-muted-foreground tabular-nums">{count}</span>
     </Badge>
   ) : null;
 }
@@ -124,9 +124,9 @@ function PlaceRow(props: {
         />
       }
     >
-      <InboxPlaceIcon place={place} />
+      <InboxPlaceIcon colored={!props.folder} place={place} />
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
-      <SidebarCount count={props.count} part={!props.folder} />
+      <SidebarCount count={props.count} />
     </SidebarMenuButton>
   );
 }
@@ -156,7 +156,7 @@ export function InboxFolders({
             place={id}
             label={labels[id]}
             current={current}
-            count={count}
+            count={open && parts.length > 0 ? 0 : count}
             onNavigate={onNavigate}
           />
         }

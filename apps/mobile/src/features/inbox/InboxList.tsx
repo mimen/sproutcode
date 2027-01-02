@@ -17,7 +17,10 @@ import { FORK_GOOD_TO_KNOW } from "@t3tools/client-runtime/state/fork-inbox-stre
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { useAtomValue } from "@effect/atom-react";
-import { forkInboxPlaceLabels } from "@t3tools/client-runtime/state/fork-inbox-folders";
+import {
+  forkInboxPlaceLabels,
+  isForkInboxMixed,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxMessageGroupLabel } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -58,6 +61,7 @@ import {
   InboxFootRow,
   InboxHeading,
   InboxLine,
+  InboxOneKind,
   InboxPill,
   InboxReportRow,
 } from "./InboxRow";
@@ -87,7 +91,13 @@ export function InboxList(props: InboxListProps) {
   const [first] = useState(place);
   // Another place is another list: from the top, with its own folds.
   return (
-    <InboxListAt key={place} {...props} {...(place === first ? {} : { initialScrollOffset: 0 })} />
+    <InboxOneKind value={!isForkInboxMixed(place)}>
+      <InboxListAt
+        key={place}
+        {...props}
+        {...(place === first ? {} : { initialScrollOffset: 0 })}
+      />
+    </InboxOneKind>
   );
 }
 

@@ -1,10 +1,9 @@
 import {
+  FORK_INBOX_KIND_COLORS,
   type ForkInboxFiled,
   forkInboxFiledIn,
-  type ForkInboxPlace,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   forkInboxDueLabel,
@@ -22,15 +21,6 @@ import { useControlTheme } from "../../components/ui/useControlTheme";
 import { cn } from "../../lib/cn";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
-/** The colour a row had before its folder gave it the icon. What is not here has its category's. */
-const COLOR_OF: Partial<Record<ForkInboxPlace, string>> = {
-  drafts: "message",
-  mass: "message",
-  access: "access",
-  decisions: "decision",
-};
-const INSTAGRAM = ["#e60076", "#f6339a"] as const;
-
 /** What a request is, by the icon of the place it is filed in. A message shows its app. */
 export function InboxKindIcon(props: { readonly of: ForkInboxFiled; readonly size?: number }) {
   const { colorScheme } = useControlTheme();
@@ -46,12 +36,7 @@ export function InboxKindIcon(props: { readonly of: ForkInboxFiled; readonly siz
         tintColor={FORK_INBOX_KIND_COLORS[category]![shade]}
       />
     );
-  const place = forkInboxFiledIn(props.of);
-  const colors =
-    place === "instagram"
-      ? INSTAGRAM
-      : (FORK_INBOX_KIND_COLORS[COLOR_OF[place] ?? category] ?? FORK_INBOX_KIND_COLORS.decision!);
-  return <InboxPlaceIcon place={place} size={size} color={colors[shade]} />;
+  return <InboxPlaceIcon colored place={forkInboxFiledIn(props.of)} size={size} />;
 }
 
 export function InboxReportIcon() {

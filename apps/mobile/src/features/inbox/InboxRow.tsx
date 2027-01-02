@@ -9,7 +9,7 @@ import {
   forkInboxNewsLabel,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, use } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
@@ -33,6 +33,9 @@ import {
 import { InboxNews } from "./InboxTalk";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
+/** Around a list whose rows are all of one kind, which its bar names. They go without an icon. */
+export const InboxOneKind = createContext(false);
+
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
   readonly icon?: ReactNode;
@@ -52,13 +55,14 @@ export function InboxLine(props: {
   readonly quiet?: boolean;
   readonly trailing?: ReactNode;
 }) {
+  const oneKind = use(InboxOneKind);
   const { fontScale } = useWindowDimensions();
   // Text this large leaves no room beside the title.
   const stacked = fontScale >= 1.5;
   const firstLine = { minHeight: (props.small ? 20 : 23) * fontScale };
   return (
     <View className="flex-row gap-3 px-5 py-[7px]">
-      {props.icon ? (
+      {props.icon && !oneKind ? (
         <View className="w-5 items-center">
           <View className="justify-center" style={firstLine}>
             {props.icon}
@@ -339,12 +343,16 @@ export function InboxFold(props: {
   readonly open: boolean;
   readonly onPress: () => void;
 }) {
+  const oneKind = use(InboxOneKind);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ expanded: props.open }}
-      className="min-h-[44px] flex-row items-center justify-between pl-[52px] pr-5 active:opacity-60"
+      className={cn(
+        "min-h-[44px] flex-row items-center justify-between pr-5 active:opacity-60",
+        oneKind ? "pl-5" : "pl-[52px]",
+      )}
       onPress={props.onPress}
     >
       <AppText textRole="footnote" numberOfLines={1} className="shrink text-foreground-muted">

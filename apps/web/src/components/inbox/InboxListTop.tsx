@@ -9,6 +9,7 @@ import {
 import {
   type ForkInboxPlace,
   forkInboxPlaceLabels,
+  isForkInboxMixed,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT, useMessages } from "gt-react";
@@ -306,7 +307,7 @@ export function InboxListTop(props: {
       </WorkspacePageHeader>
       {place !== "inbox" && !history && (
         <h1 className="flex shrink-0 items-center gap-2 px-4.5 pt-0.5 pb-2 text-sm font-medium">
-          <InboxPlaceIcon place={place} className="size-4" />
+          <InboxPlaceIcon colored={!isForkInboxMixed(place)} place={place} className="size-4" />
           <span className="truncate">{placeName}</span>
           <span className="font-normal text-muted-foreground tabular-nums">{props.total}</span>
         </h1>

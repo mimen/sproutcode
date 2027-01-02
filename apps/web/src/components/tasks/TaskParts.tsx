@@ -1,3 +1,4 @@
+import { forkTaskKindColor } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import {
   type ForkTaskEntry,
   forkTaskKey,
@@ -16,8 +17,8 @@ import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
-  HandCoinsIcon,
   CarFrontIcon,
+  CreditCardIcon,
   CheckIcon,
   HammerIcon,
   HourglassIcon,
@@ -31,6 +32,7 @@ import {
 
 import { type ReactNode, useState } from "react";
 
+import { kindTone } from "../inbox/InboxPlaceIcon";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
@@ -54,13 +56,11 @@ const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
   computer: <LaptopIcon />,
   errand: <CarFrontIcon />,
   hands: <HammerIcon />,
-  payment: <HandCoinsIcon />,
+  payment: <CreditCardIcon />,
 };
-/** The icon alone, for a place that gives it its own size and color. */
-export const taskKindIcon = (kind: string) => ofForkTaskKind(KIND_ICONS, kind, <SquareCheckIcon />);
 export const TaskKindIcon = ({ kind }: { kind: string }) => (
-  <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
-    {taskKindIcon(kind)}
+  <span aria-hidden className="[&_svg]:size-4" style={kindTone(forkTaskKindColor(kind))}>
+    {ofForkTaskKind(KIND_ICONS, kind, <SquareCheckIcon />)}
   </span>
 );
 

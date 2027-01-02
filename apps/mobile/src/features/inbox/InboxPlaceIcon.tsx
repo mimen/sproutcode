@@ -1,12 +1,14 @@
-import type { ForkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-folders";
-import IconBrandInstagram from "@tabler/icons-react-native/IconBrandInstagram";
-import type { ColorValue } from "react-native";
+import {
+  type ForkInboxPlace,
+  forkInboxPlaceColor,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import Svg, { Path } from "react-native-svg";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { CommaServiceIcon } from "../threads/CommaServiceIcon";
+import { InstagramIcon } from "./InstagramIcon";
 
 type Drawn = "imessage" | "gmail" | "slack" | "instagram" | "decisions";
 const SYMBOLS: Record<Exclude<ForkInboxPlace, Drawn>, AppSymbolName> = {
@@ -32,19 +34,20 @@ const SIGNPOST = [
 export function InboxPlaceIcon(props: {
   readonly place: ForkInboxPlace;
   readonly size?: number;
-  /** Left out in the list of places, where only an app's logo has colour. */
-  readonly color?: ColorValue;
+  /** In the color of its kind, as on its rows. A folder holds several kinds and has none. */
+  readonly colored?: boolean;
 }) {
-  const { colors } = useControlTheme();
+  const { colors, colorScheme } = useControlTheme();
   const { place, size = 19 } = props;
-  const color = props.color ?? colors["--color-icon"];
+  const shades = props.colored ? forkInboxPlaceColor(place) : undefined;
+  const color = shades?.[colorScheme === "dark" ? 1 : 0] ?? colors["--color-icon"];
   switch (place) {
     case "imessage":
     case "gmail":
     case "slack":
       return <CommaServiceIcon platform={place} size={size - 1} />;
     case "instagram":
-      return <IconBrandInstagram size={size} color={color} />;
+      return <InstagramIcon size={size - 1} />;
     case "decisions":
       return (
         <Svg

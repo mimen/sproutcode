@@ -35,7 +35,14 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useState } from "react";
+import {
+  createContext,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  use,
+  useState,
+} from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -57,6 +64,9 @@ const LINE = "flex w-full items-start gap-2.5 rounded-lg px-2.5 text-start";
 const FOCUS =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40";
 
+/** Around a list whose rows are all of one kind, which its heading shows. They go without an icon. */
+export const InboxOneKind = createContext(false);
+
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
   icon: ReactNode;
@@ -74,6 +84,7 @@ export function InboxLine(props: {
   onClick: () => void;
   onContextMenu?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
 }) {
+  const oneKind = use(InboxOneKind);
   return (
     <button
       type="button"
@@ -91,9 +102,11 @@ export function InboxLine(props: {
         props.closed && "opacity-60",
       )}
     >
-      <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-        {props.icon}
-      </span>
+      {!oneKind && (
+        <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
+          {props.icon}
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-start gap-2">
           <span
@@ -300,6 +313,7 @@ export function InboxHeading(props: {
 
 /** Folds the rest of a group away, or back. */
 export function InboxFoldLine(props: { open: boolean; label: string; onClick: () => void }) {
+  const oneKind = use(InboxOneKind);
   return (
     <button
       type="button"
@@ -312,7 +326,7 @@ export function InboxFoldLine(props: { open: boolean; label: string; onClick: ()
       )}
       onClick={props.onClick}
     >
-      <span className="w-4 shrink-0" />
+      {!oneKind && <span className="w-4 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
       <ChevronDownIcon className={cn("size-3", props.open && "rotate-180")} />
     </button>

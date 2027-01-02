@@ -8,8 +8,11 @@ import {
   forkInboxFiledIn,
   forkInboxFolders,
   forkInboxGroupKind,
+  type ForkInboxPlace,
   forkInboxPlace,
+  forkInboxPlaceColor,
   forkInboxPlaceCount,
+  isForkInboxMixed,
 } from "./forkInboxFolders.ts";
 import type { ForkInboxEntry, ForkInboxUpdateEntry } from "./forkInboxList.ts";
 import { forkInboxPhoneRows } from "./forkInboxPhoneStream.ts";
@@ -169,4 +172,17 @@ it("groups by folder, so Access and the messages of every app are one group each
     "code",
     "review",
   ]);
+});
+
+it("colors every part except news and the apps' own logos, and only folders mix kinds", () => {
+  const parts = FORK_INBOX_FOLDERS.flatMap((folder) => [...folder.parts] as ForkInboxPlace[]);
+  expect(parts.filter((part) => !forkInboxPlaceColor(part))).toEqual([
+    "updates",
+    "imessage",
+    "gmail",
+    "slack",
+    "instagram",
+  ]);
+  expect(parts.some(isForkInboxMixed)).toBe(false);
+  expect(FORK_INBOX_FOLDERS.every(({ id }) => isForkInboxMixed(id))).toBe(true);
 });

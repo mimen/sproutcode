@@ -17,6 +17,7 @@ import {
   type ForkInboxPlace,
   forkInboxPlaceCount,
   forkInboxPlaceLabels,
+  isForkInboxMixed,
   isForkInboxEmpty,
   isInForkInboxPlace,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
@@ -638,7 +639,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 bg-background">
         {(listShown || columns) && (
-          <InboxListPane resizable={!narrow} hidden={!listShown}>
+          <InboxListPane resizable={!narrow} hidden={!listShown} oneKind={!isForkInboxMixed(place)}>
             <InboxListTop
               alone={narrow}
               messages={messages}

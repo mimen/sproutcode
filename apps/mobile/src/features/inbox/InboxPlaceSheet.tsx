@@ -6,6 +6,7 @@ import {
   forkInboxFolders,
   type ForkInboxPlace,
   forkInboxPlaceLabels,
+  forkTaskKindColor,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkTaskFolder } from "@t3tools/client-runtime/state/fork-task-folder";
 import { forkTaskKindLabel } from "@t3tools/client-runtime/state/fork-task-text";
@@ -92,7 +93,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
             }}
             parts={parts.map((part) => ({
               id: part.id,
-              icon: <InboxPlaceIcon place={part.id} />,
+              icon: <InboxPlaceIcon colored place={part.id} />,
               label: labels[part.id],
               count: part.count,
               current: current === part.id,
@@ -114,7 +115,10 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
           parts={byKind.parts.map(({ kind, count }) => ({
             id: kind,
             icon: (
-              <TaskIcon name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")} />
+              <TaskIcon
+                kind={kind}
+                name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")}
+              />
             ),
             label: forkTaskKindLabel(kind, m),
             count,
@@ -127,9 +131,14 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
   );
 }
 
-const TaskIcon = ({ name }: { readonly name: AppSymbolName }) => (
-  <SymbolView name={name} size={19} weight="medium" tintColorClassName="accent-icon" />
-);
+function TaskIcon({ name, kind }: { readonly name: AppSymbolName; readonly kind?: string }) {
+  const { colors, colorScheme } = useControlTheme();
+  const color =
+    kind === undefined
+      ? colors["--color-icon"]
+      : forkTaskKindColor(kind)[colorScheme === "dark" ? 1 : 0];
+  return <SymbolView name={name} size={19} weight="medium" tintColor={color} />;
+}
 
 interface Row {
   readonly id: string;
@@ -152,7 +161,8 @@ function FolderRows(props: {
   return (
     <View>
       <View className={cn("flex-row items-center", folder.current && "bg-primary/10")}>
-        <PlaceRow row={folder} />
+        {/* An open folder leaves the count to its parts. */}
+        <PlaceRow row={open && parts.length > 0 ? { ...folder, count: 0 } : folder} />
         {parts.length > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -213,29 +223,17 @@ function PlaceRow({ row, part = false }: { readonly row: Row; readonly part?: bo
       >
         {row.label}
       </AppText>
-      <PlaceCount count={row.count} quiet={part} />
+      <PlaceCount count={row.count} />
     </Pressable>
   );
 }
 
-/** How many are in it, in the web sidebar's pill. Those of the parts are quieter. */
-function PlaceCount({ count, quiet }: { readonly count: number; readonly quiet: boolean }) {
-  const dark = useControlTheme().colorScheme === "dark";
-  if (count === 0) return null;
-  return (
-    <View
-      className={cn("min-w-5 items-center rounded px-1.5 py-0.5", quiet && "bg-subtle-strong")}
-      style={quiet ? undefined : { backgroundColor: dark ? "#818cf829" : "#6366f11a" }}
-    >
-      <AppText
-        textRole="caption"
-        className={cn(
-          "font-t3-medium tabular-nums",
-          quiet ? "text-foreground-muted" : "text-adaptive-indigo-600-300",
-        )}
-      >
+/** How many are in it, in the web sidebar's pill. */
+const PlaceCount = ({ count }: { readonly count: number }) =>
+  count === 0 ? null : (
+    <View className="min-w-5 items-center rounded bg-subtle-strong px-1.5 py-0.5">
+      <AppText textRole="caption" className="font-t3-medium text-foreground-muted tabular-nums">
         {String(count)}
       </AppText>
     </View>
   );
-}

@@ -1,7 +1,6 @@
 import {
   type ForkInboxFiled,
   forkInboxFiledIn,
-  type ForkInboxPlace,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
@@ -17,35 +16,14 @@ import { HourglassIcon, UserIcon, ZapIcon } from "lucide-react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { useForkInputColor } from "../chat/forkInputColor";
 import { ForkRequestIcon } from "../chat/ForkRequestIdentity";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
-const TONES_BY_PLACE: Partial<Record<ForkInboxPlace, string>> = {
-  payments: "text-lime-600 dark:text-lime-400",
-  money: "text-teal-500",
-  access: "text-amber-500",
-  scheduling: "text-sky-500",
-  drafts: "text-primary",
-  mass: "text-primary",
-  instagram: "text-pink-600 dark:text-pink-500",
-  "pull-requests": "text-success",
-  content: "text-fuchsia-500",
-};
-
 /** What a request is, by the icon of the place it is filed in. A message shows its app. */
 export function InboxKindIcon(props: { of: ForkInboxFiled; className?: string }) {
-  const question = useForkInputColor();
-  const { category } = props.of;
   const className = cn("size-4 shrink-0", props.className);
-  if (category === "task") return <ForkRequestIcon kind="task" className={className} />;
-  const place = forkInboxFiledIn(props.of);
-  return (
-    <InboxPlaceIcon
-      place={place}
-      className={cn(className, place === "decisions" ? question : TONES_BY_PLACE[place])}
-    />
-  );
+  if (props.of.category === "task") return <ForkRequestIcon kind="task" className={className} />;
+  return <InboxPlaceIcon colored place={forkInboxFiledIn(props.of)} className={className} />;
 }
 
 export const useInboxKinds = () => forkInboxKindLabels(useMessages());

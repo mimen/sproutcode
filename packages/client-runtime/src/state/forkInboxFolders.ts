@@ -75,6 +75,37 @@ export function forkInboxGroupKind(row: ForkInboxFiled): string {
   return GROUP_KIND[forkInboxFolderOf(filed) === "drafts" ? "drafts" : filed] ?? "decision";
 }
 
+/** T3's own color for each kind of request, light and dark. */
+export const FORK_INBOX_KIND_COLORS: Readonly<Record<string, readonly [string, string]>> = {
+  decision: ["#4f39f6", "#a3b3ff"],
+  message: ["#1b4ed8", "#4b7cf3"],
+  date: ["#00a6f4", "#00a6f4"],
+  code: ["#009966", "#00d492"],
+  command: ["#71717b", "#818181"],
+  access: ["#fe9a00", "#fe9a00"],
+  review: ["#e12afb", "#ed6aff"],
+  task: ["#ec003f", "#ff637e"],
+  money: ["#009689", "#00d5be"],
+  payment: ["#5ea500", "#9ae600"],
+};
+
+type Shades = readonly [light: string, dark: string];
+/** The color of a place's icon, on its rows and in the sidebar. None for news, and for an app's own logo. */
+export function forkInboxPlaceColor(place: ForkInboxPlace): Shades | undefined {
+  const kind =
+    place === "decisions" ? "decision" : place === "mass" ? "message" : GROUP_KIND[place];
+  return kind === undefined ? undefined : FORK_INBOX_KIND_COLORS[kind];
+}
+
+const TASK_COLOR: Shades = ["#007595", "#00d3f2"];
+/** The same for a kind of task. A payment is one color wherever it stands. */
+export const forkTaskKindColor = (kind: string): Shades =>
+  (kind === "payment" && FORK_INBOX_KIND_COLORS.payment) || TASK_COLOR;
+
+/** Whether its rows can be of several kinds, so that an icon on each tells something. */
+export const isForkInboxMixed = (place: ForkInboxPlace) =>
+  FORK_INBOX_FOLDERS.some(({ id }) => id === place);
+
 /** Whether a place shows it. The Inbox shows everything, any other folder what its parts do. */
 export function isInForkInboxPlace(row: ForkInboxFiled, place: ForkInboxPlace): boolean {
   if (place === "inbox") return true;
