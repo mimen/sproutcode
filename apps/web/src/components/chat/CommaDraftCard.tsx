@@ -429,7 +429,8 @@ function DraftActions({
               render={
                 <Button
                   variant={lead === "filled" ? "default" : "outline"}
-                  className={cn("min-w-0 shrink", namedGroup && "@max-sm/draft:text-sm")}
+                  size={namedGroup ? "sm-touch" : "default"}
+                  className="min-w-0 shrink"
                   disabled={!draft.canSend}
                   onClick={draft.send}
                 />
