@@ -249,6 +249,7 @@ export function forkTaskChoosing(
       !(
         own &&
         ask.group?.status !== "suggested" &&
+        ask.group?.status !== "failed" &&
         own.start === window.start &&
         own.end === window.end &&
         tasks.length === ask.tasks.length
