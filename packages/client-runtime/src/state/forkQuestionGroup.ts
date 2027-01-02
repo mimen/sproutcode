@@ -1,4 +1,4 @@
-import { choiceWithWords, splitChoice } from "./forkAnswering.ts";
+import { choiceWithWords, lacksWords, splitChoice } from "./forkAnswering.ts";
 import {
   normalizeSelectedOptionValues,
   type PendingUserInputDraftAnswer,
@@ -111,6 +111,10 @@ export function enterForkGroup(
     asked.findIndex(({ key }) => key === at),
     0,
   );
+  const { first } = group;
+  const { selectedOptionValues, customAnswer: words = "" } = draft[first.key] ?? {};
+  const picked = normalizeSelectedOptionValues(first.card, selectedOptionValues);
+  if (index === 0 && lacksWords(first.card, { picked, words, hasFiles })) return null;
   const next = asked[index + 1];
   if (next) return { type: "next", to: next.key };
   if (index === 0 && !hasFiles && !answerOf(group.first, draft)) return null;

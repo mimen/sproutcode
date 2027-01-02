@@ -46,6 +46,7 @@ function Card({ onWrite }: { onWrite: Parameters<typeof InboxCalendar>[0]["onWri
         times={useForkTimes(entry, item)}
         nowMs={NOW}
         disabled={false}
+        lead="filled"
         onWrite={onWrite}
       />
     </div>

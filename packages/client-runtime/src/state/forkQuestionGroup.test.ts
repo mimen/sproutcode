@@ -131,7 +131,7 @@ it("brings the whole group back after an undo, ready to send again", () => {
 });
 
 it("reads a task's outcomes as a group, and a plain question of an old one as well", () => {
-  const says = { question: "How did it go?", done: "Done", handBack: "You", drop: "No" };
+  const says = { question: "How did it go?", off: "", done: "Done", handBack: "You", drop: "No" };
   const task = { id: "one", createdAt: "2027-01-01T00:00:00Z" } as unknown as ForkTask;
   const rent = {
     id: "rent",

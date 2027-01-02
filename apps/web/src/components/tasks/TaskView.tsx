@@ -2,7 +2,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { forkPhoneHref, forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkTaskMinutesLabel } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
-import { forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
+import { forkTaskOutcomes, forkTaskPart } from "@t3tools/contracts/forkTasks";
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowUpRightIcon,
@@ -24,6 +24,7 @@ import { InboxFrame, InboxProse } from "../inbox/InboxItem";
 import { InboxReaderColumn } from "../inbox/InboxReader";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { PaymentCard } from "./PaymentCard";
 import { TaskAnswerCard, TaskSnooze } from "./TaskAnswerCard";
 import { type Bots, TASK_CARD, useTaskDay } from "./TaskParts";
 import { TaskTimeCard } from "./TaskTime";
@@ -162,17 +163,13 @@ function TaskNeeds({ task }: { task: ForkTaskEntry }) {
             )}
           </div>
           {contact.email && (
-            <Button
-              size="lg"
-              variant={contact.phone ? "outline" : "default"}
-              render={<a href={`mailto:${contact.email}`} />}
-            >
+            <Button size="lg" variant="outline" render={<a href={`mailto:${contact.email}`} />}>
               <MailIcon />
               {gt({ context: "verb, write an email" })`Email`}
             </Button>
           )}
           {contact.phone && (
-            <Button size="lg" render={<a href={forkPhoneHref(contact.phone)} />}>
+            <Button size="lg" variant="outline" render={<a href={forkPhoneHref(contact.phone)} />}>
               <PhoneIcon />
               {gt({ context: "verb, phone" })`Call`}
             </Button>
@@ -193,10 +190,12 @@ function TaskFacts({ task, bot }: { task: ForkTaskEntry; bot: string }) {
   const due = deadline && day.due(deadline.date);
   return (
     <>
-      <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
-        <ClockIcon aria-label={gt`Length`} className="size-3.5" />
-        {forkTaskMinutesLabel(task.minutes, m)}
-      </span>
+      {!task.payment && (
+        <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
+          <ClockIcon aria-label={gt`Length`} className="size-3.5" />
+          {forkTaskMinutesLabel(task.minutes, m)}
+        </span>
+      )}
       {task.waitingSince && <span className="text-foreground">{gt`Waiting on ${{ bot }}`}</span>}
       {due && (
         <>
@@ -263,6 +262,7 @@ export function TaskView(props: {
 }) {
   const { task, bots } = props;
   const { script } = task;
+  const part = forkTaskPart(task);
   const gt = useGT();
   const bot = bots.name(forkInboxBotKey(task));
   // Needed while they talk, before there is an outcome to pick. The likely one comes first.
@@ -284,13 +284,19 @@ export function TaskView(props: {
         }
       >
         <TaskTimeCard task={task} />
-        <div className="flex flex-col gap-2">
-          <InboxProse text={task.part} threadRef={inboxThreadRef(task)} />
-          <p dir="auto" className="text-sm text-muted-foreground wrap-anywhere">
-            {gt`Done when: ${{ state: task.doneWhen }}`}
-          </p>
+        <div className="flex flex-col gap-2 empty:hidden">
+          {part && <InboxProse text={part} threadRef={inboxThreadRef(task)} />}
+          {!task.payment && (
+            <p dir="auto" className="text-sm text-muted-foreground wrap-anywhere">
+              {gt`Done when: ${{ state: task.doneWhen }}`}
+            </p>
+          )}
         </div>
-        <TaskNeeds task={task} />
+        {task.payment && (
+          <PaymentCard task={task} payment={task.payment} bots={bots} onEnded={props.onEnded} />
+        )}
+        {/* The card has the links of a payment, by their real address. */}
+        <TaskNeeds task={task.payment ? { ...task, links: [] } : task} />
         {script && (
           <section className={TASK_CARD}>
             <h3 className="flex h-10 items-center justify-between ps-3.5 pe-1.5 text-sm font-medium">

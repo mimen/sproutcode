@@ -1,3 +1,5 @@
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
+import { ItemActionHint } from "./ItemAction";
 import {
   forkCalendarNow,
   forkCalendarPages,
@@ -60,6 +62,7 @@ export function InboxCalendar(props: {
   times: ForkRequestTimes;
   nowMs: number;
   disabled: boolean;
+  lead: ForkItemLead;
   onWrite: (windows: ForkWindows, labels: readonly string[]) => void;
 }) {
   const gt = useGT();
@@ -212,9 +215,11 @@ export function InboxCalendar(props: {
               {elsewhere.way === "on" && <ChevronRightIcon className="rtl:-scale-x-100" />}
             </Button>
           )}
+          <ItemActionHint lead={props.lead} />
           <Button
             size="sm"
-            disabled={disabled || windows.length === 0}
+            variant={props.lead === "quiet" ? "outline" : "default"}
+            disabled={disabled || props.lead === "off" || windows.length === 0}
             onClick={() =>
               props.onWrite(
                 windows,

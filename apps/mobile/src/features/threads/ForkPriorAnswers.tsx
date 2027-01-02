@@ -143,7 +143,7 @@ export function ForkPriorAnswers({
                     (latest[question.id]?.customAnswer ?? question.initialAnswer)
                   )
                     return;
-                  setUserInputDraftCustomAnswer(requestKey, question, text);
+                  setUserInputDraftCustomAnswer(requestKey, question, text, request.requestId);
                   appAtomRegistry.update(restored(target), (value) => value + 1);
                 }}
               />

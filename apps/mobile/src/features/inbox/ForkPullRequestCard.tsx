@@ -314,6 +314,8 @@ interface CardProps {
   readonly className?: string;
   /** The pull request ended, here or elsewhere, and the request with it. */
   readonly onClosed?: () => void;
+  /** The button that ships it, where it is not among the answers. */
+  readonly action?: ReactNode;
 }
 
 /**
@@ -325,7 +327,7 @@ export function ForkPullRequestCard(props: CardProps) {
   return props.item.questions[0]?.forkFacts?.pullRequest ? <NamedPullRequest {...props} /> : null;
 }
 
-function NamedPullRequest({ threadRef, item, className, onClosed }: CardProps) {
+function NamedPullRequest({ threadRef, item, className, onClosed, action }: CardProps) {
   const gt = useGT();
   const m = useMessages();
   const colors = useColors();
@@ -362,6 +364,11 @@ function NamedPullRequest({ threadRef, item, className, onClosed }: CardProps) {
     </>
   );
   const progress = forkPullRequestProgress(item.forkLanding, m);
+  const foot = action ? (
+    <View className="border-t p-2.5" style={{ borderColor: colors.line }}>
+      {action}
+    </View>
+  ) : null;
   if (progress)
     return (
       <Shell className={className}>
@@ -387,6 +394,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed }: CardProps) {
             </AppText>
           </View>
         </Pressable>
+        {foot}
       </Shell>
     );
   const repositoryLink = (
@@ -550,6 +558,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed }: CardProps) {
           />
         </>
       ) : null}
+      {foot}
     </Shell>
   );
 }

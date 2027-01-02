@@ -4,7 +4,10 @@ import {
   answeringConflict,
   answeringId,
   type AnsweringItem,
+  asksWords,
   choiceWithWords,
+  lacksWords,
+  pickedTags,
   closeAnswering,
   dueToOpen,
   followAnswering,
@@ -26,9 +29,14 @@ import {
   forkThreadQuestionItem,
   isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
+import {
+  forkItemLead,
+  splitForkShips,
+  forkItemTopic,
+  withoutForkShips,
+} from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  forkInboxLabel,
   type PendingThreadRequests,
   snoozedQuestionUntil,
   splitQuestions,
@@ -175,7 +183,9 @@ export function useForkQuestions(
     ref ? environmentThreadDetails.timelineVisibleTurnItemsAtom(ref) : noItemsAtom,
     openCards,
   );
-  const { inline: pending, forms } = splitQuestions(requests?.userInputs ?? []);
+  const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
+  // The pull request's card has the button that ships it, so nothing else here offers that.
+  const pending = requested.map(withoutForkShips);
   const nowMs = Date.parse(
     useThreadListNow([
       ...pending.map((request) => ({
@@ -254,7 +264,7 @@ export function useForkQuestions(
       entry,
       request,
       onComposer,
-      topic: (request && forkInboxLabel(request)) ?? "",
+      topic: request ? forkItemTopic(request) : "",
       itemId: question
         ? onComposer
           ? null
@@ -496,6 +506,11 @@ export function useForkQuestions(
     itemOf,
     entryOf,
     exchangeOf,
+    /** The ways to ship what it asks about, which are none of its answers. */
+    shipsOf: ({ requestId }: ThreadPendingUserInput) => {
+      const question = requested.find((one) => one.requestId === requestId)?.questions[0];
+      return question ? splitForkShips(question).ships : [];
+    },
     /** What the user did with it here, until the server has it. */
     leftAs: (request: ThreadPendingUserInput) => {
       const left = session.submitted.get(answers.versionOf(request));
@@ -624,6 +639,9 @@ export function useForkQuestionAnswer(
     : [];
   const words = draft?.customAnswer ?? "";
   const hasWords = words.trim() !== "" || (draft?.attachmentCount ?? 0) > 0;
+  const lacks =
+    question !== undefined &&
+    lacksWords(question, { picked, words, hasFiles: (draft?.attachmentCount ?? 0) > 0 });
   const entry = questions && request ? questions.entryOf(request) : null;
   // Only this read says whether the server is too old to take words that leave a question open.
   const detail = useForkInboxItem(entry).data;
@@ -632,9 +650,25 @@ export function useForkQuestionAnswer(
     draft,
     picked,
     hasWords,
+    lead: forkItemLead({ isPicked: picked.length > 0, holdsUnsent: hasWords }),
+    /** Sends exactly that way to ship, and never with words still in the composer. */
+    ship: (label: string) => {
+      if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit()) return;
+      if (request.responseCapability === "not_resumable" || questions.isDone(request.requestId))
+        return;
+      const answers = { [question.id]: label };
+      const prepared = prepareAnswer(questions.ref, request, answers, thread?.modelSelection);
+      if (!prepared) return;
+      answerInThread(questions.ref, request, prepared);
+      sentAt = performance.now();
+    },
     ready:
       (state.activePendingUserInputAnswers !== null || picked.length > 0) &&
+      !lacks &&
       !draft?.attachmentsBlocked,
+    tags: question ? pickedTags(question, picked) : [],
+    asks: question !== undefined && asksWords(question, picked),
     snoozing: request !== null && state.respondingUserInputId === request.requestId,
     snooze: state.inboxBar.onLater,
     error: request && questions ? questions.errorOf(request) : null,
@@ -658,7 +692,7 @@ export function useForkQuestionAnswer(
      */
     submit: (taskDone?: boolean) => {
       if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return false;
-      if (isSettling()) return false;
+      if (isSettling() || (lacks && taskDone === undefined)) return false;
       if (request.responseCapability === "not_resumable" || questions.isDone(request.requestId))
         return false;
       const { ref } = questions;

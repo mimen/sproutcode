@@ -293,13 +293,20 @@ it("the message and each reply have a draft of their own, and Escape goes back t
   await expect.element(editor).not.toHaveTextContent("For later");
   await userEvent.keyboard("{Alt>}1{/Alt}");
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
+  // Escape lets go of the pick first, and Backspace does in an empty box.
+  await userEvent.keyboard("{Escape}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await userEvent.keyboard("{Alt>}1{/Alt}");
+  await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
+  await userEvent.keyboard("{Backspace}");
+  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await expect.element(openRequest("Fee")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(editor).toHaveTextContent("For later");
   await expect.element(openRequest("Fee")).not.toBeInTheDocument();
 
   await userEvent.keyboard("{ControlOrMeta>}{Alt>}r{/Alt}{/ControlOrMeta}");
   await expect.element(openRequest("Fee")).toBeVisible();
-  await expect.element(choice).toHaveAttribute("aria-pressed", "true");
 });
 
 it("an answer in a thread leaves at once, can be undone, and is kept until it is out", async () => {
@@ -319,16 +326,17 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await expect.element(choice).toHaveAttribute("aria-pressed", "true");
   expect(stored()).not.toContain('"type":"answer"');
 
-  // A pick can be taken back, and words take its place. One picked after them goes out as well.
+  // A pick can be taken back. Words keep it, and it goes out with them.
   await userEvent.click(choice);
   await expect.element(choice).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(choice);
   await userEvent.click(editor);
   await userEvent.keyboard("From May on");
-  await expect.element(choice).toHaveAttribute("aria-pressed", "false");
+  await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Clear Fifteen" }));
   await expect.element(page.getByText(/^Only your words go out/)).toBeVisible();
+  await expect.element(editor).toHaveTextContent("From May on");
   await userEvent.click(choice);
-  await expect.element(page.getByText("Your words go out with Fifteen")).toBeVisible();
   await userEvent.click(send);
   await expect.element(openRequest("Venue")).toBeVisible();
   inboxSession.flush();
@@ -1150,7 +1158,7 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
         botId: "bot",
         createdAt: "2026-01-01T00:00:00.000Z",
         due: `2020-01-0${index + 1}`,
-        key,
+        key: `fork:inbox:${key}`,
         title,
         type: "question",
         version: "1",
@@ -1160,15 +1168,16 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
       more: 0,
     } as never),
   );
-  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key }) =>
-    Effect.succeed({
+  using _item = answerRpc(WS_METHODS.forkInboxItem, ({ key: id }) => {
+    const key = String(id).replace("fork:inbox:", "");
+    return Effect.succeed({
       responseCapability: "message",
       talks: true,
       item: {
         ...item,
         id: key,
         type: "user_input_request",
-        requestId: key,
+        requestId: id,
         status: "waiting",
         completedAt: null,
         responseMode: "message",
@@ -1184,8 +1193,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
           },
         ],
       },
-    } as never),
-  );
+    } as never);
+  });
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");
@@ -1215,9 +1224,8 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
   await write("For hour");
   await userEvent.keyboard("{ArrowLeft>4/}an ");
   await expect.element(page.getByTestId("composer-editor")).toHaveTextContent("For an hour");
-  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "false");
-  await option("Leila").click();
-  await expect.element(page.getByText("Your words go out with Leila")).toBeVisible();
+  await expect.element(option("Leila")).toHaveAttribute("aria-pressed", "true");
+  await expect.element(page.getByRole("button", { name: "Clear Leila" })).toBeVisible();
   await send.click();
   await expect.element(page.getByText("What about price?")).toBeVisible();
   expect(answers()).toEqual([{ "decision-1": "Leila\n\nFor an hour" }]);
@@ -1371,4 +1379,42 @@ it.each([
     await userEvent.keyboard("{Alt>}1{/Alt}");
     expect(sent()).toEqual([]);
   }
+});
+
+it("a thread's card ships by its own button, and never with words still in the composer", async () => {
+  const name = "thread-ships";
+  const asking = threadAsking(name, 1);
+  const asked = asking.items.at(-1) as Extract<
+    (typeof asking.items)[number],
+    { type: "user_input_request" }
+  >;
+  const question = {
+    ...asked.questions[0]!,
+    options: ["Ship today", "Not yet"].map((label) => ({ label, description: label })),
+    forkFacts: {
+      pullRequest: { repository: "larkspur/shop", number: 212, ships: ["Ship today"] },
+    },
+  };
+  using _environment = installFakeEnvironment(
+    [{ ...asking, items: [...asking.items.slice(0, -1), { ...asked, questions: [question] }] }],
+    { acceptCommands: true },
+  );
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  await expect.element(openRequest("Pull requests")).toBeVisible();
+  await settled();
+  const ship = page.getByRole("button", { name: "Ship today", exact: true });
+  await expect.element(ship).toBeEnabled();
+  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("Only after the sale");
+  await expect.element(ship).toBeDisabled();
+  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.click(ship);
+  inboxSession.flush();
+  await expect
+    .poll(sent)
+    .toMatchObject([{ type: "runtime-request.respond", answers: { [question.id]: "Ship today" } }]);
 });

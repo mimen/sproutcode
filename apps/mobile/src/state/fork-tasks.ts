@@ -105,6 +105,7 @@ export async function endForkTask(
 /** What the card always says, whatever its bot wrote. */
 const forkTaskWords = (m: M, bot: string): ForkTaskWords => ({
   question: m(msg("How did it go?")),
+  off: m(msg("If something’s off")),
   done: m(msg({ context: "a task the user finished" })`Done`),
   handBack: m(msg`${{ bot }} should do it`),
   drop: m(msg("I won’t do it")),

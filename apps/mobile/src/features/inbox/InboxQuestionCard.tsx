@@ -1,6 +1,7 @@
 import { shownChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
+import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
@@ -65,12 +66,15 @@ export function InboxQuestionCard(props: {
   readonly children?: ReactNode;
 }) {
   const { question, asked, images } = props;
+  const gt = useGT();
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(width, 720) - 32;
   return (
     <View className={cn(QUESTION_CARD, props.openEnded && "rounded-b-none border-b-0 pb-1")}>
       <QuestionBody
         question={asked}
+        heading={question.ships.length > 0 ? gt`Instead of shipping` : undefined}
+        named={question.isNamed}
         draft={shownChoice(asked, question.drafts[asked.id])}
         disabled={!question.answerable}
         stopped={question.stopped}

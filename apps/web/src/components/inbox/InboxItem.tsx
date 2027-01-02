@@ -21,6 +21,7 @@ import {
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
+import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -105,6 +106,7 @@ import {
 } from "./InboxReader";
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
+import { ShipAction } from "./ItemAction";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -579,6 +581,7 @@ function QuestionItem(
             times={times}
             nowMs={nowMs}
             disabled={!answerable}
+            lead={question.lead}
             onWrite={(windows, labels) => {
               actions.offerTimes(entry, item, windows, labels);
               props.onClosed(entry);
@@ -656,6 +659,16 @@ function QuestionItem(
         threadRef={threadRef}
         item={item}
         onClosed={() => props.onClosed(entry)}
+        action={
+          question.ships.length > 0 && (
+            <ShipAction
+              ships={question.ships}
+              lead={question.lead}
+              disabled={!answerable}
+              onShip={question.ship}
+            />
+          )
+        }
       />
       <ItemError entry={entry} />
       {!calendar && !onReplyBox && (
@@ -677,6 +690,7 @@ function QuestionItem(
                 disabled={!answerable}
                 place={{
                   titled: true,
+                  page: true,
                   onDone: () => finish(true),
                   onDecline: () => {
                     actions.dismiss(entry, item);
@@ -748,6 +762,18 @@ export const messageDraftKey = (entry: ForkInboxSubject, about: ForkInboxTalkIte
 export const editInboxMessage = (key: string, customAnswer: string) =>
   usePendingUserInputAnswers.setState({ [key]: { [key]: { customAnswer } } });
 
+/** What is in the reply box of an entry that is not itself a question. */
+function useMessageDraft(entry: ForkInboxSubject, about: ForkInboxTalkItem | null) {
+  const threadRef = inboxThreadRef(entry);
+  const draftKey = messageDraftKey(entry, about);
+  const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
+  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
+  const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
+  const box = useInboxReplyBox(entry, about, text);
+  const holdsUnsent = (text.trim() !== "" || !!files.counts[draftKey]) && !box.hidden;
+  return { threadRef, draftKey, files, stored, text, box, holdsUnsent };
+}
+
 /** The reply box where the entry is not itself a question: it writes to the bot about it. */
 export function MessageReply(props: {
   entry: ForkInboxSubject;
@@ -770,13 +796,9 @@ export function MessageReply(props: {
 }) {
   const { entry } = props;
   const about = props.about ?? null;
-  const threadRef = inboxThreadRef(entry);
-  const draftKey = messageDraftKey(entry, about);
-  const files = useForkAnswerFiles(threadRef, MESSAGE_ID, [draftKey]);
-  const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFTS);
-  const text = (stored as Record<string, { customAnswer?: string }>)[draftKey]?.customAnswer ?? "";
+  const draft = useMessageDraft(entry, about);
+  const { threadRef, draftKey, files, stored, text, box } = draft;
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
-  const box = useInboxReplyBox(entry, about, text);
   // The words stay in the box until they leave, where the entry stays open. Once is enough.
   const sending = useAtomValue(inboxSession.stateAtom, (state) =>
     state.pending.some(
@@ -790,7 +812,7 @@ export function MessageReply(props: {
       bot={props.bot}
       value={box.value}
       onChange={(words) => editInboxMessage(draftKey, words)}
-      ready={(text.trim() !== "" || !!files.counts[draftKey]) && !files.blocked && !box.hidden}
+      ready={draft.holdsUnsent && !files.blocked}
       disabled={!canOperate || sending || box.locked}
       onStop={props.onStop}
       placeholder={props.placeholder}
@@ -847,6 +869,7 @@ function OtherItem(
   const secret = item?.type === "secret_request" && item.secretStatus === "pending" ? item : null;
   const subject = open ? (draft ?? secret) : null;
   const about = detail?.talks === true ? draft : null;
+  const { holdsUnsent } = useMessageDraft(entry, about);
   const exchange = useInboxExchange(entry, draft);
   const working = exchange.workingSince !== null;
   const asks = open && !working ? draft?.forkQuestion : undefined;
@@ -941,13 +964,14 @@ function OtherItem(
           environmentId={entry.environmentId}
           item={draft}
           held={working}
+          lead={forkItemLead({ isPicked: false, holdsUnsent })}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);
             props.onClosed(entry);
           }}
         />
       ) : item?.type === "secret_request" ? (
-        <ForkCredentialCard environmentId={entry.environmentId} item={item} />
+        <ForkCredentialCard environmentId={entry.environmentId} item={item} held={holdsUnsent} />
       ) : (
         <div className="flex items-center gap-3 rounded-2xl border bg-card px-4 py-3 text-sm shadow-xs">
           <span className="min-w-0 flex-1">{gt`This waits for you in the bot's thread.`}</span>

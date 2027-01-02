@@ -61,6 +61,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useForkFieldInView } from "../../state/use-fork-field-in-view";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import {
   AccessButton,
   AccessFact,
@@ -94,6 +95,8 @@ export function ForkAccessCard(
   props: Omit<ComponentProps<typeof SecretRequestCard>, "forkPage"> & {
     /** An Inbox page, which has its own snooze and moves on once nothing is left to do here. */
     readonly onPage?: () => void;
+    /** Words wait in the page's reply box, which would be left behind. */
+    readonly held?: boolean;
   },
 ) {
   const m = useMessages();
@@ -104,7 +107,14 @@ export function ForkAccessCard(
   const display = secretRequestDisplay(item, local ? visibility : "inherited", m);
   if (display.kind === "pending-elsewhere") return <SecretRequestCard {...props} />;
   if (display.kind === "pending")
-    return <LocalCard environmentId={props.environmentId} item={item} onPage={props.onPage} />;
+    return (
+      <LocalCard
+        environmentId={props.environmentId}
+        item={item}
+        onPage={props.onPage}
+        held={props.held === true}
+      />
+    );
   if (!item.forkAccess) return <SecretRequestCard {...props} />;
   return (
     <ClosedCard
@@ -122,7 +132,9 @@ type Local = {
   readonly item: SecretRequestItem;
 };
 
-function LocalCard(props: Local & { readonly onPage: (() => void) | undefined }) {
+function LocalCard(
+  props: Local & { readonly onPage: (() => void) | undefined; readonly held: boolean },
+) {
   const deadlines = accessDeadlines(props.item);
   const passed = [useDeadlinePassed(deadlines[0]), useDeadlinePassed(deadlines[1])] as const;
   return accessUnconfirmed(props.item, accessNow(deadlines, passed)) ? (
@@ -202,7 +214,9 @@ function OpenCard({
   environmentId,
   item,
   onPage,
+  held,
 }: {
+  readonly held: boolean;
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly onPage: (() => void) | undefined;
@@ -289,7 +303,8 @@ function OpenCard({
       }),
     );
     const input = accessAnswer(item, reply, choices);
-    if (input === null || inFlight.current || !canOperate) return;
+    if (input === null || inFlight.current || !canOperate || (held && reply.type !== "decline"))
+      return;
     inFlight.current = true;
     setSubmitting(true);
     setFailure(null);
@@ -317,7 +332,7 @@ function OpenCard({
 
   const press = (typed = values) => {
     const { button } = view;
-    if (!button || disabled) return;
+    if (!button || disabled || held) return;
     if (button.act !== "save") {
       if (button.href) void tryOpenExternalUrl(button.href, "secret-request");
       void send({ type: button.act });
@@ -351,6 +366,13 @@ function OpenCard({
       where={view.where}
       link={view.link}
       error={failure ?? view.error}
+      beneath={
+        held ? (
+          <View className="pt-1.5">
+            <InboxItemActionHint lead="off" />
+          </View>
+        ) : null
+      }
       start={
         view.snooze && !onPage && item.forkRevision !== undefined ? (
           <AccessSnooze
@@ -375,7 +397,7 @@ function OpenCard({
           <AccessRowButton
             label={gt`It’s in 1Password`}
             icon="1password"
-            disabled={disabled}
+            disabled={disabled || held}
             onPress={() => void send({ type: "vault" })}
           />
         ) : null
@@ -391,7 +413,7 @@ function OpenCard({
             <AccessButton
               label={view.button.label}
               opens={view.button.opens}
-              disabled={disabled || !ready}
+              disabled={disabled || held || !ready}
               onPress={() => press()}
             />
           ) : (
@@ -529,7 +551,8 @@ function Digits(props: {
   readonly onMount: (handle: SecretTextInputHandle | null) => void;
   readonly onChange: (digits: string) => void;
 }) {
-  const { value } = props;
+  // Taken apart, or the compiler takes all the props for a ref and leaves the card uncompiled.
+  const { value, onMount, label, disabled, onChange } = props;
   const onScreen = useOnScreen();
   const [focused, setFocused] = useState(false);
   return (
@@ -562,18 +585,18 @@ function Digits(props: {
       </View>
       {/* Unseen, but not at 0: iOS would neither read it out nor let a long press on it paste. */}
       <TextInput
-        ref={props.onMount}
-        accessibilityLabel={props.label}
+        ref={onMount}
+        accessibilityLabel={label}
         className="absolute inset-0"
         style={{ opacity: 0.02, color: "transparent" }}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         value={value}
-        editable={!props.disabled}
+        editable={!disabled}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        onChangeText={(text) => props.onChange(accessDigits(text))}
+        onChangeText={(text) => onChange(accessDigits(text))}
       />
     </View>
   );

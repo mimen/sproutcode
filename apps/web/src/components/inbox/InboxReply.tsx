@@ -1,12 +1,13 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { ArrowRightIcon, ArrowUpIcon } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import type { DraftId } from "../../composerDraftStore";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import { ComposerSurface, composerMainSurfaceClassName } from "../chat/ComposerSurface";
 import { ForkInboxComposer } from "../chat/ForkInboxComposer";
+import { clearsPick, PickTags, type PickTagsProps } from "../chat/ForkPickTags";
 
 /** The reply box: in the same place on every entry, naming the bot it reaches. */
 export function InboxReply(props: {
@@ -37,6 +38,8 @@ export function InboxReply(props: {
     | undefined;
   /** What can be done without words, on top of the box. */
   choices?: ReactNode;
+  /** The answer that goes out with the words, and whether it needs some. */
+  pick?: (Omit<PickTagsProps, "disabled"> & { readonly asks: boolean }) | undefined;
   /** It takes one of the choices and no words. */
   choicesOnly?: boolean;
 }) {
@@ -48,8 +51,19 @@ export function InboxReply(props: {
   const send = () => {
     if (ready && !props.disabled) onSend();
   };
+  const asks = props.pick?.asks === true;
+  const asked = useRef(asks);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the cursor goes to the box once an answer that needs words is picked, which a key or the card can do
+  useEffect(() => {
+    if (asks && !asked.current)
+      formRef.current
+        ?.querySelector<HTMLElement>('[data-testid="composer-editor"], [data-fork-words] button')
+        ?.focus();
+    asked.current = asks;
+  }, [asks]);
+  const pick = props.pick && { ...props.pick, disabled: props.disabled };
   return (
-    <ComposerSurface.Shell>
+    <ComposerSurface.Shell onKeyDown={(event) => pick && clearsPick(event, pick, props.value)}>
       <ComposerSurface.Host>
         {props.choices && (
           <ComposerBanner.Attachment>
@@ -67,23 +81,30 @@ export function InboxReply(props: {
           }}
         >
           <div className="flex items-end gap-1 py-1.5 pe-2">
-            <div className="min-w-0 flex-1">
-              <ForkInboxComposer
-                compact={false}
-                draftId={props.draftId}
-                environmentId={props.threadRef.environmentId}
-                threadId={props.threadRef.threadId}
-                ariaLabel={group?.label ?? label}
-                slot={group?.slot}
-                onStep={group?.onStep}
-                placeholder={props.placeholder ?? label}
-                disabled={props.disabled || props.choicesOnly === true}
-                value={props.value}
-                onChange={props.onChange}
-                composerFormRef={formRef}
-                onSubmit={send}
-                autoFocus={props.autoFocus === true}
-              />
+            <div className="flex min-w-0 flex-1 flex-wrap items-start">
+              {pick && pick.tags.length > 0 && (
+                <span className="flex max-w-full min-w-0 flex-wrap gap-1.5 ps-2 pt-1.25">
+                  <PickTags {...pick} />
+                </span>
+              )}
+              <div data-fork-words className="min-w-48 flex-1">
+                <ForkInboxComposer
+                  compact={false}
+                  draftId={props.draftId}
+                  environmentId={props.threadRef.environmentId}
+                  threadId={props.threadRef.threadId}
+                  ariaLabel={group?.label ?? label}
+                  slot={group?.slot}
+                  onStep={group?.onStep}
+                  placeholder={asks ? gt`Add the details` : (props.placeholder ?? label)}
+                  disabled={props.disabled || props.choicesOnly === true}
+                  value={props.value}
+                  onChange={props.onChange}
+                  composerFormRef={formRef}
+                  onSubmit={send}
+                  autoFocus={props.autoFocus === true}
+                />
+              </div>
             </div>
             {props.onStop && !ready ? (
               <button

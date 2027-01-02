@@ -21,7 +21,7 @@ import { cachedVideoThumbnail, loadVideoThumbnail } from "../../lib/videoThumbna
 import { useAssetUrlState, useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
 import { ThreadInlineFilePreview } from "../threads/ThreadInlineFilePreview";
-import { InboxServiceMark } from "./InboxServiceMark";
+import { InboxService } from "./InboxServiceMark";
 
 const CARD = "overflow-hidden rounded-[20px] border border-border bg-card";
 /** What a page keeps clear at each side of its own accord. */
@@ -186,14 +186,7 @@ function Payment({ detail }: { readonly detail: ForkUpdateDetail }) {
   return (
     <View className={CARD}>
       <View className="gap-1.5 px-[18px] py-4">
-        {service ? (
-          <View className="flex-row items-center gap-2">
-            <InboxServiceMark service={service} />
-            <AppText textRole="body" className="shrink">
-              {service}
-            </AppText>
-          </View>
-        ) : null}
+        {service ? <InboxService service={service} /> : null}
         <AppText textRole="display" className="tabular-nums">
           {amount}
         </AppText>

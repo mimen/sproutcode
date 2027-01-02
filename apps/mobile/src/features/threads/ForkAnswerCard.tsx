@@ -1,10 +1,8 @@
 import { useNavigation } from "@react-navigation/native";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
-import {
-  forkInboxLabel,
-  type ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -15,12 +13,11 @@ import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
 import { useInboxBots } from "../../state/fork-inbox-list";
-import { setComposerDraftText } from "../../state/use-composer-drafts";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
+import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { useInboxPictures } from "../inbox/InboxQuestionCard";
-import { InboxTalk } from "../inbox/InboxTalk";
 import { useInboxEntryMenu } from "../inbox/useInboxEntryMenu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { ANSWER_CARD_HEAD } from "./forkAnswerCardLayout";
@@ -31,8 +28,10 @@ import {
   useAnswerCardHeight,
 } from "./ForkAnswerCardParts";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
+import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
 import { QuestionPicture } from "./forkQuestionImages";
+import { ForkRequestTalk } from "./ForkRequestTalk";
 
 type Answer = ReturnType<typeof useForkQuestionAnswer>;
 
@@ -71,8 +70,8 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
   const category = current?.entry.category ?? "decision";
   const topic =
     current?.topic ||
-    (request && forkInboxLabel(request)) ||
-    current?.entry.title ||
+    (request && forkItemTopic(request)) ||
+    (!request && current?.entry.title) ||
     kinds(category);
   const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (
@@ -283,6 +282,7 @@ function Body(props: {
     place,
   });
   const item = questions.itemOf(request);
+  const ships = questions.shipsOf(request);
   const choice = answer.picked
     .map(
       (value) =>
@@ -295,20 +295,27 @@ function Body(props: {
       ? gt`Only your words go out. Pick an option to send it too.`
       : gt`Only your words go out.`
     : sendsChoice(question)
-      ? gt`Your words go out with “${{ choice }}”`
+      ? null
       : gt`Only your words go out. “${{ choice }}” is not sent.`;
   return (
     <>
       <AnswerCardBody
         question={question}
+        named={
+          ships.length > 0 &&
+          forkShipRepeats(
+            question,
+            `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
+          )
+        }
         picked={answer.picked}
         disabled={disabled}
         isTyping={isTyping}
-        maxHeight={props.maxHeight}
+        maxHeight={props.maxHeight - (answer.tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
-          <Preview
+          <AnswerPreview
             picture={images.pictures.get(value)}
             onOpen={() => images.open(value)}
             otherwise={<QuestionMarkdown value={preview} {...place} />}
@@ -317,7 +324,7 @@ function Body(props: {
         notice={<Notice questions={questions} />}
         about={
           <>
-            <Talk questions={questions} request={request} />
+            <ForkRequestTalk questions={questions} request={request} />
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
             ) : null}
@@ -327,15 +334,32 @@ function Body(props: {
             ) : null}
           </>
         }
+        action={
+          ships.length > 0 ? (
+            <View className="px-4 pb-1 pt-2">
+              <InboxShipAction
+                ships={ships}
+                lead={answer.lead}
+                disabled={disabled}
+                onShip={answer.ship}
+              />
+            </View>
+          ) : null
+        }
+        heading={
+          ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined
+        }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}
       />
+      <ForkPickTags tags={answer.tags} disabled={disabled} onClear={answer.select} />
       {images.viewer}
     </>
   );
 }
 
-function Preview(props: {
+/** What an option brings to look at, under its name. */
+export function AnswerPreview(props: {
   readonly picture:
     | (Parameters<typeof QuestionPicture>[0]["picture"] & { name: string })
     | undefined;
@@ -357,29 +381,6 @@ function Preview(props: {
         props.otherwise
       )}
     </View>
-  );
-}
-
-/** Where it stands with its agent once the user wrote about it. */
-export function Talk(props: {
-  readonly questions: ForkQuestions;
-  readonly request: ThreadPendingUserInput;
-}) {
-  const { questions, request } = props;
-  const bots = useInboxBots();
-  const entry = questions.entryOf(request);
-  const exchange = questions.exchangeOf(request);
-  return (
-    <InboxTalk
-      inline
-      entry={entry}
-      exchange={exchange}
-      run={undefined}
-      bots={bots}
-      onEdit={(text) => {
-        if (questions.draftKey) setComposerDraftText(questions.draftKey, text);
-      }}
-    />
   );
 }
 
