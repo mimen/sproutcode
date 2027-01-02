@@ -76,6 +76,10 @@ function OverAnswers(props: Input) {
   const { forkClash: clash, forkInvite: invite } = own ?? {};
   const pick = answer.picked[0];
   const accepts = own ? forkAccepts(own) : [];
+  const progress = forkInviteProgress(
+    { talk: item?.forkTalk, accepts, bot: gt`The scheduler`, revision: own?.forkRevision },
+    m,
+  );
   const accept =
     invite && accepts.length > 0 ? (
       <InviteAccept
@@ -88,10 +92,7 @@ function OverAnswers(props: Input) {
           request.responseCapability === "not_resumable"
         }
         lead={answer.lead}
-        progress={forkInviteProgress(
-          { talk: item?.forkTalk, accepts, bot: gt`The scheduler`, revision: own?.forkRevision },
-          m,
-        )}
+        progress={progress}
         isWaiting={questions.exchangeOf(request).workingSince !== null}
         accepts={accepts}
         onAccept={answer.accept}
@@ -122,7 +123,7 @@ function OverAnswers(props: Input) {
             style={isAboutDays ? undefined : { height: LOADING }}
           >
             {clash ? (
-              <ClashDays clash={clash} pick={pick} nowMs={nowMs} room={days} />
+              <ClashDays clash={clash} pick={pick} progress={progress} nowMs={nowMs} room={days} />
             ) : invite ? (
               <InviteDay invite={invite} nowMs={nowMs} room={days} />
             ) : (
@@ -145,7 +146,7 @@ function OverAnswers(props: Input) {
               lead: (
                 <View className="px-4 pb-1">
                   {clash ? (
-                    <ClashSays clash={clash} pick={pick} isSmall />
+                    <ClashSays clash={clash} pick={pick} progress={progress} isSmall />
                   ) : invite ? (
                     <InviteWhen invite={invite} nowMs={nowMs} isSmall />
                   ) : null}

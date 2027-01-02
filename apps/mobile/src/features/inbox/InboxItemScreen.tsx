@@ -29,7 +29,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
+import { forkInvitePressed, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import {
@@ -582,6 +582,11 @@ function QuestionItem(
   const times = useForkTimes(entry, item);
   const { accepts } = question;
   const invite = accepts.length > 0 ? single?.forkInvite : undefined;
+  const isWaiting = question.exchange.workingSince !== null;
+  const progress = forkInviteProgress(
+    { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
+    m,
+  );
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
   // Another version of the request has other times, and none of them is open.
   const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
@@ -733,7 +738,9 @@ function QuestionItem(
         <InboxClash
           key={`clash:${single.id}`}
           clash={single.forkClash}
-          pick={question.picked[0]}
+          // While its bot has it, the answer that was given.
+          pick={question.picked[0] ?? (isWaiting ? forkInvitePressed(item.forkTalk) : undefined)}
+          progress={progress}
           nowMs={nowMs}
         />
       ) : null}
@@ -744,11 +751,8 @@ function QuestionItem(
           nowMs={nowMs}
           disabled={!answerable}
           lead={question.lead}
-          progress={forkInviteProgress(
-            { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
-            m,
-          )}
-          isWaiting={question.exchange.workingSince !== null}
+          progress={progress}
+          isWaiting={isWaiting}
           accepts={accepts}
           onAccept={question.onAccept}
         />

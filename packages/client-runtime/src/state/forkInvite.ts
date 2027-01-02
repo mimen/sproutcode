@@ -251,7 +251,7 @@ export const forkInvitePressed = (talk: ForkInboxTalk | undefined) => talk?.mess
 export function forkInviteProgress(
   input: {
     readonly talk: ForkInboxTalk | undefined;
-    /** What accepts it, or nothing where this is no invite. */
+    /** What accepts it, or nothing for a clash. */
     readonly accepts: readonly string[];
     /** The version on screen. An answer to an older one says nothing about it. */
     readonly revision: number | undefined;
@@ -261,8 +261,8 @@ export function forkInviteProgress(
 ): string | null {
   const { talk, accepts, bot, revision } = input;
   const pressed = forkInvitePressed(talk);
-  if (pressed === undefined || accepts.length === 0) return null;
-  // With two of them it has to say which one it was.
+  if (pressed === undefined) return null;
+  // Only where there is one of them does "accepted" say which answer it was.
   const accepted = accepts.length === 1 && pressed === accepts[0];
   if (talk?.waitingSince)
     return accepted

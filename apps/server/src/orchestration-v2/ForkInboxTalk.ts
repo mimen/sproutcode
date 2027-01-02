@@ -18,13 +18,13 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
-import { FORK_PRESSED_HEADING, type ForkInvite } from "@t3tools/contracts/forkInvite";
+import { FORK_PRESSED_HEADING } from "@t3tools/contracts/forkInvite";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
-import { wordsOnClash } from "./ForkInboxClash.ts";
+import { clashOrder, wordsOnClash } from "./ForkInboxClash.ts";
 import { inviteOrder, pressedOnInvite, wordsOnInvite } from "./ForkInboxInvite.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type {
@@ -206,12 +206,16 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
     };
   }
   const open = isOpen(item);
-  const invite = yield* pressedOnInvite(item, send.pick, DateTime.toEpochMillis(now));
+  yield* pressedOnInvite(item, send.pick, DateTime.toEpochMillis(now));
+  const order =
+    send.pick === undefined
+      ? undefined
+      : pressOrder(item, send.pick, send.text.trim().slice(send.pick.length).trim());
   if (send.pick !== undefined) {
-    if (!invite || !open)
+    if (!order || !open)
       return yield* Effect.fail("This was answered or withdrawn meanwhile. Nothing was sent.");
     if (send.revision !== talkRevision(item))
-      return yield* Effect.fail("This invite changed. Look at it as it is now, then answer.");
+      return yield* Effect.fail("This changed. Look at it as it is now, then answer.");
     if (item.forkTalk?.waitingSince)
       return yield* Effect.fail("Its bot already has your answer to this.");
     if (!send.text.trim().startsWith(send.pick))
@@ -230,16 +234,22 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
         now,
       ),
     ],
-    text:
-      invite && send.pick !== undefined
-        ? pressedText(item, invite, send.pick, send.text)
-        : messageText(item, send, open),
+    text: order === undefined ? messageText(item, send, open) : pressedText(item, send.text, order),
   };
 });
 
+/** What a pressed answer allows, for an item that stays open until its bot says what came of it. */
+function pressOrder(item: TalkItem, pick: string, words?: string) {
+  const question = item.type === "user_input_request" ? item.questions[0] : undefined;
+  if (!question?.options.some(({ label }) => label === pick)) return undefined;
+  const { forkInvite: invite, forkClash: clash } = question;
+  return invite
+    ? inviteOrder(invite, pick, { words, open: true })
+    : clash && clashOrder(clash, pick, words);
+}
+
 /** A press reads as one, and typed words never look like it. */
-function pressedText(item: TalkItem, invite: ForkInvite, pick: string, text: string) {
-  const words = text.trim().slice(pick.length).trim();
+function pressedText(item: TalkItem, text: string, order: string) {
   const label = [
     "Inbox reply",
     talkTitle(item).replace(/\s+/g, " "),
@@ -247,7 +257,7 @@ function pressedText(item: TalkItem, invite: ForkInvite, pick: string, text: str
     talkKey(item),
     "pressed",
   ];
-  return `[${label.join(" · ")}]\n${text.trim()}${FORK_PRESSED_HEADING}${inviteOrder(invite, pick, { words, open: true })}`;
+  return `[${label.join(" · ")}]\n${text.trim()}${FORK_PRESSED_HEADING}${order}`;
 }
 
 export const onlyFromUser = (
@@ -371,10 +381,8 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
 /** What the user wrote that its bot has not dealt with, for a bot that lost the message itself. */
 export function unansweredWords(item: TalkItem) {
   const last = item.forkTalk?.awaiting ? lastFromUser(item.forkTalk) : undefined;
-  const invite = item.type === "user_input_request" ? item.questions[0]?.forkInvite : undefined;
-  return last?.pick !== undefined && invite
-    ? inviteOrder(invite, last.pick, { open: true })
-    : last?.text.slice(0, 1_200);
+  const order = last?.pick === undefined ? undefined : pressOrder(item, last.pick);
+  return order ?? last?.text.slice(0, 1_200);
 }
 
 /** The words of the user that a settlement reads, or why there are none to read. */
@@ -469,7 +477,7 @@ export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
     forkTalk: {
       ...talk,
       // A draft counts its own versions, and all of this was said before the first.
-      messages: talk.messages.map((message) => ({ ...message, revision: 1 })),
+      messages: talk.messages.map(({ pick: _pick, ...message }) => ({ ...message, revision: 1 })),
       news: "changed",
     },
   };

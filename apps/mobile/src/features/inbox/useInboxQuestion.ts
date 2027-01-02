@@ -5,6 +5,7 @@ import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { staysWithBot } from "@t3tools/contracts/forkInbox";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -133,8 +134,8 @@ export function useInboxQuestion(input: {
     ship,
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
-      // An invite stays with its bot until the answer is in the calendar.
-      if (answer.accepts.length > 0 && answer.draftKey && answerable && picked.length > 0)
+      // It stays with its bot until the answer is in the calendar.
+      if (single && staysWithBot(single) && answer.draftKey && answerable && picked.length > 0)
         say(answer.draftKey, picked[0]);
       else if (
         talks &&

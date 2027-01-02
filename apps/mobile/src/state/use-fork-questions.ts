@@ -63,6 +63,7 @@ import {
   subscribeThreadMessageJump,
 } from "@t3tools/client-runtime/thread-message-jump";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
+import { staysWithBot } from "@t3tools/contracts/forkInbox";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   type EnvironmentId,
@@ -869,9 +870,8 @@ export function useForkQuestionAnswer(
       };
       const both = picked.length > 0 && sendsChoice(question);
       const isDraft = questions.itemOf(request).type === "comma_draft";
-      // An invite stays with its bot until the answer is in the calendar.
-      const pressed =
-        !isDraft && both && question.forkFacts?.accepts?.length ? picked[0] : undefined;
+      // It stays with its bot until the answer is in the calendar.
+      const pressed = !isDraft && both && staysWithBot(question) ? picked[0] : undefined;
       // Whatever is said about a draft goes to its agent, and only its own button sends it.
       if (isDraft && !hasWords && picked.length === 0) return false;
       const said = (isDraft || pressed) && both ? choiceWithWords(picked, words) : words;

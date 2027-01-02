@@ -36,7 +36,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { useForkAnswerFiles } from "../chat/forkAnswerFiles";
 import { pickOption, readPicked, writeReply } from "../chat/forkQuestionDrafts";
-import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
+import { isAnsweredOnCard, staysWithBot } from "@t3tools/contracts/forkInbox";
 import { isInboxSettling } from "./inboxClicks";
 import { useInboxOutcomes } from "./inboxSession";
 import { useInboxExchange, useInboxReplyBox } from "./InboxTalk";
@@ -226,8 +226,8 @@ export function useInboxQuestion(input: {
     if (next) return goTo(next);
     const { picked, holdsWords } = given(shown);
     const chooses = answerable && picked.length > 0 && sendsChoice(shown);
-    // An invite stays with its bot until the answer is in the calendar.
-    if (accepts.length > 0 && chooses) say(picked[0]);
+    // It stays with its bot until the answer is in the calendar.
+    if (staysWithBot(shown) && chooses) say(picked[0]);
     else if (talks && holdsWords && !chooses) say();
     else if (ready) send(answers);
   };

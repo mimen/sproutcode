@@ -621,6 +621,17 @@ it.effect("opens a draft with the days of the request it carries out, and only t
       { forkCalendar: calendar },
       { forkOffered: offered, forkReopenedAs: "times" },
     );
+    // Picked, which goes to the bot and leaves it open until the bot is done.
+    const press = { id: "m", from: "user", text: "Skip it", at: AT, pick: "Skip it", revision: 1 };
+    const pressed = { forkTalk: { id: "clash", messages: [press] } };
+    const question = {
+      forkClash: clash,
+      forkRevision: 1,
+      options: ["Skip it", "Keep it"].map(option),
+    };
+    yield* request("waits", question, { ...pressed, status: "waiting" });
+    yield* request("done", question, { ...pressed, forkSettledAs: "You skip it." });
+    yield* request("newer", { ...question, forkRevision: 2 }, { ...pressed, status: "waiting" });
     yield* draft("first", { forkFollows: "times" });
     yield* draft("moves", { forkFollows: "clash" });
     // To the same person about something else: the talk goes on, and the request does not.
@@ -636,7 +647,12 @@ it.effect("opens a draft with the days of the request it carries out, and only t
     assert.deepEqual(times?.offered, offered);
     assert.deepEqual(times?.calendar.events, calendar.events);
     assert.equal((yield* opened("moves"))?.clash?.pick, "Skip it");
-    for (const key of ["elsewhere", "unpicked", "typed", "taken-back", "sent"])
+    for (const key of ["waits", "done"]) {
+      yield* draft(`after-${key}`, { forkFollows: key });
+      assert.equal((yield* opened(`after-${key}`))?.clash?.pick, "Skip it", key);
+    }
+    yield* draft("after-newer", { forkFollows: "newer" });
+    for (const key of ["after-newer", "elsewhere", "unpicked", "typed", "taken-back", "sent"])
       assert.isUndefined(yield* opened(key), key);
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

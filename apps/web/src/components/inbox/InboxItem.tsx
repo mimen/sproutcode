@@ -561,6 +561,11 @@ function QuestionItem(
   const { accepts } = question;
   const invite = accepts.length > 0 ? single?.forkInvite : undefined;
   const clash = single?.forkClash;
+  const isWaiting = exchange.workingSince !== null;
+  const progress = forkInviteProgress(
+    { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
+    m,
+  );
   // A card has the picture beside it.
   const { text, picture } = onReplyBox
     ? { text: context, picture: null }
@@ -704,7 +709,9 @@ function QuestionItem(
         <InboxClash
           key={`clash:${single?.id}`}
           clash={clash}
-          pick={question.picked[0]}
+          // While its bot has it, the answer that was given.
+          pick={question.picked[0] ?? (isWaiting ? forkInvitePressed(item.forkTalk) : undefined)}
+          progress={progress}
           nowMs={nowMs}
         />
       )}
@@ -715,11 +722,8 @@ function QuestionItem(
           nowMs={nowMs}
           disabled={!answerable}
           lead={question.lead}
-          progress={forkInviteProgress(
-            { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
-            m,
-          )}
-          isWaiting={exchange.workingSince !== null}
+          progress={progress}
+          isWaiting={isWaiting}
           accepts={accepts}
           onAccept={question.onAccept}
         />

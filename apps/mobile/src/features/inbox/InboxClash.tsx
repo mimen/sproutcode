@@ -49,6 +49,8 @@ export function ClashDays(props: {
   readonly pick: string | undefined;
   readonly nowMs: number;
   readonly room: number;
+  /** Where an answer stands that was given already. */
+  readonly progress?: string | null;
   /** On a page, where it is a card of its own. */
   readonly isCard?: boolean;
   /** What is above it has said what moves. */
@@ -71,6 +73,8 @@ export function ClashSays(props: {
   readonly clash: ForkClash;
   readonly pick: string | undefined;
   readonly isSmall?: boolean;
+  /** Where an answer stands that was given already. */
+  readonly progress?: string | null;
 }) {
   const { lines, warning, note } = forkClashSays(props.clash, props.pick, useCalendarWords(), true);
   return (
@@ -84,7 +88,9 @@ export function ClashSays(props: {
           {line}
         </AppText>
       ))}
-      {warning ? (
+      {props.progress ? (
+        <AppText textRole="footnote">{props.progress}</AppText>
+      ) : warning ? (
         <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
           {warning}
         </AppText>
@@ -106,6 +112,8 @@ export function InboxClash(props: {
   readonly clash: ForkClash;
   /** The answer that is picked, by its label. */
   readonly pick: string | undefined;
+  /** Where an answer stands that was given already. */
+  readonly progress?: string | null;
   readonly nowMs: number;
 }) {
   const { clash, pick } = props;
@@ -163,6 +171,8 @@ function Days(props: {
   readonly nowMs: number;
   readonly hourHeight: number;
   readonly isFlat?: boolean;
+  /** Where an answer stands that was given already. */
+  readonly progress?: string | null;
   readonly isSaid?: boolean;
 }) {
   const { clash, pick, nowMs, hourHeight, isFlat } = props;
@@ -179,7 +189,11 @@ function Days(props: {
       moved={moved}
       nowMs={nowMs}
       words={words}
-      lead={props.isSaid ? null : <ClashSays clash={clash} pick={pick} />}
+      lead={
+        props.isSaid ? null : (
+          <ClashSays clash={clash} pick={pick} progress={props.progress ?? null} />
+        )
+      }
     />
   );
 }

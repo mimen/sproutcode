@@ -162,6 +162,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     pullRequest: before,
     words: _words,
     accepts: _accepts,
+    reports: _reports,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -188,6 +189,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar || invite || clash ? { category: "date" } : {}),
     ...(invite ? { accepts: forkAcceptLabels(invite) } : {}),
+    ...(clash ? { reports: true as const } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {
