@@ -23,12 +23,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import {
-  commaDraftEdit,
-  commaDraftSource,
-  settleCommaDraftEdit,
-  useCommaDraftEdits,
-} from "../chat/commaDraftEdits";
+import { draftEdits } from "../chat/commaDraftEdits";
 import { discardReply, settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { inboxSession } from "./inboxSession";
@@ -93,29 +88,12 @@ export function useInboxActions(): InboxActions {
         const { changed, windows } = readForkTimes(target, item);
         return changed ? windows : undefined;
       },
-      readDraftEdit: (environmentId, item) => {
-        const edit = commaDraftEdit(
-          useCommaDraftEdits.getState().edits,
-          commaDraftSource(environmentId, item),
-        );
-        return edit.isEdited
-          ? {
-              version: item.draftUpdatedAt,
-              text: edit.text,
-              subject: edit.subject,
-              originalSubject: item.subject,
-              toText: edit.toText,
-              ccText: edit.ccText,
-              originalTo: item.to,
-              originalCc: item.cc,
-            }
-          : null;
-      },
+      readDraftEdit: draftEdits.readForInbox,
       newId: randomUUID,
       messages,
       notify,
       onSent: (job) => {
-        settleCommaDraftEdit(job);
+        draftEdits.settle(job);
         if (job.type !== "answer" || job.dismisses) return;
         // Typed in another thread, where nothing else says that it arrived.
         if (job.forkAnsweredIn)

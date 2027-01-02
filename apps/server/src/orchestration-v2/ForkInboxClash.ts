@@ -98,22 +98,41 @@ export const readClash = Effect.fn("ForkInboxClash.read")(function* (
   } satisfies ForkClash;
 });
 
-/** What the calendar showed for an answer, so the bot does what the user saw. It names no title. */
-export function clashNote({ moves, timeZone: name }: ForkClash, pick: string) {
+/** What the calendar showed for an answer. It names no title. */
+function shownFor({ moves, timeZone: name }: ForkClash, pick: string) {
   const timeZone = DateTime.zoneMakeNamedUnsafe(name);
   const exact = (to: ForkTimeWindow) =>
     `${offerLabel(to)} (${isoOf(to.start, timeZone)} to ${isoOf(to.end, timeZone)})`;
-  const shown = moves
+  return moves
     .filter(({ option }) => option === pick)
     .map(({ id, to }) => (to ? `${id} moves to ${exact(to)}` : `${id} comes off the calendar`));
+}
+
+const LIMITS =
+  "Read the events again first. Where anyone else is on one, this approves no message and no change yet: draft the message and let them send it.";
+
+/**
+ * Goes with words typed about a clash. Words that clearly name an answer count like picking it, so
+ * they come with what each one showed. `isOld`: they wrote about a version that changed since.
+ */
+export const wordsOnClash = (clash: ForkClash, options: readonly Option[], isOld: boolean) =>
+  `\n\n[T3 Code: ${
+    isOld
+      ? "this clash changed since they wrote, so their words pick no answer. Ask on the item."
+      : `words that clearly name one answer count as picking it. Their calendar showed: ${options
+          .map(({ label }) => `"${label}": ${shownFor(clash, label).join(", ") || "nothing moves"}`)
+          .join(
+            "; ",
+          )}. ${LIMITS} If they want something else, move nothing and send a replacement with the calendar as they want it.`
+  }]`;
+
+/** What goes with a picked answer, so the bot does what the user saw. */
+export function clashNote(clash: ForkClash, pick: string) {
+  const shown = shownFor(clash, pick);
   return [
     shown.length
       ? `With that answer their calendar showed: ${shown.join("; ")}. Nothing has moved yet.`
-      : "With that answer nothing moves on their calendar.",
-    ...(shown.length
-      ? [
-          "Read the events again first. Where anyone else is on one, this approves no message and no change yet: draft the message and let them send it.",
-        ]
-      : []),
+      : "With that answer nothing moves on their calendar. That settles it, so do not ask again.",
+    ...(shown.length ? [LIMITS] : []),
   ].join("\n");
 }

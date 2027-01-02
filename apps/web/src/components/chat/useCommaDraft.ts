@@ -1,4 +1,5 @@
 // fork: comma-drafts. What a draft card knows and can do, with nothing about how it looks.
+import { forkDraftEdit, forkDraftSource } from "@t3tools/client-runtime/state/fork-draft-edits";
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -20,13 +21,7 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  commaDraftEdit,
-  commaDraftSource,
-  dropCommaDraftEdit,
-  editCommaDraft,
-  useCommaDraftEdits,
-} from "./commaDraftEdits";
+import { draftEdits } from "./commaDraftEdits";
 
 export type CommaDraftItem = Extract<OrchestrationV2TurnItem, { readonly type: "comma_draft" }>;
 
@@ -67,15 +62,15 @@ export function useCommaDraft(props: CommaDraftProps) {
   const canAct = useAtomValue(
     serverEnvironment.actOnCommaDraft.permissionAtom(props.environmentId),
   );
-  const edits = useCommaDraftEdits((state) => state.edits);
+  const edits = useAtomValue(draftEdits.editsAtom);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editedInComma, setEditedInComma] = useState(false);
   // Two clicks can land before a render.
   const inFlight = useRef(false);
-  const source = commaDraftSource(props.environmentId, item);
+  const source = forkDraftSource(props.environmentId, item);
   const editableEmail = isEditableEmailDraft(item);
-  const edit = commaDraftEdit(edits, source);
+  const edit = forkDraftEdit(edits, source);
   const { text, subject, toText, ccText } = edit;
   const recipientValidation = editableEmail ? validateEmailDraftRecipients(toText, ccText) : null;
   const skipConversation = shouldSkipCommaConversation(item);
@@ -148,17 +143,17 @@ export function useCommaDraft(props: CommaDraftProps) {
     error,
     disabled,
     canSend,
-    setText: (next: string) => editCommaDraft(source, { text: next }),
-    setSubject: (next: string) => editCommaDraft(source, { subject: next }),
-    setToText: (next: string) => editCommaDraft(source, { toText: next }),
-    setCcText: (next: string) => editCommaDraft(source, { ccText: next }),
+    setText: (next: string) => draftEdits.edit(source, { text: next }),
+    setSubject: (next: string) => draftEdits.edit(source, { subject: next }),
+    setToText: (next: string) => draftEdits.edit(source, { toText: next }),
+    setCcText: (next: string) => draftEdits.edit(source, { ccText: next }),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         send();
       }
     },
-    undo: () => dropCommaDraftEdit(source),
+    undo: () => draftEdits.drop(source),
     send,
     restore: () => void run({ type: "restore" }),
   };

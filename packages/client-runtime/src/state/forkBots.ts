@@ -22,7 +22,6 @@ import { emailAddressListsEqual, formatEmailAddressList } from "./forkEmailDraft
 import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
 
 export {
-  emailAddressListsEqual,
   emailDraftLinkInfo,
   emailDraftSendTarget,
   formatEmailAddressList,

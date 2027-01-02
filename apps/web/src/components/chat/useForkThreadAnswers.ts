@@ -305,12 +305,19 @@ export function useForkThreadAnswers(input: {
     /** The days a draft is about, which only its opened item has. */
     daysOf: (request: PendingUserInput) =>
       request.requestId === attached?.requestId ? detail?.days : undefined,
-    /** Accepts an invite. Words can never do that, so nothing typed goes along. */
-    accept(request: PendingUserInput) {
-      const label = request.questions[0]?.forkFacts?.accepts;
-      if (!label || isGone(request.requestId) || isWithAgent(request)) return;
+    /** Accepts an invite by one of its buttons. Nothing typed goes along. */
+    accept(request: PendingUserInput, label: string) {
+      if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;
+      if (!request.questions[0]?.forkFacts?.accepts?.includes(label)) return;
       const said = { text: label, attachments: [] };
-      actions.say(entryFor(request)!, itemOf(request), label, said, undefined, undefined, label);
+      const draftKey = userInputDraftKey(
+        threadRef.environmentId,
+        threadRef.threadId,
+        request.requestId,
+      );
+      // Whatever else was picked is answered with it, and must not go out later.
+      const clear = () => usePendingUserInputAnswers.setState({ [draftKey]: {} });
+      actions.say(entryFor(request)!, itemOf(request), label, said, clear, undefined, label);
     },
     offerTimes(request: PendingUserInput, windows: ForkWindows, labels: readonly string[]) {
       const item = itemOf(request);
