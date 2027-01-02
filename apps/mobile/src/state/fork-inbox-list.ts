@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   createForkInboxListAtoms,
   forkInboxAllEntries,
@@ -36,6 +37,7 @@ import { getMessages, mSource } from "gt-react-native";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useThreadListNow } from "../features/threads/use-thread-list-now";
+import { useSettledMinute, useSnoozeNowMs } from "../lib/useSettledMinute";
 import { writeFileAtomically } from "../lib/atomic-file";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
@@ -147,6 +149,30 @@ export function useForkInbox() {
   return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session));
 }
 export type ForkInbox = ReturnType<typeof useForkInbox>;
+
+/** What one thread has in the Inbox. Its screen renders again when that changes, and not each minute. */
+export function useForkThreadInbox(ref: ScopedThreadRef) {
+  const data = useAtomValue(inboxAtoms.inboxAtom);
+  const session = useAtomValue(inboxSession.stateAtom);
+  const mine = {
+    ...data,
+    updates: [],
+    briefings: [],
+    entries: data.entries.filter(
+      ({ environmentId, threadId }) =>
+        environmentId === ref.environmentId && threadId === ref.threadId,
+    ),
+  };
+  const viewAt = (nowMs: number) =>
+    viewForkInbox(mine, session.closed, nowMs, forkInboxHeld(session));
+  // The moment a snooze ends, as in the list, and a due date at its minute.
+  const wokenMs = useSnoozeNowMs(mine.entries);
+  const minuteMs = useSettledMinute((nowMs) => {
+    const { open, snoozed } = viewAt(nowMs);
+    return JSON.stringify([open.map(forkInboxEntryId), snoozed.map(forkInboxEntryId)]);
+  });
+  return viewAt(Math.max(wokenMs, minuteMs));
+}
 
 /**
  * What is on an Inbox page in front of the user, by its id. An update is kept as it was opened, so
