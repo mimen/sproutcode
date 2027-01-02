@@ -22,24 +22,24 @@ it("lists the kinds that hold something, the open one, and one it does not know"
     task("later", "errand", "2027-02-01"),
     task("dig", "garden"),
   ];
-  expect(forkTaskFolder(tasks, [], NOW, "hands")).toEqual({
-    today: 2,
+  expect(forkTaskFolder(tasks, [], "hands")).toEqual({
+    count: 4,
     parts: [
-      { kind: "conversation", today: 1 },
-      { kind: "errand", today: 1 },
-      { kind: "hands", today: 0 },
-      { kind: "garden", today: 0 },
+      { kind: "conversation", count: 1 },
+      { kind: "errand", count: 2 },
+      { kind: "hands", count: 0 },
+      { kind: "garden", count: 1 },
     ],
   });
-  expect(forkTaskFolder([], [], NOW, undefined)).toEqual({ today: 0, parts: [] });
+  expect(forkTaskFolder([], [], undefined)).toEqual({ count: 0, parts: [] });
 });
 
-it("calls a task late on its last day, as its folder counts it", () => {
+it("calls a task late on its last day and after it", () => {
   const due = (day: string) => forkTaskDue(day, NOW, "en-US", mSource as never);
-  const counted = (day: string) =>
-    forkTaskFolder([task("a", "errand", day)], [], NOW, undefined).today;
-  for (const day of ["2027-01-10", "2027-01-11", "2027-01-12"])
-    expect(due(day).late).toBe(counted(day) === 1);
-  expect(due("2027-01-11").late).toBe(true);
-  expect(due("2027-01-12")).toMatchObject({ late: false, label: "Jan 12" });
+  expect(["2027-01-10", "2027-01-11", "2027-01-12"].map((day) => due(day).late)).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  expect(due("2027-01-12").label).toBe("Jan 12");
 });

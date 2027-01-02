@@ -16,6 +16,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 import { useForkInbox } from "../../state/forkInbox";
 import { ForkRailBranch } from "../sidebar/ForkBotRail";
+import { Badge } from "../ui/badge";
 import { SidebarMenuButton } from "../ui/sidebar";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
@@ -54,18 +55,12 @@ export function SidebarFolder(props: {
       {open && parts.length > 0 && (
         <ul aria-label={label}>
           {parts.map(({ id, row }, index) => (
-            <li key={id} className="relative ps-5">
-              {/* The line a group of threads has, in the same place. */}
-              <span
-                aria-hidden
-                className="pointer-events-none absolute start-3 -top-px bottom-0 w-2 text-sidebar-foreground opacity-20"
-              >
-                <ForkRailBranch
-                  last={index === parts.length - 1}
-                  className="start-0"
-                  elbowClassName="h-1/2 w-full"
-                />
-              </span>
+            <li key={id} className="relative ps-6.5">
+              {/* As under a group of threads: from the middle of the icon to where a row begins. */}
+              <ForkRailBranch
+                last={index === parts.length - 1}
+                className="start-4.5 text-sidebar-foreground"
+              />
               {row}
             </li>
           ))}
@@ -75,13 +70,12 @@ export function SidebarFolder(props: {
   );
 }
 
-/** What is due today, the one thing a row says beside its name. */
-export function SidebarToday({ count }: { count: number }) {
-  const gt = useGT();
+/** How many are in it. Those of the parts are quieter, so a long list of them stays calm. */
+export function SidebarCount({ count, part = false }: { count: number; part?: boolean }) {
   return count > 0 ? (
-    <span className="shrink-0 text-xs text-destructive-foreground tabular-nums">
-      {gt`${{ count }} today`}
-    </span>
+    <Badge size="sm" variant={part ? "secondary" : "input"}>
+      <span className={cn("tabular-nums", part && "text-sidebar-muted-foreground")}>{count}</span>
+    </Badge>
   ) : null;
 }
 
@@ -113,7 +107,7 @@ function PlaceRow(props: {
   place: ForkInboxPlace;
   label: string;
   current: ForkInboxPlace | null;
-  today: number;
+  count: number;
   folder?: boolean;
   onNavigate: () => void;
 }) {
@@ -121,7 +115,7 @@ function PlaceRow(props: {
   return (
     <SidebarMenuButton
       isActive={place === props.current}
-      className={props.folder ? "pe-8" : undefined}
+      className={props.folder ? "pe-8" : "ps-3"}
       render={
         <Link
           to="/bots/questions"
@@ -132,7 +126,7 @@ function PlaceRow(props: {
     >
       <InboxPlaceIcon place={place} />
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
-      <SidebarToday count={props.today} />
+      <SidebarCount count={props.count} part={!props.folder} />
     </SidebarMenuButton>
   );
 }
@@ -148,7 +142,7 @@ export function InboxFolders({
   const labels = forkInboxPlaceLabels(useMessages());
   const inbox = useForkInbox();
   const current = useInboxPlace();
-  return forkInboxFolders(inbox, current).map(({ id, today, parts }) => {
+  return forkInboxFolders(inbox, current).map(({ id, count, parts }) => {
     const open = folders.isOpen(id);
     return (
       <SidebarFolder
@@ -162,8 +156,7 @@ export function InboxFolders({
             place={id}
             label={labels[id]}
             current={current}
-            // The Inbox holds more than its parts do. The others say it on the part, once open.
-            today={open && id !== "inbox" ? partless(today, parts) : today}
+            count={count}
             onNavigate={onNavigate}
           />
         }
@@ -174,7 +167,7 @@ export function InboxFolders({
               place={part.id}
               label={labels[part.id]}
               current={current}
-              today={part.today}
+              count={part.count}
               onNavigate={onNavigate}
             />
           ),
@@ -183,10 +176,6 @@ export function InboxFolders({
     );
   });
 }
-
-/** What is due today in a folder and in none of its parts. */
-const partless = (today: number, parts: readonly { readonly today: number }[]) =>
-  today - parts.reduce((sum, part) => sum + part.today, 0);
 
 /** The place on screen, or null on any other page. */
 export const useInboxPlace = (): ForkInboxPlace | null =>

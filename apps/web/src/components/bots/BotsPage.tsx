@@ -84,11 +84,7 @@ function ThreadLink(props: {
 }
 
 function Rail({ last }: { last: boolean }) {
-  return (
-    <span aria-hidden className="pointer-events-none absolute inset-0 text-foreground opacity-20">
-      <ForkRailBranch last={last} className="start-3.25" elbowClassName="h-1/2 w-2" />
-    </span>
-  );
+  return <ForkRailBranch last={last} className="start-3.25 text-foreground" />;
 }
 
 const AGENTS_SHOWN = 3;

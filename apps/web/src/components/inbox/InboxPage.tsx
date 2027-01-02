@@ -614,7 +614,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
               alone={narrow}
               history={view === "history"}
               {...{ bots, places, filters, grouping, sort, search, place }}
-              total={forkInboxPlaceCount(inbox, place).total}
+              total={forkInboxPlaceCount(inbox, place)}
               open={here.open}
               onToggle={(filter) => setFilters(toggleForkInboxFilter(filters, filter))}
               onClear={() => {

@@ -18,6 +18,7 @@ import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Sheet } from "../../components/ui/Sheet";
 import { SheetScrollView } from "../../components/ui/SheetScrollView";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -26,7 +27,14 @@ import { inboxPlaceAtom, inboxPlaceSheetAtom, inboxView } from "../../state/fork
 import { useForkTaskPlan } from "../../state/fork-task-plan";
 import { useForkTasks } from "../../state/fork-tasks";
 import { FORK_TASK_KIND_ICONS } from "../tasks/ForkTaskRow";
+import { FORK_RAIL_WIDTH, ForkRail } from "./ForkRail";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
+
+/** In points, as the line between them has to meet the middle of the icons. */
+const INSET = 18;
+const ICON = 20;
+const ICON_MIDDLE = INSET + ICON / 2;
+const PART_INSET = 12;
 
 const close = () => appAtomRegistry.set(inboxPlaceSheetAtom, false);
 
@@ -47,7 +55,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
   const nowMs = useNowMinuteMs();
   const { awake } = splitForkTasks(tasks, nowMs);
   const { groups } = useForkTaskPlan(awake);
-  const byKind = forkTaskFolder(awake, groups, nowMs, undefined);
+  const byKind = forkTaskFolder(awake, groups, undefined);
   const [unfolded, setUnfolded] = useState<ReadonlySet<Folder>>(
     new Set([forkInboxFolderOf(current)]),
   );
@@ -69,7 +77,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
   return (
     <Sheet title={gt`Inbox`} onClose={close}>
       <SheetScrollView>
-        {forkInboxFolders(inbox, current).map(({ id, today, parts }) => (
+        {forkInboxFolders(inbox, current).map(({ id, count, parts }) => (
           <FolderRows
             key={id}
             open={unfolded.has(id)}
@@ -78,7 +86,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
               id,
               icon: <InboxPlaceIcon place={id} />,
               label: labels[id],
-              today,
+              count,
               current: current === id,
               onPress: choose(id),
             }}
@@ -86,7 +94,7 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
               id: part.id,
               icon: <InboxPlaceIcon place={part.id} />,
               label: labels[part.id],
-              today: part.today,
+              count: part.count,
               current: current === part.id,
               onPress: choose(part.id),
             }))}
@@ -99,17 +107,17 @@ function Places({ inbox }: { readonly inbox: ForkInbox }) {
             id: "tasks",
             icon: <TaskIcon name="checkmark.square" />,
             label: gt`Tasks`,
-            today: byKind.today,
+            count: byKind.count,
             current: false,
             onPress: openTasks(),
           }}
-          parts={byKind.parts.map(({ kind, today }) => ({
+          parts={byKind.parts.map(({ kind, count }) => ({
             id: kind,
             icon: (
               <TaskIcon name={ofForkTaskKind(FORK_TASK_KIND_ICONS, kind, "checkmark.square")} />
             ),
             label: forkTaskKindLabel(kind, m),
-            today,
+            count,
             current: false,
             onPress: openTasks(kind),
           }))}
@@ -127,7 +135,7 @@ interface Row {
   readonly id: string;
   readonly icon: ReactNode;
   readonly label: string;
-  readonly today: number;
+  readonly count: number;
   readonly current: boolean;
   readonly onPress: () => void;
 }
@@ -166,62 +174,61 @@ function FolderRows(props: {
           <View className="w-14" />
         )}
       </View>
-      {open
-        ? parts.map((part, index) => (
-            <View
-              key={part.id}
-              className={cn("flex-row items-center pr-14", part.current && "bg-primary/10")}
-            >
-              <PlaceRow row={part} branch={index === parts.length - 1 ? "last" : "middle"} />
+      {open && parts.length > 0 ? (
+        <View>
+          {parts.map((part) => (
+            <View key={part.id} style={{ paddingLeft: ICON_MIDDLE + FORK_RAIL_WIDTH }}>
+              <View className={cn("flex-row items-center pr-14", part.current && "bg-primary/10")}>
+                <PlaceRow row={part} part />
+              </View>
             </View>
-          ))
-        : null}
+          ))}
+          <ForkRail rows={parts.length} left={ICON_MIDDLE} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-function PlaceRow(props: {
-  readonly row: Row;
-  /** It is in the folder above, tied to it by a line. */
-  readonly branch?: "middle" | "last";
-}) {
-  const gt = useGT();
-  const { row, branch } = props;
-  const due = row.today > 0 ? gt`${{ count: row.today }} today` : null;
+function PlaceRow({ row, part = false }: { readonly row: Row; readonly part?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={due ? `${row.label}, ${due}` : row.label}
+      accessibilityLabel={row.count > 0 ? `${row.label}, ${row.count}` : row.label}
       accessibilityState={{ selected: row.current }}
-      className={cn(
-        "min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-2 active:bg-subtle",
-        branch ? "pl-14" : "pl-5",
-      )}
+      className="min-h-12 min-w-0 flex-1 flex-row items-center gap-3 py-2 active:bg-subtle"
+      style={{ paddingLeft: part ? PART_INSET : INSET }}
       onPress={row.onPress}
     >
-      {branch ? (
-        <>
-          {branch === "middle" ? (
-            <View
-              pointerEvents="none"
-              className="absolute inset-y-0 left-[29px] border-l border-foreground/20"
-            />
-          ) : null}
-          <View
-            pointerEvents="none"
-            className="absolute left-[29px] top-0 h-1/2 w-4 rounded-bl-lg border-b border-l border-foreground/20"
-          />
-        </>
-      ) : null}
-      <View className="w-5 items-center">{row.icon}</View>
+      <View className="items-center" style={{ width: ICON }}>
+        {row.icon}
+      </View>
       <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
         {row.label}
       </AppText>
-      {due ? (
-        <AppText textRole="footnote" className="tabular-nums text-danger-foreground">
-          {due}
-        </AppText>
-      ) : null}
+      <PlaceCount count={row.count} quiet={part} />
     </Pressable>
+  );
+}
+
+/** How many are in it, in the web sidebar's pill. Those of the parts are quieter. */
+function PlaceCount({ count, quiet }: { readonly count: number; readonly quiet: boolean }) {
+  const dark = useControlTheme().colorScheme === "dark";
+  if (count === 0) return null;
+  return (
+    <View
+      className={cn("min-w-5 items-center rounded px-1.5 py-0.5", quiet && "bg-subtle-strong")}
+      style={quiet ? undefined : { backgroundColor: dark ? "#818cf829" : "#6366f11a" }}
+    >
+      <AppText
+        textRole="caption"
+        className={cn(
+          "font-t3-medium tabular-nums",
+          quiet ? "text-foreground-muted" : "text-adaptive-indigo-600-300",
+        )}
+      >
+        {String(count)}
+      </AppText>
+    </View>
   );
 }
