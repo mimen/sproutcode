@@ -6,8 +6,12 @@ import {
   type ForkInboxPlaces,
   type ForkInboxSort,
 } from "@t3tools/client-runtime/state/fork-inbox-filter";
+import {
+  type ForkInboxPlace,
+  forkInboxPlaceLabels,
+} from "@t3tools/client-runtime/state/fork-inbox-folders";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ArrowDownWideNarrowIcon,
   ListFilterIcon,
@@ -35,6 +39,7 @@ import {
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { InboxFilterIcon, InboxFilterPicker } from "./InboxFilter";
+import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { inboxCommandOf, inboxShortcut } from "./inboxShortcuts";
 
 type Choices<T extends string> = readonly (readonly [T, string])[];
@@ -109,6 +114,9 @@ export function InboxListTop(props: {
   history: boolean;
   bots: ReturnType<typeof useInboxBots>;
   places: ForkInboxPlaces;
+  place: ForkInboxPlace;
+  /** What the place holds, before the filter. */
+  total: number;
   /** Every open request, before the filter. */
   open: readonly ForkInboxEntry[];
   filters: readonly ForkInboxFilter[];
@@ -121,8 +129,9 @@ export function InboxListTop(props: {
   search: string;
   onSearch: (search: string) => void;
 }) {
-  const { filters, grouping, sort, history, places, bots } = props;
+  const { filters, grouping, sort, history, places, bots, place } = props;
   const gt = useGT();
+  const placeName = forkInboxPlaceLabels(useMessages())[place];
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const button = useRef<HTMLButtonElement>(null);
   /** The chip the picker opened from. It can go while the picker is open. */
@@ -181,7 +190,7 @@ export function InboxListTop(props: {
         reserveNativeControls={isElectron && props.alone}
         className="@container/list gap-0.5"
       >
-        <h1 className="sr-only">{gt`Inbox`}</h1>
+        {place === "inbox" && <h1 className="sr-only">{placeName}</h1>}
         <span className="-ms-2.5 flex shrink-0">
           <Popover
             open={picking}
@@ -262,6 +271,13 @@ export function InboxListTop(props: {
           </span>
         </div>
       </WorkspacePageHeader>
+      {place !== "inbox" && !history && (
+        <h1 className="flex shrink-0 items-center gap-2 px-4.5 pt-0.5 pb-2 text-sm font-medium">
+          <InboxPlaceIcon place={place} className="size-4" />
+          <span className="truncate">{placeName}</span>
+          <span className="font-normal text-muted-foreground tabular-nums">{props.total}</span>
+        </h1>
+      )}
       {set > 0 && (
         <ul
           aria-label={gt`Set on this list`}

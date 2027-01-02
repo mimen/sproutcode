@@ -1,3 +1,4 @@
+import type { ForkInboxFiled } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { canShowForkInboxEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -119,7 +120,8 @@ export function InboxFrame(props: {
   entry: Pick<
     ForkInboxEntry | ForkInboxHistoryEntry,
     "environmentId" | "threadId" | "botId" | "title"
-  > & { readonly category?: string; readonly via?: ForkInboxEntry["via"] };
+  > &
+    Partial<ForkInboxFiled>;
   bots: Bots;
   onBack: (() => void) | undefined;
   actions?: ReactNode;
@@ -185,11 +187,10 @@ export function InboxFrame(props: {
                 {props.kind ?? (
                   <>
                     <InboxKindIcon
-                      category={entry.category ?? ""}
-                      via={entry.via}
+                      of={{ ...entry, category: entry.category ?? "decision" }}
                       className="size-3.5"
                     />
-                    {kinds(entry.category ?? "").one}
+                    {kinds(entry.category ?? "")}
                   </>
                 )}
               </span>
@@ -1093,7 +1094,7 @@ export function SettledDraft(props: {
         <SettledAs entry={entry} item={item} actions={props.actions} />
         <div className="flex flex-col gap-1.5 px-4 py-3 text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
-            <InboxKindIcon category="message" via={item.platform} />
+            <InboxKindIcon of={{ category: "message", via: item.platform }} />
             <span className="min-w-0 flex-1 truncate">{item.recipientName}</span>
             <span className="shrink-0">{gt`Not sent`}</span>
           </div>

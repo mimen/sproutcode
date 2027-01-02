@@ -2,6 +2,7 @@ import IconArrowDownLeft from "@tabler/icons-react-native/IconArrowDownLeft";
 import IconBoltFilled from "@tabler/icons-react-native/IconBoltFilled";
 import IconCalendar from "@tabler/icons-react-native/IconCalendar";
 import IconCalendarCheck from "@tabler/icons-react-native/IconCalendarCheck";
+import IconCash from "@tabler/icons-react-native/IconCash";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconCreditCard from "@tabler/icons-react-native/IconCreditCard";
@@ -17,12 +18,14 @@ import IconMap from "@tabler/icons-react-native/IconMap";
 import IconMapPin from "@tabler/icons-react-native/IconMapPin";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconNews from "@tabler/icons-react-native/IconNews";
+import IconPalette from "@tabler/icons-react-native/IconPalette";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
 import IconThumbUp from "@tabler/icons-react-native/IconThumbUp";
 import IconSquare from "@tabler/icons-react-native/IconSquare";
 import IconSquareCheckFilled from "@tabler/icons-react-native/IconSquareCheckFilled";
+import IconShield from "@tabler/icons-react-native/IconShield";
 import IconTerminal2 from "@tabler/icons-react-native/IconTerminal2";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import IconWalk from "@tabler/icons-react-native/IconWalk";
@@ -36,6 +39,7 @@ export const FORK_INBOX_SYMBOLS = {
   "arrow.triangle.turn.up.right.diamond": IconDirectionSign,
   "arrow.up.arrow.down": IconArrowsSort,
   "rectangle.grid.1x2": IconLayoutList,
+  banknote: IconCash,
   "bolt.fill": IconBoltFilled,
   calendar: IconCalendar,
   "calendar.badge.checkmark": IconCalendarCheck,
@@ -51,9 +55,11 @@ export const FORK_INBOX_SYMBOLS = {
   mappin: IconMapPin,
   "minus.circle": IconCircleMinus,
   newspaper: IconNews,
+  paintpalette: IconPalette,
   paperplane: IconSend,
   person: IconUser,
   phone: IconPhone,
+  shield: IconShield,
   square: IconSquare,
   "text.bubble.fill": IconMessage,
   "tray.fill": IconInbox,

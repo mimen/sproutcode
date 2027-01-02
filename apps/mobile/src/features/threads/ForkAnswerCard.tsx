@@ -73,11 +73,11 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
     current?.topic ||
     (request && forkInboxLabel(request)) ||
     current?.entry.title ||
-    kinds(category).one;
+    kinds(category);
   const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (
     <AnswerCardTopic
-      icon={<InboxKindIcon category={category} via={current?.entry.via} size={16} />}
+      icon={<InboxKindIcon of={current?.entry ?? { category }} size={16} />}
       topic={topic}
     />
   );

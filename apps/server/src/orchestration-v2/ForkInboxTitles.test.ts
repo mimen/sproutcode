@@ -4,6 +4,7 @@ import type { ForkBotItem } from "@t3tools/contracts/forkBots";
 import {
   inboxCategory,
   inboxDraftTitle,
+  inboxItemKind,
   inboxItemTitle,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
@@ -48,8 +49,6 @@ it("never cuts a title inside a bracket, and lets the request's own shape decide
     "Send the vendor packet to every supplier who replied (Pier Nine Audio, Dock Street Tents, Harbor Ice and five more)?",
   );
   expect(long).toBe("Send the vendor packet to every supplier who replied");
-  expect(inboxCategory({ title: long })).toBe("decision");
-  expect(inboxCategory({ title: "Pick a gift under $30" })).toBe("decision");
   expect(inboxCategory({ title: "Land #2368", task: true, category: "date" })).toBe("task");
 });
 
@@ -67,4 +66,80 @@ it("tells two drafts to one person apart by their title, or by how they start", 
     inboxDraftTitle({ ...draft, text: "Hey Ana! The van can load at 3.\nAsk for Jonah." }),
   ).toBe("Text Ana Rivera: The van can load at 3. Ask for Jonah.");
   expect(inboxDraftTitle({ ...draft, text: null })).toBe("Text Ana Rivera");
+});
+
+const kind = (
+  title: string,
+  labels: readonly string[],
+  more: { category?: string; context?: string; question?: string } = {},
+) => {
+  const { category, sendsBy } = inboxItemKind(
+    {
+      id: "AR-1",
+      kind: "decide",
+      summary: title,
+      options: labels.map((label) => ({ label, description: "." })),
+      ...more,
+    } as ForkBotItem,
+    title,
+  );
+  return sendsBy ? `${category} ${sendsBy}` : category;
+};
+
+it("trusts the kinds bots use now, and not the word they once had for everything", () => {
+  const yes = ["Yes", "No"];
+  expect([
+    kind("Approve Owen's extra hours", yes, { category: "money" }),
+    // Never `access`: that is a credential, which its own thread alone shows.
+    kind("Change the forum password", yes, { category: "access" }),
+    kind("Approve the poster", yes, { category: "content" }),
+    kind("Accept the walkthrough on Tuesday", yes, { category: "scheduling" }),
+    // A message comes out of it, and it still is about the time.
+    kind("Tell Noor which times work", ["Send it", "Wait"], { category: "date" }),
+    kind("Replace the leaked token poster", yes, { category: "choice" }),
+    kind("Replace the leaked token", yes, { category: "decision" }),
+    kind("Pick a gift under $30", yes, { category: "decision" }),
+    kind("Decide when to open doors", yes),
+    kind("Pick a new announce date", yes, { category: "decision" }),
+    kind("Look at the poster", yes, { category: "review" }),
+  ]).toEqual([
+    "money",
+    "security",
+    "review",
+    "date",
+    "date",
+    "decision",
+    "security",
+    "decision",
+    "date",
+    "date",
+    "review",
+  ]);
+});
+
+it("files a question that carries a message as one, under the app it names", () => {
+  const quote = "> The vans go to the east entrance.";
+  const send = ["Send it (Recommended)", "Don't send it"];
+  expect([
+    kind("Email Maya about the vans", send, { category: "choice" }),
+    kind("Tell Maya where to park", send, { question: "Send Maya this Slack message?" }),
+    kind("Take the chairs", ["Send this exact text", "Pass"], { context: quote }),
+    kind("Text Maya the gate code", send),
+    kind("Tell fans that tickets open", send, { question: "Email these 320 people?" }),
+    kind("Reply to Maya", send, { context: `Maya asked on Instagram.\n\n${quote} Email me.` }),
+    // It names two apps, so nothing says which.
+    kind("Reply to Maya", send, { question: "Send it on Slack or by email?" }),
+    kind("Send a recap of the call", ["Send a quick recap", "Skip it"]),
+    kind("Sort out the chairs", ["I didn't send it", "It was extra"], { context: quote }),
+  ]).toEqual([
+    "message gmail",
+    "message slack",
+    "message",
+    "message imessage",
+    "message mass",
+    "message instagram",
+    "message",
+    "decision",
+    "decision",
+  ]);
 });

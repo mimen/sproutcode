@@ -79,7 +79,7 @@ function Header({ questions }: { questions: Questions }) {
   const { current, request, items, isShelved } = questions;
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
-  const topic = current?.topic || question?.header || kinds(category).one;
+  const topic = current?.topic || question?.header || kinds(category);
   const owner = current?.entry.answeredIn
     ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
     : request && questions.answers.isShown(request.requestId)
@@ -88,7 +88,7 @@ function Header({ questions }: { questions: Questions }) {
   const answered = items.find((item) => item.news && item.key !== current?.key);
   const heading = (
     <>
-      <InboxKindIcon category={category} via={current?.entry.via} className="size-3.5" />
+      <InboxKindIcon of={current?.entry ?? { category }} className="size-3.5" />
       <span dir="auto" className="truncate">
         {topic}
       </span>

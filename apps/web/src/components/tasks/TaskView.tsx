@@ -190,6 +190,7 @@ function TaskFacts({ task, bot }: { task: ForkTaskEntry; bot: string }) {
   const m = useMessages();
   const day = useTaskDay();
   const { deadline } = task;
+  const due = deadline && day.due(deadline.date);
   return (
     <>
       <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
@@ -197,18 +198,16 @@ function TaskFacts({ task, bot }: { task: ForkTaskEntry; bot: string }) {
         {forkTaskMinutesLabel(task.minutes, m)}
       </span>
       {task.waitingSince && <span className="text-foreground">{gt`Waiting on ${{ bot }}`}</span>}
-      {deadline && (
+      {due && (
         <>
           <span
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 tabular-nums",
-              day.isOver(deadline.date) ? "text-destructive-foreground" : "text-foreground",
+              due.late ? "text-destructive-foreground" : "text-foreground",
             )}
           >
             <HourglassIcon aria-label={gt`Deadline`} className="size-3.5" />
-            {day.isOver(deadline.date)
-              ? gt`Was due ${{ date: day.label(deadline.date) }}`
-              : day.label(deadline.date)}
+            {due.label}
           </span>
           <span dir="auto">{gt`If missed: ${{ lost: deadline.lost }}`}</span>
         </>

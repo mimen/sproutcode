@@ -234,7 +234,7 @@ export function InboxSettledDraftCard(props: {
       <SettledAs {...props} />
       <View className="gap-2 px-4 py-3">
         <View className="flex-row items-center gap-2">
-          <InboxKindIcon category="message" via={item.platform} />
+          <InboxKindIcon of={{ category: "message", via: item.platform }} />
           <AppText textRole="footnote" numberOfLines={1} className="flex-1 text-foreground-muted">
             {item.recipientName}
           </AppText>
