@@ -1,7 +1,7 @@
-import { firstName, isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
+import { firstName, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
-import { T, part, plural, useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
@@ -117,7 +117,7 @@ export function ConversationMessages(props: {
       : !(props.todayIsPlain && day === gt`Today`);
     if (bubbles) {
       return (
-        <li key={message.id} className="flex flex-col px-3">
+        <li key={message.id} className="flex flex-col px-4">
           {newDay || (last && message.sentAt - last.sentAt > HOUR_MS) ? (
             <time
               dateTime={date}
@@ -148,10 +148,10 @@ export function ConversationMessages(props: {
                     <p
                       dir="auto"
                       className={cn(
-                        "max-w-full rounded-2xl px-3.5 py-2 text-sm leading-5 whitespace-pre-wrap wrap-anywhere",
+                        "max-w-full rounded-2xl px-3 py-1.5 text-sm leading-5 whitespace-pre-wrap wrap-anywhere",
                         message.isFromMe
                           ? "rounded-br-md bg-primary/12 dark:bg-primary/30"
-                          : "rounded-bl-md bg-card ring-1 ring-foreground/6 dark:bg-white/8",
+                          : "rounded-bl-md bg-foreground/6 dark:bg-white/10",
                       )}
                     />
                   }
@@ -217,41 +217,31 @@ export function ConversationMessages(props: {
   });
 }
 
-/** The message being answered lies behind the reply, as the sheet under it, and opens upward. */
+/** Keep the newest messages beside the editor. Long mail threads open from their last line. */
 export function ForkDraftConversation({
   environmentId,
   item,
-  flat = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
-  /** One line across a card that has little room, until the user opens it. */
-  readonly flat?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const [open, setOpen] = useState(!flat && item.platform !== "gmail");
+  const [open, setOpen] = useState(item.platform !== "gmail");
   const { allowed, history, busy, failed, watch, list, onScroll, reload, loadEarlier, showNewest } =
     useCommaConversation(environmentId, item, open);
   if (!allowed) return null;
 
   const messages = history?.messages ?? [];
-  const latest = messages.findLast(({ isFromMe }) => !isFromMe) ?? messages.at(-1);
+  const latest = messages.at(-1);
   const empty = history !== undefined && !latest && !history.nextCursor;
   const Chevron = open ? ChevronUpIcon : ChevronDownIcon;
   // Still there when empty, since it is what says the card is on screen.
-  if (empty) return <div ref={watch} />;
+  if (empty || (!history && !failed)) return <div ref={watch} />;
   return (
-    <div
-      ref={watch}
-      className={
-        flat
-          ? "border-b border-foreground/6 dark:border-white/8"
-          : "mx-2.5 -mb-3 rounded-t-2xl bg-foreground/[0.025] pb-3 ring-1 ring-foreground/6 dark:bg-white/4 dark:ring-white/8"
-      }
-    >
+    <div ref={watch}>
       <button
         type="button"
         aria-expanded={open}
@@ -261,35 +251,29 @@ export function ForkDraftConversation({
           setOpen(!open);
         }}
         className={cn(
-          "flex h-10 w-full cursor-pointer items-center gap-2 text-left text-sm outline-none hover:bg-foreground/2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          flat ? "px-4" : "rounded-t-2xl px-3",
+          "flex w-full cursor-pointer items-center justify-center gap-1.5 px-4 text-left text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          open ? "h-6 text-xs" : "h-9 text-sm",
         )}
       >
-        {open || !latest ? (
-          <span className="flex-1 text-muted-foreground tabular-nums">
-            {!history ? (
-              <T>Conversation</T>
-            ) : history.nextCursor ? (
-              gt`${{ count: messages.length }}+ messages`
-            ) : (
-              gt`${plural(messages.length, {
-                one: part`${{ count: messages.length }} message`,
-                other: part`${{ count: messages.length }} messages`,
-              })}`
-            )}
-          </span>
+        {!latest ? (
+          <T>Conversation</T>
         ) : (
           <>
-            {latest.isFromMe || !isPerson(latest.sender) ? null : <Face name={latest.sender} />}
-            <bdi className="max-w-[40%] shrink-0 truncate font-medium">
-              {latest.isFromMe ? gt`You` : firstName(latest.sender)}
-            </bdi>
-            <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
-              {latest.text || latest.attachments.join(", ")}
-            </span>
+            {!open && (
+              <>
+                {(latest.isFromMe || latest.sender !== item.recipientName) && (
+                  <bdi className="max-w-[40%] shrink-0 truncate font-medium text-foreground">
+                    {latest.isFromMe ? gt`You` : firstName(latest.sender)}
+                  </bdi>
+                )}
+                <span dir="auto" className="min-w-0 flex-1 truncate text-muted-foreground">
+                  {latest.text || latest.attachments.join(", ")}
+                </span>
+              </>
+            )}
             <time
               dateTime={new Date(latest.sentAt).toISOString()}
-              className="shrink-0 text-xs text-muted-foreground tabular-nums @max-md/draft:hidden"
+              className={cn("shrink-0 text-xs tabular-nums", !open && "@max-md/draft:hidden")}
             >
               {formatDayAwareTimestamp(
                 new Date(latest.sentAt).toISOString(),
@@ -322,7 +306,7 @@ export function ForkDraftConversation({
           role="group"
           aria-label={gt`Messages`}
           aria-busy={busy}
-          className="h-auto max-h-60"
+          className="h-auto max-h-[min(12rem,20dvh)]"
           onScrollCapture={onScroll}
         >
           {history.nextCursor ? (
@@ -332,8 +316,12 @@ export function ForkDraftConversation({
               </Button>
             </div>
           ) : null}
-          <ol ref={list} className="pb-2.5">
-            <ConversationMessages bubbles={item.platform === "imessage"} messages={messages} />
+          <ol ref={list} className="pt-1">
+            <ConversationMessages
+              bubbles={item.platform === "imessage"}
+              messages={messages}
+              todayIsPlain
+            />
           </ol>
         </ScrollArea>
       ) : null}

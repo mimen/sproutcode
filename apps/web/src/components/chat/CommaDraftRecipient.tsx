@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import { GmailIcon, type Icon, IMessageIcon, SlackIcon } from "../Icons";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { CommaDraftItem } from "./useCommaDraft";
 
 export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
@@ -33,18 +34,24 @@ export function CommaDraftRecipient({
       <span role="img" aria-label={APP_NAME[platform]} className="flex shrink-0">
         <Logo aria-hidden className="size-4" />
       </span>
-      <bdi
-        title={recipientAddress || name}
-        className={cn(
-          "min-w-0 font-medium tabular-nums",
-          wrap ? "wrap-anywhere" : "max-w-[70%] truncate",
-        )}
-      >
-        {name}
-        {showAddress && recipientAddress && recipientAddress !== name && (
-          <bdi className="ms-2 font-normal text-muted-foreground">{recipientAddress}</bdi>
-        )}
-      </bdi>
+      <Tooltip>
+        <TooltipTrigger
+          render={<bdi />}
+          className={cn(
+            "min-w-0 font-medium tabular-nums",
+            wrap ? "wrap-anywhere" : "max-w-[70%] truncate",
+          )}
+        >
+          {name}
+          {showAddress && recipientAddress && recipientAddress !== name && (
+            <bdi className="ms-2 font-normal text-muted-foreground">{recipientAddress}</bdi>
+          )}
+        </TooltipTrigger>
+        <TooltipPopup>
+          {item.forkTitle && <div>{item.forkTitle}</div>}
+          <bdi>{recipientAddress || name}</bdi>
+        </TooltipPopup>
+      </Tooltip>
       {children}
     </span>
   );

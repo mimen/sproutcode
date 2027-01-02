@@ -1,3 +1,4 @@
+import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import {
   forkItemLead,
@@ -21,6 +22,7 @@ import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
+import { CommaDraftRecipient } from "./CommaDraftRecipient";
 import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -96,7 +98,23 @@ function Header({ questions }: { questions: Questions }) {
   const { current, request, items, isShelved } = questions;
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
-  const isDraft = request !== null && isMessage(questions.answers.itemOf(request));
+  const item = request && questions.answers.itemOf(request);
+  const isDraft = item && isMessage(item);
+  const destination =
+    item?.type === "comma_draft" && isDraft && !isEditableEmailDraft(item) ? item : null;
+  const ambiguous =
+    destination &&
+    items.some((other) => {
+      if (!other.request || other.key === current?.key || other.entry.type !== "draft")
+        return false;
+      const peer = questions.answers.itemOf(other.request);
+      return (
+        peer.type === "comma_draft" &&
+        peer.platform === destination.platform &&
+        peer.recipientName === destination.recipientName &&
+        peer.recipientAddress !== destination.recipientAddress
+      );
+    });
   const topic =
     (isDraft ? current?.entry.title : current?.topic) ||
     (request && forkItemTopic(request)) ||
@@ -107,7 +125,9 @@ function Header({ questions }: { questions: Questions }) {
       ? questions.answers.ownerOf(request.requestId)
       : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
-  const heading = (
+  const heading = destination ? (
+    <CommaDraftRecipient item={destination} wrap={!isShelved} showAddress={!!ambiguous} />
+  ) : (
     <>
       <InboxKindIcon of={current?.entry ?? { category }} className="size-3.5" />
       <span dir="auto" className="truncate">
@@ -116,8 +136,16 @@ function Header({ questions }: { questions: Questions }) {
     </>
   );
   return (
-    <div data-fork-answer-line className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
-      <h3 className={cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color)}>
+    <div
+      data-fork-answer-line
+      className="flex min-h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm"
+    >
+      <h3
+        className={cn(
+          "flex min-w-0 shrink items-center gap-1.5 font-medium",
+          isDraft ? "text-foreground" : color,
+        )}
+      >
         {current?.itemId ? (
           <button
             type="button"

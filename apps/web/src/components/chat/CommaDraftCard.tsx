@@ -6,7 +6,14 @@ import {
 } from "@t3tools/client-runtime/state/fork-bots";
 import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { T, msg, useGT, useMessages } from "gt-react";
-import { ArrowUpRightIcon, CircleAlertIcon, InfoIcon, SendIcon, Undo2Icon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  CircleAlertIcon,
+  InfoIcon,
+  PencilIcon,
+  SendIcon,
+  Undo2Icon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
@@ -15,7 +22,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { CommaClosedDraft } from "./CommaClosedDraft";
-import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
+import { CommaDraftRecipient } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { useForkCardRoom } from "./forkCardRoom";
 import {
@@ -33,69 +40,58 @@ export function CommaDraftCard(props: CommaDraftProps) {
   if (item.draftStatus !== "open" || item.forkSettledAs !== undefined) {
     return <CommaClosedDraft environmentId={environmentId} item={item} draft={draft} />;
   }
-  const label = m(msg`Draft to ${{ name: item.recipientName }}`);
-  const hasConversation = !draft.failed && !draft.skipConversation;
-  if (props.onComposer)
-    return (
-      <section
-        data-v2-item-type={item.type}
-        aria-label={label}
-        className="@container/draft min-w-0"
-      >
-        <DraftScroll>
-          {props.onComposer.above}
-          {hasConversation && (
-            <ForkDraftConversation flat environmentId={environmentId} item={item} />
-          )}
-          <DraftHeader item={item} draft={draft} />
-          <DraftFields item={item} draft={draft} />
-          <DraftNotices item={item} draft={draft} />
-        </DraftScroll>
-        <DraftActions {...props} draft={draft} />
-      </section>
-    );
+  const name = item.recipientName || item.recipientAddress;
   return (
     <section
       data-v2-item-type={item.type}
-      aria-label={label}
-      className={"@container/draft min-w-0"}
+      aria-label={m(msg`Draft to ${{ name }}`)}
+      className={cn(
+        "@container/draft min-w-0",
+        !props.onComposer && "rounded-2xl border bg-card shadow-xs",
+      )}
     >
-      {/* Comma shows a conversation beside a draft, and sending took this one. */}
-      {hasConversation && <ForkDraftConversation environmentId={environmentId} item={item} />}
-      <div
-        className={cn(
-          // A page has other cards, and the box right below, which cuts off a deep shadow.
-          "relative rounded-2xl border bg-card shadow-xs",
-          "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
+      {!props.onComposer && !draft.editableEmail && (
+        <div className="px-4 pt-3 pb-1">
+          <CommaDraftRecipient item={item} wrap />
+        </div>
+      )}
+      <DraftScroll onComposer={!!props.onComposer}>
+        {props.onComposer?.above}
+        {!draft.failed && !draft.skipConversation && (
+          <ForkDraftConversation environmentId={environmentId} item={item} />
         )}
-      >
-        <DraftHeader item={item} draft={draft} />
+        {draft.editableEmail && <EmailHeader item={item} draft={draft} />}
         <DraftFields item={item} draft={draft} />
         <DraftNotices item={item} draft={draft} />
-        <DraftActions {...props} draft={draft} />
-      </div>
+      </DraftScroll>
+      <DraftActions {...props} draft={draft} />
     </section>
   );
 }
 
 /** All of the message but its buttons, which stay in view however long it is. */
-function DraftScroll({ children }: { readonly children: ReactNode }) {
+function DraftScroll({
+  children,
+  onComposer,
+}: {
+  readonly children: ReactNode;
+  readonly onComposer: boolean;
+}) {
   const [content, setContent] = useState<HTMLElement | null>(null);
   return (
     <ComposerBanner.Scroll
       data-fork-card-scroll
       // With the header and the buttons, half of the window.
       className="max-h-[min(38rem,50dvh-5.5rem,var(--fork-card-room,100dvh))]"
-      style={useForkCardRoom(content, true)}
+      style={useForkCardRoom(content, onComposer)}
     >
       <div ref={setContent}>{children}</div>
     </ComposerBanner.Scroll>
   );
 }
 
-const HEAD =
-  "flex min-h-11 items-start gap-3 border-b border-foreground/6 px-4 py-2 dark:border-white/8";
-const HEAD_LABEL = "w-12 shrink-0 text-sm leading-7 text-muted-foreground";
+const HEAD = "flex items-start gap-3 px-4 py-0.5 focus-within:bg-primary/5";
+const HEAD_LABEL = "w-12 shrink-0 text-xs leading-7 text-muted-foreground";
 // Only iPhone and iPad browsers have touch-callout, and they zoom the page into a field under 16px.
 const FIELD =
   "block field-sizing-content w-full resize-none bg-transparent text-sm outline-none supports-[-webkit-touch-callout:none]:text-base";
@@ -107,7 +103,7 @@ function DraftExternalLink({ draft }: { readonly draft: CommaDraftControls }) {
     draft.linkInfo.customLabel ??
     (draft.linkInfo.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`);
   return (
-    <span className="mt-0.5 -mr-1.5 -ml-2 shrink-0">
+    <span className="-my-1 -mr-1.5 flex shrink-0 self-center">
       <Tooltip>
         <TooltipTrigger
           render={
@@ -127,7 +123,7 @@ function DraftExternalLink({ draft }: { readonly draft: CommaDraftControls }) {
   );
 }
 
-function DraftHeader({
+function EmailHeader({
   item,
   draft,
 }: {
@@ -137,34 +133,66 @@ function DraftHeader({
   const gt = useGT();
   const [ccExpanded, setCcExpanded] = useState(false);
   const showCc = ccExpanded || draft.ccText.trim().length > 0;
-  const ServiceIcon = COMMA_DRAFT_ICON[item.platform];
-  if (draft.editableEmail) {
-    return (
-      <>
-        {item.fromAccount ? (
-          <div className={HEAD}>
-            <span className={HEAD_LABEL}>
-              <T context="email sender account">From</T>
-            </span>
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-sm leading-7 text-muted-foreground">
-              <ServiceIcon aria-hidden className="size-4 shrink-0" />
-              <bdi className="min-w-0 truncate">{item.fromAccount}</bdi>
-            </span>
-          </div>
-        ) : null}
+
+  return (
+    <>
+      {item.fromAccount ? (
         <div className={HEAD}>
           <span className={HEAD_LABEL}>
-            <T context="who a message goes to">To</T>
+            <T context="email sender account">From</T>
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-sm leading-7 text-muted-foreground">
+            <bdi className="min-w-0 truncate">{item.fromAccount}</bdi>
+          </span>
+        </div>
+      ) : null}
+      <div className={HEAD}>
+        <span className={HEAD_LABEL}>
+          <T context="who a message goes to">To</T>
+        </span>
+        <textarea
+          aria-label={gt({ context: "who a message goes to" })`To`}
+          dir="auto"
+          rows={1}
+          placeholder={gt`name@example.com`}
+          value={draft.toText}
+          readOnly={draft.disabled}
+          onChange={(event) =>
+            draft.setToText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
+          }
+          onKeyDown={(event) => {
+            draft.onKeyDown(event);
+            if (event.key === "Enter") event.preventDefault();
+          }}
+          className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 wrap-anywhere")}
+        />
+        {!showCc && !draft.disabled ? (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            type="button"
+            className="mt-0.5 shrink-0"
+            onClick={() => setCcExpanded(true)}
+          >
+            <T>+ Cc</T>
+          </Button>
+        ) : null}
+        <DraftExternalLink draft={draft} />
+      </div>
+      {showCc ? (
+        <label className={cn(HEAD, "cursor-text")}>
+          <span className={HEAD_LABEL}>
+            <T context="email carbon copy recipients">Cc</T>
           </span>
           <textarea
-            aria-label={gt({ context: "who a message goes to" })`To`}
+            aria-label={gt({ context: "email carbon copy recipients" })`Cc`}
             dir="auto"
             rows={1}
-            placeholder={gt`name@example.com`}
-            value={draft.toText}
+            placeholder={gt`Optional`}
+            value={draft.ccText}
             readOnly={draft.disabled}
             onChange={(event) =>
-              draft.setToText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
+              draft.setCcText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
             }
             onKeyDown={(event) => {
               draft.onKeyDown(event);
@@ -172,60 +200,9 @@ function DraftHeader({
             }}
             className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 wrap-anywhere")}
           />
-          {!showCc && !draft.disabled ? (
-            <Button
-              size="xs"
-              variant="ghost-muted"
-              type="button"
-              className="mt-0.5 shrink-0"
-              onClick={() => setCcExpanded(true)}
-            >
-              <T>+ Cc</T>
-            </Button>
-          ) : null}
-          <DraftExternalLink draft={draft} />
-        </div>
-        {showCc ? (
-          <label className={cn(HEAD, "cursor-text")}>
-            <span className={HEAD_LABEL}>
-              <T context="email carbon copy recipients">Cc</T>
-            </span>
-            <textarea
-              aria-label={gt({ context: "email carbon copy recipients" })`Cc`}
-              dir="auto"
-              rows={1}
-              placeholder={gt`Optional`}
-              value={draft.ccText}
-              readOnly={draft.disabled}
-              onChange={(event) =>
-                draft.setCcText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
-              }
-              onKeyDown={(event) => {
-                draft.onKeyDown(event);
-                if (event.key === "Enter") event.preventDefault();
-              }}
-              className={cn(FIELD, "min-w-0 flex-1 py-0.5 leading-6 wrap-anywhere")}
-            />
-          </label>
-        ) : null}
-      </>
-    );
-  }
-  const address = draftRecipient(item).line;
-  return (
-    <div className={HEAD}>
-      <span className={HEAD_LABEL}>
-        <T context="who a message goes to">To</T>
-      </span>
-      <CommaDraftRecipient item={item} wrap>
-        {address !== "" ? (
-          <bdi className="min-w-0 text-sm leading-7 wrap-anywhere text-muted-foreground tabular-nums @max-md/draft:pl-1.5">
-            {address}
-          </bdi>
-        ) : null}
-      </CommaDraftRecipient>
-      <DraftExternalLink draft={draft} />
-    </div>
+        </label>
+      ) : null}
+    </>
   );
 }
 
@@ -238,6 +215,7 @@ function DraftFields({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const bubbles = item.platform === "imessage";
   return (
     <>
       {draft.subject !== null ? (
@@ -263,24 +241,38 @@ function DraftFields({
           />
         </label>
       ) : null}
-      <textarea
-        aria-label={m(msg`Message to ${{ name: item.recipientName }}`)}
-        dir="auto"
-        value={draft.text}
-        // Not disabled: a save that starts as the user comes back would take the focus away.
-        readOnly={draft.disabled}
-        onChange={(event) => draft.setText(event.currentTarget.value)}
-        onKeyDown={draft.onKeyDown}
-        className={cn(
-          FIELD,
-          "min-h-20 px-4 pt-3.5 pb-4 leading-5.5 whitespace-pre-wrap wrap-anywhere",
-        )}
-      />
-      {item.attachments.length > 0 ? (
-        <div className="px-4 pb-4">
-          <DraftFiles names={item.attachments} />
+      <div className="px-4 py-1">
+        <div
+          className={cn(
+            bubbles
+              ? "ml-auto grid w-fit min-w-[min(12rem,100%)] max-w-[82%] rounded-2xl rounded-br-md bg-primary/6 px-3 py-2 ring-1 ring-primary/25 ring-inset focus-within:ring-2 focus-within:ring-ring/60 dark:bg-primary/12 @max-sm/draft:max-w-[94%]"
+              : "border-t border-foreground/8 pt-2 focus-within:border-ring dark:border-white/10",
+          )}
+        >
+          <div className="mb-0.5 flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1 text-xs font-medium text-primary">
+              <PencilIcon aria-hidden className="size-3" />
+              <T>Draft</T>
+            </span>
+            {!draft.editableEmail && <DraftExternalLink draft={draft} />}
+          </div>
+          <textarea
+            aria-label={m(msg`Message to ${{ name: item.recipientName || item.recipientAddress }}`)}
+            dir="auto"
+            rows={1}
+            value={draft.text}
+            readOnly={draft.disabled}
+            onChange={(event) => draft.setText(event.currentTarget.value)}
+            onKeyDown={draft.onKeyDown}
+            className={cn(FIELD, "min-w-0 leading-5.5 whitespace-pre-wrap wrap-anywhere")}
+          />
+          {item.attachments.length > 0 && (
+            <div className="mt-2">
+              <DraftFiles names={item.attachments} />
+            </div>
+          )}
         </div>
-      ) : null}
+      </div>
     </>
   );
 }
@@ -299,7 +291,7 @@ function Notice({
     <div
       role={urgent ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-2 px-4 pb-3 text-sm leading-5 wrap-anywhere",
+        "flex items-start gap-2 px-4 pt-2 pb-1 text-sm leading-5 wrap-anywhere",
         urgent ? "font-medium text-destructive-foreground" : "text-muted-foreground",
       )}
     >
@@ -374,11 +366,10 @@ function DraftActions({
   draft,
 }: CommaDraftProps & { readonly draft: CommaDraftControls }) {
   const gt = useGT();
-  const m = useMessages();
   const { disabled } = draft;
   const recipient = draft.editableEmail ? draft.sendTarget : draftRecipient(item).short;
   return (
-    <div className="flex items-center gap-1 border-t border-foreground/6 p-2 dark:border-white/8">
+    <div className="flex items-center gap-1 px-4 pt-1 pb-2">
       {draft.edited && !draft.isBehind ? (
         <Button
           size="sm"
@@ -421,7 +412,7 @@ function DraftActions({
             <TooltipTrigger
               render={
                 <Button
-                  variant={lead === "quiet" ? "outline" : "default"}
+                  variant={lead === "filled" ? "default" : "outline"}
                   disabled={!draft.canSend}
                   onClick={draft.send}
                 />
@@ -430,15 +421,21 @@ function DraftActions({
               <span className="truncate">
                 {draft.failed ? (
                   <T>Try again</T>
-                ) : recipient ? (
-                  m(msg`Send to ${{ name: recipient }}`)
                 ) : (
-                  <T>Send</T>
+                  <>
+                    <T>Send</T>
+                    {recipient && (
+                      <span className="sr-only">
+                        {" "}
+                        <T>to</T> {recipient}
+                      </span>
+                    )}
+                  </>
                 )}
               </span>
               <SendIcon aria-hidden />
             </TooltipTrigger>
-            <TooltipPopup>{m(msg("Send (⌘↵)"))}</TooltipPopup>
+            <TooltipPopup>{gt`Send (⌘↵)`}</TooltipPopup>
           </Tooltip>
         </>
       )}
