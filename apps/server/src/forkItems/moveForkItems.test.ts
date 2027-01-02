@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts/forkUpdates";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { makeForkInboxIndex } from "../orchestration-v2/ForkInboxIndex.ts";
@@ -209,4 +210,56 @@ it.effect(
       assert.strictEqual((yield* all).length, 2);
       assert.deepEqual(yield* list, before);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
+it.effect("takes the write lock only where there is something to move", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    /** Whether a start tries to write. query_only refuses the transaction, which it then logs. */
+    const wants = Effect.gen(function* () {
+      const said: string[] = [];
+      yield* sql`PRAGMA query_only = ON`;
+      yield* moveForkItems(sql).pipe(
+        Effect.provide(
+          Logger.layer([Logger.make(({ message }) => void said.push(JSON.stringify(message)))]),
+        ),
+      );
+      yield* sql`PRAGMA query_only = OFF`;
+      return said.some((line) => line.includes("MOVE FAILED"));
+    });
+    const now = DateTime.formatIso(at(0));
+    const task = (id: string, state: string, content = "{}") => sql`
+      INSERT INTO fork_tasks (task_id, thread_id, bot_id, state, version, content_json, created_at,
+        updated_at)
+      VALUES (${id}, ${`for-${id}`}, 'bookings', ${state}, 1, ${content}, ${now}, ${now})`;
+    yield* neverMoved;
+    assert.isTrue(yield* wants);
+    yield* thread("for-over", sends(null, 1, { text: "News" }));
+    yield* task("over", "done");
+    yield* task("open", "ready");
+    yield* moveForkItems(sql);
+    assert.isFalse(yield* wants);
+
+    const causes = {
+      "an older build ran": olderBuildRan,
+      "it gave a task": task("new", "ready"),
+      "it changed one": sql`UPDATE fork_tasks SET version = 2 WHERE task_id = 'open'`,
+      "a copy failed": sql`UPDATE fork_items SET version = 3, state = 'preparing' WHERE item_id = 'open'`,
+      "a copy was never made": sql`DELETE FROM fork_tasks WHERE task_id = 'new'`,
+      "a thread with a finished task was deleted": sql`
+        UPDATE orchestration_v2_projection_threads SET deleted_at = ${now}
+        WHERE thread_id = 'for-over'`,
+      "a payment was kept for 60 days": sql`
+        INSERT INTO fork_items (item_id, type, thread_id, state, version, content_json, created_at,
+          updated_at)
+        VALUES ('paid', 'task', 'gone', 'paid', 1, '{}', '1969-01-01T00:00:00.000Z',
+          '1969-01-01T00:00:00.000Z')`,
+    };
+    for (const [what, happens] of Object.entries(causes)) {
+      yield* happens;
+      assert.isTrue(yield* wants, what);
+      yield* moveForkItems(sql);
+      assert.isFalse(yield* wants, `after: ${what}`);
+    }
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

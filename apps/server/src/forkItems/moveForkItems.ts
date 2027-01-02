@@ -125,6 +125,35 @@ const checkTasks = Effect.fn("ForkItems.checkTasks")(function* (sql: SqlClient.S
 const OLDER_BUILD_RAN = "fork_tasks_tell_idx";
 
 /**
+ * Whether a start has anything to do, without the write lock: most have not, and a transaction would
+ * wait for whoever else writes. Each line is something `moveForkTasks` or `moveUpdates` acts on.
+ */
+const hasWork = Effect.fn("ForkItems.hasWork")(function* (sql: SqlClient.SqlClient, now: string) {
+  const [found] = yield* sql<{ readonly work: number }>`
+    SELECT (SELECT count(*) FROM fork_item_moves WHERE name IN ('tasks', 'updates')) < 2
+      OR EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ${OLDER_BUILD_RAN})
+      OR EXISTS (
+        SELECT 1 FROM fork_tasks old
+        LEFT JOIN fork_items item ON item.item_id = old.task_id AND item.type = 'task'
+        WHERE item.item_id IS NULL
+          OR (old.version, old.state, old.content_json)
+            IS NOT (item.version, item.state, item.content_json))
+      OR EXISTS (
+        SELECT 1 FROM fork_items item
+        LEFT JOIN fork_tasks old ON old.task_id = item.item_id
+        LEFT JOIN orchestration_v2_projection_threads thread ON thread.thread_id = item.thread_id
+        WHERE item.type = 'task' AND item.state NOT IN ('paid', 'refused')
+          AND (old.task_id IS NULL
+            OR (thread.deleted_at IS NOT NULL AND item.tell_at IS NULL
+              AND item.state NOT IN ('preparing', 'ready'))))
+      OR EXISTS (
+        SELECT 1 FROM fork_items WHERE type = 'task' AND state = 'paid'
+          AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', ${now}, '-60 days'))
+      AS work`;
+  return found?.work !== 0;
+});
+
+/**
  * At every start, all of it or nothing. If it fails, whatever was never moved goes on from its old
  * place. `fork items: MOVE FAILED` is the line to look for.
  */
@@ -133,6 +162,7 @@ export const moveForkItems = Effect.fn("ForkItems.move")(function* (sql: SqlClie
   yield* Effect.gen(function* () {
     yield* ensureForkItems(sql);
     const now = DateTime.formatIso(yield* DateTime.now);
+    if (!(yield* hasWork(sql, now))) return;
     const { isFirst, tasks, updates } = yield* sql.withTransaction(
       Effect.gen(function* () {
         const isFirst = !(yield* isForkItemMoved(sql, "updates"));
