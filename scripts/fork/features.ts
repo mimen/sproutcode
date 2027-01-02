@@ -199,6 +199,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     labels: ["inbox"],
     paths: /^apps\/web\//,
     tests: [
+      "apps/web/src/hooks/useSettledMinute.browser.test.tsx",
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/ChatView.forkDraftCard.browser.test.tsx`,

@@ -1,10 +1,12 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { forkInboxHeld, viewForkInbox } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkShownEntry } from "@t3tools/client-runtime/state/fork-shown-requests";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextType } from "react";
 import { create } from "zustand";
-import { useForkInbox } from "../../state/forkInbox";
+import { useSettledMinute } from "../../hooks/useSettledMinute";
+import { useForkInboxSource } from "../../state/forkInbox";
 import type { ChatCanvasContext } from "./ChatCanvasContext";
 import { THREAD_DETAILS_CARD_GAP } from "./threadDetailsCardLayout";
 
@@ -45,7 +47,31 @@ export function useForkThreadInbox({
   readonly shown: readonly (ForkShownEntry | null)[];
   readonly isOver: (key: string) => boolean;
 }) {
-  const { open, snoozed, deprioritized, nowMs } = useForkInbox();
+  const { data, session } = useForkInboxSource();
+  const shownIds = new Set(shown.flatMap((entry) => (entry ? [forkInboxEntryId(entry)] : [])));
+  // Only what this thread has, since it is sorted again each time the minute is asked about.
+  const mine = {
+    ...data,
+    updates: [],
+    briefings: [],
+    entries: data.entries.filter(
+      (entry) =>
+        (entry.environmentId === threadRef?.environmentId &&
+          entry.threadId === threadRef.threadId) ||
+        shownIds.has(forkInboxEntryId(entry)),
+    ),
+  };
+  const viewAt = (nowMs: number) =>
+    viewForkInbox(mine, session.closed, nowMs, forkInboxHeld(session));
+  const nowMs = useSettledMinute((at) => {
+    const view = viewAt(at);
+    return JSON.stringify(
+      [view.open, view.snoozed, view.deprioritized.open, view.deprioritized.snoozed].map(
+        (entries) => entries.map(forkInboxEntryId),
+      ),
+    );
+  });
+  const { open, snoozed, deprioritized } = viewAt(nowMs);
   const belongs = (entry: { environmentId: string; threadId: string; key: string }) =>
     entry.environmentId === threadRef?.environmentId &&
     entry.threadId === threadRef.threadId &&
@@ -67,6 +93,5 @@ export function useForkThreadInbox({
   return {
     open: all(open, deprioritized.open),
     snoozed: all(snoozed, deprioritized.snoozed),
-    nowMs,
   };
 }
