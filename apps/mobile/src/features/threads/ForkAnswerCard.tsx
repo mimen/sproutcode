@@ -306,7 +306,10 @@ function Body(props: {
         question={question}
         named={
           ships.length > 0 &&
-          forkShipRepeats(question, questions.current?.topic || questions.entryOf(request).title)
+          forkShipRepeats(
+            question,
+            `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
+          )
         }
         picked={answer.picked}
         disabled={disabled}

@@ -141,7 +141,9 @@ export function forkPaymentLink(
 ): { readonly domain: string; readonly mark: ForkPaymentMark | null } | null {
   if (!URL.canParse(address)) return null;
   const { protocol, host } = new URL(address);
-  if (protocol !== "https:" || !/^[a-z0-9.:-]+$/.test(host)) return null;
+  // Letters of another alphabet are written as "xn--" by now, which nobody can read as a name.
+  if (protocol !== "https:" || !/^[a-z0-9.:-]+$/.test(host) || /(?:^|\.)xn--/.test(host))
+    return null;
   const owner = Object.keys(DOMAINS).find((own) => host === own || host.endsWith(`.${own}`));
   return { domain: host.replace(/^www\./, ""), mark: owner ? MARKS[DOMAINS[owner]!] : null };
 }

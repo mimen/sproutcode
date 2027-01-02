@@ -32,6 +32,7 @@ export function readForkPayment(task: Task) {
   const { payeeDetails } = task.payment;
   const { paid, asks } = actionsOf(task);
   const [address] = task.links ?? [];
+  const opens = address ? (forkPaymentLink(address.url) ?? ("unsafe" as const)) : null;
   // A word this app does not know counts as the careful one.
   const care = payeeDetails === "known" || payeeDetails === "new" ? payeeDetails : "changed";
   return {
@@ -40,9 +41,9 @@ export function readForkPayment(task: Task) {
     /** Without a label the app says it, with the amount. */
     paid: { label: paid?.label ?? null, action: done(paid?.label) },
     asks: asks ? { label: asks.label, action: done(asks.label) } : null,
-    /** The button to press next. None while something is missing, or nobody can ask the payee. */
+    /** The button to press next. None while something is missing or its link is not safe. */
     leads:
-      task.state === "preparing"
+      task.state === "preparing" || opens === "unsafe"
         ? null
         : care === "changed"
           ? asks
@@ -50,7 +51,7 @@ export function readForkPayment(task: Task) {
             : null
           : ("paid" as const),
     /** Where to pay. Its name is the real address, never what the bot calls it. */
-    opens: address ? (forkPaymentLink(address.url) ?? ("unsafe" as const)) : null,
+    opens,
     address: address?.url,
   };
 }

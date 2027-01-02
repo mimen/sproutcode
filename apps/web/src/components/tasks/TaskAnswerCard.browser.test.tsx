@@ -293,3 +293,59 @@ it("asks what an older task asked under its one outcome", async () => {
     ]),
   );
 });
+
+it("a payment is paid by its own button, and waits while words are in the box", async () => {
+  const acts: ForkTaskActInput[] = [];
+  const given = {
+    ...task,
+    id: "payment",
+    kind: "payment",
+    title: "Pay Halyard Sound",
+    part: "Pay them.",
+    doneWhen: "It is sent.",
+    stopped: "It needs you.",
+    payment: {
+      payee: "Halyard Sound",
+      amount: "1250",
+      currency: "USD",
+      for: "Sound for the reading",
+      method: "Zelle",
+      to: "sound@halyard.example",
+      payeeDetails: "changed",
+    },
+    outcomes: [
+      { label: "I paid it" },
+      { label: "Ask Dana to confirm it", confirms: true },
+      { label: "The amount is wrong" },
+    ],
+  } as never as ForkTask;
+  using _act = answerRpc(WS_METHODS.forkTaskAct, (input) => {
+    acts.push(input as ForkTaskActInput);
+    return Effect.succeed({ ...given, state: "done", version: 4 });
+  });
+  using _list = answerRpc(WS_METHODS.subscribeForkTasks, () =>
+    Stream.concat(Stream.make({ open: [given], recent: [] }), Stream.never),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("scout", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1440, 900);
+  const at = `/bots/tasks?task=${encodeURIComponent(`${ENVIRONMENT_ID}\n${given.id}`)}`;
+  await using _app = await openApp(at);
+  // Neither of the two is an answer as well.
+  const paid = page.getByRole("button", { name: "I paid it" });
+  const asks = page.getByRole("button", { name: "Ask Dana to confirm it" });
+  await expect.element(asks).toBeEnabled();
+  expect(paid.elements()).toHaveLength(1);
+  expect(asks.elements()).toHaveLength(1);
+  await expect.element(option(/^The amount is wrong/)).toBeVisible();
+
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("Which account?");
+  await expect.element(paid).toBeDisabled();
+  await expect.element(asks).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.dblClick(asks);
+  await vi.waitFor(() => expect(acts).toHaveLength(1));
+  expect(acts[0]!.action).toEqual({ type: "done", outcome: "Ask Dana to confirm it" });
+});

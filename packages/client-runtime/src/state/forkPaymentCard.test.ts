@@ -54,4 +54,8 @@ it("names a page by its address, and opens none that hides it", () => {
     domain: "checkout.stripe.com",
   });
   expect(opens("http://checkout.stripe.com/pay/1")).toBe("unsafe");
+  // The first "a" is Cyrillic, which looks the same and leads to somebody else.
+  const fake = "https://p\u0430ypal.com/pay";
+  expect(opens(fake)).toBe("unsafe");
+  expect(leads(paying("known", { links: [{ label: "PayPal", url: fake }] }))).toBe(null);
 });

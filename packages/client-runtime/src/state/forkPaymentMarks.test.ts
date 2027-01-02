@@ -52,7 +52,7 @@ it("believes the address of a link, not the name beside it", () => {
   // Not secure, no address, and a Cyrillic letter that reads as an "a".
   expect(forkPaymentLink("http://paypal.com/1")).toBeNull();
   expect(forkPaymentLink("paypal.com")).toBeNull();
-  expect(forkPaymentLink("https://p\u0430ypal.com/1")?.mark ?? null).toBeNull();
+  expect(forkPaymentLink("https://p\u0430ypal.com/1")).toBeNull();
   expect(shown("Wire", "https://bank.example/invoice")).toBe("bank");
 });
 

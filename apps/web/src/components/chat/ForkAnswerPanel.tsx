@@ -55,7 +55,7 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
               about={<About questions={questions} request={request} />}
               isNamed={
                 questions.shipsOf(request).length > 0 &&
-                forkShipRepeats(request.questions[0]!, current.topic || current.entry.title)
+                forkShipRepeats(request.questions[0]!, `${current.topic} ${current.entry.title}`)
               }
             />
           ) : (
