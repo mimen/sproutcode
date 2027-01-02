@@ -91,6 +91,14 @@
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+7"]
     },
+    "inbox-follow": {
+      "what": "A second thread that asks to ship the same pull request waits, the card says so, and it hears how the first one ended",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/inbox-follow.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+9"]
+    },
     "inbox-shown": {
       "what": "A thread shows another thread's request, and the answer goes to the thread that asked",
       "cmd": [

@@ -101,6 +101,7 @@ import {
   withInlineContext,
 } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { withWrittenDraft } from "./forkDrafts.ts"; // fork: inbox
+import { withFollowTexts } from "./forkFollow.ts"; // fork: inbox
 import { CommaDraftToolkit } from "../../apps/server/src/mcp/toolkits/forkCommaDrafts/tools.ts"; // fork: comma-drafts
 import { ForkTaskContent, forkTaskGap } from "@t3tools/contracts/forkTasks"; // fork: tasks
 import { ForkTaskToolkit } from "../../apps/server/src/mcp/toolkits/forkTasks/tools.ts"; // fork: tasks
@@ -4031,7 +4032,9 @@ const main = Effect.gen(function* () {
       .filter((name) => name.endsWith(".ndjson"))
       .toSorted()
       .map((name) => path.join(casesDir, name));
-  const cases = (yield* Effect.forEach(caseFiles, (file) => readNdjson(file, decodeCase))).flat();
+  // fork: inbox
+  const readCase = (line: string) => decodeCase(withFollowTexts(line));
+  const cases = (yield* Effect.forEach(caseFiles, (file) => readNdjson(file, readCase))).flat();
   const wanted = flags.case?.flatMap((ids) => ids.split(","));
   const codex = isCodex(flags.model);
   const harness = codex ? "codex" : "claude";

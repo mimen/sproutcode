@@ -21,6 +21,7 @@ import * as ForkBots from "./orchestration-v2/ForkBots.ts";
 import * as ForkCollabReactor from "./orchestration-v2/ForkCollabReactor.ts";
 import * as ForkCrashResumeReactor from "./orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts";
+import * as ForkInboxFollowReactor from "./orchestration-v2/ForkInboxFollowReactor.ts";
 import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts";
 import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.ts";
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts";
@@ -31,6 +32,8 @@ import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReact
 import * as ForkTitleDriftReactor from "./orchestration-v2/ForkTitleDriftReactor.ts";
 import * as ForkUpdateContents from "./orchestration-v2/ForkUpdateContents.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
+import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
 // Before anything opens a watch.
@@ -79,6 +82,10 @@ const jobs = Layer.mergeAll(
   ),
   started(ForkInboxTalkReactor.ForkInboxTalkReactor).pipe(
     Layer.provide(ForkInboxTalkReactor.layer),
+  ),
+  started(ForkInboxFollowReactor.ForkInboxFollowReactor).pipe(
+    Layer.provide(ForkInboxFollowReactor.layer),
+    Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
   ),
   started(ForkInboxPullRequestReactor.ForkInboxPullRequestReactor).pipe(
     Layer.provide(ForkInboxPullRequestReactor.layer),

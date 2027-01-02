@@ -34,6 +34,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { askAgain } from "./ForkInboxAgain.ts";
+import { follow, followed } from "./ForkInboxFollowers.ts";
 import { showRequests, unshowRequest } from "./ForkInboxShown.ts";
 import { rateItem } from "./ForkItemFeedback.ts";
 import { recordLanded } from "./ForkInboxLanding.ts";
@@ -515,6 +516,10 @@ export const actOnInbox = Effect.fn("ForkInboxAct.act")(function* (
       const shown = unshowRequest(yield* store.getThread(threadId), change.requestId);
       return shown ? [botSet(shown, now)] : [];
     }
+    case "follow":
+      return yield* follow(threadId, change, store, now);
+    case "followed":
+      return yield* followed(threadId, change, store, now);
     case "return":
       return isForkUpdateKey(change.requestId)
         ? yield* returnUpdateTalk(threadId, change.requestId, store)

@@ -26,6 +26,8 @@ NodeFS.writeFileSync(NodePath.join(work, "README.md"), "# Lantern shop\n");
 git("init", "--quiet", "--initial-branch=main");
 git("add", "--all");
 git("commit", "--quiet", "--message", "Start");
+if (process.env.PROOF_GITHUB)
+  git("remote", "add", "origin", "https://github.com/acme/lantern-shop.git");
 
 // "Finance" has no lead, which is the shape that once looked nested under the bot above it.
 const BOTS = [
@@ -98,6 +100,13 @@ const env = {
   TMPDIR: NodeOS.tmpdir(),
   T3CODE_NO_BROWSER: "1",
   T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
+  // A made-up GitHub answers, and this project is the one it has.
+  ...(process.env.PROOF_GITHUB
+    ? {
+        GH_TOKEN: "made-up",
+        NODE_OPTIONS: `--import=${new URL("github.mjs", import.meta.url).href}`,
+      }
+    : {}),
 };
 const log = NodePath.join(home, "server.log");
 const start = () => {

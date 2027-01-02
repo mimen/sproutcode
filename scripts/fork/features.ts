@@ -114,6 +114,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-follow",
+    does: "A second thread that asks to ship the same pull request waits for the first one's answer, and is told how it ended.",
+    labels: ["inbox"],
+    jobs: ["ForkInboxFollowReactor"],
+    tests: [
+      "apps/server/stories/ForkInboxFollow.story.ts",
+      `${v2}/forkFollowedRequests.test.ts`,
+      `${server}/mcp/toolkits/thread/forkBots.test.ts`,
+    ],
+  },
+  {
     id: "inbox-shown",
     does: "A thread can show another thread's open requests on its card, and the answer goes to the thread that asked.",
     labels: ["inbox"],
