@@ -386,6 +386,16 @@ const runnerSaid = (output: string) =>
     .slice(0, 8)
     .join("\n");
 
+/** What kept a browser test file from loading. The report only says that it did. */
+const whyNotLoaded = (output: string, path: string) => {
+  const lines = NodeUtil.stripVTControlCharacters(output).split("\n");
+  const at = lines.findIndex(
+    (line) => line.includes("Failed to import test file") && line.includes(path),
+  );
+  const causes = lines.slice(at + 1, at + 80).filter((line) => line.startsWith("Caused by: "));
+  return at === -1 ? "" : causes.slice(0, 3).join(" ").slice(0, 700);
+};
+
 export interface TestRun {
   readonly passed: ReadonlySet<string>;
   readonly errors: ReadonlyArray<string>;
@@ -445,6 +455,27 @@ function readReport(path: string): JsonReport | undefined {
   }
 }
 
+/** A test that needs a browser, most of them with the whole app in it. */
+export const isBrowserTest = (path: string) => /\.browser\.test\.tsx?$/.test(path);
+
+/**
+ * Chromium drops every open request when a network interface comes or goes, also those to this
+ * machine, and a test file that is loading then fails. Any container that starts does that. In a
+ * network of their own the browser's tests see none of it. Not every machine allows one.
+ */
+const ownNetwork = (): ReadonlyArray<string> => {
+  const join = "unshare --user --map-current-user --net --keep-caps sh -c".split(" ");
+  const own = [...join, 'ip link set lo up && exec "$@"', "sh"];
+  const has = NodeChildProcess.spawnSync(own[0]!, [...own.slice(1), "true"]).status === 0;
+  // oxlint-disable-next-line effecttsgo/global-console -- the check's own log, read by a person
+  console.log(
+    has
+      ? "Browser tests: in a private network"
+      : "Browser tests: no private network here, so a container that starts can fail them",
+  );
+  return has ? own : [];
+};
+
 /** Server tests run one at a time whatever `workers` says, unless `together`. */
 export function runTests(
   cwd: string,
@@ -455,15 +486,19 @@ export function runTests(
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-prove-"));
   const output = NodePath.join(folder, "report.json");
   const startedAt = performance.now();
+  const [command, ...before] = [...(files.every(isBrowserTest) ? ownNetwork() : []), "vp"];
   const run = NodeChildProcess.spawnSync(
-    "vp",
+    command!,
     [
+      ...before,
       "test",
       "run",
       ...files,
       `--maxWorkers=${workers}`,
       ...(together ? ["--fileParallelism"] : []),
       "--reporter=json",
+      // The report leaves out why a file did not load.
+      "--reporter=default",
       `--outputFile=${output}`,
     ],
     { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
@@ -510,7 +545,7 @@ export function runTests(
         !file.assertionResults.some((test) => test.status === "failed")
       )
         errors.push(
-          `${path} did not load: ${file.message?.trim().slice(0, 700) || "no diagnostic"}`,
+          `${path} did not load: ${file.message?.trim().slice(0, 700) || "no diagnostic"} ${whyNotLoaded(`${run.stdout}\n${run.stderr}`, path)}`.trimEnd(),
         );
     }
     for (const path of pending) errors.push(`No test ran in ${path}`);

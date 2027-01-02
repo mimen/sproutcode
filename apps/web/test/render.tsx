@@ -12,6 +12,7 @@ import { vi } from "vite-plus/test";
 import { page, utils, type Locator, type LocatorSelectors } from "vite-plus/test/browser";
 
 import { DEFAULT_LOCALE } from "../src/i18n/locales";
+import { trackApp } from "./forkLeftApps"; // fork: test-harness
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -117,6 +118,7 @@ export async function render(
       }
     },
   };
+  trackApp(screen); // fork: test-harness
 
   try {
     await screen.rerender(ui);

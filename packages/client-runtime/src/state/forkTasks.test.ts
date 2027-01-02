@@ -211,6 +211,9 @@ it("checks off the likeliest outcome, unless it has something to fill in", () =>
   expect(forkTaskChecked(asks, draft)).toBeNull();
   const done = { ...plain, state: "done" as const, result: { outcome: "It is there" } };
   expect(forkTaskEndedLabel(done, mSource)).toBe("It is there");
+  expect(forkTaskEndedLabel({ ...done, untold: true }, mSource)).toBe(
+    "It is there · Its bot hasn’t heard yet",
+  );
 });
 
 it("opens one kind, also an empty one, and everything for a kind that is not there", () => {

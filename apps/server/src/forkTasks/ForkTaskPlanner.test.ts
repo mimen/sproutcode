@@ -18,6 +18,7 @@ import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTaskPlanner from "./ForkTaskPlanner.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { testPeers } from "./forkTaskPeers.testkit.ts";
 
 const shop = { threadId: ThreadId.make("thread:shop"), botId: "shop" };
 const scheduler = { threadId: ThreadId.make("thread:scheduler"), botId: "scheduler" };
@@ -100,6 +101,7 @@ const withLayer = <A, E>(
       ForkTaskPlanner.layer.pipe(
         Layer.provideMerge(ForkTasks.layer),
         Layer.provideMerge(threads),
+        Layer.provideMerge(testPeers()),
         Layer.provideMerge(DocumentText.layer),
         Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "fork-plan-" })),
         Layer.provideMerge(SecureRandom.layerWebCrypto),
