@@ -220,6 +220,8 @@ describe("React Compiler coverage", () => {
     const file = "src/state/use-fork-questions.ts";
     expect(compilerCachedCalls(file, "splitQuestions")).toEqual([true]);
     expect(compilerCachedCalls(file, "answersInThread")).toEqual([true]);
+    const selection = "src/state/use-fork-question-selection.ts";
+    expect(compilerCachedCalls(selection, "isForkCommaDraftSnoozed")).toEqual([true]);
   });
 
   it("lists only files that exist", () => {

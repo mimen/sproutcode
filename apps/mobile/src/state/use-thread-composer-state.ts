@@ -66,6 +66,7 @@ import {
 } from "../lib/composerContext";
 import { uuidv4 } from "../lib/uuid";
 import { useSettledMinute } from "../lib/useSettledMinute"; // fork: inbox
+import { useUnchanged } from "../lib/useUnchanged"; // fork: inbox
 
 import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
 import {
@@ -403,7 +404,8 @@ export function useThreadComposerState(input: {
       structure === null ? null : deriveThreadActivityRun(structure, providers),
     [providers],
   );
-  const detailActivityRun = useThreadStructureValue(selectedThreadDetailRef, selectActivityRun);
+  const activityRun = useThreadStructureValue(selectedThreadDetailRef, selectActivityRun);
+  const detailActivityRun = useUnchanged(activityRun); // fork: inbox. Each provider check makes an equal one.
   const selectedThreadActivityRun = selectedThreadProjection
     ? detailActivityRun
     : (selectedThreadShell?.latestRun ?? null);

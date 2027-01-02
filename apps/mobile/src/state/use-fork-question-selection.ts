@@ -63,6 +63,33 @@ function isCurrent(thread: Thread, request: ThreadPendingUserInput) {
   );
 }
 
+/** What is put off and what is not. A hook of its own, so that the compiler keeps it between renders. */
+function usePutOff(
+  requests: readonly ThreadPendingUserInput[],
+  drafts: readonly OrchestrationV2ProjectedTurnItem[],
+  first: boolean,
+) {
+  const nowMs = useSnoozeNowMs([
+    ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
+    ...drafts.flatMap(({ item }) =>
+      item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
+    ),
+  ]);
+  const snoozed: ThreadPendingUserInput[] = [];
+  const available: ThreadPendingUserInput[] = [];
+  for (const pending of requests) {
+    const q = pending.questions[0];
+    // An Inbox page shows a snoozed question to be answered. A conversation folds it away.
+    if (!first && q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
+      snoozed.push(pending);
+    else available.push(pending);
+  }
+  const snoozedDrafts = drafts.filter(
+    ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
+  );
+  return { snoozed, available, snoozedDrafts };
+}
+
 export function useForkQuestionSelection(
   thread: Thread | null,
   requests: readonly ThreadPendingUserInput[],
@@ -93,24 +120,7 @@ export function useForkQuestionSelection(
       : noItems,
     openDrafts,
   );
-  const nowMs = useSnoozeNowMs([
-    ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
-    ...drafts.flatMap(({ item }) =>
-      item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
-    ),
-  ]);
-  const snoozed: ThreadPendingUserInput[] = [];
-  const available: ThreadPendingUserInput[] = [];
-  for (const pending of requests) {
-    const q = pending.questions[0];
-    // An Inbox page shows a snoozed question to be answered. A conversation folds it away.
-    if (!first && q?.forkRevision && q.forkSnoozedUntil && Date.parse(q.forkSnoozedUntil) > nowMs)
-      snoozed.push(pending);
-    else available.push(pending);
-  }
-  const snoozedDrafts = drafts.filter(
-    ({ item }) => item.type === "comma_draft" && isForkCommaDraftSnoozed(item, nowMs),
-  );
+  const { snoozed, available, snoozedDrafts } = usePutOff(requests, drafts, first);
   const cursor = useForkReviewCursor(scope, available, first);
   const { choices, active } = forkInboxSelection(available, cursor.selected);
   const request = active[0] ?? null;
