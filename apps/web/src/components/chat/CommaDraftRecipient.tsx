@@ -1,4 +1,5 @@
 // fork: comma-drafts. Who a draft goes to and through which app, drawn here for every state of the card.
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import type { ReactNode } from "react";
 
@@ -27,7 +28,14 @@ export function CommaDraftRecipient({
   readonly children?: ReactNode;
 }) {
   const { platform, recipientName, recipientAddress } = item;
-  const name = recipientName.trim() || recipientAddress;
+  const { isGroup, line } = draftRecipient(item);
+  const people = isGroup
+    ? item.recipients?.map((member) => member.name || member.address).join(", ")
+    : null;
+  const name =
+    recipientName.trim() && recipientName !== recipientAddress
+      ? recipientName
+      : people || recipientAddress;
   const Logo = COMMA_DRAFT_ICON[platform];
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm">
@@ -43,13 +51,16 @@ export function CommaDraftRecipient({
           )}
         >
           {name}
-          {showAddress && recipientAddress && recipientAddress !== name && (
+          {wrap && people && people !== name && (
+            <bdi className="block text-xs font-normal text-muted-foreground">{people}</bdi>
+          )}
+          {showAddress && !isGroup && recipientAddress && recipientAddress !== name && (
             <bdi className="ms-2 font-normal text-muted-foreground">{recipientAddress}</bdi>
           )}
         </TooltipTrigger>
         <TooltipPopup>
           {item.forkTitle && <div>{item.forkTitle}</div>}
-          <bdi>{recipientAddress || name}</bdi>
+          <bdi>{line || name}</bdi>
         </TooltipPopup>
       </Tooltip>
       {children}

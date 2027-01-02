@@ -1,4 +1,8 @@
-import { firstName, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
+import {
+  draftRecipient,
+  firstName,
+  personFace,
+} from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
 import { T, useGT, useLocale, useMessages } from "gt-react";
@@ -95,6 +99,7 @@ export const DRAFT_COLUMNS = "grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 px-4";
  */
 export function ConversationMessages(props: {
   readonly bubbles: boolean;
+  readonly isGroup?: boolean;
   readonly messages: readonly ForkCommaDraftMessage[];
   readonly after?: ForkCommaDraftMessage | undefined;
   readonly subject?: string | undefined;
@@ -106,6 +111,7 @@ export function ConversationMessages(props: {
   const dayLabel = useDayLabel();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const group =
+    props.isGroup ||
     new Set(messages.flatMap(({ isFromMe, sender }) => (isFromMe ? [] : [sender]))).size > 1;
   return messages.map((message, index) => {
     const last = messages[index - 1] ?? props.after;
@@ -324,6 +330,7 @@ export function ForkDraftConversation({
             <ConversationMessages
               bubbles={item.platform === "imessage"}
               messages={messages}
+              isGroup={draftRecipient(item).isGroup}
               todayIsPlain
             />
           </ol>

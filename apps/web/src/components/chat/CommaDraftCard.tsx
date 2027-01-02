@@ -367,7 +367,9 @@ function DraftActions({
 }: CommaDraftProps & { readonly draft: CommaDraftControls }) {
   const gt = useGT();
   const { disabled } = draft;
-  const recipient = draft.editableEmail ? draft.sendTarget : draftRecipient(item).short;
+  const { isGroup, short } = draftRecipient(item);
+  const recipient = draft.editableEmail ? draft.sendTarget : short;
+  const namedGroup = isGroup && recipient && !recipient.includes(",");
   return (
     <div
       className={cn(
@@ -427,6 +429,8 @@ function DraftActions({
               <span className="truncate">
                 {draft.failed ? (
                   <T>Try again</T>
+                ) : namedGroup ? (
+                  gt`Send to ${{ name: recipient }}`
                 ) : (
                   <>
                     <T>Send</T>
