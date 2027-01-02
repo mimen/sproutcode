@@ -163,6 +163,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/forkItemFeedback.test.ts`,
       `${server}/forkTasks/ForkTasks.test.ts`,
       "apps/mobile/src/features/inbox/itemThumbMenu.test.ts",
+      "apps/mobile/src/native/V5StackHeader.ios.test.tsx",
     ],
   },
   {
