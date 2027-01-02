@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import * as CommaDrafts from "../../../forkCommaDrafts/CommaDrafts.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import { settleForkTopic } from "../../forkMessageTopics.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { CommaDraftToolkit } from "./tools.ts";
 
@@ -36,8 +37,9 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const drafts = yield* CommaDrafts.CommaDrafts;
+      const topic = yield* settleForkTopic(input);
       const result = yield* drafts
-        .prepareGmail(input, {
+        .prepareGmail(topic.input, {
           threadId: scope.thread?.threadId,
           subagent: scope.thread?.subagent,
         })
@@ -49,11 +51,13 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
         );
       return {
         ...result,
-        note: result.card
-          ? input.wakeOnSend === true
-            ? "The Gmail draft is on an editable card in this thread. The user sends it; a run will be queued with the sent email when it goes out."
-            : "The Gmail draft is on an editable card in this thread. You are told when it goes out. Nothing was sent."
-          : "The Gmail draft was saved in Gmail. Open it from this thread's active run to show a card.",
+        note: `${
+          result.card
+            ? input.wakeOnSend === true
+              ? "The Gmail draft is on an editable card in this thread. The user sends it; a run will be queued with the sent email when it goes out."
+              : "The Gmail draft is on an editable card in this thread. You are told when it goes out. Nothing was sent."
+            : "The Gmail draft was saved in Gmail. Open it from this thread's active run to show a card."
+        }${topic.note}`,
       };
     }),
   ),
@@ -61,8 +65,9 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const drafts = yield* CommaDrafts.CommaDrafts;
+      const topic = yield* settleForkTopic(input);
       const result = yield* drafts
-        .prepare(input, { threadId: scope.thread?.threadId })
+        .prepare(topic.input, { threadId: scope.thread?.threadId })
         .pipe(
           Effect.mapError(
             (error) =>
@@ -71,11 +76,13 @@ export const layer = McpToolAccess.toLayer(CommaDraftToolkit, {
         );
       return {
         ...result,
-        note: result.card
-          ? input.wakeOnSend === true
-            ? "The draft is in Comma and on a card in this thread. The user sends it; a run will be queued with the sent text when it goes out."
-            : "The draft is in Comma and on a card in this thread. You are told when it goes out. If the user's words already said to send it with this very change, send it now: t3_update_request with sendDraft and the requestId from their message. Otherwise leave it for them to read."
-          : "The draft is waiting in Comma's Drafts for the user to send.",
+        note: `${
+          result.card
+            ? input.wakeOnSend === true
+              ? "The draft is in Comma and on a card in this thread. The user sends it; a run will be queued with the sent text when it goes out."
+              : "The draft is in Comma and on a card in this thread. You are told when it goes out. If the user's words already said to send it with this very change, send it now: t3_update_request with sendDraft and the requestId from their message. Otherwise leave it for them to read."
+            : "The draft is waiting in Comma's Drafts for the user to send."
+        }${topic.note}`,
       };
     }),
   ),
