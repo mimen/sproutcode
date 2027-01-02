@@ -128,6 +128,14 @@ it("offers the free time that is long enough and before the deadline", () => {
   expect(forkTaskResized(before, choosing.calendar, 120)).toBeNull();
 });
 
+it("takes the same time again where nobody knows whether it was booked", () => {
+  const groups = groupsOf(block("lost", { state: "failed", problem: "Not confirmed." }));
+  const ask = forkTaskAsk(groups[0]!.key, open, groups)!;
+  const { start, end } = groups[0]!.block;
+  const same = { ...forkTaskFirstChoice(ask), window: { start, end } };
+  expect(forkTaskChoosing(ask, same, week, groups, NOW, () => "").ready).toBe(true);
+});
+
 it("does not ask to confirm what is already scheduled, and shows other times on the week", () => {
   const groups = groupsOf(
     block("mine", { state: "scheduled", eventId: "e1" }),

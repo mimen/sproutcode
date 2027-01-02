@@ -41,6 +41,7 @@ import {
   wallOf,
   windowProblem,
 } from "../orchestration-v2/ForkInboxCalendar.ts";
+import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -48,6 +49,7 @@ import {
   FORK_TASK_REFRESH_MESSAGE,
   forkTaskBookMessage,
   forkTaskClearMessage,
+  forkTaskUnconfirmed,
 } from "./forkTaskPlanText.ts";
 import * as ForkTasks from "./ForkTasks.ts";
 import { openForkTaskStore } from "./forkTaskStore.ts";
@@ -55,6 +57,17 @@ import { makeForkTaskTeller } from "./forkTaskTell.ts";
 
 /** A second press of Refresh asks nothing new. */
 const ASK_AGAIN_AFTER = Duration.minutes(5);
+
+/**
+ * How long the scheduler has to say how it went. Reading the calendar and writing one event takes it
+ * a few minutes. While its thread is at work it has longer, as its message waits for that run to end,
+ * but a run that never ends must not hide this from the user. A thread on another machine cannot be
+ * looked at, so it gets a time of its own.
+ */
+const REPORTS_WITHIN = Duration.toMillis(Duration.minutes(10));
+const REPORTS_WITHIN_AWAY = Duration.toMillis(Duration.minutes(30));
+const REPORTS_AT_LAST = Duration.toMillis(Duration.hours(1));
+const LOOK_AGAIN_AFTER = Duration.toMillis(Duration.minutes(5));
 
 const BlockJson = Schema.fromJsonString(ForkTaskBlock);
 const WeekJson = Schema.fromJsonString(ForkTaskWeek);
@@ -72,6 +85,8 @@ interface Row {
   readonly before: string | null;
   readonly told: number;
   readonly tellAt: string | null;
+  readonly asked: string | null;
+  readonly askedAt: string | null;
 }
 interface Saved {
   readonly block: ForkTaskBlock;
@@ -80,6 +95,9 @@ interface Saved {
   /** The scheduler has heard of this block before. */
   readonly told: boolean;
   readonly tellAt: string | null;
+  /** The block as the scheduler was last told of it, while it has not said how that went. */
+  readonly asked: ForkTaskBlock | null;
+  readonly askedAt: string | null;
 }
 const read = (row: Row): Saved[] =>
   Option.match(decodeBlock(row.block), {
@@ -90,6 +108,8 @@ const read = (row: Row): Saved[] =>
         before: row.before === null ? undefined : Option.getOrUndefined(decodeBefore(row.before)),
         told: row.told === 1,
         tellAt: row.tellAt,
+        asked: row.asked === null ? null : Option.getOrNull(decodeBlock(row.asked)),
+        askedAt: row.askedAt,
       },
     ],
   });
@@ -97,6 +117,18 @@ const read = (row: Row): Saved[] =>
 /** On the page: it holds its tasks until it is over. */
 const HOLDS: ReadonlySet<string> = new Set(["suggested", "booking", "scheduled", "failed"]);
 const isPicked = ({ state }: ForkTaskBlock) => state === "booking" || state === "scheduled";
+
+/** Not booked as far as T3 knows, and still there is or may be an event for it. */
+const mayHaveEvent = ({ block, asked }: Saved) => block.eventId !== undefined || asked !== null;
+/**
+ * It answers what was asked, though the block moved on since: T3 stopped waiting, or the user changed
+ * it and took that back. What they chose stands either way.
+ */
+const isLateReport = ({ block, asked, tellAt }: Saved, version: number) =>
+  (block.state === "failed" || block.state === "booking") &&
+  tellAt === null &&
+  asked?.state === "booking" &&
+  (version === asked.version || version === block.version);
 
 const startsAt = ({ start, timeZone }: Pick<ForkTaskBlock, "start" | "timeZone">) =>
   DateTime.toEpochMillis(instantOf(start, DateTime.zoneMakeNamedUnsafe(timeZone)));
@@ -147,6 +179,7 @@ export class ForkTaskPlanner extends Context.Service<
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const tellThread = yield* makeForkTaskTeller;
+  const threads = yield* Threads.ThreadManagementService;
   const tasks = yield* ForkTasks.ForkTasks;
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* openForkTaskStore(sql);
@@ -154,7 +187,8 @@ const make = Effect.gen(function* () {
   const changed = SubscriptionRef.update(changes, (count) => count + 1);
 
   const columns = sql.literal(
-    `block_json AS "block", before_json AS "before", told, tell_at AS "tellAt"`,
+    `block_json AS "block", before_json AS "before", told, tell_at AS "tellAt",
+      asked_json AS "asked", asked_at AS "askedAt"`,
   );
   const holding = Effect.map(
     sql<Row>`
@@ -183,7 +217,12 @@ const make = Effect.gen(function* () {
   const save = Effect.fn("ForkTaskPlanner.save")(function* (
     last: Saved | null,
     next: Omit<ForkTaskBlock, "version" | "updatedAt">,
-    keep: { readonly before?: ForkTaskBlock | null; readonly tellAt?: string | null } = {},
+    keep: {
+      readonly before?: ForkTaskBlock | null;
+      readonly tellAt?: string | null;
+      /** The scheduler said how it went, so nothing is open between it and T3. */
+      readonly answered?: boolean;
+    } = {},
   ) {
     const at = DateTime.formatIso(yield* DateTime.now);
     const version = (last?.block.version ?? 0) + 1;
@@ -194,7 +233,8 @@ const make = Effect.gen(function* () {
     const rows = last
       ? yield* sql`
           UPDATE fork_task_blocks SET state = ${block.state}, version = ${version},
-            block_json = ${json}, before_json = ${before}, updated_at = ${at}, tell_at = ${tellAt}
+            block_json = ${json}, before_json = ${before}, updated_at = ${at}, tell_at = ${tellAt},
+            asked_json = ${keep.answered ? null : sql("asked_json")}
           WHERE block_id = ${block.id} AND version = ${last.block.version} RETURNING block_id`
       : yield* sql`
           INSERT INTO fork_task_blocks
@@ -325,9 +365,16 @@ const make = Effect.gen(function* () {
             (isPicked(other.block) && endsAt(other.block) <= nowMs)) &&
           other.block.taskIds.some((id) => block.taskIds.includes(id)),
       );
-      for (const other of over) yield* save(other, { ...other.block, state: "cleared" });
+      for (const other of over) {
+        // One nobody confirmed may be on the calendar. The user can only see the new one from here.
+        const tellAt =
+          other.asked && endsAt(other.block) > nowMs
+            ? DateTime.formatIso(yield* DateTime.now)
+            : null;
+        yield* save(other, { ...other.block, state: "cleared" }, { tellAt });
+      }
       // A new time for what could not be booked says what was in the way.
-      const problem = over.find((other) => other.block.problem)?.block.problem;
+      const problem = over.find((other) => other.block.problem && !other.asked)?.block.problem;
       yield* save(null, {
         ...block,
         id: yield* newId,
@@ -369,13 +416,21 @@ const make = Effect.gen(function* () {
               ...(given.eventUrl ? { eventUrl: given.eventUrl } : {}),
             };
             const { block } = saved;
-            if (stale || !isPicked(block)) {
+            if ((stale || !isPicked(block)) && !isLateReport(saved, given.version)) {
               if (sameBooking(block, given)) continue;
               // The user changed their mind meanwhile. The message on its way names this event.
-              yield* sql`
-                UPDATE fork_task_blocks SET told = 1,
-                  block_json = ${yield* encodeBlock({ ...block, ...event })}
-                WHERE block_id = ${block.id}`;
+              if (saved.tellAt || isPicked(block))
+                yield* sql`
+                  UPDATE fork_task_blocks SET told = 1,
+                    block_json = ${yield* encodeBlock({ ...block, ...event })}
+                  WHERE block_id = ${block.id}`;
+              // Or it went out before T3 knew of the event, so one that does has to follow.
+              else
+                yield* save(
+                  saved,
+                  { ...block, ...event, state: "cleared" },
+                  { tellAt: DateTime.formatIso(yield* DateTime.now) },
+                );
               said.push(
                 `${name}: the user changed this block since. Leave its event as it is and wait for the message that says what to do.`,
               );
@@ -391,22 +446,42 @@ const make = Effect.gen(function* () {
               time = { start, end: endOf(start, end) };
             }
             const { problem: _problem, ...rest } = block;
-            yield* save(saved, { ...rest, ...time, ...event, state: "scheduled" });
+            yield* save(
+              saved,
+              { ...rest, ...time, ...event, state: "scheduled" },
+              { answered: true },
+            );
           }
           for (const [index, given] of (input.failed ?? []).entries()) {
             const name = `failed[${index}]`;
             const { saved, stale } = yield* named(name, given.blockId, given.version);
-            if (stale || saved.block.state !== "booking") {
+            const late = isLateReport(saved, given.version);
+            if ((stale || saved.block.state !== "booking") && !late) {
               said.push(`${name}: this block changed since. Nothing was done.`);
               continue;
             }
-            yield* save(saved, { ...saved.block, state: "failed", problem: given.reason });
+            yield* save(
+              saved,
+              { ...saved.block, state: "failed", problem: given.reason },
+              { answered: true },
+            );
           }
           for (const id of input.removed ?? []) {
             const saved = yield* find(id);
-            if (!saved || !HOLDS.has(saved.block.state)) continue;
+            if (!saved || saved.block.state === "ignored") continue;
             const { eventId: _id, eventUrl: _url, ...rest } = saved.block;
-            yield* save(saved, { ...rest, state: "cleared" });
+            // What it was asked to free is free. The user has picked a new time for it since.
+            if (
+              saved.block.state === "cleared" ||
+              (saved.block.state === "booking" && saved.asked?.state === "cleared")
+            ) {
+              yield* sql`
+                UPDATE fork_task_blocks
+                SET block_json = ${yield* encodeBlock(rest)}, asked_json = NULL
+                WHERE block_id = ${id}`;
+              continue;
+            }
+            yield* save(saved, { ...rest, state: "cleared" }, { answered: true });
           }
           if (input.suggest) {
             if (!week)
@@ -518,10 +593,10 @@ const make = Effect.gen(function* () {
           if (input.type === "undo") return yield* undo(saved);
           if (!HOLDS.has(saved.block.state)) return yield* fail("changed");
           const { block } = saved;
-          if (input.type === "ignore")
-            return isPicked(block)
-              ? yield* fail("changed")
-              : yield* save(saved, { ...block, state: "ignored" }, { before: block });
+          if (input.type === "ignore" && isPicked(block)) return yield* fail("changed");
+          // Closing a time that failed is no more than that, unless an event may be left of it.
+          if (input.type === "ignore" && !(block.state === "failed" && mayHaveEvent(saved)))
+            return yield* save(saved, { ...block, state: "ignored" }, { before: block });
           // Only what the scheduler knows of is on a calendar, or on its way there. What is over stays
           // on it, as the record of a day gone by.
           const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
@@ -585,7 +660,8 @@ const make = Effect.gen(function* () {
     for (const { id } of fresh) open.add(id);
     for (const saved of yield* holding) {
       const { block } = saved;
-      if (!isPicked(block) || saved.tellAt || endsAt(block) <= nowMs) continue;
+      if (!isPicked(block) && !(block.state === "failed" && mayHaveEvent(saved))) continue;
+      if (saved.tellAt || endsAt(block) <= nowMs) continue;
       if (block.taskIds.some((id) => open.has(id))) continue;
       yield* save(
         saved,
@@ -595,7 +671,7 @@ const make = Effect.gen(function* () {
     }
     return fresh.length > 0;
   });
-  const tell = Effect.fn("ForkTaskPlanner.tell")(function* ({ block }: Saved) {
+  const tell = Effect.fn("ForkTaskPlanner.tell")(function* ({ block, asked }: Saved) {
     const row = yield* weekRow;
     if (!row) return true;
     const messageId = `fork-task-block:${block.id}:${block.version}`;
@@ -607,18 +683,83 @@ const make = Effect.gen(function* () {
     return yield* tellThread(
       row.threadId,
       messageId,
-      forkTaskBookMessage(block, listed, clashes(block, others) !== undefined),
+      forkTaskBookMessage(
+        block,
+        listed,
+        clashes(block, others) !== undefined,
+        asked && asked.version !== block.version ? asked : undefined,
+      ),
     );
+  });
+  /** How long the scheduler still has for what it was told at `askedMs`, or null once it is over. */
+  const reportsWithin = Effect.fn("ForkTaskPlanner.reportsWithin")(function* (
+    askedMs: number,
+    nowMs: number,
+  ) {
+    const waited = nowMs - askedMs;
+    if (waited < REPORTS_WITHIN) return REPORTS_WITHIN - waited;
+    if (waited >= REPORTS_AT_LAST) return null;
+    const row = yield* weekRow;
+    const thread = row ? yield* threads.getThreadShell(row.threadId) : null;
+    if (thread?.handoff?.state === "departed")
+      return waited < REPORTS_WITHIN_AWAY ? REPORTS_WITHIN_AWAY - waited : null;
+    return thread?.activeRunId ? Math.min(LOOK_AGAIN_AFTER, REPORTS_AT_LAST - waited) : null;
+  });
+  /** Tells the user of what the scheduler was asked and never answered. */
+  const checkReports = Effect.fn("ForkTaskPlanner.checkReports")(function* () {
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    // A time picked before T3 kept what it asked has no more than its last change to go by.
+    const rows = yield* sql<Row>`
+      SELECT ${columns} FROM fork_task_blocks WHERE tell_at IS NULL
+        AND (state = 'booking' OR (state = 'cleared' AND asked_json IS NOT NULL))`;
+    let next: number | null = null;
+    let found = false;
+    for (const saved of rows.flatMap(read)) {
+      const { block } = saved;
+      // A day gone by is a record, and the page says that its time passed.
+      if (endsAt(block) <= nowMs) continue;
+      const left = yield* reportsWithin(Date.parse(saved.askedAt ?? block.updatedAt), nowMs);
+      if (left !== null) {
+        next = Math.min(next ?? left, left);
+        continue;
+      }
+      found = true;
+      const asked = saved.asked ?? block;
+      const open = new Set((yield* tasks.open).map(({ id }) => id));
+      const elsewhere = (yield* holding).some(
+        (other) =>
+          other.block.id !== block.id &&
+          isCurrent(other.block, nowMs) &&
+          other.block.taskIds.some((id) => block.taskIds.includes(id)),
+      );
+      // Nothing on the page is left to say it with.
+      if (block.state === "cleared" && (elsewhere || !block.taskIds.some((id) => open.has(id)))) {
+        yield* Effect.logWarning("tasks: the scheduler never confirmed a freed time", {
+          blockId: block.id,
+        });
+        yield* sql`UPDATE fork_task_blocks SET asked_json = NULL WHERE block_id = ${block.id}`;
+        continue;
+      }
+      if (!saved.asked)
+        yield* sql`
+          UPDATE fork_task_blocks SET asked_json = ${yield* encodeBlock(asked)}
+          WHERE block_id = ${block.id} AND version = ${block.version}`;
+      yield* save(saved, { ...block, state: "failed", problem: forkTaskUnconfirmed(asked) });
+    }
+    if (found) yield* changed;
+    return next;
   });
   const tellDue = Effect.gen(function* () {
     const waiting = yield* freeEmpty();
     const now = yield* DateTime.now;
     const rows = yield* sql<Row>`
       SELECT ${columns} FROM fork_task_blocks WHERE tell_at IS NOT NULL ORDER BY tell_at`;
-    let left = false;
+    const waits = waiting ? [Duration.toMillis(ForkTasks.TELL_AFTER)] : [];
     for (const saved of rows.flatMap(read)) {
-      if (saved.tellAt! > DateTime.formatIso(now))
-        return Duration.millis(Date.parse(saved.tellAt!) - DateTime.toEpochMillis(now));
+      if (saved.tellAt! > DateTime.formatIso(now)) {
+        waits.push(Date.parse(saved.tellAt!) - DateTime.toEpochMillis(now));
+        break;
+      }
       const told = yield* tell(saved).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("tasks: the scheduler could not be told", {
@@ -627,15 +768,23 @@ const make = Effect.gen(function* () {
           }).pipe(Effect.as(false)),
         ),
       );
-      left ||= !told;
+      const at = yield* DateTime.now;
+      if (!told) waits.push(Duration.toMillis(ForkTasks.TELL_AGAIN_AFTER));
       const retry = told
         ? null
-        : DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, ForkTasks.TELL_AGAIN_AFTER));
+        : DateTime.formatIso(DateTime.addDuration(at, ForkTasks.TELL_AGAIN_AFTER));
       yield* sql`
         UPDATE fork_task_blocks SET tell_at = ${retry}, before_json = NULL, told = 1
         WHERE block_id = ${saved.block.id} AND version = ${saved.block.version}`;
+      if (told)
+        yield* sql`
+          UPDATE fork_task_blocks
+          SET asked_json = ${yield* encodeBlock(saved.block)}, asked_at = ${DateTime.formatIso(at)}
+          WHERE block_id = ${saved.block.id} AND version = ${saved.block.version}`;
     }
-    return waiting ? ForkTasks.TELL_AFTER : left ? ForkTasks.TELL_AGAIN_AFTER : null;
+    const report = yield* checkReports();
+    if (report !== null) waits.push(report);
+    return waits.length ? Duration.millis(Math.min(...waits)) : null;
   }).pipe(
     Effect.uninterruptible,
     Effect.catchCause((cause) =>
@@ -665,14 +814,14 @@ const make = Effect.gen(function* () {
   return ForkTaskPlanner.of({ schedule, plan, plans, weeks, tellDue, start });
 });
 
-/** The same report again, after the one that was taken. */
+/** The same report again, after the one that was taken. Of a late one, two versions later. */
 const sameBooking = (
   block: ForkTaskBlock,
   given: { readonly eventId: string; readonly version: number },
 ) =>
   block.state === "scheduled" &&
   block.eventId === given.eventId &&
-  block.version === given.version + 1;
+  (block.version === given.version + 1 || block.version === given.version + 2);
 
 export const layer = Layer.effect(ForkTaskPlanner, make);
 
