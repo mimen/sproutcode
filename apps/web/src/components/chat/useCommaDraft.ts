@@ -44,6 +44,8 @@ export interface CommaDraftProps {
     | {
         /** What is said about it, above the message. */
         readonly above: ReactNode;
+        /** The conversation starts as its last message, where there is no room for more. */
+        readonly isFolded?: boolean;
         readonly onDiscard: () => void;
       }
     | undefined;

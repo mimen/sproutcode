@@ -1,6 +1,15 @@
 import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
-import { forkOfferedLabels } from "@t3tools/client-runtime/state/fork-calendar-text";
-import { forkHoursAround, forkHoursOf } from "@t3tools/client-runtime/state/fork-invite";
+import {
+  forkOfferedLabels,
+  forkShortRange,
+  forkWeekdayLabel,
+} from "@t3tools/client-runtime/state/fork-calendar-text";
+import { forkClashSays } from "@t3tools/client-runtime/state/fork-clash";
+import {
+  forkHoursAround,
+  forkHoursOf,
+  forkWholeHours,
+} from "@t3tools/client-runtime/state/fork-invite";
 import { forkWallDay } from "@t3tools/contracts/forkCalendar";
 import type { ForkDraftDays } from "@t3tools/contracts/forkDraftDays";
 import { useGT } from "gt-react";
@@ -8,6 +17,30 @@ import { useGT } from "gt-react";
 import { useCalendarWords } from "./InboxCalendar";
 import { InboxClash } from "./InboxClash";
 import { InboxDayCard, roomIn } from "./InboxInvite";
+
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.join(" ");
+
+/** The days in one line: "Tue 10 to 11:30, Wed 2 to 3:30", or what moves where. */
+export function useDraftDaysLine({ clash, times }: ForkDraftDays) {
+  const words = useCalendarWords();
+  if (clash) return forkClashSays(clash.clash, clash.pick, words, true).lines.join(", ");
+  return (times?.offered.windows ?? [])
+    .map(
+      (window) =>
+        `${forkWeekdayLabel(forkWallDay(window.start), words.locale)} ${forkShortRange(window, words)}`,
+    )
+    .join(", ");
+}
+
+/** Whether the bot's own line says no more than the heading over the days. */
+export function useRepeatsDays(days: ForkDraftDays | undefined, line: string | undefined) {
+  const gt = useGT();
+  return days?.times !== undefined && !!line && plain(line) === plain(gt`The times you picked`);
+}
 
 /** Fewer hours look empty, and with more the message leaves the page. */
 const ROOM = { least: 5, most: 8 };
@@ -44,7 +77,12 @@ function PickedTimes({
   const shown = windows.filter(({ start }) => days.includes(forkWallDay(start)));
   const hidden = windows.filter((window) => !shown.includes(window));
   const hours = shown.map((window) => forkHoursOf(window, forkWallDay(window.start)));
-  const fit = forkHoursAround(hours, hours, space ? roomIn(space) : ROOM);
+  const room = space ? roomIn(space) : ROOM;
+  const beside = calendar.events.flatMap((event) => {
+    const day = forkWallDay(event.start);
+    return event.start.length > 10 && days.includes(day) ? [forkHoursOf(event, day)] : [];
+  });
+  const fit = forkWholeHours(forkHoursAround(hours, hours, room), beside, hours, room.most);
   return (
     <InboxDayCard
       label={gt`The times you picked`}
@@ -59,7 +97,7 @@ function PickedTimes({
       onComposer={space && space / fit.count}
       lead={
         <div className="min-w-0 flex-1 text-sm">
-          <p className="font-medium">{gt`The times you picked`}</p>
+          <p className="font-medium whitespace-nowrap">{gt`The times you picked`}</p>
           {hidden.length > 0 && (
             <p className="text-muted-foreground tabular-nums">
               {gt`Also ${{

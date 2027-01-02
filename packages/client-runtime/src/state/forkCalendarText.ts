@@ -68,6 +68,12 @@ export function forkRangeLabel(
 export const forkWindowRange = (window: ForkTimeWindow, words: ForkCalendarWords) =>
   forkRangeLabel({ from: forkWallMinutes(window.start), to: forkWallMinutes(window.end) }, words);
 
+/** "10 to 11:30", beside hours that say which half of the day it is. */
+export const forkShortRange = ({ start, end }: ForkTimeWindow, words: ForkCalendarWords) => {
+  const at = (time: string) => forkTimeLabel(forkWallMinutes(time), words).replace(HALF, "");
+  return words.m(msg`${{ start: at(start) }} to ${{ end: at(end) }}`);
+};
+
 export const forkWeekdayLabel = (day: string, locale: string | undefined) =>
   formatter(locale, { weekday: "short" }).format(forkDateOf(day));
 export const forkDateNumber = (day: string) => Number(day.slice(8));

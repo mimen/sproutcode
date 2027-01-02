@@ -47,6 +47,7 @@ import {
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { InboxCalendarFree, InboxCalendarGone, InboxCalendarTime } from "./InboxCalendarTime";
+import { InboxCalendarPicked } from "./InboxCalendarPicked";
 
 const GUTTER = 52;
 /** Pixels an hour takes. A half-hour tile still fits its time. */
@@ -199,6 +200,8 @@ export function InboxCalendarWeek(props: {
   moved?: ForkMoved;
   /** Less than usual where there is little room. Only for days nobody draws on. */
   hourHeight?: number;
+  /** The times are only to look at. */
+  isFixed?: boolean;
   /** The names of the days on one line. */
   isLow?: boolean;
   now: { readonly day: string; readonly minutes: number };
@@ -491,6 +494,13 @@ export function InboxCalendarWeek(props: {
                         words={words}
                         moved={props.moved}
                         hourHeight={hourHeight}
+                      />
+                    ) : props.isFixed ? (
+                      <InboxCalendarPicked
+                        key={placed.window.start}
+                        placed={placed}
+                        hour={hourHeight}
+                        words={words}
                       />
                     ) : (
                       <Time

@@ -112,7 +112,9 @@ export function InboxDayCard(props: {
       <div
         className={cn(
           "flex items-center gap-2 px-4",
-          onComposer ? (lead ? "min-h-11 pb-1" : "min-h-8 pb-1") : "min-h-11 py-2",
+          onComposer
+            ? cn("flex-wrap gap-y-0 pb-1", lead ? "min-h-11" : "min-h-8")
+            : "min-h-11 py-2",
         )}
       >
         {lead}
@@ -140,6 +142,7 @@ export function InboxDayCard(props: {
           calendar={calendar}
           days={days}
           windows={props.windows ?? NO_WINDOWS}
+          isFixed
           hours={props.hours}
           {...(onComposer ? { hourHeight: onComposer, isLow: true } : {})}
           {...(props.moved ? { moved: props.moved } : {})}

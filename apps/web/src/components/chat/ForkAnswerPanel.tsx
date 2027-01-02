@@ -18,6 +18,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxMedia } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
+import { useRepeatsDays } from "../inbox/InboxDraftDays";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
@@ -394,9 +395,11 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   const item = questions.answers.itemOf(request);
   const holdsUnsent = useHolds(questions, request).holdsUnsent;
   const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
-  if (item.type !== "comma_draft") return null;
   const days = questions.answers.daysOf(request);
-  const draw = (over: ReactNode) => (
+  const context = item.type === "comma_draft" ? item.forkContext : undefined;
+  const repeatsDays = useRepeatsDays(days, context);
+  if (item.type !== "comma_draft") return null;
+  const draw = (over: ReactNode, isNarrow: boolean) => (
     <CommaDraftCard
       environmentId={threadRef.environmentId}
       item={item}
@@ -410,7 +413,7 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
             {over}
             <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
               <ForkRequestExchange questions={questions} request={request} />
-              {item.forkContext && (
+              {item.forkContext && !repeatsDays && (
                 <ChatMarkdown
                   text={item.forkContext}
                   cwd={questions.cwd}
@@ -422,6 +425,7 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
             </div>
           </>
         ),
+        isFolded: isNarrow,
         onDiscard: () => questions.dismiss(request.requestId),
       }}
     />
@@ -429,7 +433,7 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   return days ? (
     <ForkDraftBesideDays days={days} nowMs={questions.nowMs} renderDraft={draw} />
   ) : (
-    draw(null)
+    draw(null, false)
   );
 }
 

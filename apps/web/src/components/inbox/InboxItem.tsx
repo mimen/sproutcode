@@ -110,7 +110,7 @@ import {
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { ShipAction } from "./ItemAction";
-import { InboxDraftDays } from "./InboxDraftDays";
+import { InboxDraftDays, useRepeatsDays } from "./InboxDraftDays";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -907,6 +907,7 @@ function OtherItem(
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
   const draft = item?.type === "comma_draft" ? item : null;
+  const repeatsDays = useRepeatsDays(detail?.days, draft?.forkContext);
   const open = draft === null || draft.draftStatus === "open";
   const secret = item?.type === "secret_request" && item.secretStatus === "pending" ? item : null;
   const subject = open ? (draft ?? secret) : null;
@@ -990,7 +991,8 @@ function OtherItem(
       {asks?.forkContext ? (
         <InboxProse text={asks.forkContext} threadRef={threadRef} />
       ) : (
-        draft?.forkContext && <InboxProse text={draft.forkContext} threadRef={threadRef} />
+        draft?.forkContext &&
+        !repeatsDays && <InboxProse text={draft.forkContext} threadRef={threadRef} />
       )}
       <ItemError entry={entry} />
       {draft && asks ? (
