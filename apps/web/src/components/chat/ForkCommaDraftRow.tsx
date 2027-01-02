@@ -6,6 +6,7 @@ import { useGT, useMessages } from "gt-react";
 import { AlarmClockOffIcon } from "lucide-react";
 import { use } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { inboxSession } from "../inbox/inboxSession";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { snoozeWakeLabel } from "../Sidebar.snooze";
@@ -81,7 +82,8 @@ function OpenDraft(props: { item: CommaDraftItem; questions: ForkQuestions | nul
   const actions = useInboxActions();
   const request = questions?.inline.find((one) => String(one.requestId) === item.id);
   const entry = request && questions?.answers.entryOf(request);
-  const wakes = questions && snoozedDraftUntil(item, Date.parse(questions.now));
+  const now = `${useNowMinute()}Z`;
+  const wakes = questions && snoozedDraftUntil(item, Date.parse(now));
   const done = request && questions?.answers.doneAs(request);
   const isWithAgent = request !== undefined && questions?.answers.isWithAgent(request) === true;
   const isOnComposer = questions?.current?.key === item.id && !questions.isShelved;
@@ -97,7 +99,7 @@ function OpenDraft(props: { item: CommaDraftItem; questions: ForkQuestions | nul
         : isWithAgent
           ? gt`With the agent`
           : wakes
-            ? snoozeWakeLabel(wakes, { now: questions.now }, m)
+            ? snoozeWakeLabel(wakes, { now }, m)
             : returned === "unconfirmed"
               ? gt`Not confirmed`
               : returned

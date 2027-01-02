@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronRightIcon, ListChecksIcon } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { observeResize } from "../../lib/observeResize";
 import { InboxDue, InboxKindIcon, InboxQuick, useInboxKinds } from "../inbox/InboxFacts";
@@ -40,7 +41,8 @@ function RequestsBox({
   const navigate = useNavigate();
   const { wake } = useInboxActions();
   const canvas = useChatCanvas();
-  const { items, snoozed, nowMs } = questions;
+  const { items, snoozed } = questions;
+  const nowMs = Date.parse(`${useNowMinute()}Z`);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [cardHeight, setCardHeight] = useState<number | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the details card's height is known only to the laid-out DOM
