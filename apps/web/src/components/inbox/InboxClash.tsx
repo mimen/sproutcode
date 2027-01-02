@@ -21,7 +21,7 @@ export function InboxClash(props: {
   /** The answer that is picked, by its label. */
   pick: string | undefined;
   /** Where an answer stands that was given already. */
-  progress: string | null;
+  progress?: string | null;
   nowMs: number;
   /**
    * What the composer has for the hours, in pixels. There one line has to do for where something

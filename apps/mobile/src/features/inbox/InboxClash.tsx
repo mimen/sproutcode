@@ -43,7 +43,7 @@ export function InboxClash(props: {
   /** The answer that is picked, by its label. */
   readonly pick: string | undefined;
   /** Where an answer stands that was given already. */
-  readonly progress: string | null;
+  readonly progress?: string | null;
   readonly nowMs: number;
 }) {
   const { clash, pick, progress, nowMs } = props;
