@@ -12,6 +12,7 @@ import {
   ForkCommaDraftPlatform,
 } from "@t3tools/contracts/forkCommaDrafts";
 import { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
+import { readableItems } from "./ForkReadableRows.ts";
 import { openSecretCard } from "./ForkSecretCards.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
@@ -138,7 +139,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
           ELSE ${contextBeforeItem} END AS context
       FROM orchestration_v2_projection_runtime_requests r
       JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-      JOIN orchestration_v2_projection_turn_items i
+      JOIN ${readableItems(sql)} i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id
         AND i.type = 'user_input_request'
         AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
@@ -207,7 +208,7 @@ export const makeForkBotQuestions = Effect.gen(function* () {
         json_extract(i.payload_json, '$.forkSnoozedUntil') AS "forkSnoozedUntil",
         json_extract(i.payload_json, '$.draftDelivery') AS "draftDelivery",
         json_extract(i.payload_json, '$.moved') AS moved
-      FROM orchestration_v2_projection_turn_items i
+      FROM ${readableItems(sql)} i
       JOIN orchestration_v2_projection_threads t ON t.thread_id=i.thread_id
       WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
