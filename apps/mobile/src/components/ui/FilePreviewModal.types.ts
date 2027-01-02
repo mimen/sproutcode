@@ -8,6 +8,8 @@ interface FilePreviewMetadata {
   readonly kind: "image" | "pdf" | "document";
   readonly mimeType?: string;
   readonly name?: string;
+  /** fork: inbox. What the picture is called on screen. Its name is made fit for a file. */
+  readonly forkTitle?: string;
   readonly sourceIdentifier?: string;
   readonly srcFragment?: string;
   readonly actionsSource?: MediaActionsSource;

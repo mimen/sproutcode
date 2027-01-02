@@ -352,8 +352,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/Stack.tsx` | inbox: the Inbox's four routes, one page for requests, updates and reports; `bots/questions` opens it; today: bots/today opens the briefing; tasks: the Tasks list and page, at `tasks`, and the page to choose a time; agent-messages: the page with everything a thread and one other agent wrote to each other |
 | `apps/mobile/src/components/ui/FilePreviewModal.android.tsx` | inbox: a Choose button when the pictures are a question's options |
 | `apps/mobile/src/components/ui/FilePreviewModal.tsx` | inbox: offers Choose where the native viewer has it |
-| `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does |
-| `apps/mobile/src/components/ui/FilePreviewSession.tsx` | inbox: passes `forkChoose` through to the viewer |
+| `apps/mobile/src/components/ui/FilePreviewModal.types.ts` | inbox: `forkChoose`, what choosing a picture does, and `forkTitle`, its caption |
+| `apps/mobile/src/components/ui/FilePreviewSession.tsx` | inbox: passes `forkChoose` through to the viewer, and shows a caption as the title |
 | `apps/mobile/src/features/settings/SettingsRouteScreen.tsx` | inbox: an Inbox with no place in the tab bar leads Settings with its count |
 | `apps/mobile/src/state/presentation.ts` | inbox: exports every machine's connection, which the Inbox list reads; environment-mirror: expose the selected host |
 | `apps/mobile-nitro/src/navigation/appLinks.test.ts` | inbox: `bots/questions` still leads to the Inbox |

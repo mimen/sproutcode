@@ -32,6 +32,8 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ForkUpdateContents from "../../../orchestration-v2/ForkUpdateContents.ts";
+import { ForkUpdateFileRefused } from "../../../orchestration-v2/forkUpdateFiles.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -310,6 +312,62 @@ it.effect("posts independent decisions in the calling thread without requiring a
   }).pipe(
     Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
     Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provide(Layer.merge(bots(listing), withServer(dispatched))),
+  );
+});
+
+it.effect("asks with the files T3 keeps, and once however often it is sent", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  let copies = 0;
+  const contents = ForkUpdateContents.ForkUpdateContents.of({
+    prepare: () => Effect.succeed({ updates: [], notes: [] }),
+    receive: () => Effect.void,
+    sweep: () => Effect.void,
+    takeMedia: (_threadId, media) =>
+      media.some(({ path }) => path?.endsWith(".webm"))
+        ? Effect.fail(new ForkUpdateFileRefused({ message: "Send an .mp4." }))
+        : Effect.succeed(
+            media.map(({ alt }) => ({ type: "file", attachmentId: `copy-${++copies}`, alt })),
+          ),
+  });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const call = (name: string, args: object) =>
+      server.callTool({ name, arguments: { ...args } as Record<string, unknown> });
+    const slides = (...paths: string[]) => ({
+      header: "Slides",
+      question: "Good to post on Friday?",
+      context: "Two pictures, in this order.",
+      options: [],
+      media: paths.map((path) => ({ path, alt: path })),
+    });
+    const ask = (question: object) =>
+      call("t3_ask_user", { clientRequestId: "friday", questions: [question] });
+    const first = yield* ask(slides("/tmp/a.png", "/tmp/b.png"));
+    const again = yield* ask(slides("/tmp/a.png", "/tmp/b.png"));
+    const other = yield* ask(slides("/tmp/a.png"));
+    expect(dispatched[0]).toMatchObject({
+      change: { questions: [{ media: [{ attachmentId: "copy-1" }, { attachmentId: "copy-2" }] }] },
+    });
+    expect(again.structuredContent).toEqual(first.structuredContent);
+    expect(dispatched[1]?.commandId).toBe(dispatched[0]?.commandId);
+    expect(other.structuredContent).not.toEqual(first.structuredContent);
+
+    const refused = yield* ask(slides("/tmp/a.webm"));
+    expect(declaredFailure(refused)).toMatchObject({ message: "Send an .mp4." });
+    expect(dispatched).toHaveLength(3);
+    yield* call("t3_update_request", {
+      requestId: "fork:inbox:example:0",
+      revision: 1,
+      replacement: slides("/tmp/c.png"),
+    });
+    expect(dispatched[3]).toMatchObject({
+      change: { type: "update", replacement: { media: [{ attachmentId: "copy-6" }] } },
+    });
+  }).pipe(
+    Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    Effect.provideService(McpSchema.McpServerClient, client),
+    Effect.provideService(ForkUpdateContents.ForkUpdateContents, contents),
     Effect.provide(Layer.merge(bots(listing), withServer(dispatched))),
   );
 });

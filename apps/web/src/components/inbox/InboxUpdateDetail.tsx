@@ -5,7 +5,7 @@ import { useGT } from "gt-react";
 import { FileTextIcon, Maximize2Icon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
-import { useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
+import { useAssetUrlState } from "../../assets/assetUrls";
 import { cn } from "../../lib/utils";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
@@ -27,16 +27,14 @@ interface Shown {
 }
 type FileProps = Shown & { readonly attachmentId: string };
 
-const fileResource = (detail: ForkUpdateDetail, attachmentId: string) => ({
-  _tag: "attachment" as const,
-  attachmentId,
-  ...(detail.name ? { fileName: detail.name } : {}),
-  ...(detail.mimeType ? { mimeType: detail.mimeType } : {}),
-  disposition: "inline" as const,
-});
-
 function useFile({ detail, environmentId, attachmentId }: FileProps) {
-  const state = useAssetUrlState(environmentId, fileResource(detail, attachmentId));
+  const state = useAssetUrlState(environmentId, {
+    _tag: "attachment",
+    attachmentId,
+    ...(detail.name ? { fileName: detail.name } : {}),
+    ...(detail.mimeType ? { mimeType: detail.mimeType } : {}),
+    disposition: "inline",
+  });
   return {
     src: state._tag === "Success" ? state.url : null,
     failed: state._tag === "Failure",
@@ -60,8 +58,7 @@ function Missing({ name }: { name: string }) {
   );
 }
 
-/** `onOpen` is there when it is one of a set, which opens as a whole. */
-function Picture(props: FileProps & { onOpen?: () => void }) {
+function Picture(props: FileProps) {
   const gt = useGT();
   const { src, failed, name } = useFile(props);
   const [broken, setBroken] = useState(false);
@@ -81,7 +78,7 @@ function Picture(props: FileProps & { onOpen?: () => void }) {
           variant="media-close"
           size="icon"
           aria-label={gt`Open the picture`}
-          onClick={props.onOpen ?? (() => setOpen(true))}
+          onClick={() => setOpen(true)}
         >
           <Maximize2Icon />
         </Button>
@@ -192,64 +189,6 @@ function Payment({ detail }: { detail: ForkUpdateDetail }) {
         )}
       </div>
     </article>
-  );
-}
-
-/** Pictures and videos in the order they were sent. Its words tell one from the next. */
-export function InboxUpdateMedia(props: {
-  media: readonly ForkUpdateDetail[];
-  environmentId: EnvironmentId;
-}) {
-  const { environmentId } = props;
-  const files = props.media.flatMap((detail) =>
-    detail.attachmentId ? [{ detail, environmentId, attachmentId: detail.attachmentId }] : [],
-  );
-  const pictures = files.filter(({ detail }) => detail.mimeType?.startsWith("image/"));
-  const urls = useAssetUrls(
-    environmentId,
-    pictures.map(({ detail, attachmentId }) => fileResource(detail, attachmentId)),
-  );
-  const [open, setOpen] = useState<number | null>(null);
-  return (
-    <div className="@container/media">
-      <ul
-        className={cn(
-          "grid items-start gap-x-4 gap-y-6",
-          files.length > 1 && "@2xl/media:grid-cols-2",
-        )}
-      >
-        {files.map((file) => (
-          <li key={file.attachmentId} className="flex min-w-0 flex-col gap-2">
-            {file.detail.mimeType?.startsWith("video/") ? (
-              <Video {...file}>{null}</Video>
-            ) : (
-              <Picture {...file} onOpen={() => setOpen(pictures.indexOf(file))} />
-            )}
-            {file.detail.alt && (
-              <p
-                aria-hidden
-                dir="auto"
-                className="text-sm text-pretty wrap-anywhere text-muted-foreground"
-              >
-                {file.detail.alt}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-      {open !== null && (
-        <ExpandedImageDialog
-          preview={{
-            images: pictures.map(({ detail }, index) => ({
-              src: urls[index] ?? null,
-              name: detail.alt ?? detail.name ?? "",
-            })),
-            index: open,
-          }}
-          onClose={() => setOpen(null)}
-        />
-      )}
-    </div>
   );
 }
 
