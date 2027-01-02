@@ -304,6 +304,29 @@ it.effect(
       const updateArgs = calls.find((args) => args.includes("update"))!;
       expect(updateArgs).toContain("--cc");
       expect(updateArgs[updateArgs.indexOf("--cc") + 1]).toBe("");
+      expect(updateArgs).not.toContain("--clear-reply-context");
+
+      yield* client.updateDraft({
+        account: "milad@afternoonumbrellafriends.com",
+        draftId: "r-100",
+        to: ["dave@thetrip.uk"],
+        subject: "Re: Umbrella Weekend",
+        text: "Attaching to reply thread",
+        replyToMessageId: "msg-reply",
+        threadId: "t-300",
+        replyAll: true,
+        quote: true,
+        autoFromAddressedAlias: true,
+      });
+      const replyUpdateArgs = calls.filter((args) => args.includes("update"))[1]!;
+      expect(replyUpdateArgs).toContain("--reply-to-message-id");
+      expect(replyUpdateArgs[replyUpdateArgs.indexOf("--reply-to-message-id") + 1]).toBe(
+        "msg-reply",
+      );
+      expect(replyUpdateArgs).not.toContain("--thread-id");
+      expect(replyUpdateArgs).toContain("--reply-all");
+      expect(replyUpdateArgs).toContain("--quote");
+      expect(replyUpdateArgs).toContain("--auto-from-addressed-alias");
 
       expect(yield* client.getDraft("milad@afternoonumbrellafriends.com", "r-missing")).toBe(
         "gone",
@@ -637,3 +660,70 @@ it("refuses typed go-ahead if Gmail draft To, Cc, or From changed", () => {
   });
   expect(result).toEqual({ refused: GO_AHEAD_REFUSALS.recipients });
 });
+
+it.effect(
+  "passes replyToMessageId and threadId through when t3_gmail_draft updates an existing draft",
+  () => {
+    const updateInputs: Array<Parameters<GogGmailClient["updateDraft"]>[0]> = [];
+    const standalone: GogGmailDraftSnapshot = {
+      account: "milad@afternoonumbrellafriends.com",
+      draftId: "r-standalone",
+      messageId: "m-standalone",
+      threadId: "t-old",
+      internalDateMs: 1000,
+      fromAccount: "milad@afternoonumbrellafriends.com",
+      to: ["fletch@agency.com"],
+      cc: [],
+      subject: "Re: Fletch for Umbrella Weekend",
+      text: "Original body",
+      attachments: [],
+      url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-standalone",
+    };
+    const gog: GogGmailClient = {
+      getDraft: () => Effect.succeed(standalone),
+      createDraft: () => Effect.die("unexpected createDraft"),
+      updateDraft: (input) => {
+        updateInputs.push(input);
+        return Effect.succeed({
+          ...standalone,
+          threadId: "t-reply-target",
+          gmailThreadId: "t-reply-target",
+          internalDateMs: 2000,
+          text: input.text,
+          subject: input.subject,
+          to: input.to ?? standalone.to,
+          cc: input.cc ?? standalone.cc,
+        });
+      },
+      sendDraft: () => Effect.die("unexpected sendDraft"),
+      deleteDraft: () => Effect.die("unexpected deleteDraft"),
+      threadHistory: () => Effect.succeed({ messages: [] }),
+    };
+    const scene = makeGmailScene([], gog);
+    return Effect.gen(function* () {
+      const service = yield* CommaDrafts.CommaDrafts;
+      const attached = yield* service.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          draftId: "r-standalone",
+          replyToMessageId: "msg-fletch-1",
+          context: "Attach standalone Fletch draft to the booking thread.",
+        },
+        { threadId: scene.threadId },
+      );
+      expect(attached.threadId).toBe("t-reply-target");
+      expect(updateInputs).toHaveLength(1);
+      expect(updateInputs[0]).toMatchObject({
+        draftId: "r-standalone",
+        replyToMessageId: "msg-fletch-1",
+        text: "Original body",
+        to: ["fletch@agency.com"],
+      });
+      const recorded = scene.items.find(
+        (item): item is CommaDraftItem =>
+          item.type === "comma_draft" && item.draftStatus === "open",
+      );
+      expect(recorded?.gmailThreadId).toBe("t-reply-target");
+    }).pipe(Effect.provide(scene.layer));
+  },
+);

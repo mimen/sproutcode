@@ -625,6 +625,12 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       input.to !== undefined ||
       input.cc !== undefined ||
       input.subject !== undefined ||
+      input.replyToMessageId !== undefined ||
+      input.threadId !== undefined ||
+      input.replyAll !== undefined ||
+      input.quote !== undefined ||
+      input.from !== undefined ||
+      input.autoFromAddressedAlias !== undefined ||
       (input.attachments !== undefined && input.attachments.length > 0);
     return yield* acting.withPermit(
       Effect.gen(function* () {
@@ -646,14 +652,31 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               summary: `Gmail draft ${input.draftId} was not found in ${account}.`,
             });
           }
+          const retargetingReply =
+            input.replyToMessageId !== undefined || input.threadId !== undefined;
           const updated = yield* client.updateDraft({
             account,
             draftId: input.draftId,
-            to: input.to ?? existing.to,
-            cc: input.cc ?? existing.cc,
+            ...(input.to !== undefined
+              ? { to: input.to }
+              : input.replyAll === true
+                ? {}
+                : { to: existing.to }),
+            ...(input.cc !== undefined
+              ? { cc: input.cc }
+              : input.replyAll === true
+                ? {}
+                : { cc: existing.cc }),
             subject: input.subject ?? existing.subject,
             text: input.text ?? existing.text,
+            ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+            ...(input.threadId ? { threadId: input.threadId } : {}),
+            ...(input.replyAll !== undefined ? { replyAll: input.replyAll } : {}),
+            ...(input.quote !== undefined ? { quote: input.quote } : {}),
             ...(input.from ? { from: input.from } : {}),
+            ...(input.autoFromAddressedAlias !== undefined
+              ? { autoFromAddressedAlias: input.autoFromAddressedAlias }
+              : {}),
             ...(input.attachments ? { attachments: input.attachments } : {}),
           });
           if (updated === "gone") {
@@ -663,7 +686,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             });
           }
           snapshot =
-            existing.gmailThreadId && !updated.gmailThreadId
+            !retargetingReply && existing.gmailThreadId && !updated.gmailThreadId
               ? { ...updated, gmailThreadId: existing.gmailThreadId }
               : updated;
         } else {

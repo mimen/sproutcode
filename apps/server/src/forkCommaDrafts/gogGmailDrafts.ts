@@ -59,7 +59,12 @@ export interface GogUpdateDraftInput {
   readonly cc?: ReadonlyArray<string> | undefined;
   readonly subject: string;
   readonly text: string;
+  readonly replyToMessageId?: string | undefined;
+  readonly threadId?: string | undefined;
+  readonly replyAll?: boolean | undefined;
+  readonly quote?: boolean | undefined;
   readonly from?: string | undefined;
+  readonly autoFromAddressedAlias?: boolean | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
 }
 
@@ -599,7 +604,7 @@ export const makeGogGmailClient = Effect.fn("GogGmailDrafts.make")(function* (op
       if (toList.length > 0) args.push("--to", formatGogRecipientFlag(toList));
       if (ccList.length > 0) args.push("--cc", formatGogRecipientFlag(ccList));
       if (input.replyToMessageId) args.push("--reply-to-message-id", input.replyToMessageId);
-      if (input.threadId) args.push("--thread-id", input.threadId);
+      else if (input.threadId) args.push("--thread-id", input.threadId);
       if (input.replyAll) args.push("--reply-all");
       if (input.quote) args.push("--quote");
       if (input.from) args.push("--from", input.from);
@@ -627,29 +632,41 @@ export const makeGogGmailClient = Effect.fn("GogGmailDrafts.make")(function* (op
   const updateDraft: GogGmailClient["updateDraft"] = Effect.fn("GogGmailDrafts.updateDraft")(
     function* (input: GogUpdateDraftInput) {
       const account = input.account.trim().toLowerCase();
+      const isReply = Boolean(input.replyToMessageId || input.threadId);
+      let subject = input.subject.trim();
+      if (!subject && input.replyToMessageId) {
+        subject = (yield* readReplySubject(account, input.replyToMessageId)) ?? "";
+      }
       const args: Array<string> = [
         "gmail",
         "drafts",
         "update",
         input.draftId,
         "--subject",
-        input.subject,
+        subject,
         "--body",
         input.text,
         "--html-from-text",
       ];
       if (input.to !== undefined) {
         const toList = normalizeRecipientList(input.to);
-        if (toList.length === 0) {
+        if (toList.length === 0 && !input.replyAll) {
           return yield* gmailFailedError("Add at least one recipient in `to`.");
         }
-        args.push("--to", formatGogRecipientFlag(toList));
+        if (toList.length > 0) {
+          args.push("--to", formatGogRecipientFlag(toList));
+        }
       }
       if (input.cc !== undefined) {
         const ccList = normalizeRecipientList(input.cc);
         args.push("--cc", formatGogRecipientFlag(ccList));
       }
+      if (input.replyToMessageId) args.push("--reply-to-message-id", input.replyToMessageId);
+      else if (input.threadId) args.push("--thread-id", input.threadId);
+      if (input.replyAll) args.push("--reply-all");
+      if (input.quote) args.push("--quote");
       if (input.from) args.push("--from", input.from);
+      if (input.autoFromAddressedAlias) args.push("--auto-from-addressed-alias");
       for (const file of input.attachments ?? []) {
         args.push("--attach", file);
       }
@@ -658,7 +675,11 @@ export const makeGogGmailClient = Effect.fn("GogGmailDrafts.make")(function* (op
       yield* decodeDraftMutation(raw).pipe(
         Effect.mapError(() => gmailFailedError("Unexpected Gmail draft update response from gog.")),
       );
-      return yield* getDraft(account, input.draftId);
+      const snapshot = yield* getDraft(account, input.draftId);
+      if (snapshot === "gone") return "gone" as const;
+      return isReply && !snapshot.gmailThreadId
+        ? { ...snapshot, gmailThreadId: snapshot.threadId }
+        : snapshot;
     },
   );
 
