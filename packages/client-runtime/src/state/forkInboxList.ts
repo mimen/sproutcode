@@ -7,6 +7,7 @@ import {
   type ForkInboxUpdateRow,
   isForkInboxThreadSource,
 } from "@t3tools/contracts/forkInboxList";
+import type { PullRequestChecksState } from "@t3tools/contracts/pullRequest";
 
 /**
  * Fork: the rules of the Inbox list. Bots state facts and every client puts them in the same order,
@@ -19,6 +20,8 @@ export type ForkInboxEntry = ForkInboxRow & {
   readonly answeredIn?: ThreadId | undefined;
   /** Its server takes feedback on it. */
   readonly rates?: true | undefined;
+  /** How the checks of its pull request stand, as this app follows them with the thread. */
+  readonly checks?: PullRequestChecksState | undefined;
 };
 export type ForkInboxUpdateEntry = ForkInboxUpdateRow & { readonly environmentId: EnvironmentId };
 export type ForkInboxHistoryEntry = ForkInboxHistoryRow & {

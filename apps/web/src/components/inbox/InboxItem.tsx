@@ -40,7 +40,11 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { type ForkInboxFacts, withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import {
+  type ForkInboxFacts,
+  withoutForkFacts,
+  withoutForkPayment,
+} from "@t3tools/contracts/forkInboxFacts";
 import {
   type ForkInboxItemResult,
   isForkInboxThreadSource,
@@ -119,6 +123,7 @@ import { ShipAction } from "./ItemAction";
 import { InboxDraftDays, useRepeatsDays } from "./InboxDraftDays";
 import { ItemThumb } from "./ItemThumb";
 import { InboxTaskCard } from "./InboxTaskCard";
+import { PaymentFacts } from "../tasks/PaymentCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
 import { useUnconfirmedSend } from "./useUnconfirmedSend";
@@ -554,7 +559,7 @@ function QuestionItem(
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
-      : single.forkContext
+      : withoutForkPayment(single.forkContext, facts?.payment)
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
@@ -683,6 +688,7 @@ function QuestionItem(
       }
     >
       {props.notice}
+      {single && facts?.payment && <PaymentFacts payment={facts.payment} />}
       {text && <InboxProse text={text} threadRef={threadRef} />}
       <InboxMedia
         key={`media:${single?.id}`}

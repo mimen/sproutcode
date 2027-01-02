@@ -42,7 +42,7 @@ import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isForkUpdateKey } from "@t3tools/contracts/forkUpdates";
-import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
+import { withoutForkFacts, withoutForkPayment } from "@t3tools/contracts/forkInboxFacts";
 import type { StaticScreenProps } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
@@ -111,6 +111,7 @@ import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
 import { InboxSwipe } from "./InboxSwipe";
 import { InboxTaskCard } from "./InboxTaskCard";
+import { ForkPaymentFacts } from "../tasks/ForkPaymentCard";
 import { InboxLineHost, InboxToast } from "./InboxToast";
 import { inboxOutcomesAtom } from "./useInboxAnswer";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
@@ -576,7 +577,7 @@ function QuestionItem(
   const context = single?.forkContext
     ? task
       ? withoutForkFacts(single.forkContext, facts?.facts)
-      : single.forkContext
+      : withoutForkPayment(single.forkContext, facts?.payment)
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
@@ -706,6 +707,7 @@ function QuestionItem(
       }
     >
       {props.notice}
+      {single && facts?.payment ? <ForkPaymentFacts payment={facts.payment} /> : null}
       {text ? <Brief text={text} {...question.place} /> : null}
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>

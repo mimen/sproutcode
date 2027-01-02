@@ -4,7 +4,6 @@ import {
   forkInboxUnsent,
   forkInboxUpdateId,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
-import { forkInboxAgo } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
   arrangeForkInbox,
   type ForkInboxFilter,
@@ -55,6 +54,7 @@ import { InboxNews } from "./InboxTalk";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { InboxLines } from "./InboxLines";
+import { InboxRowContent, InboxRowLogo, useInboxRowView } from "./InboxRowContent";
 import { InboxSource, InboxSourceIcon } from "./InboxSource";
 
 type Bots = ReturnType<typeof useInboxBots>;
@@ -81,6 +81,10 @@ export function InboxLine(props: {
   quiet?: boolean;
   end?: ReactNode;
   below?: ReactNode;
+  /** The two lines of a request, in place of its title and what is around that. */
+  children?: ReactNode;
+  /** In the room of the icon, also where the lines have none. */
+  mark?: ReactNode;
   onClick: () => void;
   onContextMenu?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
 }) {
@@ -95,71 +99,81 @@ export function InboxLine(props: {
       className={cn(
         LINE,
         FOCUS,
-        "py-1.5 text-sm",
+        props.children ? "mb-0.5 h-14 py-2 text-sm" : "py-1.5 text-sm",
         props.selected
           ? "bg-primary/8 ring-1 ring-primary/15 ring-inset dark:bg-primary/20 dark:ring-primary/40"
           : "hover:bg-accent/50",
         props.closed && "opacity-60",
       )}
     >
-      {!oneKind && (
+      {(!oneKind || props.mark !== undefined) && (
         <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-          {props.icon}
+          {props.mark ?? props.icon}
         </span>
       )}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-start gap-2">
-          <span
-            dir="auto"
-            className={cn(
-              "line-clamp-2 min-w-0 flex-1 wrap-anywhere",
-              !props.quiet && "font-medium",
-            )}
-          >
-            {props.title}
-          </span>
-          {props.end && (
-            <span className="flex h-5 max-w-28 shrink-0 items-center text-xs">{props.end}</span>
-          )}
-        </span>
-        {props.takeaway && (
-          <span dir="auto" className="mt-0.5 line-clamp-2 text-xs wrap-anywhere">
-            {props.takeaway}
-          </span>
-        )}
-        {(props.source || props.below) && (
-          <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1">{props.source}</span>
-            {props.below}
-          </span>
-        )}
-      </span>
+      {props.children ?? <LineText {...props} />}
     </button>
   );
 }
 
-/** What matters most of an open request: that it did not go out, who has it, or when it is due. */
-export function InboxEntryState(props: {
-  entry: ForkInboxEntry;
-  nowMs: number;
-  working?: boolean | undefined;
-}) {
-  const { entry, nowMs } = props;
+function LineText(
+  props: Pick<
+    Parameters<typeof InboxLine>[0],
+    "title" | "quiet" | "end" | "takeaway" | "source" | "below"
+  >,
+) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="flex items-start gap-2">
+        <span
+          dir="auto"
+          className={cn("line-clamp-2 min-w-0 flex-1 wrap-anywhere", !props.quiet && "font-medium")}
+        >
+          {props.title}
+        </span>
+        {props.end && (
+          <span className="flex h-5 max-w-28 shrink-0 items-center text-xs">{props.end}</span>
+        )}
+      </span>
+      {props.takeaway && (
+        <span dir="auto" className="mt-0.5 line-clamp-2 text-xs wrap-anywhere">
+          {props.takeaway}
+        </span>
+      )}
+      {(props.source || props.below) && (
+        <span className="mt-0.5 flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1">{props.source}</span>
+          {props.below}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** What matters most of an open request: that it did not go out, or that its bot has it. */
+function useInboxEntryState(entry: ForkInboxEntry, working?: boolean) {
   const gt = useGT();
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return returned ? (
     <span className="text-destructive-foreground">
       {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
     </span>
-  ) : props.working || entry.talk?.waitingSince ? (
+  ) : working || entry.talk?.waitingSince ? (
     <Spinner size="sm" tone="muted" />
   ) : entry.talk?.news ? (
     <InboxNews news={entry.talk.news} />
-  ) : entry.due ? (
+  ) : null;
+}
+const InboxEntryDue = ({ entry, nowMs }: { entry: ForkInboxEntry; nowMs: number }) =>
+  entry.due ? (
     <InboxDue due={entry.due} nowMs={nowMs} />
   ) : entry.waiting ? (
     <InboxWaiting waiting={entry.waiting} />
   ) : null;
+
+/** The same, or else when it is due. */
+export function InboxEntryState(props: { entry: ForkInboxEntry; nowMs: number }) {
+  return useInboxEntryState(props.entry) ?? <InboxEntryDue {...props} />;
 }
 
 export function InboxEntryLine(props: {
@@ -170,44 +184,40 @@ export function InboxEntryLine(props: {
   closed?: boolean | undefined;
   /** Its bot has it, or is about to. */
   working?: boolean;
-  /** Its heading names the source already, so the line says how old it is. */
-  aged?: boolean;
   onSelect: (entry: ForkInboxEntry) => void;
   onContextMenu?:
     | ((entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void)
     | undefined;
 }) {
   const { entry, nowMs } = props;
-  const locale = useLocale();
-  const m = useMessages();
+  const view = useInboxRowView(entry, { own: use(InboxOneKind), nowMs });
+  const state = useInboxEntryState(entry, props.working);
+  const hasDue = !props.closed && (entry.due !== undefined || entry.waiting !== undefined);
   return (
     <InboxLine
       icon={<InboxKindIcon of={entry} />}
-      title={entry.title}
-      source={
-        props.aged ? (
-          forkInboxAgo(entry.createdAt, { nowMs, locale, m })
-        ) : (
-          <InboxSource source={forkInboxBotKey(entry)} bots={props.bots} />
-        )
-      }
+      mark={view.logo === undefined ? undefined : <InboxRowLogo logo={view.logo} />}
+      title={view.title}
       selected={props.selected}
       closed={props.closed === true}
-      end={
-        props.closed ? (
-          <CircleCheckIcon className="size-3.5 text-success-foreground" />
-        ) : (
-          <InboxEntryState entry={entry} nowMs={nowMs} working={props.working} />
-        )
-      }
-      below={entry.quick && !props.closed ? <InboxQuick /> : null}
       onClick={() => props.onSelect(entry)}
       onContextMenu={
         props.closed || !props.onContextMenu
           ? undefined
           : (event) => props.onContextMenu!(entry, event)
       }
-    />
+    >
+      <InboxRowContent
+        entry={entry}
+        view={view}
+        source={props.bots.name(forkInboxBotKey(entry))}
+        state={
+          props.closed ? <CircleCheckIcon className="size-3.5 text-success-foreground" /> : state
+        }
+        due={hasDue ? <InboxEntryDue entry={entry} nowMs={nowMs} /> : null}
+        quick={entry.quick && !props.closed ? <InboxQuick /> : null}
+      />
+    </InboxLine>
   );
 }
 
@@ -515,7 +525,6 @@ export function InboxList(props: {
                 nowMs={nowMs}
                 selected={line.id === props.selected}
                 closed={line.closed}
-                aged={grouping === "bot"}
                 onSelect={props.onSelect}
                 onContextMenu={props.onEntryContextMenu}
               />

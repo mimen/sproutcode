@@ -44,7 +44,7 @@ const forkTaskDoneLabel = (kind: string, m: M) =>
 
 /** "$750.00" in a list, where they line up. `short` leaves out empty cents, as on a button: "$750". */
 export function forkTaskAmountLabel(
-  { amount, currency }: ForkTaskPayment,
+  { amount, currency }: Pick<ForkTaskPayment, "amount" | "currency">,
   locale: string | undefined,
   short = false,
 ) {
@@ -57,7 +57,10 @@ export function forkTaskAmountLabel(
 }
 
 /** What a payment is for, unless where the money goes is not what it was. That comes first. */
-export const forkTaskPaymentLine = ({ for: reason, payeeDetails }: ForkTaskPayment, m: M) =>
+export const forkTaskPaymentLine = (
+  { for: reason, payeeDetails }: Pick<ForkTaskPayment, "for" | "payeeDetails">,
+  m: M,
+) =>
   payeeDetails === "changed"
     ? { text: m(msg("Changed details")), careful: true }
     : payeeDetails === "new"

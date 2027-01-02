@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { forkItemLead, type ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
-import { readForkPayment } from "@t3tools/client-runtime/state/fork-payment-card";
+import { forkPaymentCare, readForkPayment } from "@t3tools/client-runtime/state/fork-payment-card";
 import { forkPaymentLink } from "@t3tools/client-runtime/state/fork-payment-marks";
 import { readForkTaskDraft } from "@t3tools/client-runtime/state/fork-task-answer";
 import { forkTaskAmountLabel } from "@t3tools/client-runtime/state/fork-task-text";
@@ -8,6 +8,7 @@ import type { ForkTaskEntry } from "@t3tools/client-runtime/state/fork-tasks";
 import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import type { ForkTaskAction } from "@t3tools/contracts/forkTasks";
 import { useGT, useLocale, useMessages } from "gt-react-native";
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -42,47 +43,17 @@ function PageLink(props: { readonly domain: string; readonly url: string }) {
   );
 }
 
-/** Someone to pay: who, how much, where to and what for, and the button for when it is paid. */
-export function ForkPaymentCard(props: {
-  readonly task: ForkTaskEntry;
+/** Someone to pay: who, how much, where to and what for, with a warning before where it goes. */
+export function ForkPaymentFacts(props: {
   readonly payment: ForkTaskPayment;
-  /** Null once it is closed, when there is nothing left to press. */
-  readonly onPress: ((action: ForkTaskAction) => void) | null;
-  readonly disabled: boolean;
+  /** Where it is paid, which decides whose mark it gets. */
+  readonly address?: string | undefined;
+  readonly children?: ReactNode;
 }) {
-  const { task, payment, onPress } = props;
+  const { payment } = props;
   const gt = useGT();
   const locale = useLocale();
-  const { asked, requestKey, draftKey } = forkTaskCard(task, useMessages());
-  const stored = useAtomValue(userInputDraftsByRequestKeyAtom, (all) => all[requestKey]);
-  const { picked, words, filled } = readForkTaskDraft(asked, stored ?? NO_DRAFT);
-  const { count: files } = useDraftFiles(draftKey, task.environmentId);
-  const lead = forkItemLead({
-    isPicked: picked !== null,
-    holdsUnsent: words.trim() !== "" || Object.keys(filled).length > 0 || files > 0,
-  });
-  const card = readForkPayment(task)!;
-  const { paid, asks, leads, opens, care } = card;
-  const more = (task.links ?? []).slice(1).flatMap(({ url }) => {
-    const link = forkPaymentLink(url);
-    return link ? [{ url, domain: link.domain }] : [];
-  });
-  /** Only the button to press next is filled, and only as long as no answer is picked. */
-  const toneOf = (button: typeof leads): "primary" | "secondary" => {
-    const own: ForkItemLead = lead === "filled" && button !== leads ? "quiet" : lead;
-    return own === "filled" || (own === "off" && button === leads) ? "primary" : "secondary";
-  };
-  const isOff = props.disabled || lead === "off";
-  const pay = (
-    <Button
-      fullWidth
-      icon="checkmark"
-      tone={toneOf("paid")}
-      label={gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`}
-      disabled={isOff}
-      onPress={() => onPress?.(paid)}
-    />
-  );
+  const care = forkPaymentCare(payment);
   return (
     <View className={cn(QUESTION_CARD, "mb-4")}>
       <View className="min-h-16 flex-row flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
@@ -114,7 +85,7 @@ export function ForkPaymentCard(props: {
         </View>
       ) : null}
       <Row label={gt`Pay with`}>
-        <InboxService service={payment.method} link={card.address} otherwise="bank" />
+        <InboxService service={payment.method} link={props.address} otherwise="bank" />
       </Row>
       {payment.to ? (
         <Row
@@ -128,6 +99,54 @@ export function ForkPaymentCard(props: {
       <Row label={gt({ context: "what a payment is for" })`For`}>
         <Value>{payment.for}</Value>
       </Row>
+      {props.children}
+    </View>
+  );
+}
+
+/** A payment the user makes, and the button for when it is paid. */
+export function ForkPaymentCard(props: {
+  readonly task: ForkTaskEntry;
+  readonly payment: ForkTaskPayment;
+  /** Null once it is closed, when there is nothing left to press. */
+  readonly onPress: ((action: ForkTaskAction) => void) | null;
+  readonly disabled: boolean;
+}) {
+  const { task, payment, onPress } = props;
+  const gt = useGT();
+  const locale = useLocale();
+  const { asked, requestKey, draftKey } = forkTaskCard(task, useMessages());
+  const stored = useAtomValue(userInputDraftsByRequestKeyAtom, (all) => all[requestKey]);
+  const { picked, words, filled } = readForkTaskDraft(asked, stored ?? NO_DRAFT);
+  const { count: files } = useDraftFiles(draftKey, task.environmentId);
+  const lead = forkItemLead({
+    isPicked: picked !== null,
+    holdsUnsent: words.trim() !== "" || Object.keys(filled).length > 0 || files > 0,
+  });
+  const card = readForkPayment(task)!;
+  const { paid, asks, leads, opens } = card;
+  const more = (task.links ?? []).slice(1).flatMap(({ url }) => {
+    const link = forkPaymentLink(url);
+    return link ? [{ url, domain: link.domain }] : [];
+  });
+  /** Only the button to press next is filled, and only as long as no answer is picked. */
+  const toneOf = (button: typeof leads): "primary" | "secondary" => {
+    const own: ForkItemLead = lead === "filled" && button !== leads ? "quiet" : lead;
+    return own === "filled" || (own === "off" && button === leads) ? "primary" : "secondary";
+  };
+  const isOff = props.disabled || lead === "off";
+  const pay = (
+    <Button
+      fullWidth
+      icon="checkmark"
+      tone={toneOf("paid")}
+      label={gt`Mark ${{ amount: forkTaskAmountLabel(payment, locale, true) }} paid`}
+      disabled={isOff}
+      onPress={() => onPress?.(paid)}
+    />
+  );
+  return (
+    <ForkPaymentFacts payment={payment} address={card.address}>
       {more.map(({ url, domain }) => (
         <View key={url} className="items-start border-t border-border px-4">
           <PageLink url={url} domain={domain} />
@@ -168,6 +187,6 @@ export function ForkPaymentCard(props: {
           ) : null}
         </View>
       ) : null}
-    </View>
+    </ForkPaymentFacts>
   );
 }

@@ -18,11 +18,11 @@ const PaymentInput = Schema.optional(Schema.Record(Schema.String, Schema.String)
 /** Said once, on asking. A revision takes the same shape. */
 export const ForkInboxPaymentInputField = PaymentInput.annotate({
   description:
-    "For category payment: payee, amount (462.50), currency (USD), for, method, to?, payeeDetails (known, new or changed), payeeNote unless known. T3 adds the answer that pays. options: the others.",
+    "For category payment: payee, amount (462.50), currency (USD), for, method, to?, payeeDetails (exactly known, new or changed), payeeNote unless known. T3 adds the answer that pays. options: the others.",
 });
 export const ForkInboxPaymentRevisionField = PaymentInput;
 export const ForkInboxAmountField = Schema.optional(Schema.String).annotate({
-  description: "For category money, its one figure: 850.00 USD, +200 USD or 6 hours.",
+  description: "Always for category money with one figure: 850.00 USD, +200 USD or 6 hours.",
 });
 
 const decodePayment = Schema.decodeUnknownOption(ForkTaskPayment);

@@ -2,6 +2,7 @@ import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import {
   type ForkPaymentCard,
+  forkPaymentCare,
   readForkPayment,
 } from "@t3tools/client-runtime/state/fork-payment-card";
 import { forkPaymentLink } from "@t3tools/client-runtime/state/fork-payment-marks";
@@ -77,7 +78,51 @@ function Band({
   );
 }
 
-/** Someone to pay: who, how much, where to and what for, and the button for when it is paid. */
+/** Someone to pay: who, how much, where to and what for, with a warning before where it goes. */
+export function PaymentFacts(props: {
+  payment: ForkTaskPayment;
+  /** Where it is paid, which decides whose mark it gets. */
+  address?: string | undefined;
+  /** More rows. */
+  rows?: ReactNode;
+  children?: ReactNode;
+}) {
+  const { payment } = props;
+  const gt = useGT();
+  const locale = useLocale();
+  const care = forkPaymentCare(payment);
+  return (
+    <section aria-label={payment.payee} className={cn(TASK_CARD, "@container/pay text-sm")}>
+      <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Face name={payment.payee} />
+          <span dir="auto" className="min-w-0 text-base font-medium wrap-anywhere">
+            {payment.payee}
+          </span>
+        </span>
+        <span className="text-2xl font-medium tracking-tight tabular-nums">
+          {forkTaskAmountLabel(payment, locale)}
+        </span>
+      </div>
+      {care && <Band care={care} note={payment.payeeNote} />}
+      <dl>
+        <Row label={gt`Pay with`}>
+          <InboxService service={payment.method} link={props.address} otherwise="bank" />
+        </Row>
+        {payment.to && (
+          <Row label={gt`Send to`} careful={care !== null} end={<CopyButton value={payment.to} />}>
+            <span className="font-medium">{payment.to}</span>
+          </Row>
+        )}
+        <Row label={gt({ context: "what a payment is for" })`For`}>{payment.for}</Row>
+        {props.rows}
+      </dl>
+      {props.children}
+    </section>
+  );
+}
+
+/** A payment the user makes, and the button for when it is paid. */
 export function PaymentCard(props: {
   task: ForkTaskEntry;
   payment: ForkTaskPayment;
@@ -102,42 +147,18 @@ export function PaymentCard(props: {
     return link ? [{ url, domain: link.domain }] : [];
   });
   return (
-    <section aria-label={payment.payee} className={cn(TASK_CARD, "@container/pay text-sm")}>
-      <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Face name={payment.payee} />
-          <span dir="auto" className="min-w-0 text-base font-medium wrap-anywhere">
-            {payment.payee}
-          </span>
-        </span>
-        <span className="text-2xl font-medium tracking-tight tabular-nums">
-          {forkTaskAmountLabel(payment, locale)}
-        </span>
-      </div>
-      {card.care && <Band care={card.care} note={payment.payeeNote} />}
-      <dl>
-        <Row label={gt`Pay with`}>
-          <InboxService service={payment.method} link={card.address} otherwise="bank" />
+    <PaymentFacts
+      payment={payment}
+      address={card.address}
+      rows={more.map(({ url, domain }) => (
+        <Row key={url} label={gt({ context: "a web page" })`Link`}>
+          <a href={url} className="inline-flex items-center gap-1 hover:underline" {...outside}>
+            <bdi dir="ltr">{domain}</bdi>
+            <ArrowUpRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
+          </a>
         </Row>
-        {payment.to && (
-          <Row
-            label={gt`Send to`}
-            careful={card.care !== null}
-            end={<CopyButton value={payment.to} />}
-          >
-            <span className="font-medium">{payment.to}</span>
-          </Row>
-        )}
-        <Row label={gt({ context: "what a payment is for" })`For`}>{payment.for}</Row>
-        {more.map(({ url, domain }) => (
-          <Row key={url} label={gt({ context: "a web page" })`Link`}>
-            <a href={url} className="inline-flex items-center gap-1 hover:underline" {...outside}>
-              <bdi dir="ltr">{domain}</bdi>
-              <ArrowUpRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
-            </a>
-          </Row>
-        ))}
-      </dl>
+      ))}
+    >
       {task.state === "preparing" && (
         <p
           role="status"
@@ -184,6 +205,6 @@ export function PaymentCard(props: {
           {error}
         </p>
       )}
-    </section>
+    </PaymentFacts>
   );
 }
