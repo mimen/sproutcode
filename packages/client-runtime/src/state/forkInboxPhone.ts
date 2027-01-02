@@ -646,4 +646,5 @@ export const FORK_INBOX_KIND_COLORS: Readonly<Record<string, readonly [string, s
   review: ["#e12afb", "#ed6aff"],
   task: ["#ec003f", "#ff637e"],
   money: ["#009689", "#00d5be"],
+  payment: ["#5ea500", "#9ae600"],
 };

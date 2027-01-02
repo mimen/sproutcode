@@ -22,6 +22,7 @@ import { ForkRequestIcon } from "../chat/ForkRequestIdentity";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 
 const TONES_BY_PLACE: Partial<Record<ForkInboxPlace, string>> = {
+  payments: "text-lime-600 dark:text-lime-400",
   money: "text-teal-500",
   access: "text-amber-500",
   scheduling: "text-sky-500",

@@ -9,7 +9,7 @@ import { type ForkInboxEntry, type ForkInboxUpdateEntry } from "./forkInboxList.
  * belongs there, and every item belongs to one folder. Links name them by these ids.
  */
 export const FORK_INBOX_FOLDERS = [
-  { id: "inbox", parts: ["decisions", "money", "access", "scheduling", "updates"] },
+  { id: "inbox", parts: ["decisions", "payments", "money", "access", "scheduling", "updates"] },
   { id: "drafts", parts: ["imessage", "gmail", "slack", "instagram", "mass"] },
   { id: "reviews", parts: ["pull-requests", "content"] },
 ] as const;
@@ -37,6 +37,7 @@ const BY_KIND: Readonly<Record<string, ForkInboxPlace>> = {
   message: "drafts",
   code: "pull-requests",
   review: "content",
+  payment: "payments",
   money: "money",
   security: "access",
   access: "access",
@@ -62,6 +63,7 @@ const GROUP_KIND: Partial<Record<ForkInboxPlace, string>> = {
   access: "access",
   drafts: "message",
   scheduling: "date",
+  payments: "payment",
   money: "money",
   "pull-requests": "code",
   content: "review",
@@ -146,6 +148,7 @@ export function forkInboxPlaceLabels(m: M): Readonly<Record<ForkInboxPlace, stri
   return {
     inbox: m(msg({ context: "sidebar bots section" })`Inbox`),
     decisions: m(msg("Decisions")),
+    payments: m(msg("Payments")),
     money: m(msg("Money")),
     access: m(msg("Access")),
     scheduling: m(msg("Scheduling")),

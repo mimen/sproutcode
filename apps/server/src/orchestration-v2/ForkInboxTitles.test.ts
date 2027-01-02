@@ -94,6 +94,7 @@ const kind = (
 it("trusts the kinds bots use now, and not the word they once had for everything", () => {
   const yes = ["Yes", "No"];
   expect([
+    kind("Pay Hilltop Carts the deposit", yes, { category: "payment" }),
     kind("Approve Owen's extra hours", yes, { category: "money" }),
     // Never `access`: that is a credential, which its own thread alone shows.
     kind("Change the forum password", yes, { category: "access" }),
@@ -108,6 +109,7 @@ it("trusts the kinds bots use now, and not the word they once had for everything
     kind("Pick a new announce date", yes, { category: "decision" }),
     kind("Look at the poster", yes, { category: "review" }),
   ]).toEqual([
+    "payment",
     "money",
     "security",
     "review",
@@ -147,4 +149,19 @@ it("files a question that carries a message as one, under the app it names", () 
     "decision",
     "decision",
   ]);
+});
+
+it("reads a payment from before bots could say so by its title, and never one after", () => {
+  const written = (title: string, since: string | undefined, category = "money") =>
+    inboxItemKind(
+      { id: "P", kind: "decide", summary: title, category, since } as ForkBotItem,
+      title,
+    ).category;
+  const before = "2027-01-02T12:00:00.000Z";
+  expect(
+    ["Pay the hall deposit", "Refund Noor", "Raise the budget"].map((t) => written(t, before)),
+  ).toEqual(["payment", "payment", "money"]);
+  expect(written("Pay the hall deposit", undefined)).toBe("payment");
+  expect(written("Pay the hall deposit", "2027-02-01T12:00:00.000Z")).toBe("money");
+  expect(written("Pay the hall deposit", before, "choice")).toBe("decision");
 });

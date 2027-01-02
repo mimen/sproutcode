@@ -179,6 +179,7 @@ export function inboxDraftTitle(draft: {
  */
 const SAID: Readonly<Record<string, string>> = {
   choice: "decision",
+  payment: "payment",
   money: "money",
   access: "security",
   content: "review",
@@ -200,6 +201,19 @@ const OLDER_WORDS: ReadonlyArray<readonly [string, RegExp]> = [
     /^(?:decide when|pick which (?:day|date|time|weekend)|which weekend|schedule|reschedule)\b|^pick (?!how|whether|where)(?:\S+ ){1,6}(?:day|date|weekend)$/i,
   ],
 ];
+
+/**
+ * Until bots could say `payment`, a question whose yes pays was `money`. One last written before
+ * then is read by its title. Delete this once none of those is open, from February 2027 on.
+ */
+const PAYMENT_KIND_SINCE = Date.parse("2027-01-04T00:00:00Z");
+const OLDER_PAYMENT = /^(?:pay|refund|transfer|order|buy)\b/i;
+const saidOrPaid = (category: string | undefined, title: string, writtenAt: string | undefined) =>
+  category === "money" &&
+  OLDER_PAYMENT.test(title) &&
+  !(writtenAt !== undefined && Date.parse(writtenAt) >= PAYMENT_KIND_SINCE)
+    ? "payment"
+    : category;
 
 export function inboxCategory(input: {
   readonly category?: string | undefined;
@@ -248,7 +262,7 @@ export function inboxQuestionKind(
       title,
       message: carriesForkMessage(asked),
       pullRequest: forkFacts?.pullRequest,
-      category: forkFacts?.category,
+      category: saidOrPaid(forkFacts?.category, title, question.forkAuthor?.at),
       task: question.forkTask,
       access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),
       command: Boolean(question.forkPreparedAction),
@@ -264,7 +278,7 @@ export function inboxItemKind(item: ForkBotItem, title: string): InboxKind {
       title,
       message: carriesForkMessage(asked),
       pullRequest: item.pullRequest,
-      category: item.category,
+      category: saidOrPaid(item.category, title, item.since),
       task: item.kind === "do",
       access: item.manualAuth,
     }),

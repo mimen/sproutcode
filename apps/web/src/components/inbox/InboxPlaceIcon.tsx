@@ -2,6 +2,7 @@ import type { ForkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-fo
 import {
   BanknoteIcon,
   CalendarDaysIcon,
+  CreditCardIcon,
   EyeIcon,
   InboxIcon,
   InstagramIcon,
@@ -20,6 +21,7 @@ import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 const ICONS: Record<ForkInboxPlace, ComponentType<{ className?: string }>> = {
   inbox: InboxIcon,
   decisions: SignpostIcon,
+  payments: CreditCardIcon,
   money: BanknoteIcon,
   access: KeyRoundIcon,
   scheduling: CalendarDaysIcon,

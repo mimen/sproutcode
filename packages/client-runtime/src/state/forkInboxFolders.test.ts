@@ -35,7 +35,8 @@ const inbox = {
     row("pick", "decision"),
     row("when", "date"),
     row("made-up", "kind-of-a-later-server"),
-    row("pay", "money", { due: "2027-01-11" }),
+    row("pay", "payment", { due: "2027-01-11" }),
+    row("budget", "money"),
     row("password", "security"),
     row("login", "access", { type: "secret" }),
     row("text", "message", { type: "draft", via: "imessage", due: "2027-01-11" }),
@@ -58,7 +59,8 @@ it("files every open item in one part, except a message whose app is not known",
   const parts = FORK_INBOX_FOLDERS.flatMap((folder) => [...folder.parts] as string[]);
   expect(Object.fromEntries(parts.map((part) => [part, keys(part)]))).toEqual({
     decisions: ["pick", "made-up"],
-    money: ["pay"],
+    payments: ["pay"],
+    money: ["budget"],
     access: ["password", "login"],
     scheduling: ["when"],
     updates: [],
@@ -72,8 +74,8 @@ it("files every open item in one part, except a message whose app is not known",
   });
   expect(keys("drafts")).toEqual(["text", "held-mail", "blast", "whatsapp"]);
   expect(keys("reviews")).toEqual(["pr", "flyer"]);
-  expect(keys("inbox")).toHaveLength(12);
-  expect(keys("a-later-place")).toHaveLength(12);
+  expect(keys("inbox")).toHaveLength(13);
+  expect(keys("a-later-place")).toHaveLength(13);
 });
 
 it("narrows what is put off and deprioritized too, and keeps updates to their own place", () => {
@@ -91,7 +93,7 @@ it("counts what each place holds, and lists an empty part only while it is open"
         `${id} ${count}: ${parts.map((part) => `${part.id} ${part.count}`).join(" ")}`,
     );
   expect(shown(null)).toEqual([
-    "inbox 12: decisions 2 money 1 access 2 scheduling 1 updates 1",
+    "inbox 13: decisions 2 payments 1 money 1 access 2 scheduling 1 updates 1",
     "drafts 4: imessage 1 gmail 1 mass 1",
     "reviews 2: pull-requests 1 content 1",
   ]);
@@ -136,6 +138,7 @@ it("gives a row the icon of the folder it is in, and of the app a message names"
     "decisions",
     "scheduling",
     "decisions",
+    "payments",
     "money",
     "access",
     "access",
@@ -155,6 +158,7 @@ it("groups by folder, so Access and the messages of every app are one group each
     "decision",
     "date",
     "decision",
+    "payment",
     "money",
     "access",
     "access",
