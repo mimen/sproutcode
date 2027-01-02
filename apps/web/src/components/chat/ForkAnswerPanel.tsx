@@ -18,6 +18,7 @@ import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
+import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
 import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
@@ -205,6 +206,7 @@ function Notice({ questions }: { questions: Questions }) {
   const { conflict, request } = questions;
   if (!conflict || !request) return null;
   const isRevised = conflict === "revised";
+  const isDraft = request.requestId.startsWith("comma-draft:");
   return (
     <div
       role="status"
@@ -212,10 +214,12 @@ function Notice({ questions }: { questions: Questions }) {
     >
       <span className="min-w-0">
         {isRevised
-          ? gt`This question changed while you were writing`
+          ? isDraft
+            ? gt`This message changed while you were writing`
+            : gt`This question changed while you were writing`
           : conflict === "answered"
             ? gt`Already answered somewhere else. Your reply was not sent`
-            : request.requestId.startsWith("comma-draft:")
+            : isDraft
               ? gt`This message is no longer open. Your reply was not sent`
               : gt`This question was closed. Your reply was not sent`}
       </span>
@@ -238,12 +242,14 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
   const holdsUnsent = useHolds(questions, request).holdsUnsent;
+  const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
   if (item.type !== "comma_draft") return null;
   return (
     <CommaDraftCard
       environmentId={threadRef.environmentId}
       item={item}
       held={!questions.canOperate}
+      unconfirmed={unconfirmed}
       lead={forkItemLead({ isPicked: false, holdsUnsent })}
       onSend={(action) => questions.sendDraft(request, action)}
       onComposer={{

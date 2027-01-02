@@ -109,6 +109,7 @@ import { ShipAction } from "./ItemAction";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
+import { useUnconfirmedSend } from "./useUnconfirmedSend";
 import { useInboxSeen } from "./useInboxSeen";
 import { useThreadCwd } from "./useThreadCwd";
 
@@ -866,6 +867,7 @@ function OtherItem(
   const exchange = useInboxExchange(entry, draft);
   const working = exchange.workingSince !== null;
   const asks = open && !working ? draft?.forkQuestion : undefined;
+  const unconfirmed = useUnconfirmedSend(entry);
   return (
     <InboxFrame
       entry={entry}
@@ -957,6 +959,7 @@ function OtherItem(
           environmentId={entry.environmentId}
           item={draft}
           held={working}
+          unconfirmed={unconfirmed}
           lead={forkItemLead({ isPicked: false, holdsUnsent })}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);

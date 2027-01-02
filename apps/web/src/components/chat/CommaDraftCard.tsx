@@ -6,28 +6,18 @@ import {
 } from "@t3tools/client-runtime/state/fork-bots";
 import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { T, msg, useGT, useMessages } from "gt-react";
-import {
-  AlarmClockOffIcon,
-  ArrowUpRightIcon,
-  CircleAlertIcon,
-  ClockIcon,
-  InfoIcon,
-  SendIcon,
-  Undo2Icon,
-} from "lucide-react";
+import { ArrowUpRightIcon, CircleAlertIcon, InfoIcon, SendIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "../../lib/utils";
-import { snoozeWakeLabel } from "../Sidebar.snooze";
 import { ItemActionHint } from "../inbox/ItemAction";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
-import { CommaClosedDraft, DRAFT_SHEET } from "./CommaClosedDraft";
+import { CommaClosedDraft } from "./CommaClosedDraft";
 import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { useForkCardRoom } from "./forkCardRoom";
-import { SnoozeMenu } from "./ForkInboxSnooze";
 import {
   type CommaDraftControls,
   type CommaDraftItem,
@@ -68,15 +58,14 @@ export function CommaDraftCard(props: CommaDraftProps) {
     <section
       data-v2-item-type={item.type}
       aria-label={label}
-      // On its own page it is as wide as everything else there.
-      className={cn("@container/draft min-w-0", !props.onSend && "max-w-[36rem]")}
+      className={"@container/draft min-w-0"}
     >
       {/* Comma shows a conversation beside a draft, and sending took this one. */}
       {hasConversation && <ForkDraftConversation environmentId={environmentId} item={item} />}
       <div
         className={cn(
           // A page has other cards, and the box right below, which cuts off a deep shadow.
-          props.onSend ? "relative rounded-2xl border bg-card shadow-xs" : DRAFT_SHEET,
+          "relative rounded-2xl border bg-card shadow-xs",
           "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[textarea:focus-visible]:after:ring-2 has-[textarea:focus-visible]:after:ring-ring/40 has-[textarea:focus-visible]:after:ring-inset",
         )}
       >
@@ -177,7 +166,6 @@ function DraftHeader({
             onChange={(event) =>
               draft.setToText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
             }
-            onBlur={draft.onBlur}
             onKeyDown={(event) => {
               draft.onKeyDown(event);
               if (event.key === "Enter") event.preventDefault();
@@ -212,7 +200,6 @@ function DraftHeader({
               onChange={(event) =>
                 draft.setCcText(event.currentTarget.value.replace(/\s*\n\s*/g, ", "))
               }
-              onBlur={draft.onBlur}
               onKeyDown={(event) => {
                 draft.onKeyDown(event);
                 if (event.key === "Enter") event.preventDefault();
@@ -268,7 +255,6 @@ function DraftFields({
             onChange={(event) =>
               draft.setSubject(event.currentTarget.value.replace(/\s*\n\s*/g, " "))
             }
-            onBlur={draft.onBlur}
             onKeyDown={(event) => {
               draft.onKeyDown(event);
               if (event.key === "Enter") event.preventDefault();
@@ -284,7 +270,6 @@ function DraftFields({
         // Not disabled: a save that starts as the user comes back would take the focus away.
         readOnly={draft.disabled}
         onChange={(event) => draft.setText(event.currentTarget.value)}
-        onBlur={draft.onBlur}
         onKeyDown={draft.onKeyDown}
         className={cn(
           FIELD,
@@ -300,7 +285,15 @@ function DraftFields({
   );
 }
 
-function Notice({ urgent, children }: { readonly urgent?: boolean; readonly children: ReactNode }) {
+function Notice({
+  urgent,
+  action,
+  children,
+}: {
+  readonly urgent?: boolean;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
   const Glyph = urgent ? CircleAlertIcon : InfoIcon;
   return (
     <div
@@ -311,7 +304,8 @@ function Notice({ urgent, children }: { readonly urgent?: boolean; readonly chil
       )}
     >
       <Glyph aria-hidden className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+      {action}
     </div>
   );
 }
@@ -339,6 +333,17 @@ function DraftNotices({
       : null;
   return (
     <>
+      {draft.isBehind ? (
+        <Notice
+          action={
+            <Button size="xs" variant="outline" disabled={draft.disabled} onClick={draft.undo}>
+              <T>Use the new version</T>
+            </Button>
+          }
+        >
+          <T>This message changed while you were editing. You see your own text.</T>
+        </Notice>
+      ) : null}
       {moved !== null ? <Notice>{moved}</Notice> : null}
       {draft.editedInComma ? (
         <Notice>
@@ -362,49 +367,19 @@ function DraftNotices({
 }
 
 function DraftActions({
-  environmentId,
   item,
-  onSend,
   onComposer,
+  unconfirmed,
   lead = "filled",
   draft,
 }: CommaDraftProps & { readonly draft: CommaDraftControls }) {
   const gt = useGT();
   const m = useMessages();
-  const { disabled, snoozedUntil } = draft;
+  const { disabled } = draft;
   const recipient = draft.editableEmail ? draft.sendTarget : shortRecipient(item.recipientName);
-  const snooze = { environmentId, disabled, snooze: draft.snooze, size: "sm" as const };
   return (
     <div className="flex items-center gap-1 border-t border-foreground/6 p-2 dark:border-white/8">
-      {/* A page with its own send has its own snooze and dismiss too. */}
-      {onSend ? null : snoozedUntil ? (
-        <span className="flex shrink-0 items-center gap-1.5 pl-2 text-sm text-muted-foreground tabular-nums">
-          <ClockIcon aria-hidden className="size-3.5" />
-          {snoozeWakeLabel(snoozedUntil, { now: draft.now }, m)}
-          <Button
-            size="sm"
-            variant="ghost-muted"
-            aria-label={gt({ context: "verb, end a snooze now" })`Wake`}
-            disabled={disabled}
-            onClick={() => draft.snooze(null)}
-          >
-            <AlarmClockOffIcon aria-hidden />
-            <span className="@max-md/draft:hidden">
-              <T context="verb, end a snooze now">Wake</T>
-            </span>
-          </Button>
-        </span>
-      ) : (
-        <>
-          <span className="contents @max-md/draft:hidden">
-            <SnoozeMenu {...snooze} />
-          </span>
-          <span className="hidden @max-md/draft:contents">
-            <SnoozeMenu {...snooze} compact />
-          </span>
-        </>
-      )}
-      {draft.edited ? (
+      {draft.edited && !draft.isBehind ? (
         <Button
           size="sm"
           variant="ghost-muted"
@@ -419,40 +394,54 @@ function DraftActions({
         </Button>
       ) : null}
       <span className="flex-1" />
-      {onSend && !onComposer ? null : (
+      {onComposer && (
         <Button
           size="sm-touch"
           variant="ghost-muted"
           disabled={disabled}
-          onClick={onComposer?.onDiscard ?? draft.discard}
+          onClick={onComposer.onDiscard}
         >
           <T>Discard</T>
         </Button>
       )}
-      <ItemActionHint lead={lead} />
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant={lead === "quiet" ? "outline" : "default"}
-              disabled={!draft.canSend}
-              onClick={draft.send}
-            />
-          }
-        >
-          <span className="truncate">
-            {draft.failed ? (
-              <T>Try again</T>
-            ) : recipient ? (
-              m(msg`Send to ${{ name: recipient }}`)
-            ) : (
-              <T>Send</T>
-            )}
+      {unconfirmed ? (
+        // In place of Send, so that no second press can send it twice.
+        <>
+          <span role="status" className="px-1.5 text-sm text-destructive-foreground">
+            {gt`Not confirmed`}
           </span>
-          <SendIcon aria-hidden />
-        </TooltipTrigger>
-        <TooltipPopup>{m(msg("Send (⌘↵)"))}</TooltipPopup>
-      </Tooltip>
+          <Button variant="outline" disabled={disabled} onClick={unconfirmed.onRelease}>
+            {gt`It was not sent`}
+          </Button>
+        </>
+      ) : (
+        <>
+          <ItemActionHint lead={lead} />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant={lead === "quiet" ? "outline" : "default"}
+                  disabled={!draft.canSend}
+                  onClick={draft.send}
+                />
+              }
+            >
+              <span className="truncate">
+                {draft.failed ? (
+                  <T>Try again</T>
+                ) : recipient ? (
+                  m(msg`Send to ${{ name: recipient }}`)
+                ) : (
+                  <T>Send</T>
+                )}
+              </span>
+              <SendIcon aria-hidden />
+            </TooltipTrigger>
+            <TooltipPopup>{m(msg("Send (⌘↵)"))}</TooltipPopup>
+          </Tooltip>
+        </>
+      )}
     </div>
   );
 }

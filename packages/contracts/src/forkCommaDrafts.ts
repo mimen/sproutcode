@@ -69,6 +69,8 @@ export const ForkCommaDraftFields = {
   forkTitle: Schema.optional(Schema.String),
   /** The answered Inbox request it carries out, whose place it takes. */
   forkFollows: Schema.optional(RuntimeRequestId),
+  /** The cards it took the place of in its thread, oldest first. */
+  forkReplaces: Schema.optional(Schema.Array(TurnItemId)),
   subject: Schema.optional(Schema.String),
   /** Editable email recipients (`platform === "gmail"`). Absent on legacy Comma-only cards. */
   to: Schema.optional(Schema.Array(Schema.String)),
