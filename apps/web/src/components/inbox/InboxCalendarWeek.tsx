@@ -166,6 +166,8 @@ export function InboxCalendarWeek(props: {
   calendar: ForkCalendar;
   days: readonly string[];
   windows: ForkWindows;
+  /** What to scroll to, where nothing is offered on these days. */
+  showing?: ForkTimeWindow | null;
   now: { readonly day: string; readonly minutes: number };
   words: ForkCalendarWords;
   disabled: boolean;
@@ -191,7 +193,12 @@ export function InboxCalendarWeek(props: {
   const toMorning = useEffectEvent(() => {
     const element = scroller.current;
     if (element)
-      element.scrollTop = forkFirstHour(days, windows, element.clientHeight / HOUR) * HOUR;
+      element.scrollTop =
+        forkFirstHour(
+          days,
+          props.showing ? [props.showing] : windows,
+          element.clientHeight / HOUR,
+        ) * HOUR;
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to the morning, or to the first time offered, when other days come up, and never under a change to a time
   useLayoutEffect(() => {
