@@ -15,7 +15,6 @@ import { ForkAnswerQuestion } from "../chat/ForkAnswerPanel";
 import { useForkInputColor } from "../chat/forkInputColor";
 import { Button } from "../ui/button";
 import { InboxKindIcon, useInboxKinds } from "./InboxFacts";
-import { useIsInviteShort } from "./InboxInvite";
 import { InboxReply } from "./InboxReply";
 import type { QuestionGroupPlace } from "./QuestionGroup";
 import type { useInboxQuestion } from "./useInboxQuestion";
@@ -63,15 +62,10 @@ export function InboxQuestionPanel({ entry, ...props }: QuestionReplyProps) {
   const kinds = useInboxKinds();
   const gt = useGT();
   const category = entry.category ?? "decision";
-  const { shown, ships, accepts } = props.question;
-  const isShort = useIsInviteShort() && accepts.length > 0;
-  const options = isShort
-    ? shown.options.map((option) => ({ ...option, description: "" }))
-    : shown.options;
+  const { shown, ships } = props.question;
   return (
     <AnswerPanel
       {...props}
-      question={{ ...props.question, shown: { ...shown, options } }}
       icon={<InboxKindIcon of={entry} className="size-3.5" />}
       topic={ships.length > 0 ? gt`Instead of shipping` : shown.header || kinds(category)}
     />
