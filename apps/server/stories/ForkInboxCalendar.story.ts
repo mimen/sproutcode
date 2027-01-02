@@ -175,7 +175,7 @@ it.effect("takes the times once, and the message draft has the item's place", ()
         `Offer these 2 times (${LA}, 30 min):`,
         "- Tue, Jan 3, 2 to 4 PM · 2040-01-03T14:00-08:00 to 2040-01-03T16:00-08:00",
         "- Fri, Jan 6, 11 PM to 12 AM · 2040-01-06T23:00-08:00 to 2040-01-07T00:00-08:00",
-        `Nothing was sent. Write the message now, with requestId ${key} on t3_comma_draft so it takes this item's place.`,
+        `Nothing was sent. Write the message now, with requestId ${key} on t3_gmail_draft (email) or t3_comma_draft (iMessage/Slack) so it takes this item's place.`,
       ].join("\n"),
     ),
     item((found) => {

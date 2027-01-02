@@ -274,7 +274,7 @@ it.effect(
       update: { status: "saved", updatedAt: 200 },
       send: { status: "queued" },
     });
-    const email = { ...card, platform: "gmail", subject: "Re: Friday" } as OrchestrationV2TurnItem;
+    const email = { ...card, platform: "slack", subject: "Re: Friday" } as OrchestrationV2TurnItem;
     const before = harness([email], null);
     const after = harness([{ ...email, draftUpdatedAt: 200 } as OrchestrationV2TurnItem], null);
     return Effect.gen(function* () {
@@ -1470,7 +1470,7 @@ it.effect("typed words send the draft as it was on screen, once", () => {
   const onScreen = { ...shown, text: "Running 10 min late", subject: "Friday" };
   const { comma, last, run, sent } = typedScene([
     draftCard({
-      platform: "gmail",
+      platform: "slack",
       subject: "Re: Friday",
       forkTalk: { ...typedTalk, messages: [{ ...typedWords, draft: onScreen }] },
     }),

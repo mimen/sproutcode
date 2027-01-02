@@ -369,7 +369,7 @@ export const recordInbox = Effect.fn("ForkInbox.record")(function* (
     const { replacement, settledAs, withdrawReason, work } = change;
     if (withdrawReason || work || (replacement && settledAs) || !(replacement || settledAs))
       return yield* Effect.fail(
-        "On a draft, pass settledAs, or replacement to ask about it. Change its text with t3_comma_draft.",
+        "On a draft, pass settledAs, or replacement to ask about it. Change its text with t3_gmail_draft (email) or t3_comma_draft (iMessage/Slack).",
       );
     if (replacement?.calendar)
       return yield* Effect.fail("A draft shows no calendar. Ask with t3_ask_user instead.");

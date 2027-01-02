@@ -1,9 +1,9 @@
 /** The bytes this fork's instructions and tools add to upstream's `agentContextBudget.json`, which stays as upstream wrote it. */
 const FORK_BYTES = {
-  claudeSystemAppendBytes: 1482,
-  codexAdditionalContextBytes: 1480,
+  claudeSystemAppendBytes: 1529,
+  codexAdditionalContextBytes: 1527,
   // 2710 of these are `t3_user_task_schedule`, which only the scheduler bot is shown.
-  mcpToolListJsonBytes: 39502,
+  mcpToolListJsonBytes: 39655,
 };
 
 export const withForkBytes = (upstream: typeof FORK_BYTES): typeof FORK_BYTES => ({

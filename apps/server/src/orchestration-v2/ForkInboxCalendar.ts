@@ -298,7 +298,7 @@ export const readOffer = Effect.fn("ForkInboxCalendar.readOffer")(function* (
     `Offer ${windows.length === 1 ? "this time" : `these ${windows.length} times`} (${calendar.timeZone}, ${calendar.minutes} min):`,
     ...offeredLines(offered),
     ...(over.length ? [`Over something on the calendar, on purpose: ${over.join("; ")}.`] : []),
-    `Nothing was sent. Write the message now, with requestId ${item!.type === "user_input_request" ? item!.requestId : ""} on t3_comma_draft so it takes this item's place.`,
+    `Nothing was sent. Write the message now, with requestId ${item!.type === "user_input_request" ? item!.requestId : ""} on t3_gmail_draft (email) or t3_comma_draft (iMessage/Slack) so it takes this item's place.`,
   ].join("\n");
   return { offered, answers: { [question.id]: text } };
 });

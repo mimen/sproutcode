@@ -18,7 +18,7 @@ const topic = Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(40)
 export const CommaDraftInput = Schema.Struct({
   to: TrimmedNonEmptyString.annotate({
     description:
-      "A Comma conversation id, the only way to reach Gmail or Slack. For an existing iMessage chat, also its GUID, phone number or iMessage email.",
+      "A Comma conversation id, the only way to reach Slack. For an existing iMessage chat, also its GUID, phone number or iMessage email. For email, use t3_gmail_draft.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
   context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
@@ -114,7 +114,10 @@ export const GmailDraftInput = Schema.Struct({
   title: CommaDraftInput.fields.title,
   gist: gist.annotate({ description: "See t3_comma_draft" }),
   topic,
-  requestId: CommaDraftInput.fields.requestId,
+  requestId: Schema.optional(RuntimeRequestId).annotate({
+    description:
+      "Answered request ID this draft carries out, or an open legacy Comma email card ID (`comma-draft:...`) on this thread to replace and retire.",
+  }),
   wakeOnSend: CommaDraftInput.fields.wakeOnSend,
 });
 
@@ -140,7 +143,7 @@ export const CommaDraftToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Prepare an iMessage, Gmail or Slack draft in Comma for the user to edit and send. The conversation must already exist. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
+      "Prepare an iMessage or Slack draft in Comma for the user to edit and send. For email, use t3_gmail_draft instead. The conversation must already exist. Never pass a bare name. Include context so they can review it independently in T3 Inbox. Without a thread card it waits in Comma Drafts. Nothing is sent.",
     parameters: CommaDraftInput,
     success: CommaDraftResult,
   }).annotate(Tool.Destructive, false),
