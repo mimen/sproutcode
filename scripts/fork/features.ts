@@ -137,6 +137,16 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-messages",
+    does: "Messages to send stand in columns by whose turn it is or what they are about, as Comma and their bots say.",
+    labels: ["inbox"],
+    tests: [
+      `${runtime}/state/forkInboxMessages.test.ts`,
+      "apps/server/src/mcp/forkMessageTopics.test.ts",
+      "apps/mobile/src/lib/storage.test.ts",
+    ],
+  },
+  {
     id: "inbox-search",
     does: "Search finds what a question said and what was answered.",
     labels: ["inbox"],

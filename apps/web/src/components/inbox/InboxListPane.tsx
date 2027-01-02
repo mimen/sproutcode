@@ -12,7 +12,12 @@ const REQUEST_MIN_WIDTH = 360;
 const KEY_STEP = 16;
 
 /** The column left of the open request, as wide as the user made it, or the whole page. */
-export function InboxListPane(props: { resizable: boolean; children: ReactNode }) {
+export function InboxListPane(props: {
+  resizable: boolean;
+  /** Something is open over it, and it keeps its place for when that closes. */
+  hidden?: boolean;
+  children: ReactNode;
+}) {
   const { resizable } = props;
   const gt = useGT();
   const [maxWidth, setMaxWidth] = useState(MAX_WIDTH);
@@ -25,6 +30,7 @@ export function InboxListPane(props: { resizable: boolean; children: ReactNode }
   });
   return (
     <aside
+      hidden={props.hidden}
       ref={(host) => {
         const row = host?.parentElement;
         if (!row || !resizable) return;
@@ -38,7 +44,7 @@ export function InboxListPane(props: { resizable: boolean; children: ReactNode }
       className={
         resizable
           ? "relative flex min-h-0 shrink-0 flex-col border-r"
-          : "flex min-h-0 min-w-0 flex-1 flex-col"
+          : "flex min-h-0 min-w-0 flex-1 flex-col [&[hidden]]:hidden"
       }
       style={
         resizable
