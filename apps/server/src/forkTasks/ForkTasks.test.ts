@@ -2,7 +2,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
-import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ForkTask,
   type ForkTaskContent,
@@ -10,6 +9,8 @@ import {
   forkTaskOutcomes,
   forkTaskPart,
 } from "@t3tools/contracts/forkTasks";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -30,6 +31,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { HERE, testPeers } from "./forkTaskPeers.testkit.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
@@ -48,23 +50,40 @@ const refund: ForkTaskContent = {
 const oldQuestions = ["When does it arrive?", "What is the case number?"];
 
 /** The real service on a real database. Only the threads it writes to are stood in for. */
-const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolean } = {}) => {
+const setup = (
+  thread: {
+    archived?: boolean;
+    deleted?: boolean;
+    failing?: boolean;
+    /** Where the bot is now. Its old thread stays behind. */
+    moved?: { environmentId: string; threadId: string };
+  } = {},
+  peers = testPeers(),
+) => {
   const sent: string[] = [];
   const files: string[] = [];
   const told = Deferred.makeUnsafe<string>();
   const left: string[] = [];
+  const had = new Set<string>();
   // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- a thread that is archived, deleted or out of reach
   const threads = Layer.mock(Threads.ThreadManagementService)({
-    getThreadShell: () =>
+    getThreadShell: (threadId) =>
       Effect.succeed({
         projectId: ProjectId.make("project:1"),
         botId: giver.botId,
+        ...(thread.moved && threadId === giver.threadId
+          ? { handoff: { state: "departed", ...thread.moved } }
+          : {}),
         archivedAt: thread.archived ? DateTime.makeUnsafe(0) : null,
         deletedAt: thread.deleted ? DateTime.makeUnsafe(0) : null,
       }) as never,
-    sendToThread: ({ text, attachments }) =>
+    getThreadRecords: (_threadId, _fields, filter) =>
+      Effect.succeed({ messages: filter?.messageIds?.filter((id) => had.has(id)) ?? [] }) as never,
+    sendToThread: ({ threadId, messageId, text, attachments }) =>
       Effect.suspend(() => {
         if (thread.failing) return Effect.die("offline");
+        if (thread.moved && threadId === giver.threadId) return Effect.die("This thread moved");
+        had.add(messageId);
         sent.push(text);
         files.push(...attachments.map(({ id }) => id));
         return Deferred.succeed(told, text);
@@ -76,6 +95,7 @@ const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolea
   });
   const layer = ForkTasks.layer.pipe(
     Layer.provideMerge(threads),
+    Layer.provideMerge(peers),
     Layer.provideMerge(DocumentText.layer),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "fork-tasks-" })),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
@@ -620,4 +640,140 @@ it("tells a bot when a pick and its words could disagree, or words are missing",
     forkTaskGap({ ...invoice, outcomes: [{ label: "Paid", words: true }, { label: "No" }] }) ?? "",
     "take no words",
   );
+});
+
+/** The linked machines, each with the threads that are there or left from there. */
+const machines = () => {
+  const got: string[] = [];
+  const keys = new Set<string>();
+  const state = {
+    got,
+    /** What the machine does with the next calls. */
+    answers: "always" as "always" | "never" | "hangs" | "loses its reply",
+    movedOn: {} as Record<string, { environmentId: string; label: string; threadId: string }>,
+  };
+  const layer = testPeers(
+    ({ environmentId, tool, arguments: input }) =>
+      Effect.suspend((): Effect.Effect<unknown, OrchestratorMcpFailure> => {
+        const at = `${environmentId}/${input.threadId}`;
+        const refused = (code: "orchestration_error" | "thread_not_sendable") =>
+          Effect.fail(new OrchestratorMcpFailure({ code, message: "no" }));
+        if (state.answers === "hangs") return Effect.never;
+        if (state.answers === "never") return refused("orchestration_error");
+        const movedTo = state.movedOn[at];
+        if (tool === "t3_thread_read") return Effect.succeed({ thread: { movedTo } });
+        if (movedTo) return refused("thread_not_sendable");
+        const key = String(input.clientRequestId);
+        if (!keys.has(key)) got.push(`${at} ${input.message}`);
+        keys.add(key);
+        return state.answers === "loses its reply"
+          ? refused("orchestration_error")
+          : Effect.succeed({});
+      }) as never,
+  );
+  return { state, layer };
+};
+const laptop = { environmentId: "env:laptop", label: "Laptop", threadId: "thread:there" };
+const answered = Effect.fn("test.answered")(function* (tasks: ForkTasks.ForkTasks["Service"]) {
+  const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+  yield* tasks.act({
+    taskId: task.id,
+    version: 1,
+    action: { type: "done", note: "On the 20th." },
+  });
+  return task;
+});
+const untold = (tasks: ForkTasks.ForkTasks["Service"]) =>
+  list(tasks).pipe(Effect.map(({ recent }) => recent[0]?.untold === true));
+
+it.effect(
+  "an answer follows its bot to another machine, once, also when it moved meanwhile",
+  () => {
+    const thread: NonNullable<Parameters<typeof setup>[0]> = {};
+    const there = machines();
+    const { layer, sent } = setup(thread, there.layer);
+    return Effect.gen(function* () {
+      const tasks = yield* ForkTasks.ForkTasks;
+      yield* answered(tasks);
+      // The copy left behind is often archived, and must not keep the answer.
+      thread.moved = laptop;
+      thread.archived = true;
+      there.state.answers = "loses its reply";
+      yield* TestClock.adjust("11 seconds");
+      yield* tasks.tellDue;
+      assert.isTrue(yield* untold(tasks));
+      there.state.answers = "always";
+      yield* TestClock.adjust("5 minutes");
+      assert.isNull(yield* tasks.tellDue);
+      assert.isFalse(yield* untold(tasks));
+      assert.equal(there.state.got.length, 1);
+      assert.match(there.state.got[0]!, /^env:laptop\/thread:there \[Task done/);
+      assert.include(there.state.got[0]!, "On the 20th.");
+      assert.deepEqual(sent, []);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("an answer its bot had before it moved is not sent again", () => {
+  const thread: NonNullable<Parameters<typeof setup>[0]> = {};
+  const there = machines();
+  const { layer, sent } = setup(thread, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const sql = yield* SqlClient.SqlClient;
+    yield* answered(tasks);
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    // As if T3 stopped before it noted that the bot has it.
+    yield* sql`UPDATE fork_tasks SET tell_at = updated_at`;
+    thread.moved = laptop;
+    assert.isNull(yield* tasks.tellDue);
+    assert.deepEqual([sent.length, there.state.got.length], [1, 0]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("an answer follows a bot that moved on, and one that came back", () => {
+  const thread: NonNullable<Parameters<typeof setup>[0]> = { moved: laptop };
+  const there = machines();
+  const { layer, sent } = setup(thread, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const studio = { environmentId: "env:studio", label: "Studio", threadId: "thread:third" };
+    there.state.movedOn = { "env:laptop/thread:there": studio };
+    const task = yield* answered(tasks);
+    yield* TestClock.adjust("11 seconds");
+    assert.isNull(yield* tasks.tellDue);
+    assert.match(there.state.got[0]!, /^env:studio\/thread:third /);
+
+    const here = { environmentId: HERE, label: "Here", threadId: "thread:back" };
+    there.state.movedOn = { "env:laptop/thread:there": here };
+    yield* tasks.act({ taskId: task.id, version: 2, action: { type: "undo" } });
+    yield* TestClock.adjust("11 seconds");
+    assert.isNull(yield* tasks.tellDue);
+    assert.deepEqual([there.state.got.length, sent.length], [1, 1]);
+    assert.include(sent[0]!, "[Task reopened");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a machine that sleeps or hangs keeps the answer, and the task says so", () => {
+  const there = machines();
+  const { layer } = setup({ moved: laptop }, there.layer);
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    yield* answered(tasks);
+    assert.isFalse(yield* untold(tasks));
+    yield* TestClock.adjust("11 seconds");
+    for (const answers of ["never", "hangs"] as const) {
+      there.state.answers = answers;
+      const telling = yield* Effect.forkChild(tasks.tellDue, { startImmediately: true });
+      yield* TestClock.adjust("1 minute");
+      assert.isNotNull(yield* Fiber.join(telling));
+      assert.isTrue(yield* untold(tasks));
+      yield* TestClock.adjust("5 minutes");
+    }
+    there.state.answers = "always";
+    assert.isNull(yield* tasks.tellDue);
+    assert.isFalse(yield* untold(tasks));
+    assert.equal(there.state.got.length, 1);
+  }).pipe(Effect.provide(layer));
 });

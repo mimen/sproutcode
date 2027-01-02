@@ -351,7 +351,9 @@ function Facts(props: {
           </View>
         ) : null}
         {task.waitingSince ? (
-          <AppText textRole="footnote">{gt`Waiting on ${{ bot }}`}</AppText>
+          <AppText textRole="footnote">
+            {task.untold ? gt`${{ bot }} hasn’t heard yet` : gt`Waiting on ${{ bot }}`}
+          </AppText>
         ) : null}
       </View>
       {deadline ? (

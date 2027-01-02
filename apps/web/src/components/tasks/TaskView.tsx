@@ -196,7 +196,11 @@ function TaskFacts({ task, bot }: { task: ForkTaskEntry; bot: string }) {
           {forkTaskMinutesLabel(task.minutes, m)}
         </span>
       )}
-      {task.waitingSince && <span className="text-foreground">{gt`Waiting on ${{ bot }}`}</span>}
+      {task.waitingSince && (
+        <span className="text-foreground">
+          {task.untold ? gt`${{ bot }} hasn’t heard yet` : gt`Waiting on ${{ bot }}`}
+        </span>
+      )}
       {due && (
         <>
           <span

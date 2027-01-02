@@ -36,16 +36,17 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "../config.ts";
 import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
-import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { tellForkTaskThread } from "./forkTaskTell.ts";
+import { makeForkTaskTeller } from "./forkTaskTell.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
 /** Time to press Undo before the bot hears of it. */
 export const TELL_AFTER = Duration.seconds(10);
 export const TELL_AGAIN_AFTER = Duration.minutes(5);
+/** Due this long after the change, it failed before: a first try is due after `TELL_AFTER`. */
+const TRIED_BEFORE_MS = Duration.toMillis(Duration.minutes(1));
 const RECENT_DAYS = 14;
 const RECENT_LIMIT = 30;
 
@@ -88,6 +89,9 @@ const read = (row: Row): ForkTask[] =>
           ...(result ? { result } : {}),
           ...(row.snoozedUntil ? { snoozedUntil: row.snoozedUntil } : {}),
           ...(row.waitingSince ? { waitingSince: row.waitingSince } : {}),
+          ...(row.tellAt && Date.parse(row.tellAt) - Date.parse(row.updatedAt) > TRIED_BEFORE_MS
+            ? { untold: true }
+            : {}),
         },
       ];
     },
@@ -188,7 +192,7 @@ export class ForkTasks extends Context.Service<
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const threads = yield* Threads.ThreadManagementService;
+  const tellThread = yield* makeForkTaskTeller;
   const settings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
   const changes = yield* SubscriptionRef.make(0);
@@ -501,8 +505,7 @@ const make = Effect.gen(function* () {
   );
 
   const tell = (task: ForkTask) =>
-    tellForkTaskThread(
-      threads,
+    tellThread(
       task.threadId,
       `fork-task:${task.id}:${task.version}`,
       forkTaskMessage(task),
@@ -535,6 +538,7 @@ const make = Effect.gen(function* () {
           -- Words about an open task belong to the thread once it has them.
           result_json = CASE WHEN ${again} IS NULL AND ${isOpen} THEN NULL ELSE result_json END
         WHERE task_id = ${row.id} AND version = ${row.version}`;
+        if (told === (task?.untold === true)) yield* changed;
       }
       const [left] = yield* sql<{ readonly at: string | null }>`
       SELECT min(tell_at) AS at FROM fork_tasks`;
