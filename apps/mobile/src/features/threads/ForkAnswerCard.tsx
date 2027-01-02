@@ -12,6 +12,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
+import { useNowMinuteMs } from "../../lib/clock";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
@@ -102,7 +103,7 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
         </View>
       )}
       {current && request && current.onComposer && !isShelved && questions.canOperate ? (
-        <More questions={questions} entry={current.entry} answer={answer} request={request} />
+        <More entry={current.entry} answer={answer} request={request} />
       ) : null}
       {items.length > 1 ? (
         <>
@@ -150,18 +151,17 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
 
 /** What can be done with it besides answering it. */
 function More(props: {
-  readonly questions: ForkQuestions;
   readonly entry: NonNullable<ForkQuestions["current"]>["entry"];
   readonly answer: Answer;
   readonly request: ThreadPendingUserInput;
 }) {
   const gt = useGT();
-  const { questions, answer } = props;
+  const { answer } = props;
   const [isCustom, setCustom] = useState(false);
   const menu = useInboxEntryMenu({
     entry: props.entry,
     bots: useInboxBots(),
-    nowMs: questions.nowMs,
+    nowMs: useNowMinuteMs(),
     onShowInChat: () => {},
     onCustomSnooze: () => setCustom(true),
     onClosed: () => {},

@@ -139,6 +139,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ThreadFind.ts` | inbox: search decision context and answers in the order the answers arrived, but not an open question, which only the composer shows; secure-cards: the answer's message stays behind its card |
 | `apps/mobile/src/state/question-attachments.ts` | inbox: keep reported task attachment drafts independent of runtime questions |
 | `apps/mobile/src/state/thread-task-permissions.test.ts` | inbox: isolate native dependencies and test task replies and stale dismissals |
+| `apps/mobile/src/state/use-thread-composer-state.ts` | inbox: the thread's screen renders when a minute changes whether old history is compacted, and not each minute |
 | `apps/mobile/src/state/use-selected-thread-requests.ts` | inbox: one request per caller, unsent replies outlive a closed question, and typed answers mirror the composer; answer drafts live in `fork-answer-drafts.ts`; only a provider's form is sent from here, a question goes through the Inbox's session |
 | `apps/mobile/src/features/threads/ThreadRouteScreen.tsx` | inbox: reads the open questions for the conversation and composer, and a form that takes the composer's place waits until typing stops; bots: the header says when a bot waits for a subscription; title-drift: the header says when the title is out of date |
 | `apps/mobile/src/features/threads/floating-working-control.tsx` | inbox: an arrow on the pill that goes to a question off screen |

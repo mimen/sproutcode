@@ -70,7 +70,7 @@ import * as Dialog from "../components/ui/Dialog";
 import { endKeptJump } from "../features/threads/forkFeedJump";
 import type { ForkInboxBarProps } from "../features/threads/forkInboxTypes";
 import { useForkRequestsList } from "../features/threads/useForkRequestsList";
-import { useThreadListNow } from "../features/threads/use-thread-list-now";
+import { useSnoozeNowMs } from "../lib/useSettledMinute";
 import { voiceInputAtom } from "../features/voice-input/VoiceInputProvider";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { useStableCallback } from "../lib/useStableCallback";
@@ -94,7 +94,7 @@ import {
   inboxActions,
   inboxSession,
   sayInThread,
-  useForkInbox,
+  useForkThreadInbox,
   useForkInboxItem,
 } from "./fork-inbox-list";
 import {
@@ -186,18 +186,17 @@ export function useForkQuestions(
   const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
   // The pull request's card has the button that ships it, so nothing else here offers that.
   const pending = requested.map(withoutForkShips);
-  const nowMs = Date.parse(
-    useThreadListNow([
-      ...pending.map((request) => ({
-        snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
-      })),
-      ...cards.map(({ item }) => ({
-        snoozedUntil: item.type === "comma_draft" ? (item.forkSnoozedUntil ?? null) : null,
-      })),
-    ]),
-  );
+  // The whole screen hangs on this, so it follows no clock but the end of a snooze.
+  const nowMs = useSnoozeNowMs([
+    ...pending.map((request) => ({
+      snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
+    })),
+    ...cards.map(({ item }) => ({
+      snoozedUntil: item.type === "comma_draft" ? (item.forkSnoozedUntil ?? null) : null,
+    })),
+  ]);
   const answers = answersInThread(session, shownRef);
-  const all = useForkInbox();
+  const all = useForkThreadInbox(shownRef);
 
   /** The question as the server keeps it, with what was said about it. */
   const loadedItem = (requestId: RuntimeRequestId) =>
@@ -491,6 +490,7 @@ export function useForkQuestions(
     draftKey,
     /** Someone is in the middle of a word, so a form that takes the composer's place waits. */
     typing,
+    /** When a snooze last ended, or the thread was opened. What names a time follows the clock itself. */
     nowMs,
     cards: openDrafts,
     /** Everything the thread asks, and what of it is put off. */

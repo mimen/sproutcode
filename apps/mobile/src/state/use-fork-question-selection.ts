@@ -13,7 +13,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useForkReviewCursor } from "./use-fork-review-cursor";
 import * as Dialog from "../components/ui/Dialog";
-import { useThreadListNow } from "../features/threads/use-thread-list-now";
+import { useSnoozeNowMs } from "../lib/useSettledMinute";
 import { appAtomRegistry } from "./atom-registry";
 import { answersFor, type ForkDrafts } from "./fork-answer-drafts";
 import { refreshForkWaiting } from "./fork-inbox";
@@ -93,13 +93,12 @@ export function useForkQuestionSelection(
       : noItems,
     openDrafts,
   );
-  const now = useThreadListNow([
+  const nowMs = useSnoozeNowMs([
     ...requests.map((r) => ({ snoozedUntil: r.questions[0]?.forkSnoozedUntil ?? null })),
     ...drafts.flatMap(({ item }) =>
       item.type === "comma_draft" ? [{ snoozedUntil: item.forkSnoozedUntil ?? null }] : [],
     ),
   ]);
-  const nowMs = Date.parse(now);
   const snoozed: ThreadPendingUserInput[] = [];
   const available: ThreadPendingUserInput[] = [];
   for (const pending of requests) {
