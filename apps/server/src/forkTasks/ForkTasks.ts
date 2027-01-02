@@ -1,7 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
-import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
+import { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import {
   FORK_TASK_LONG_MINUTES,
   type ForkTask,
@@ -32,6 +32,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "../config.ts";
@@ -39,6 +40,7 @@ import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { copyForkTasksBack, openForkTaskStore } from "./forkTaskStore.ts";
 import { makeForkTaskTeller } from "./forkTaskTell.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
@@ -100,7 +102,10 @@ const read = (row: Row): ForkTask[] =>
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const PAID_DAYS = 60;
-const samePayment = (a: ForkTaskPayment | undefined, b: ForkTaskPayment) =>
+/** What tells one payment from another. */
+const Paid = ForkTaskPayment.mapFields(Struct.pick(["payee", "amount", "currency", "for"]));
+const decodePaid = Schema.decodeUnknownOption(Schema.fromJsonString(Paid));
+const samePayment = (a: typeof Paid.Type | undefined, b: ForkTaskPayment) =>
   a !== undefined &&
   sameTitle(a.payee, b.payee) &&
   Number(a.amount) === Number(b.amount) &&
@@ -207,15 +212,30 @@ const make = Effect.gen(function* () {
     );
   const changed = SubscriptionRef.update(changes, (count) => count + 1);
 
+  const store = yield* openForkTaskStore(sql);
+  const table = sql(store.table);
+  const history = sql(store.history);
+  const idColumn = sql(store.id);
+  const isTask = store.moved ? sql`type = 'task'` : sql`1 = 1`;
+  /** An older build reads the old tables for one release. Failing that must not undo the change. */
+  const copyBack = (ids: readonly string[]) =>
+    store.moved
+      ? copyForkTasksBack(sql, ids).pipe(
+          sql.withTransaction,
+          Effect.catchCause((cause) =>
+            Effect.logWarning("tasks: an older build will not see this change", { ids, cause }),
+          ),
+        )
+      : Effect.void;
   const columns = sql.literal(
-    `task_id AS "id", thread_id AS "threadId", bot_id AS "botId", state, version,
+    `${store.id} AS "id", thread_id AS "threadId", bot_id AS "botId", state, version,
      content_json AS "content", result_json AS "result", created_at AS "createdAt",
      updated_at AS "updatedAt", tell_at AS "tellAt", snoozed_until AS "snoozedUntil",
-     waiting_since AS "waitingSince"`,
+     ${store.waiting} AS "waitingSince"`,
   );
   const isOpen = sql`state IN ('preparing', 'ready')`;
   const find = (id: ForkTaskId) =>
-    sql<Row>`SELECT ${columns} FROM fork_tasks WHERE task_id = ${id}`.pipe(
+    sql<Row>`SELECT ${columns} FROM ${table} WHERE ${idColumn} = ${id} AND ${isTask}`.pipe(
       Effect.map(([row]) => (row ? { row, task: read(row)[0] } : undefined)),
     );
 
@@ -242,29 +262,41 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const rows = before
           ? yield* sql<Row>`
-              UPDATE fork_tasks SET state = ${next.state}, version = ${version},
+              UPDATE ${table} SET state = ${next.state}, version = ${version},
                 thread_id = ${next.giver.threadId}, content_json = ${content},
                 result_json = ${result}, updated_at = ${now}, tell_at = ${next.tellAt},
                 snoozed_until = ${next.snoozedUntil ?? null},
-                waiting_since = ${next.waitingSince ?? null}
-              WHERE task_id = ${before.id} AND version = ${before.version}
+                ${sql(store.waiting)} = ${next.waitingSince ?? null}
+              WHERE ${idColumn} = ${before.id} AND version = ${before.version}
               RETURNING ${columns}`
           : yield* sql<Row>`
-              INSERT INTO fork_tasks (task_id, thread_id, bot_id, state, version, content_json,
-                result_json, created_at, updated_at, tell_at)
-              VALUES (${next.id}, ${next.giver.threadId}, ${next.giver.botId}, ${next.state},
-                ${version}, ${content}, ${result}, ${now}, ${now}, ${next.tellAt})
+              INSERT INTO ${table} ${sql.insert({
+                ...store.own,
+                [store.id]: next.id,
+                thread_id: next.giver.threadId,
+                bot_id: next.giver.botId,
+                state: next.state,
+                version,
+                content_json: content,
+                result_json: result,
+                created_at: now,
+                updated_at: now,
+                tell_at: next.tellAt,
+              })}
               RETURNING ${columns}`;
         if (rows[0])
           yield* sql`
-            INSERT INTO fork_task_history (task_id, version, by_user, state, content_json,
+            INSERT INTO ${history} (${idColumn}, version, by_user, state, content_json,
               result_json, at)
             VALUES (${next.id}, ${version}, ${next.byUser ? 1 : 0}, ${next.state}, ${content},
               ${result}, ${now})`;
         return rows[0] && read(rows[0])[0];
       }),
     );
-    if (saved) yield* changed;
+    if (saved) {
+      yield* copyBack([saved.id]);
+      yield* changed;
+    }
     return saved;
   });
 
@@ -320,10 +352,14 @@ const make = Effect.gen(function* () {
       );
     if (!before) {
       const rows = yield* sql<Row>`
-        SELECT ${columns} FROM fork_tasks
-        WHERE bot_id = ${giver.botId} AND (${isOpen} OR state IN ('dropped', 'handed-back'))`;
+        SELECT ${columns} FROM ${table}
+        WHERE ${isTask} AND bot_id = ${giver.botId} AND (${isOpen} OR state IN ('dropped', 'handed-back'))`;
       const twin = rows.flatMap(read).find((task) => sameTitle(task.title, content.title));
-      if (twin?.state === "dropped")
+      // All that is left of one whose thread is deleted.
+      const refused = yield* sql<{ readonly title: string }>`
+        SELECT json_extract(content_json, '$.title') AS title FROM ${table}
+        WHERE ${isTask} AND bot_id = ${giver.botId} AND state = 'refused'`;
+      if (twin?.state === "dropped" || refused.some(({ title }) => sameTitle(title, content.title)))
         return yield* refuse("The user dropped this task. Do not bring it back.");
       if (twin)
         return yield* refuse(
@@ -337,12 +373,27 @@ const make = Effect.gen(function* () {
       );
       // From any bot: two that read the same invoice must not get it paid twice.
       const rows = yield* sql<Row>`
-        SELECT ${columns} FROM fork_tasks
-        WHERE (${isOpen} OR (state = 'done' AND updated_at > ${since}))
+        SELECT ${columns} FROM ${table}
+        WHERE ${isTask} AND (${isOpen} OR (state = 'done' AND updated_at > ${since}))
           AND json_extract(content_json, '$.payment') IS NOT NULL`;
-      const same = rows
-        .flatMap(read)
-        .find((task) => samePayment(task.payment, payment) && !isToConfirm(task));
+      // All that is left of one whose thread is deleted: whom, how much and what for.
+      const paid = yield* sql<{
+        readonly payment: string;
+        readonly outcome: string | null;
+        readonly updatedAt: string;
+      }>`
+        SELECT json_extract(content_json, '$.payment') AS payment,
+          json_extract(result_json, '$.outcome') AS outcome, updated_at AS "updatedAt"
+        FROM ${table} WHERE ${isTask} AND state = 'paid' AND updated_at > ${since}`;
+      const same = [
+        ...rows.flatMap(read).filter((task) => !isToConfirm(task)),
+        ...paid.map((row) => ({
+          state: "done" as const,
+          updatedAt: row.updatedAt,
+          payment: Option.getOrUndefined(decodePaid(row.payment)),
+          result: row.outcome === null ? undefined : { outcome: row.outcome },
+        })),
+      ].find((task) => samePayment(task.payment, payment));
       if (same)
         return yield* refuse(
           same.state === "done"
@@ -395,15 +446,15 @@ const make = Effect.gen(function* () {
   ) {
     const giver = yield* giverOf(input);
     const rows = yield* sql<Row>`
-      SELECT ${columns} FROM fork_tasks
-      WHERE bot_id = ${giver.botId} AND (${isOpen} OR state = 'handed-back')
+      SELECT ${columns} FROM ${table}
+      WHERE ${isTask} AND bot_id = ${giver.botId} AND (${isOpen} OR state = 'handed-back')
       ORDER BY created_at`;
     return rows.flatMap(read);
   }, orRefused);
 
   const openStateOf = (taskId: ForkTaskId) =>
     sql<{ readonly state: ForkTaskState }>`
-      SELECT state FROM fork_task_history WHERE task_id = ${taskId} AND ${isOpen}
+      SELECT state FROM ${history} WHERE ${idColumn} = ${taskId} AND ${isOpen}
       ORDER BY version DESC LIMIT 1`.pipe(Effect.map(([last]) => last?.state ?? "ready"));
   const failed = new ForkTaskError({ reason: "failed" });
   /** What an action makes of a task, and when its bot is to hear of it. */
@@ -486,10 +537,10 @@ const make = Effect.gen(function* () {
       DateTime.subtractDuration(yield* DateTime.now, Duration.days(RECENT_DAYS)),
     );
     const open = yield* sql<Row>`
-      SELECT ${columns} FROM fork_tasks WHERE ${isOpen} ORDER BY created_at`;
+      SELECT ${columns} FROM ${table} WHERE ${isTask} AND ${isOpen} ORDER BY created_at`;
     const recent = yield* sql<Row>`
-      SELECT ${columns} FROM fork_tasks
-      WHERE state IN ('done', 'handed-back', 'dropped') AND updated_at > ${since}
+      SELECT ${columns} FROM ${table}
+      WHERE ${isTask} AND state IN ('done', 'handed-back', 'dropped') AND updated_at > ${since}
       ORDER BY updated_at DESC LIMIT ${RECENT_LIMIT}`;
     return { open: open.flatMap(read), recent: recent.flatMap(read) };
   });
@@ -515,7 +566,7 @@ const make = Effect.gen(function* () {
     function* () {
       const now = yield* DateTime.now;
       const rows = yield* sql<Row>`
-      SELECT ${columns} FROM fork_tasks WHERE tell_at IS NOT NULL ORDER BY tell_at`;
+      SELECT ${columns} FROM ${table} WHERE ${isTask} AND tell_at IS NOT NULL ORDER BY tell_at`;
       for (const row of rows) {
         if (row.tellAt! > DateTime.formatIso(now))
           return Duration.millis(Date.parse(row.tellAt!) - DateTime.toEpochMillis(now));
@@ -534,14 +585,15 @@ const make = Effect.gen(function* () {
           ? null
           : DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, TELL_AGAIN_AFTER));
         yield* sql`
-        UPDATE fork_tasks SET tell_at = ${again},
+        UPDATE ${table} SET tell_at = ${again},
           -- Words about an open task belong to the thread once it has them.
           result_json = CASE WHEN ${again} IS NULL AND ${isOpen} THEN NULL ELSE result_json END
-        WHERE task_id = ${row.id} AND version = ${row.version}`;
+        WHERE ${idColumn} = ${row.id} AND version = ${row.version}`;
+        yield* copyBack([row.id]);
         if (told === (task?.untold === true)) yield* changed;
       }
       const [left] = yield* sql<{ readonly at: string | null }>`
-      SELECT min(tell_at) AS at FROM fork_tasks`;
+      SELECT min(tell_at) AS at FROM ${table} WHERE ${isTask}`;
       return left?.at ? TELL_AGAIN_AFTER : null;
     },
     Effect.uninterruptible,
@@ -580,7 +632,7 @@ const make = Effect.gen(function* () {
     act,
     snapshots,
     changes: SubscriptionRef.changes(changes),
-    open: sql<Row>`SELECT ${columns} FROM fork_tasks WHERE ${isOpen} ORDER BY created_at`.pipe(
+    open: sql<Row>`SELECT ${columns} FROM ${table} WHERE ${isTask} AND ${isOpen} ORDER BY created_at`.pipe(
       Effect.map((rows) => rows.flatMap(read)),
       Effect.mapError(() => failed),
     ),
