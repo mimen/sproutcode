@@ -31,6 +31,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { moveForkTasks } from "./forkTasksMove.ts";
 import { forkTaskMessage } from "./forkTaskText.ts";
 
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
@@ -515,6 +516,18 @@ it.effect("takes a payment without a part, and no other task", () => {
   }).pipe(Effect.provide(layer));
 });
 
+/** Its thread is deleted and T3 starts again, which keeps only what guards against a repeat. */
+const loseThread = Effect.fn("test.loseThread")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  // Only which threads are deleted matters here.
+  yield* sql`DROP TABLE orchestration_v2_projection_threads`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, deleted_at TEXT)`;
+  yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES (${giver.threadId}, 'now')`;
+  yield* sql.withTransaction(moveForkTasks(sql, DateTime.formatIso(yield* DateTime.now)));
+  return yield* sql<{ readonly state: string }>`
+    SELECT state FROM fork_items WHERE state NOT IN ('ready', 'preparing')`;
+});
+
 it.effect("does not ask for the same payment twice, from any bot", () => {
   const { layer } = setup();
   return Effect.gen(function* () {
@@ -547,6 +560,11 @@ it.effect("does not ask for the same payment twice, from any bot", () => {
       action: { type: "done", outcome: outcomes[1]!.label },
     });
     assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
+    // Also once its thread is deleted.
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.deepEqual(yield* loseThread(), [{ state: "paid" }]);
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
     yield* pay("club", { ...again, method: "Venmo", for: "Invoice 2027010442, by Venmo" });
   }).pipe(Effect.provide(layer));
 });
@@ -574,6 +592,7 @@ it.effect("a payment to confirm first comes back once its bot asked", () => {
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
     assert.include(sent[0]!, "Nothing was paid");
+    assert.deepEqual(yield* loseThread(), []);
     const known = { ...payment, payeeDetails: "known" as const };
     yield* tasks.give(giver, { content: { ...invoice, payment: known }, ready: true });
   }).pipe(Effect.provide(layer));

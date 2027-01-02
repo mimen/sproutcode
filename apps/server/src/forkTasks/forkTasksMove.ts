@@ -107,7 +107,12 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
     ? yield* sql<{ readonly id: string; readonly left: "paid" | "refused" | null }>`
         SELECT item_id AS "id", CASE
             WHEN state = 'dropped' THEN 'refused'
-            WHEN state = 'done' AND json_extract(content_json, '$.payment') IS NOT NULL THEN 'paid'
+            -- Nothing was paid when its bot was to ask the payee first, so that one may come back.
+            WHEN state = 'done' AND json_extract(content_json, '$.payment') IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM json_each(content_json, '$.outcomes') AS outcome
+                WHERE json_extract(outcome.value, '$.label') = json_extract(result_json, '$.outcome')
+                  AND json_extract(outcome.value, '$.confirms')) THEN 'paid'
           END AS "left"
         FROM fork_items
         WHERE item_id IN ${sql.in(gone)} AND state NOT IN ('preparing', 'ready')

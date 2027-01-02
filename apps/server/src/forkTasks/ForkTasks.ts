@@ -1,7 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ForkBotId } from "@t3tools/contracts/forkBots";
-import type { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
+import { ForkTaskPayment } from "@t3tools/contracts/forkTaskPayment";
 import {
   FORK_TASK_LONG_MINUTES,
   type ForkTask,
@@ -32,6 +32,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "../config.ts";
@@ -97,7 +98,10 @@ const read = (row: Row): ForkTask[] =>
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const PAID_DAYS = 60;
-const samePayment = (a: ForkTaskPayment | undefined, b: ForkTaskPayment) =>
+/** What tells one payment from another. */
+const Paid = ForkTaskPayment.mapFields(Struct.pick(["payee", "amount", "currency", "for"]));
+const decodePaid = Schema.decodeUnknownOption(Schema.fromJsonString(Paid));
+const samePayment = (a: typeof Paid.Type | undefined, b: ForkTaskPayment) =>
   a !== undefined &&
   sameTitle(a.payee, b.payee) &&
   Number(a.amount) === Number(b.amount) &&
@@ -368,9 +372,24 @@ const make = Effect.gen(function* () {
         SELECT ${columns} FROM ${table}
         WHERE ${isTask} AND (${isOpen} OR (state = 'done' AND updated_at > ${since}))
           AND json_extract(content_json, '$.payment') IS NOT NULL`;
-      const same = rows
-        .flatMap(read)
-        .find((task) => samePayment(task.payment, payment) && !isToConfirm(task));
+      // All that is left of one whose thread is deleted: whom, how much and what for.
+      const paid = yield* sql<{
+        readonly payment: string;
+        readonly outcome: string | null;
+        readonly updatedAt: string;
+      }>`
+        SELECT json_extract(content_json, '$.payment') AS payment,
+          json_extract(result_json, '$.outcome') AS outcome, updated_at AS "updatedAt"
+        FROM ${table} WHERE ${isTask} AND state = 'paid' AND updated_at > ${since}`;
+      const same = [
+        ...rows.flatMap(read).filter((task) => !isToConfirm(task)),
+        ...paid.map((row) => ({
+          state: "done" as const,
+          updatedAt: row.updatedAt,
+          payment: Option.getOrUndefined(decodePaid(row.payment)),
+          result: row.outcome === null ? undefined : { outcome: row.outcome },
+        })),
+      ].find((task) => samePayment(task.payment, payment));
       if (same)
         return yield* refuse(
           same.state === "done"
