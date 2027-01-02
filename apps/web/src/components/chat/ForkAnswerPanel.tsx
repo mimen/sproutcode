@@ -73,7 +73,9 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
 }
 
 const Bar = ({ children }: { children: ReactNode }) => (
-  <ComposerBanner.Attachment className="not-has-[[data-fork-answer-line]]:hidden">
+  // Empty, it stays in place without height and gives back the overlap of the notice above it.
+  // With `hidden`, that notice was not the last one and went under the composer twice as far.
+  <ComposerBanner.Attachment className="not-has-[[data-fork-answer-line]]:invisible not-has-[[data-fork-answer-line]]:h-0 not-has-[[data-fork-answer-line]]:overflow-hidden [[data-slot=composer-banner-attachment]+&]:not-has-[[data-fork-answer-line]]:mt-[calc(1rem+1px)]">
     <ComposerBanner.Root variant="info" data-fork-answer-panel>
       {children}
     </ComposerBanner.Root>

@@ -326,7 +326,16 @@ try {
   await openTask(rent);
   await pick("She holds it", "Will Priya hold the rent?");
   await main.getByRole("button", { name: "Next question" }).click();
-  right("a task asks its own question, and then what an outcome brings", await see("2 of 2"));
+  // The page lists what to find out as well, so only the card counts.
+  const asked = main
+    .locator("[data-inbox-question]")
+    .getByText("Until when does she hold it?", { exact: true })
+    .first();
+  right(
+    "a task asks its own question, and then what an outcome brings",
+    (await see("2 of 2")) && (await asked.isVisible()),
+  );
+  await page.waitForTimeout(700);
   await leaveTask();
   await openTask("Sign the lease with the online notary");
   const attach = async () => {

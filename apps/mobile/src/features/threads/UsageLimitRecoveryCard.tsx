@@ -7,6 +7,7 @@ import {
   threadLimitNoticeResetAt,
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelListSource } from "@t3tools/shared/listedModels"; // fork: limit-switch
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -22,15 +23,18 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { ForkLimitSwitch } from "./ForkLimitSwitch"; // fork: limit-switch
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
+  forkSource, // fork: limit-switch
 }: {
   thread: EnvironmentThreadShell;
   environmentId: EnvironmentId;
+  forkSource?: ModelListSource | null; // fork: limit-switch
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -158,6 +162,12 @@ export function UsageLimitRecoveryCard({
             .finally(() => setActionPending(false));
         },
       };
+  // fork: limit-switch
+  if (forkSource) {
+    const timing = { resetText, canSchedule, scheduled, resetPassed, snoozed, toggle, pending };
+    const partner = { chatGptLimit, workspaceLimit, action, actionPending, copied };
+    return <ForkLimitSwitch {...{ thread, forkSource, timing, partner, error, setError }} />;
+  }
   return (
     <View
       accessibilityRole={chatGptLimit ? "alert" : undefined}

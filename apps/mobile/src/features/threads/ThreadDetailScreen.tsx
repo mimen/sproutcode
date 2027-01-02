@@ -2159,6 +2159,7 @@ function ThreadDetailBody(
                       key={props.selectedThread.latestRun?.runId}
                       thread={props.selectedThread}
                       environmentId={props.environmentId}
+                      forkSource={props.serverConfig} // fork: limit-switch
                     />
                     <ChildThreadApprovals
                       threadRef={props.selectedThreadDetailRef}
