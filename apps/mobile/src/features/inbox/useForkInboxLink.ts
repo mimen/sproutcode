@@ -6,7 +6,7 @@ import { resetRootStack, type RootStackNavigation } from "../../lib/root-stack-r
 import { inboxView } from "../../state/fork-inbox-view";
 import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
-import { splitForkInboxLink } from "./forkInboxLink";
+import { splitForkInboxLink } from "./splitForkInboxLink";
 
 /**
  * fork: inbox. Opens the Inbox's tab for a link to it, and gives the stack to draw meanwhile. The page

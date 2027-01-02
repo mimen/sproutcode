@@ -228,7 +228,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/state/fork-reply-box.test.ts",
       "apps/mobile/src/features/inbox/InboxToast.test.tsx",
       "apps/mobile/src/features/inbox/inboxStageHeight.test.ts",
-      "apps/mobile/src/features/inbox/forkInboxLink.test.ts",
+      "apps/mobile/src/features/inbox/splitForkInboxLink.test.ts",
       `${runtime}/state/forkInboxSwipe.test.ts`,
       "apps/mobile/src/features/threads/forkFeedJump.test.ts",
     ],
