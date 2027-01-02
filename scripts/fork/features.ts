@@ -73,6 +73,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/toolkits/orchestrator/forkToolDescriptions.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
     ],
+    also: [`${v2}/ProjectionSettlement.test.ts`],
   },
   {
     id: "access-card",
@@ -376,6 +377,9 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/threadGroups.forkBots.test.ts`,
     ],
     also: [
+      `${v2}/ForkReadableRows.test.ts`,
+      `${v2}/ProjectionRecovery.test.ts`,
+      `${v2}/PullRequestWatchReactor.test.ts`,
       `${v2}/forkSqliteIndexes.test.ts`,
       `${v2}/ForkBotHubReporter.test.ts`,
       `${v2}/ForkBotInboxReactor.test.ts`,
@@ -815,7 +819,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "Antigravity never sees this Mac's credentials.",
     labels: ["antigravity-env-strip"],
     tests: [`${server}/provider/antigravityAuthSupport.fork.test.ts`],
-    also: [`${server}/provider/antigravityAuthSupport.test.ts`],
+    also: [
+      `${server}/provider/Drivers/AntigravityRuntimeHealth.test.ts`,
+      `${server}/provider/antigravityAuthSupport.test.ts`,
+    ],
   },
   {
     id: "natural-snooze",

@@ -24,6 +24,7 @@ import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import { readableItems } from "./ForkReadableRows.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -73,7 +74,7 @@ const readOpenReviews = Effect.fn("ForkInboxPullRequestReactor.read")(function* 
         json_extract(i.payload_json, '$.forkLanding') AS landing
       FROM orchestration_v2_projection_runtime_requests r
       JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
-      JOIN orchestration_v2_projection_turn_items i
+      JOIN ${readableItems(sql)} i
         ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
       WHERE r.kind = 'user_input'
         AND (r.status = 'pending' OR (r.status = 'resolved'

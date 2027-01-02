@@ -106,9 +106,9 @@ export function makePullRequestServiceHarness(
 
     const layerDatabase = SqlitePersistence.layerMemory;
     const layerServerSettings = ServerSettingsService.layerTest(input.settings);
-    const layerServerConfig = ServerConfig.layerTest("/repo", "/tmp").pipe(
-      Layer.provide(NodeServices.layer),
-    );
+    const layerServerConfig = ServerConfig.layerTest("/repo", {
+      prefix: "t3-pull-request-service-",
+    }).pipe(Layer.provide(NodeServices.layer));
 
     const layerIdentityResolver = Layer.succeed(
       RepositoryIdentityResolver.RepositoryIdentityResolver,
