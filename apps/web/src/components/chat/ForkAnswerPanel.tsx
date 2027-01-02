@@ -25,6 +25,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxMedia } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
+import { useRepeatsDays } from "../inbox/InboxDraftDays";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ItemActionButton, ItemActionHint, ShipAction } from "../inbox/ItemAction";
 import { TaskFacts } from "../inbox/InboxTaskCard";
@@ -41,6 +42,7 @@ import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { takeFocusForAccess } from "./forkAccessFocus";
 import { KeepFromComposer } from "./ForkAccessForm";
 import { AccessOnComposer } from "./ForkAccessSurface";
+import { ForkDraftBesideDays } from "./ForkDraftBesideDays";
 import { ForkCalendarAnswer } from "./ForkCalendarAnswer";
 import { useForkCardRoom } from "./forkCardRoom";
 import { useForkInputColor } from "./forkInputColor";
@@ -448,8 +450,11 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   const item = questions.answers.itemOf(request);
   const holdsUnsent = useHolds(questions, request).holdsUnsent;
   const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
+  const days = questions.answers.daysOf(request);
+  const context = item.type === "comma_draft" ? item.forkContext : undefined;
+  const repeatsDays = useRepeatsDays(days, context);
   if (item.type !== "comma_draft") return null;
-  return (
+  const draw = (over: ReactNode, isNarrow: boolean) => (
     <CommaDraftCard
       environmentId={threadRef.environmentId}
       item={item}
@@ -459,22 +464,31 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
       onSend={(action) => questions.sendDraft(request, action)}
       onComposer={{
         above: (
-          <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
-            <ForkRequestExchange questions={questions} request={request} />
-            {item.forkContext && (
-              <ChatMarkdown
-                text={item.forkContext}
-                cwd={questions.cwd}
-                threadRef={threadRef}
-                lineBreaks
-                className="text-sm text-foreground/85 tabular-nums"
-              />
-            )}
-          </div>
+          <>
+            {over}
+            <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
+              <ForkRequestExchange questions={questions} request={request} />
+              {item.forkContext && !repeatsDays && (
+                <ChatMarkdown
+                  text={item.forkContext}
+                  cwd={questions.cwd}
+                  threadRef={threadRef}
+                  lineBreaks
+                  className="text-sm text-foreground/85 tabular-nums"
+                />
+              )}
+            </div>
+          </>
         ),
+        isFolded: isNarrow,
         onDiscard: () => questions.dismiss(request.requestId),
       }}
     />
+  );
+  return days ? (
+    <ForkDraftBesideDays days={days} nowMs={questions.nowMs} renderDraft={draw} />
+  ) : (
+    draw(null, false)
   );
 }
 

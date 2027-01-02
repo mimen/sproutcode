@@ -302,6 +302,9 @@ export function useForkThreadAnswers(input: {
       request.requestId === attached?.requestId && detail?.item?.type === "user_input_request"
         ? detail.item
         : null,
+    /** The days a draft is about, which only its opened item has. */
+    daysOf: (request: PendingUserInput) =>
+      request.requestId === attached?.requestId ? detail?.days : undefined,
     /** Accepts an invite. Words can never do that, so nothing typed goes along. */
     accept(request: PendingUserInput) {
       const label = request.questions[0]?.forkFacts?.accepts;

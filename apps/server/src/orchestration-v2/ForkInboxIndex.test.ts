@@ -524,6 +524,123 @@ it.effect("opens the draft that took a replaced one's place, and no later one", 
   }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
 
+it.effect("opens a draft with the days of the request it carries out, and only those", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const threadId = ThreadId.make("scheduler");
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_threads (
+        thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+        created_at, updated_at, payload_json
+      ) VALUES (${threadId}, 'project-1', 'Scheduler', 'codex', 'full-access', 'default', ${AT},
+        ${AT}, '{}')`;
+    let ordinal = 0;
+    const insert = (id: string, type: string, more: object) =>
+      sql`INSERT INTO orchestration_v2_projection_turn_items (
+          turn_item_id, thread_id, node_id, ordinal, type, status, updated_at, payload_json
+        ) VALUES (${id}, ${threadId}, ${`node:${id}`}, ${++ordinal}, ${type}, 'completed', ${AT},
+          ${JSON.stringify({
+            id,
+            threadId,
+            runId: null,
+            nodeId: `node:${id}`,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal,
+            status: "completed",
+            title: null,
+            startedAt: AT,
+            completedAt: AT,
+            updatedAt: AT,
+            type,
+            ...more,
+          })})`;
+    const option = (label: string) => ({ label, description: label });
+    const request = (id: string, question: object, more: object = {}) =>
+      insert(`item:${id}`, "user_input_request", {
+        requestId: id,
+        questions: [{ id: "q", header: "H", question: "Which?", options: [], ...question }],
+        ...more,
+      });
+    const draft = (id: string, more: object) =>
+      insert(id, "comma_draft", {
+        conversationId: id,
+        draftId: id,
+        draftUpdatedAt: 1,
+        platform: "gmail",
+        recipientName: "Noor",
+        recipientAddress: "noor@example.com",
+        text: "Hi",
+        attachments: [],
+        url: "https://comma.example/c",
+        draftStatus: "open",
+        ...more,
+      });
+    const days = { timeZone: "America/Los_Angeles", readAt: AT };
+    const calendar = {
+      ...days,
+      minutes: 30,
+      from: "2026-12-07",
+      to: "2026-12-08",
+      events: [{ title: "Payroll", start: "2026-12-07T10:00", end: "2026-12-07T11:00" }],
+      offers: [{ start: "2026-12-07T12:00", end: "2026-12-07T13:00" }],
+    };
+    const offered = {
+      timeZone: days.timeZone,
+      windows: [{ start: "2026-12-08T09:00", end: "2026-12-08T10:00" }],
+    };
+    const clash = {
+      ...days,
+      days: ["2026-12-07"],
+      events: calendar.events,
+      moves: [{ option: "Skip it", id: "evt", event: 0 }],
+    };
+    const answered = (pick: string, id: string) => ({
+      questionAnswer: { requestId: id, answers: { q: pick }, attachmentsByQuestionId: {} },
+    });
+    yield* request("times", { forkCalendar: calendar }, { forkOffered: offered });
+    yield* request(
+      "clash",
+      { forkClash: clash, options: ["Skip it", "Keep it"].map(option) },
+      answered("Skip it\n\nbut nicely", "clash"),
+    );
+    yield* request(
+      "words",
+      { forkClash: clash, options: ["Skip it"].map(option) },
+      answered("no idea", "words"),
+    );
+    yield* request(
+      "settled",
+      { forkClash: clash, options: ["Skip it"].map(option) },
+      { ...answered("Skip it", "settled"), forkSettledAs: "You skip it." },
+    );
+    yield* request(
+      "again",
+      { forkCalendar: calendar },
+      { forkOffered: offered, forkReopenedAs: "times" },
+    );
+    yield* draft("first", { forkFollows: "times" });
+    yield* draft("moves", { forkFollows: "clash" });
+    // To the same person about something else: the talk goes on, and the request does not.
+    yield* draft("elsewhere", { forkTalk: { id: "clash", messages: [] } });
+    yield* draft("unpicked", { forkFollows: "words" });
+    yield* draft("typed", { forkFollows: "settled" });
+    yield* draft("taken-back", { forkFollows: "again" });
+    yield* draft("sent", { forkFollows: "times", draftStatus: "sent" });
+    const index = yield* makeForkInboxIndex;
+    const opened = (key: string) =>
+      Effect.map(index.item({ threadId, key }), (result) => result.days);
+    const times = (yield* opened("first"))?.times;
+    assert.deepEqual(times?.offered, offered);
+    assert.deepEqual(times?.calendar.events, calendar.events);
+    assert.equal((yield* opened("moves"))?.clash?.pick, "Skip it");
+    for (const key of ["elsewhere", "unpicked", "typed", "taken-back", "sent"])
+      assert.isUndefined(yield* opened(key), key);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
+
 it.effect("opens an item's own text with an answer that was only kept beside it", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

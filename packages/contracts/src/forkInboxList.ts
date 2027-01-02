@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ForkDraftDays } from "./forkDraftDays.ts";
 import { ForkBotItemId } from "./forkBots.ts";
 import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
@@ -143,6 +144,8 @@ export const ForkInboxItemResult = Schema.Struct({
   title: Schema.optional(TrimmedNonEmptyString),
   /** The newest briefing that names a question, unread or past. */
   briefing: Schema.optional(ForkInboxBriefingRow),
+  /** The days an open draft is about, where the request it carries out had some. */
+  days: Schema.optional(ForkDraftDays),
 });
 export type ForkInboxItemResult = typeof ForkInboxItemResult.Type;
 

@@ -111,6 +111,38 @@ export function forkHoursAround(
   return inDay(all.from - (count - span) / 2, count);
 }
 
+/** Air over and under what stands at the edge, which also keeps the hour beside it readable. */
+const EDGE = 0.25;
+
+/**
+ * The same hours without an event cut through at either end: with all of it where it fits into
+ * `most`, and otherwise without it, as long as what has to be seen stays.
+ */
+export function forkWholeHours(
+  hours: ForkHours,
+  beside: readonly Block[],
+  seen: readonly Block[],
+  most: number,
+): ForkHours {
+  const need = {
+    from: Math.min(...seen.map((one) => one.from)),
+    to: Math.max(...seen.map((one) => one.to)),
+  };
+  let { from } = hours;
+  let to = from + hours.count;
+  const over = beside.filter((one) => one.from < from && one.to > from);
+  if (over.length > 0) {
+    const start = Math.min(...over.map((one) => one.from)) - EDGE;
+    from = to - start <= most ? start : Math.min(need.from, Math.max(...over.map((one) => one.to)));
+  }
+  const under = beside.filter((one) => one.from < to && one.to > to - EDGE);
+  if (under.length > 0) {
+    const end = Math.max(...under.map((one) => one.to)) + EDGE;
+    to = end - from <= most ? end : Math.max(need.to, Math.min(...under.map((one) => one.from)));
+  }
+  return { from: Math.max(0, from), count: Math.min(24, to) - Math.max(0, from) };
+}
+
 /**
  * The hours to open an invite's day on: all of it and all it overlaps, with a little air. `least`
  * and `most` are the hours that fit. Where the overlap is longer than that, the invite goes first.

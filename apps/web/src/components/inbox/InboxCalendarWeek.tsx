@@ -47,6 +47,7 @@ import {
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { InboxCalendarFree, InboxCalendarGone, InboxCalendarTime } from "./InboxCalendarTime";
+import { InboxCalendarPicked } from "./InboxCalendarPicked";
 
 const GUTTER = 52;
 /** Pixels an hour takes. A half-hour tile still fits its time. */
@@ -109,7 +110,8 @@ function CalendarEvent(props: {
         "absolute z-[5] overflow-hidden rounded-md text-2xs leading-3.5 tracking-tight hyphens-auto wrap-break-word",
         look(event),
         mark(event, moved),
-        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter" : "px-1.5",
+        // So narrow that a hyphen takes the place of half the word.
+        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter hyphens-manual" : "px-1.5",
         height < 16 && "text-3xs leading-3.25",
         height < 24 ? "flex items-center" : height >= 34 && "py-0.75",
       )}
@@ -199,6 +201,8 @@ export function InboxCalendarWeek(props: {
   moved?: ForkMoved;
   /** Less than usual where there is little room. Only for days nobody draws on. */
   hourHeight?: number;
+  /** The times are only to look at. */
+  isFixed?: boolean;
   /** The names of the days on one line. */
   isLow?: boolean;
   now: { readonly day: string; readonly minutes: number };
@@ -468,7 +472,7 @@ export function InboxCalendarWeek(props: {
                         <InboxCalendarFree
                           key={window.start}
                           window={window}
-                          hour={HOUR}
+                          hour={hourHeight}
                           words={words}
                         />
                       ),
@@ -479,7 +483,7 @@ export function InboxCalendarWeek(props: {
                       <InboxCalendarGone
                         key={window.start}
                         window={window}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                       />
                     ))}
@@ -492,6 +496,13 @@ export function InboxCalendarWeek(props: {
                         moved={props.moved}
                         hourHeight={hourHeight}
                       />
+                    ) : props.isFixed ? (
+                      <InboxCalendarPicked
+                        key={placed.window.start}
+                        placed={placed}
+                        hour={hourHeight}
+                        words={words}
+                      />
                     ) : (
                       <Time
                         // The same block all through a drag, so it keeps the focus.
@@ -502,7 +513,7 @@ export function InboxCalendarWeek(props: {
                         }
                         placed={placed}
                         calendar={calendar}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                         best={best === placed.window}
                         active={placed.window === live?.next}
