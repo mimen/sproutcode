@@ -39,6 +39,8 @@ const fromEdge = Platform.OS === "ios";
 
 /** How much of the page's lower edge the reply box covers, for content that ends just above it. */
 export const InboxCovered = createContext(0);
+/** How much of its content the page shows between its bar and the reply box, once that is laid out. */
+export const InboxRoom = createContext<number | null>(null);
 
 const TOP = 8;
 const WIDEST = 720;
@@ -261,7 +263,13 @@ export function InboxPageFrame({
                   <>
                     {heading}
                     <InboxCovered value={covered}>
-                      <PageScroller value={scroller}>{props.children}</PageScroller>
+                      <InboxRoom
+                        value={
+                          replyHeight > 0 ? room - covered - (underLine ? UNDO_ROOM : 0) : null
+                        }
+                      >
+                        <PageScroller value={scroller}>{props.children}</PageScroller>
+                      </InboxRoom>
                     </InboxCovered>
                   </>
                 )}

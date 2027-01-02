@@ -663,7 +663,14 @@ function QuestionItem(
       {picture ? (
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
-      <InboxMedia key={single?.id} media={facts?.media} threadRef={threadRef} className="mb-3.5" />
+      <InboxMedia
+        key={single?.id}
+        media={facts?.media}
+        threadRef={threadRef}
+        className="mb-3.5"
+        // Where there is Ship, the answers fold instead.
+        staysClear={attached !== null && question.ships.length === 0}
+      />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
