@@ -12,6 +12,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import type * as Statement from "effect/sql/Statement";
 
 import type { CommaDraftItem } from "./commaDraftStatus.ts";
+import { readableItems } from "../orchestration-v2/ForkReadableRows.ts";
 
 export interface ReplyWatch {
   readonly threadId: ThreadId;
@@ -45,7 +46,7 @@ const make = Effect.gen(function* () {
     // The id range keeps this off every other turn item.
     const rows = yield* sql<{ readonly payload: string }>`
       SELECT i.payload_json AS payload
-      FROM orchestration_v2_projection_turn_items i
+      FROM ${readableItems(sql)} i
       JOIN orchestration_v2_projection_threads t ON t.thread_id = i.thread_id
       WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
         AND t.archived_at IS NULL AND t.deleted_at IS NULL
@@ -69,7 +70,7 @@ const make = Effect.gen(function* () {
         WITH pending AS (
           SELECT r.thread_id, json_extract(i.payload_json, '$.questions[0]') AS q
           FROM orchestration_v2_projection_runtime_requests r
-          JOIN orchestration_v2_projection_turn_items i
+          JOIN ${readableItems(sql)} i
             ON i.thread_id = r.thread_id AND i.node_id = r.node_id AND i.type = 'user_input_request'
             AND json_extract(i.payload_json, '$.requestId') = r.runtime_request_id
           WHERE r.status = 'pending' AND r.kind = 'user_input' AND r.runtime_request_id GLOB 'fork:inbox:*'
@@ -88,7 +89,7 @@ const make = Effect.gen(function* () {
               AND json_extract(p.q, '$.forkReportItemId') = json_extract(entry.value, '$.id'))
           UNION ALL
           SELECT i.thread_id, json_extract(i.payload_json, '$.forkQuestion.forkFacts')
-          FROM orchestration_v2_projection_turn_items i
+          FROM ${readableItems(sql)} i
           WHERE i.turn_item_id GLOB 'comma-draft:*' AND i.type = 'comma_draft'
             AND json_extract(i.payload_json, '$.draftStatus') = 'open'
             AND json_extract(i.payload_json, '$.forkSettledAs') IS NULL

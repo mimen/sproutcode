@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as SqlClient from "effect/sql/SqlClient";
+import { readableItems } from "./ForkReadableRows.ts";
 
 export function isToday(page: Pick<ForkTodayIssue, "day" | "timeZone">, now: DateTime.Utc) {
   const zone = DateTime.zoneMakeNamed(page.timeZone);
@@ -82,7 +83,7 @@ export const readToday = Effect.fn("ForkInboxIndex.readToday")(function* (
         json_extract(i.payload_json, '$.forkSettledAs') AS "settledAs",
         json_extract(i.payload_json, '$.draftStatus') AS "draftStatus",
         json_extract(i.payload_json, '$.secretStatus') AS "secretStatus"
-      FROM orchestration_v2_projection_turn_items i
+      FROM ${readableItems(sql)} i
       WHERE ${sql.in("i.thread_id", threadIds)} AND i.updated_at >= ${page.at}
         AND i.type IN ('user_input_request','comma_draft','secret_request')
         AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs run
