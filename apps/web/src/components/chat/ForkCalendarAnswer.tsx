@@ -30,7 +30,7 @@ const TALL = 320;
 /** The least height worth drawing days in. */
 const LEAST = 220;
 /** What the answers keep for themselves where the days are over them. */
-const UNDER = 118;
+const UNDER = { pinned: 118, scrolled: 136 };
 
 /**
  * A request about the user's days, on the composer: the day on one side, what it is about and what
@@ -201,7 +201,8 @@ function Halves(props: {
   const isBeside = width !== null && width >= BESIDE;
   // Under the days, two answers and the button stay in sight.
   const least = props.isPinned ? 90 : 150;
-  const room = isBeside ? props.height : Math.max(least, props.height - UNDER - props.foot);
+  const under = props.isPinned || props.foot > 0 ? UNDER.pinned : UNDER.scrolled;
+  const room = isBeside ? props.height : Math.max(least, props.height - under - props.foot);
   const isNarrow = isBeside && width < WIDE;
   const isShort = !isBeside || isNarrow || props.height < TALL;
   const answers = props.renderAnswers(isShort, isBeside && props.height >= TALL);
@@ -224,7 +225,13 @@ function Halves(props: {
               isBeside ? cn("shrink-0", isNarrow ? "w-72" : "w-80") : "flex-1",
             )}
           >
-            <ComposerBanner.Scroll className="max-h-none min-h-0 flex-1 overscroll-contain text-sm">
+            <ComposerBanner.Scroll
+              className={cn(
+                "max-h-none min-h-0 flex-1 overscroll-contain text-sm",
+                // So low that the usual edge would fade a whole answer.
+                !isBeside && "*:[--fade-size:0.5rem]",
+              )}
+            >
               <div className="px-4 pt-1.5">
                 {props.about}
                 {!props.isPinned && answers}

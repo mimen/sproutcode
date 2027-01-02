@@ -66,7 +66,7 @@ export function InviteFacts({
 }
 
 /** Under this an hour holds no name for what takes half of it. */
-const LOWEST = 20;
+const LOWEST = 17;
 /** The hours that fit a height: at their usual size, or as many as can still be read. */
 export const roomIn = (space: number) => ({
   least: Math.min(24, space / HOUR),

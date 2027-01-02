@@ -1,3 +1,4 @@
+import { secretCardTitle } from "@t3tools/contracts/forkAccessCard";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
@@ -75,7 +76,7 @@ export const forkThreadSecretEntry = (
   listed: Partial<ForkInboxEntry> | null | undefined,
 ): ForkInboxEntry => ({
   type: "secret",
-  title: item.label,
+  title: secretCardTitle({ ...item.forkAccess, label: item.label, fields: item.fields }),
   category: "access",
   botId: forkInboxThreadSource(threadId),
   createdAt,

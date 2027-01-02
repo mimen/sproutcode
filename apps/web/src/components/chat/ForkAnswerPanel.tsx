@@ -10,7 +10,8 @@ import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list"
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
@@ -29,6 +30,7 @@ import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
 import { ForkAccessCard } from "./ForkAccessCard";
 import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
+import { takeFocusForAccess } from "./forkAccessFocus";
 import { KeepFromComposer } from "./ForkAccessForm";
 import { AccessOnComposer } from "./ForkAccessSurface";
 import { ForkCalendarAnswer } from "./ForkCalendarAnswer";
@@ -63,7 +65,7 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
         <>
           <Notice questions={questions} />
           {secret ? (
-            <ThreadAccess key={secret.id}>
+            <ThreadAccess key={secret.id} canOperate={questions.canOperate}>
               <ForkAccessCard
                 environmentId={current.entry.environmentId}
                 item={secret}
@@ -71,7 +73,7 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
               />
             </ThreadAccess>
           ) : request && current?.onComposer && asksForAccess(request.questions[0]!) ? (
-            <ThreadAccess key={request.questions[0]!.id}>
+            <ThreadAccess key={request.questions[0]!.id} canOperate={questions.canOperate}>
               <ThreadSignIn questions={questions} request={request} />
             </ThreadAccess>
           ) : request && current?.onComposer && isMessage(itemOf(request)) ? (
@@ -100,8 +102,13 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
 }
 
 /** What the user gives access with. Nothing typed in it ever reaches the reply box or its draft. */
-function ThreadAccess({ children }: { children: ReactNode }) {
+function ThreadAccess({ canOperate, children }: { canOperate: boolean; children: ReactNode }) {
   const [content, setContent] = useState<HTMLElement | null>(null);
+  const view = useOwnerWindow();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card can open by itself over a reply box that has the cursor, and its field takes none before the user's rights are known
+  useEffect(() => {
+    if (canOperate) takeFocusForAccess(view.document);
+  }, [canOperate, view]);
   return (
     <ComposerBanner.Scroll
       data-fork-card-scroll

@@ -69,6 +69,7 @@ import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
 import { isOnCard } from "./forkComposerRequests";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
+import { focusAccessField } from "./forkAccessFocus";
 import { asksForAccess } from "./ForkAccessQuestion";
 import {
   type ForkDraftItem,
@@ -423,7 +424,8 @@ export function useForkQuestions(
       // What is typed next can be a password, so the reply box never gets the cursor here.
       flushSync(() => set(openAnswering(read(), item)));
       show(item.key);
-      return focusAccessField(view.document);
+      focusAccessField(view.document);
+      return;
     }
     set(openAnswering(read(), item));
     show(item.key);
@@ -759,11 +761,6 @@ const takesComposer = (request: PendingUserInput) => {
 /** Each step of a sign-in is another one, which the user has not put away yet. */
 const secretId = ({ threadId, id, forkRevision }: SecretRequestItem) =>
   JSON.stringify(["secret", threadId, id, forkRevision]);
-
-const focusAccessField = (page: Document) =>
-  page
-    .querySelector<HTMLElement>("[data-fork-answer-panel] [data-access-card] input:not(:disabled)")
-    ?.focus();
 
 export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
   readonly cwd: string | undefined;

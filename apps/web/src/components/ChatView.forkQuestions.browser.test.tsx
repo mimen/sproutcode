@@ -514,11 +514,11 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(4);
 
   // What the agent needs access for opened by itself, before any question, and no click counts until
-  // it has been seen. It leaves the cursor where it was.
+  // it has been seen. Its field has the cursor, which an empty reply box would have otherwise.
   const login = page.getByRole("region", { name: "Venue login" });
   await expect.element(login).toBeVisible();
   const field = login.getByPlaceholder("Type or paste");
-  await expect.element(field).not.toHaveFocus();
+  await expect.element(field).toHaveFocus();
   await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
