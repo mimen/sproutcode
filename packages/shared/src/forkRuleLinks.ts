@@ -31,7 +31,11 @@ function passageAt(line: string, start: number, end: number) {
   const before = /[^()[\]*_`|<>~\\]*$/.exec(line.slice(0, start))![0];
   const after = /^[^()[\]*_`|<>~\\]*/.exec(line.slice(end))![0];
   const words = (text: string) => text.replace(/^[\s.,;:-]+|\s+$/g, "");
-  const first = words(before).slice(-80);
+  // The sentence that stands beside it. A long one from a word's start.
+  const sentence = words(before)
+    .split(/(?<=[.!?])\s+/)
+    .at(-1)!;
+  const first = sentence.length > 80 ? sentence.slice(-80).replace(/^\S*\s/, "") : sentence;
   return first.length >= 12 ? first : words(after).slice(0, 80).trim() || first;
 }
 
