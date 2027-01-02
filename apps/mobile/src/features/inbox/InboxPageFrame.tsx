@@ -90,7 +90,10 @@ export function InboxPageFrame({
   readonly version: string;
   readonly onBack: () => void;
   readonly children: ReactNode;
-  readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+  /** `room` is what the page leaves free for it, once it is laid out. */
+  readonly renderReply?:
+    | ((onHeight: (height: number) => void, room: number | null) => ReactNode)
+    | undefined;
   /** Where the entry stands with its bot, on the reply box. */
   readonly talk?: ReactNode;
   /** What to do with it besides writing, on top of the reply box. The keyboard takes its place. */
@@ -319,7 +322,10 @@ export function InboxPageFrame({
                   {props.tray}
                 </Animated.View>
               ) : null}
-              {props.renderReply?.(setReplyHeight)}
+              {props.renderReply?.(
+                setReplyHeight,
+                contentHeight > 0 ? room - contentHeight - covered + replyHeight : null,
+              )}
             </View>
           </KeyboardStickyView>
         </InboxSwipedPage>

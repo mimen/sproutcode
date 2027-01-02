@@ -53,6 +53,19 @@ export const answerCardStartsFolded = (input: {
   (ANSWER_CARD_HEAD + input.options * OPTION) * input.fontScale + REST >
     input.windowHeight * READABLE_SHARE;
 
+/** Whether the open answers on a page's reply box would lie over the button the page ends with. */
+export const answersCoverAction = (input: {
+  readonly hasAction: boolean;
+  /** The box with its answers. Null until either is laid out. */
+  readonly openHeight: number | null;
+  /** What the page leaves free under it. */
+  readonly room: number | null;
+}): boolean =>
+  input.hasAction &&
+  input.openHeight !== null &&
+  input.room !== null &&
+  input.openHeight > input.room;
+
 /**
  * The room the context has to scroll in, between a question and options that stay put. Null when
  * they leave too little, and all of it scrolls together.

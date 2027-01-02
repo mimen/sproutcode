@@ -463,6 +463,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/tasks/TaskAnswerCard.browser.test.tsx`,
       "apps/mobile/src/state/fork-answer-drafts.test.ts",
       "apps/mobile/src/features/threads/forkAnswerCardLayout.test.ts",
+      "apps/mobile/src/features/tasks/useForkTaskFinish.test.tsx",
     ],
   },
   {

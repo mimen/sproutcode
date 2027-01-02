@@ -91,6 +91,7 @@ import {
   InboxQuestionCard,
   useInboxPictures,
 } from "./InboxQuestionCard";
+import { InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxMessageReply, InboxReplyBox } from "./InboxReplyBox";
 import { InboxReportItem } from "./InboxReportScreen";
 import { InboxTalk, showsInboxTalk, talkAbout, useInboxExchange } from "./InboxTalk";
@@ -471,7 +472,9 @@ function Framed(
     readonly jump?: ReturnType<typeof useInboxJump> | undefined;
     readonly facts?: ReactNode;
     readonly talk?: Talk | undefined;
-    readonly renderReply?: ((onHeight: (height: number) => void) => ReactNode) | undefined;
+    readonly renderReply?:
+      | ((onHeight: (height: number) => void, room: number | null) => ReactNode)
+      | undefined;
   },
 ) {
   const gt = useGT();
@@ -551,9 +554,16 @@ function QuestionItem(
   );
   /** The reply box sends the answer, so the card has no button of its own. */
   const hasBox = question.draftKey !== null && thread !== null;
+  /** The answers sit on the reply box. A calendar, a task and a sign-in keep their own card. */
+  const attached = hasBox && !calendar && !signIn && !task ? single : null;
+  /** Something to send: words, files or an answer. */
+  const ready =
+    (typed !== "" || files > 0 || (answerable && question.picked.length > 0)) &&
+    !question.lacks &&
+    !blocked;
   // The choices can start below a tall picture, out of sight.
   const jump = useInboxJump();
-  const jumps = picture !== null && single !== null && !task;
+  const jumps = picture !== null && single !== null && !task && !attached;
   return (
     <Framed
       jump={jumps ? jump : undefined}
@@ -591,7 +601,7 @@ function QuestionItem(
           </View>
         </FactsAndReport>
       }
-      renderReply={(onHeight) =>
+      renderReply={(onHeight, room) =>
         calendar && openTime ? (
           <InboxTimeSheet
             calendar={calendar}
@@ -601,16 +611,27 @@ function QuestionItem(
             onSelect={setOpenTime}
             onHeight={onHeight}
           />
+        ) : attached && question.draftKey && thread ? (
+          <InboxQuestionReply
+            entry={entry}
+            question={question}
+            asked={attached}
+            images={images}
+            thread={thread}
+            draftKey={question.draftKey}
+            bot={bot}
+            ready={ready}
+            disabled={talks ? !canOperate : !answerable}
+            onStop={talk.onStop}
+            onHeight={onHeight}
+            room={room}
+          />
         ) : question.draftKey && thread ? (
           <InboxReplyBox
             thread={thread}
             bot={bot}
             draftKey={question.draftKey}
-            ready={
-              (typed !== "" || files > 0 || (answerable && question.picked.length > 0)) &&
-              !question.lacks &&
-              !blocked
-            }
+            ready={ready}
             asksWords={question.asks}
             target={
               <ForkPickTags
@@ -702,7 +723,7 @@ function QuestionItem(
           onDone={() => question.finish(true)}
           onHandBack={() => question.finish(false)}
         />
-      ) : (
+      ) : attached ? null : (
         <View className="gap-3" onLayout={({ nativeEvent }) => jump.setPlace(nativeEvent.layout.y)}>
           {request.questions.map((asked) => (
             <InboxQuestionCard

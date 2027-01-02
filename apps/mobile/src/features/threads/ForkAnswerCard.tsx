@@ -316,7 +316,7 @@ function Body(props: {
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
-          <Preview
+          <AnswerPreview
             picture={images.pictures.get(value)}
             onOpen={() => images.open(value)}
             otherwise={<QuestionMarkdown value={preview} {...place} />}
@@ -359,7 +359,8 @@ function Body(props: {
   );
 }
 
-function Preview(props: {
+/** What an option brings to look at, under its name. */
+export function AnswerPreview(props: {
   readonly picture:
     | (Parameters<typeof QuestionPicture>[0]["picture"] & { name: string })
     | undefined;

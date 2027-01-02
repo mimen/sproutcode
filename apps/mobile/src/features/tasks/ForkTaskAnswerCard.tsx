@@ -15,16 +15,12 @@ import { type ForkTaskEntry, ofForkTaskKind } from "@t3tools/client-runtime/stat
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { useGT, useMessages } from "gt-react-native";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, useWindowDimensions, View } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
-import Animated, { useSharedValue } from "react-native-reanimated";
+import { Keyboard, useWindowDimensions } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
-import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
-import { cn } from "../../lib/cn";
 import { useStableCallback } from "../../lib/useStableCallback";
 import { useThreadShell } from "../../state/entities";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -32,18 +28,9 @@ import { pickBesideWords, userInputDraftsByRequestKeyAtom } from "../../state/fo
 import { uploadedFiles, useDraftFiles } from "../../state/fork-answer-files";
 import { mirrorAnswer } from "../../state/fork-question-replies";
 import { adoptTaskWords, forkTaskCard } from "../../state/fork-tasks";
-import { ForkPickTags, PICK_TAGS_HEIGHT } from "../threads/ForkPickTags";
 import { InboxReplyBox } from "../inbox/InboxReplyBox";
-import { ANSWER_CARD_HEAD, answerCardStartsFolded } from "../threads/forkAnswerCardLayout";
-import {
-  AnswerCardBody,
-  AnswerCardControl,
-  AnswerCardError,
-  AnswerCardNote,
-  AnswerCardTopic,
-  useAnswerCardHeight,
-} from "../threads/ForkAnswerCardParts";
-import { FILES_HEIGHT } from "../threads/ForkReplyComposer";
+import { answerCardStartsFolded } from "../threads/forkAnswerCardLayout";
+import { ForkAttachedAnswers } from "../threads/ForkAttachedAnswers";
 import { FORK_TASK_KIND_ICONS } from "./ForkTaskRow";
 
 const NOTHING: ForkGroupDraft = {};
@@ -97,7 +84,6 @@ export function ForkTaskAnswerCard(props: {
     editor.current?.blur();
     Keyboard.dismiss();
   };
-  const isTyping = useKeyboardState((keyboard) => keyboard.isVisible);
   const window = useWindowDimensions();
   const [isFolded, setFolded] = useState(
     () =>
@@ -113,11 +99,6 @@ export function ForkTaskAnswerCard(props: {
   );
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const rowHeight = useSharedValue<number | null>(null);
-  const { style, resting } = useAnswerCardHeight({
-    rowHeight,
-    filesHeight: files > 0 && isTyping ? FILES_HEIGHT : 0,
-    bottomInset: useComposerBottomInset(),
-  });
   if (!thread) return null;
   const sends = isTooLong
     ? gt`Too long to send. Up to ${{ limit }} characters go with it.`
@@ -154,16 +135,10 @@ export function ForkTaskAnswerCard(props: {
     putAway();
     props.onSend();
   };
-  // Folded, the card still says what Send would send.
-  const folded = sends;
   const pickedHere = normalizeSelectedOptionValues(
     question,
     stored[open.key]?.selectedOptionValues,
   );
-  const tags = pickedTags(question, pickedHere);
-  const toggle = () => setFolded(!isFolded);
-  const hasBack = back !== null && !isFolded;
-  const fold = isFolded ? gt`Show answers` : gt`Hide answers`;
   return (
     <InboxReplyBox
       thread={thread}
@@ -189,90 +164,37 @@ export function ForkTaskAnswerCard(props: {
       onHeightChange={props.onHeight}
       onSend={enter}
       target={
-        <Animated.View testID="fork-answer-card" style={style}>
-          <View
-            className={cn("flex-row items-start pr-1", hasBack ? "pl-1" : "pl-4")}
-            style={{ minHeight: ANSWER_CARD_HEAD }}
-          >
-            {hasBack ? (
-              <AnswerCardControl
-                icon="chevron.left"
-                label={gt`Previous question`}
-                width={36}
-                onPress={() => moved(back)}
-              />
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={question.question}
-              accessibilityHint={fold}
-              accessibilityState={{ expanded: !isFolded }}
-              className="min-h-[44px] min-w-0 flex-1 flex-row items-center gap-2 py-2 active:opacity-60"
-              onPress={toggle}
-            >
-              <AnswerCardTopic
-                icon={
-                  <SymbolView
-                    name={ofForkTaskKind(FORK_TASK_KIND_ICONS, task.kind, "checkmark.square")}
-                    size={16}
-                    weight="medium"
-                    tintColorClassName="accent-adaptive-indigo-600-300"
-                  />
-                }
-                topic={question.question}
-                whole={!isFolded}
-              />
-            </Pressable>
-            {count ? (
-              <View className="h-[44px] justify-center pl-2">
-                <AppText
-                  accessibilityLiveRegion="polite"
-                  textRole="footnote"
-                  className="tabular-nums text-foreground-muted"
-                >
-                  {gt`${{ at: count.at }} of ${{ total: count.of }}`}
-                </AppText>
-              </View>
-            ) : null}
-            <AnswerCardControl
-              icon={isFolded ? "chevron.up" : "chevron.down"}
-              label={fold}
-              expanded={!isFolded}
-              width={44}
-              onPress={toggle}
+        <ForkAttachedAnswers
+          icon={
+            <SymbolView
+              name={ofForkTaskKind(FORK_TASK_KIND_ICONS, task.kind, "checkmark.square")}
+              size={16}
+              weight="medium"
+              tintColorClassName="accent-adaptive-indigo-600-300"
             />
-          </View>
-          {isFolded ? (
-            <>
-              {props.error ? <AnswerCardError>{props.error}</AnswerCardError> : null}
-              {folded ? <AnswerCardNote>{folded}</AnswerCardNote> : null}
-              <View className="h-px bg-border" />
-            </>
-          ) : (
-            <AnswerCardBody
-              key={question.id}
-              named
-              question={question}
-              picked={pickedHere}
-              disabled={disabled}
-              isTyping={isTyping}
-              maxHeight={resting - (tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
-              onRead={putAway}
-              onSelect={(value) => {
-                if (!isSettling()) pickBesideWords(requestKey, question, value);
-              }}
-              renderPreview={() => null}
-              error={props.error}
-              sends={sends}
-              lastOutcome={isFirst ? lastOutcome : undefined}
-            />
-          )}
-          <ForkPickTags
-            tags={tags}
-            disabled={disabled}
-            onClear={(value) => pickBesideWords(requestKey, question, value)}
-          />
-        </Animated.View>
+          }
+          topic={question.question}
+          isFolded={isFolded}
+          onFold={setFolded}
+          onBack={back === null ? undefined : () => moved(back)}
+          count={count}
+          named
+          question={question}
+          picked={pickedHere}
+          disabled={disabled}
+          onRead={putAway}
+          onSelect={(value) => {
+            if (!isSettling()) pickBesideWords(requestKey, question, value);
+          }}
+          renderPreview={() => null}
+          error={props.error}
+          sends={sends}
+          lastOutcome={isFirst ? lastOutcome : undefined}
+          tags={pickedTags(question, pickedHere)}
+          onClear={(value) => pickBesideWords(requestKey, question, value)}
+          rowHeight={rowHeight}
+          hasFiles={files > 0}
+        />
       }
     />
   );
