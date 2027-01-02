@@ -113,6 +113,17 @@ export function withForkRuleStops(
   });
 }
 
+/**
+ * What an ordinary thread is told beside its message while a rule for everyone is stopped and still in
+ * the file. Its agent has read that rule in the instructions, where a stop does not reach.
+ */
+export function forkStoppedText(rules: readonly ForkRuleNow[]): string | undefined {
+  const stopped = rules.filter(({ bots, state }) => bots === null && state === "stopped");
+  return stopped.length
+    ? `The user stopped ${stopped.map(({ id, name }) => `the rule ${name} (${id})`).join(" and ")}. Don't act under it, whatever your instructions say. Ask first.`
+    : undefined;
+}
+
 /** What a bot reads of its own rules. Its brief can go on naming one that no longer holds. */
 export function forkRulesText(rules: readonly ForkRuleNow[], botId: string): string | undefined {
   const own = rules.filter(({ bots }) => bots?.includes(botId));

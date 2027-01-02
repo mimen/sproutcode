@@ -10,12 +10,14 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
+import { withoutForkTypedReplyRules } from "@t3tools/provider-core/server/forkInboxInstructions";
+import { forkTurnInstructions } from "../orchestration-v2/ForkCollabReactor.ts";
 import * as ForkBots from "../orchestration-v2/ForkBots.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { makeForkRules } from "./ForkRules.ts";
-import { recordForkRuleUses } from "./forkRuleUses.ts";
+import { recordForkRuleUpdates, recordForkRuleUses } from "./forkRuleUses.ts";
 import { parseForkRules } from "./forkRulesFile.ts";
 import { makeForkRulesReader } from "./readForkRules.ts";
 
@@ -182,6 +184,46 @@ it.effect("counts an act once, and a merge only once it happened", () =>
   ),
 );
 
+it.effect("counts what a bot tells only in an update, and once with its reply", () =>
+  withRules(({ sent: _sent }) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rules = yield* makeForkRules;
+      const tell = (threadId: string, text: string, url?: string) =>
+        Effect.flatMap(makeForkRulesReader(sql), (file) =>
+          recordForkRuleUpdates(sql, threadId, [{ text, ...(url ? { url } : {}) }], file),
+        );
+      const pull = { url: `${PULL}/70`, snapshot: { state: "merged" } };
+      yield* thread("post", { botId: "post", pullRequests: [pull] });
+      yield* running("post");
+      yield* tell("post", "Refunded L-20, $18 [Lost parcels](rule:r2)");
+      yield* tell("post", "Mended the map [Small repairs](rule:r1)", `${PULL}/70`);
+      yield* tell("post", "Nothing was done under a rule");
+      const read = (ruleId: ForkRuleId) =>
+        Effect.map(rules.read({ ruleId }), ({ uses }) =>
+          uses.map(({ messageId, passage, landed }) => [messageId, passage, landed]),
+        );
+      const r2 = ForkRuleId.make("r2");
+      assert.deepEqual(yield* read(r2), [[undefined, "Refunded L-20, $18", undefined]]);
+      assert.deepEqual(yield* read(r1), [[undefined, "Mended the map", true]]);
+
+      // The same run's reply tells of both again.
+      const message = (id: string, text: string) => sql`
+        INSERT INTO orchestration_v2_projection_messages (
+          message_id, thread_id, run_id, role, streaming, created_at, updated_at, payload_json
+        ) VALUES (${id}, 'post', 'run:post', 'assistant', 0, ${day(9)}, ${day(9)},
+          ${JSON.stringify({ text })})`;
+      yield* message("one", "The parcel is refunded in full. [Lost parcels](rule:r2)");
+      yield* message("two", `[Map](${PULL}/70) is fine again now. [Small repairs](rule:r1)`);
+      yield* recordForkRuleUses(sql, RunId.make("run:post"), yield* makeForkRulesReader(sql));
+      assert.deepEqual(yield* read(r2), [
+        [MessageId.make("one"), "The parcel is refunded in full.", undefined],
+      ]);
+      assert.deepEqual(yield* read(r1), [[MessageId.make("two"), "is fine again now.", true]]);
+    }),
+  ),
+);
+
 it.effect("a stop holds at once, for everyone at work under the rule", () =>
   withRules(({ sent, write }) =>
     Effect.gen(function* () {
@@ -224,6 +266,22 @@ it.effect("a stop holds at once, for everyone at work under the rule", () =>
         ["post", "lamps", "plain", "keeper"],
       );
       assert.include(yield* block, "ask before you act as they say: Small repairs (r1).");
+      // An ordinary thread has the rule from its instructions, so it hears of the stop with a message.
+      const told = (state: object, text: string) =>
+        Effect.map(
+          forkTurnInstructions(bots, state as never, { text } as never),
+          ({ message }) => message?.text,
+        );
+      assert.include(
+        yield* told({}, "Mend the door"),
+        "Mend the door\n\n[T3 Code: how to handle this]\n- The user stopped the rule Small repairs (r1).",
+      );
+      assert.equal(
+        withoutForkTypedReplyRules((yield* told({}, "Mend the door")) ?? ""),
+        "Mend the door",
+      );
+      assert.isUndefined(yield* told({}, "/compact"));
+      assert.isUndefined(yield* told({ botId: "post" }, "Mend the door"));
       yield* TestClock.adjust("2 minutes");
       const late = yield* Effect.flip(rules.stop({ ruleId: r1, stopped: false }));
       assert.equal(late.reason, "too_late");
@@ -232,6 +290,7 @@ it.effect("a stop holds at once, for everyone at work under the rule", () =>
       assert.equal((yield* rules.list).rules[0]?.state, "stopped");
       yield* write(`${repairs()}started = 2099-01-01T00:00:00Z\n`);
       assert.equal((yield* rules.list).rules[0]?.state, "active");
+      assert.isUndefined(yield* told({}, "Mend the door"));
     }),
   ),
 );
