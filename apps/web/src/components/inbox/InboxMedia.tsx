@@ -91,7 +91,9 @@ function Failed(props: { text: string; onRetry: () => Promise<void> }) {
   );
 }
 
-function StagePicture(props: Shown) {
+function StagePicture(
+  props: Shown & { /** As tall as it is, in a pair. */ isOwnHeight?: boolean },
+) {
   const gt = useGT();
   const { src, failed, renew } = useFile(props);
   const [broken, setBroken] = useState<string | null>(null);
@@ -102,14 +104,81 @@ function StagePicture(props: Shown) {
         onRetry={async () => void ((await renew()) && setBroken(null))}
       />
     );
-  if (src === null) return <Skeleton className="size-full" />;
+  if (src === null) return <Skeleton className={props.isOwnHeight ? "h-52 w-full" : "size-full"} />;
   return (
     <img
       src={src}
       alt={nameOf(props)}
       onError={() => setBroken(src)}
-      className="max-h-full max-w-full object-contain"
+      className={cn(
+        "max-w-full object-contain",
+        props.isOwnHeight ? "max-h-[60dvh]" : "max-h-full",
+      )}
     />
+  );
+}
+
+function NoteMark() {
+  return (
+    <span
+      aria-hidden
+      className="absolute end-0.5 top-0.5 flex size-4.5 items-center justify-center rounded-full bg-background text-message-action shadow-sm"
+    >
+      <MessageSquareTextIcon className="size-3" strokeWidth={2.25} />
+    </span>
+  );
+}
+
+/** Two pictures are there to be compared, such as before and after, so both are in sight. */
+function Pair(props: {
+  pieces: readonly Shown[];
+  marked: ReadonlySet<number> | undefined;
+  /** Under the one it is about. */
+  note: { readonly at: number; readonly text: ReactNode };
+  onOpen: (at: number) => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="hidden grid-cols-2 grid-rows-[1fr_auto] @2xl/media:grid">
+      {props.pieces.map((one, index) => (
+        // The rows are shared, so a longer caption under one does not move its picture.
+        <figure
+          key={one.attachmentId}
+          className="row-span-2 grid min-w-0 grid-rows-subgrid not-first:border-s"
+        >
+          <div className="relative flex min-h-40 items-start justify-center overflow-hidden bg-muted/60">
+            <StagePicture {...one} isOwnHeight />
+            <span className="absolute end-3 top-3">
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label={gt`Full screen, picture ${{ number: index + 1 }}`}
+                onClick={() => props.onOpen(index)}
+              >
+                <MaximizeIcon />
+              </Button>
+            </span>
+          </div>
+          <figcaption className="flex flex-col gap-1.5 border-t px-4 py-2.5 text-sm">
+            <span className="flex items-start gap-2">
+              <span
+                dir="auto"
+                className="min-w-0 flex-1 text-pretty wrap-anywhere text-muted-foreground"
+              >
+                {nameOf(one)}
+              </span>
+              {props.marked?.has(index) && (
+                <MessageSquareTextIcon
+                  aria-label={gt`Has a note`}
+                  className="mt-0.5 size-4 shrink-0 text-message-action"
+                />
+              )}
+            </span>
+            {index === props.note.at && props.note.text}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
   );
 }
 
@@ -279,6 +348,7 @@ export function InboxMediaViewer(props: {
   if (!piece) return null;
   const shown = { ...piece, environmentId };
   const isPage = piece.kind === "page";
+  const isPair = count === 2 && pieces.every(({ kind }) => kind === "picture");
   const turn = (to: number) => {
     if (to < 0 || to >= count) return;
     onTurn(to);
@@ -294,6 +364,21 @@ export function InboxMediaViewer(props: {
     event.stopPropagation();
     turn(at + step);
   };
+  const arrow = (step: -1 | 1) => (
+    <Button
+      size="icon-sm"
+      variant="outline"
+      aria-label={
+        step < 0
+          ? gt({ context: "the one before, in a row of pictures" })`Previous`
+          : gt({ context: "the one after, in a row of pictures" })`Next`
+      }
+      disabled={at + step < 0 || at + step >= count}
+      onClick={() => turn(at + step)}
+    >
+      {step < 0 ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+    </Button>
+  );
   const label = (one: Piece, index: number) => {
     const name = {
       picture: gt`Picture ${{ number: index + 1 }}`,
@@ -309,135 +394,124 @@ export function InboxMediaViewer(props: {
       onKeyDown={onKeyDown}
       className="@container/media overflow-hidden rounded-2xl border bg-card shadow-xs"
     >
-      <div
-        className={cn(
-          "relative flex items-center justify-center overflow-hidden bg-muted/60",
-          isPage
-            ? "max-h-[70dvh] min-h-48"
-            : count > 1
-              ? "h-72 @lg/media:h-82"
-              : "h-64 @lg/media:h-92",
-        )}
-      >
-        {isPage ? (
-          // The arrows stand beside a page, never on its words.
-          <div
-            className={cn(
-              "max-h-[70dvh] w-full overflow-y-auto bg-card",
-              count > 1 ? "px-12" : "px-2",
-            )}
-          >
-            <HtmlRenderFrame
+      {isPair && (
+        <Pair
+          pieces={pieces.map((one) => ({ ...one, environmentId }))}
+          marked={marked}
+          note={{ at, text: props.note }}
+          onOpen={(index) => {
+            onTurn(index);
+            setIsOpen(true);
+          }}
+        />
+      )}
+      <div className={isPair ? "@2xl/media:hidden" : "contents"}>
+        <div
+          className={cn(
+            "relative flex items-center justify-center overflow-hidden bg-muted/60",
+            isPage
+              ? "max-h-[70dvh] min-h-48"
+              : count > 1
+                ? "h-72 @lg/media:h-82"
+                : "h-64 @lg/media:h-92",
+          )}
+        >
+          {isPage ? (
+            // The arrows stand beside a page, never on its words.
+            <div
+              className={cn(
+                "max-h-[70dvh] w-full overflow-y-auto bg-card",
+                count > 1 ? "px-2 @2xl/media:px-12" : "px-2",
+              )}
+            >
+              <HtmlRenderFrame
+                key={piece.attachmentId}
+                environmentId={environmentId}
+                htmlRender={{
+                  attachmentId: piece.attachmentId,
+                  title: nameOf(piece),
+                  height: piece.piece.height ?? 400,
+                  ...(piece.piece.heights ? { heights: piece.piece.heights } : {}),
+                }}
+                threadRef={threadRef}
+              />
+            </div>
+          ) : piece.kind === "video" ? (
+            <StageVideo
               key={piece.attachmentId}
-              environmentId={environmentId}
-              htmlRender={{
-                attachmentId: piece.attachmentId,
-                title: nameOf(piece),
-                height: piece.piece.height ?? 400,
-                ...(piece.piece.heights ? { heights: piece.piece.heights } : {}),
-              }}
-              threadRef={threadRef}
+              {...shown}
+              player={video}
+              onElement={(element) => void (video.current = element)}
+              seconds={seconds}
             />
+          ) : (
+            <StagePicture key={piece.attachmentId} {...shown} />
+          )}
+          {count > 1 && (
+            <div className="hidden @2xl/media:contents">
+              <span className="absolute start-3 top-1/2 -translate-y-1/2">{arrow(-1)}</span>
+              <span className="absolute end-3 top-1/2 -translate-y-1/2">{arrow(1)}</span>
+            </div>
+          )}
+          {/* A page has its own. */}
+          {!isPage && (
+            <span className="absolute end-3 top-3">
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label={gt`Full screen`}
+                onClick={() => {
+                  // The player itself goes full screen, so there is never a second one.
+                  if (piece.kind === "video") void video.current?.requestFullscreen?.();
+                  else setIsOpen(true);
+                }}
+              >
+                <MaximizeIcon />
+              </Button>
+            </span>
+          )}
+        </div>
+        {(nameOf(piece) || props.note) && (
+          <div className="flex flex-col gap-1.5 border-t px-4 py-2.5 text-sm">
+            {nameOf(piece) && (
+              <p dir="auto" className="text-pretty wrap-anywhere text-muted-foreground">
+                {nameOf(piece)}
+              </p>
+            )}
+            {props.note}
           </div>
-        ) : piece.kind === "video" ? (
-          <StageVideo
-            key={piece.attachmentId}
-            {...shown}
-            player={video}
-            onElement={(element) => void (video.current = element)}
-            seconds={seconds}
-          />
-        ) : (
-          <StagePicture key={piece.attachmentId} {...shown} />
         )}
         {count > 1 && (
-          <>
-            <span className="absolute start-3 top-1/2 -translate-y-1/2">
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label={gt({ context: "the one before, in a row of pictures" })`Previous`}
-                disabled={at === 0}
-                onClick={() => turn(at - 1)}
-              >
-                <ChevronLeftIcon />
-              </Button>
+          <div className="flex items-center gap-3 border-t">
+            <div ref={strip} className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-2.5">
+              {pieces.map((one, index) => (
+                <button
+                  key={one.attachmentId}
+                  type="button"
+                  aria-label={label(one, index)}
+                  aria-current={index === at}
+                  onClick={() => turn(index)}
+                  className={cn(
+                    "relative h-15 w-12 shrink-0 cursor-pointer overflow-hidden rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    index === at
+                      ? "ring-2 ring-message-action ring-offset-2 ring-offset-card focus-visible:ring-message-action"
+                      : "opacity-80 hover:opacity-100",
+                  )}
+                >
+                  <Small {...one} environmentId={environmentId} />
+                  {marked?.has(index) && <NoteMark />}
+                </button>
+              ))}
+            </div>
+            {/* A narrow page has no room beside the piece, and they would lie on it. */}
+            <span className="flex shrink-0 items-center gap-2 pe-4 text-xs text-muted-foreground tabular-nums">
+              <span className="contents @2xl/media:hidden">{arrow(-1)}</span>
+              {gt`${{ number: at + 1 }} of ${{ count }}`}
+              <span className="contents @2xl/media:hidden">{arrow(1)}</span>
             </span>
-            <span className="absolute end-3 top-1/2 -translate-y-1/2">
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label={gt({ context: "the one after, in a row of pictures" })`Next`}
-                disabled={at === count - 1}
-                onClick={() => turn(at + 1)}
-              >
-                <ChevronRightIcon />
-              </Button>
-            </span>
-          </>
-        )}
-        {/* A page has its own. */}
-        {!isPage && (
-          <span className="absolute end-3 top-3">
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label={gt`Full screen`}
-              onClick={() => {
-                // The player itself goes full screen, so there is never a second one.
-                if (piece.kind === "video") void video.current?.requestFullscreen?.();
-                else setIsOpen(true);
-              }}
-            >
-              <MaximizeIcon />
-            </Button>
-          </span>
+          </div>
         )}
       </div>
-      {(nameOf(piece) || props.note) && (
-        <div className="flex flex-col gap-1.5 border-t px-4 py-2.5 text-sm">
-          {nameOf(piece) && (
-            <p dir="auto" className="text-pretty wrap-anywhere text-muted-foreground">
-              {nameOf(piece)}
-            </p>
-          )}
-          {props.note}
-        </div>
-      )}
-      {count > 1 && (
-        <div className="flex items-center gap-3 border-t">
-          <div ref={strip} className="flex min-w-0 flex-1 gap-2 overflow-x-auto p-2.5">
-            {pieces.map((one, index) => (
-              <button
-                key={one.attachmentId}
-                type="button"
-                aria-label={label(one, index)}
-                aria-current={index === at}
-                onClick={() => turn(index)}
-                className={cn(
-                  "relative h-15 w-12 shrink-0 cursor-pointer overflow-hidden rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                  index === at
-                    ? "ring-2 ring-message-action ring-offset-2 ring-offset-card focus-visible:ring-message-action"
-                    : "opacity-80 hover:opacity-100",
-                )}
-              >
-                <Small {...one} environmentId={environmentId} />
-                {marked?.has(index) && (
-                  <span
-                    aria-hidden
-                    className="absolute end-0.5 top-0.5 flex size-4.5 items-center justify-center rounded-full bg-background text-message-action shadow-sm"
-                  >
-                    <MessageSquareTextIcon className="size-3" strokeWidth={2.25} />
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          <span className="shrink-0 pe-4 text-xs text-muted-foreground tabular-nums">
-            {gt`${{ number: at + 1 }} of ${{ count }}`}
-          </span>
-        </div>
-      )}
       {isOpen && (
         <ExpandedImageDialog
           preview={{
