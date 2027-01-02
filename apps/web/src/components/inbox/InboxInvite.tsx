@@ -23,7 +23,6 @@ import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-r
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
@@ -33,9 +32,6 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
 const ROOM = { least: 5, most: 9 };
-/** A low window, or a list and a sidebar beside a narrow page. The answers then cover more of it. */
-const SHORT = "(max-height: 859px), (min-width: 768px) and (max-width: 1199px)";
-export const useIsInviteShort = () => useMediaQuery(SHORT);
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -48,8 +44,10 @@ function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   );
 }
 
-/** When, where and with whom, under the title. */
-export function InviteFacts({ invite }: { invite: ForkInvite }) {
+/** When, where and with whom, under the title, and what is at the same time, which has to be seen. */
+export function InviteFacts({ invite, nowMs }: { invite: ForkInvite; nowMs: number }) {
+  const gt = useGT();
+  const over = isForkInviteOver(invite, nowMs) ? [] : forkInviteOver(invite);
   const { place, people = [], by, repeats } = invite;
   return (
     <>
@@ -57,6 +55,11 @@ export function InviteFacts({ invite }: { invite: ForkInvite }) {
       {repeats && <Fact icon={<RepeatIcon aria-hidden />}>{repeats}</Fact>}
       {place && <Fact icon={<MapPinIcon aria-hidden />}>{place}</Fact>}
       <Fact icon={<UserIcon aria-hidden />}>{[by, ...people].join(", ")}</Fact>
+      {over.length > 0 && (
+        <span dir="auto" className="basis-full text-warning-foreground wrap-anywhere">
+          {gt`At the same time as ${{ events: over.join(", ") }}`}
+        </span>
+      )}
     </>
   );
 }
@@ -68,8 +71,6 @@ export function InboxDayCard(props: {
   title: string;
   /** Takes the title's place. That then stands beside it, unless the days below name themselves. */
   lead?: ReactNode;
-  /** Under the title, where nothing covers it. */
-  note?: ReactNode;
   calendar: ForkCalendar;
   days: readonly string[];
   hours: ForkHours;
@@ -88,9 +89,7 @@ export function InboxDayCard(props: {
       aria-label={props.label}
       className="flex min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs"
     >
-      <div
-        className={cn("flex min-h-11 items-center gap-x-2 px-4 py-2", props.note && "flex-wrap")}
-      >
+      <div className="flex min-h-11 items-center gap-2 px-4 py-2">
         {lead}
         {(!lead || days.length === 1) && (
           <h3
@@ -110,7 +109,6 @@ export function InboxDayCard(props: {
             {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
           </span>
         )}
-        {props.note}
       </div>
       <div className="flex flex-col border-t">
         <InboxCalendarWeek
@@ -157,14 +155,7 @@ export function InboxInvite(props: {
   const gt = useGT();
   const words = useCalendarWords();
   const { calendar, days } = forkInviteCalendar(invite);
-  const over = forkInviteOver(invite);
   const isPast = isForkInviteOver(invite, nowMs);
-  const isShort = useIsInviteShort();
-  const clash = over.length > 0 && !isPast && (
-    <span dir="auto" className="text-sm text-warning-foreground wrap-anywhere">
-      {gt`At the same time as ${{ events: over.join(", ") }}`}
-    </span>
-  );
   return (
     <InboxDayCard
       label={gt`Invite`}
@@ -172,14 +163,11 @@ export function InboxInvite(props: {
       calendar={calendar}
       days={days}
       hours={forkInviteHours(invite, ROOM)}
-      // The foot can be behind the answers there, and this has to be seen.
-      note={isShort && clash}
       nowMs={nowMs}
       words={words}
     >
       <div className="me-auto flex min-w-48 flex-1 flex-col gap-0.5">
         <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
-        {!isShort && clash}
         {progress ? (
           <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
             {progress}
