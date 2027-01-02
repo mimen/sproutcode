@@ -107,7 +107,7 @@ function ThreadAccess({ canOperate, children }: { canOperate: boolean; children:
   const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card can open by itself over a reply box that has the cursor, and its field takes none before the user's rights are known
   useEffect(() => {
-    if (canOperate) takeFocusForAccess(view.document);
+    if (canOperate) return takeFocusForAccess(view.document);
   }, [canOperate, view]);
   return (
     <ComposerBanner.Scroll
@@ -437,7 +437,7 @@ function ThreadDays({ questions, request }: { questions: Questions; request: Pen
       entry={entry}
       about={<About questions={questions} request={request} />}
       renderAnswers={(question, { hasAction, isHeaded }) => (
-        <div className="-mx-5.5 pt-1">
+        <div className="-ms-5.5 -me-4 pt-1">
           <ForkAnswerQuestion
             onPage
             isNamed={hasAction}

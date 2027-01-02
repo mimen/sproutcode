@@ -23,7 +23,7 @@ type Questions = Omit<ForkQuestions, "onDismiss">;
 
 /** From here the day stands beside what it is about. Below, it stays on top while that scrolls. */
 const BESIDE = 580;
-/** From here the day has room for a whole date, and the answers for a line under each. */
+/** From here the answers have room for a line under each. */
 const WIDE = 660;
 /** Under this the answers of an invite go without their small lines, which say what the label does. */
 const TALL = 320;
@@ -105,21 +105,13 @@ function Opened({
   return (
     <Halves
       height={height}
-      renderDays={(room, isNarrow) =>
+      renderDays={(room) =>
         calendar ? (
           <Times calendar={calendar} entry={entry} item={item} nowMs={nowMs} disabled={disabled} />
         ) : invite ? (
           <InviteDay invite={invite} nowMs={nowMs} space={spaceIn(room)} />
         ) : (
-          clash && (
-            <InboxClash
-              clash={clash}
-              pick={picked}
-              nowMs={nowMs}
-              space={spaceIn(room)}
-              isShort={isNarrow}
-            />
-          )
+          clash && <InboxClash clash={clash} pick={picked} nowMs={nowMs} space={spaceIn(room)} />
         )
       }
       about={
@@ -183,7 +175,7 @@ function Opened({
 /** The days beside everything else, or over it where the chat is narrow. */
 function Halves(props: {
   height: number;
-  renderDays: (room: number, isNarrow: boolean) => ReactNode;
+  renderDays: (room: number) => ReactNode;
   about: ReactNode;
   renderAnswers: (isShort: boolean, isHeaded: boolean) => ReactNode;
   /** The answers stay, and only what it is about scrolls. */
@@ -217,7 +209,7 @@ function Halves(props: {
             )}
             style={{ height: room }}
           >
-            {props.renderDays(room, isNarrow)}
+            {props.renderDays(room)}
           </div>
           <div
             className={cn(

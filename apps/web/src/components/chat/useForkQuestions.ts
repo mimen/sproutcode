@@ -69,7 +69,7 @@ import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
 import { isOnCard } from "./forkComposerRequests";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
-import { focusAccessField } from "./forkAccessFocus";
+import { focusAccessField, forgetWriting, noteTyping } from "./forkAccessFocus";
 import { asksForAccess } from "./ForkAccessQuestion";
 import {
   type ForkDraftItem,
@@ -362,9 +362,10 @@ export function useForkQuestions(
     () => () => {
       visited.current = null;
       weighed.current.clear();
+      forgetWriting(view.document);
       if (threadKey !== null) useAnswering.setState({ [threadKey]: undefined });
     },
-    [threadKey],
+    [threadKey, view],
   );
 
   /** Something that blocks the run comes first. The request is back once it is dealt with. */
@@ -555,12 +556,23 @@ export function useForkQuestions(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an agent is done whenever it is done, and a window nobody sees waits until it is looked at
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!writes(event) && event.key !== "Enter") return;
+      noteTyping(event, view.document);
       if (writes(event)) lastKeyAt.current = performance.now();
     };
+    const onClick = ({ target }: MouseEvent) => {
+      if (
+        target instanceof Element &&
+        target.closest("[data-chat-composer-main-surface] [type=submit]")
+      )
+        forgetWriting(view.document);
+    };
     view.addEventListener("keydown", onKey, true);
+    view.addEventListener("click", onClick, true);
     view.document.addEventListener("visibilitychange", openByItself);
     return () => {
       view.removeEventListener("keydown", onKey, true);
+      view.removeEventListener("click", onClick, true);
       view.document.removeEventListener("visibilitychange", openByItself);
     };
   }, [view, openByItself]);
