@@ -124,11 +124,7 @@ export const renderForkFeedRow =
     return (
       <>
         <ForkQuestionMark passages={passages} rowId={row.id} />
-        <ForkQuestionRow
-          row={row}
-          explained={passages.explained}
-          workspaceRoot={props.workspaceRoot ?? null}
-        >
+        <ForkQuestionRow row={row}>
           {only?.item.type === "comma_draft" ? (
             <DraftRow
               threadId={props.threadId}

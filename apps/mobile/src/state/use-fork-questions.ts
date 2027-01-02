@@ -59,14 +59,12 @@ import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   pendingThreadMessageJump,
-  requestThreadMessageJump,
   subscribeThreadMessageJump,
 } from "@t3tools/client-runtime/thread-message-jump";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   type EnvironmentId,
-  MessageId,
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
@@ -138,8 +136,6 @@ export interface ForkRequestItem extends AnsweringItem {
   readonly topic: string;
   /** A password or a code, whose card keeps what is typed to itself. */
   readonly secret: SecretRequestItem | null;
-  /** Where it is in the chat. Null for one the composer shows, and for one only its bot reported. */
-  readonly itemId: string | null;
 }
 
 /** What came back to the user that has opened by itself, so that closing it keeps it closed. */
@@ -158,11 +154,6 @@ setDictationReader((draftKey) => {
 
 const noCards: readonly OrchestrationV2ProjectedTurnItem[] = [];
 const noItemsAtom = Atom.make(noCards);
-/** The one question to offer a way to, as `place id`, so a scroll only redraws on a change. */
-export const questionJumpAtom = Atom.family((_threadKey: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
-);
-
 /** Open secrets and drafts, which have their own cards in the conversation. */
 function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
   const open = rows.filter(
@@ -285,9 +276,6 @@ export function useForkQuestions(
       !snoozedQuestionUntil(request.questions[0], nowMs) &&
       !isDraftSnoozed(request.requestId),
   );
-  const openDrafts = cards.filter(
-    ({ item }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
-  );
   const belongs = (entry: ForkInboxEntry) =>
     ref !== null &&
     entry.environmentId === ref.environmentId &&
@@ -328,13 +316,6 @@ export function useForkQuestions(
       secret,
       onComposer,
       topic: request ? forkItemTopic(request) : "",
-      itemId: question
-        ? onComposer
-          ? null
-          : (loadedItem(request!.requestId)?.id ?? `item:${entry.key}`)
-        : secret
-          ? null
-          : (openDrafts.find(({ item }) => item.id === entry.key)?.item.id ?? null),
     };
   });
 
@@ -352,20 +333,12 @@ export function useForkQuestions(
     request !== null &&
     !isDone(request.requestId) &&
     holdsReply(ref, { requestId: request.requestId, questionId: request.questions[0]!.id });
-  const showItem = useStableCallback((id: string) =>
-    requestThreadMessageJump(threadKey, MessageId.make(id)),
-  );
-  const showPlace = (key: string) => {
-    const item = items.find((one) => one.key === key);
-    if (item?.itemId) showItem(item.itemId);
-  };
   const follow = useStableCallback(() => {
     if (!ref) return;
     for (const request of pending) adoptSavedReply(ref, request);
     const current = read();
     const next = followAnswering(current, { items, isDone, holdsWords: holds(current.request) });
     set(next);
-    if (next.key !== null && next.key !== current.key) showPlace(next.key);
   });
   const ready = useClosedQuestionsReady() && requests != null && projection !== null;
   const itemsKey = JSON.stringify([
@@ -419,7 +392,6 @@ export function useForkQuestions(
   );
   const open = (item: Pick<ForkRequestItem, "key" | "request">) => {
     set(openAnswering(read(), item));
-    showPlace(item.key);
   };
   /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
@@ -569,7 +541,6 @@ export function useForkQuestions(
     /** Someone is in the middle of a word, so a form that takes the composer's place waits. */
     typing,
     nowMs,
-    cards: openDrafts,
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: all.snoozed.filter(belongs),
@@ -623,31 +594,11 @@ export function useForkQuestions(
       .join("\n"),
     /** When the user dealt with each on this phone, which places its line until the server has it. */
     pressed: forkPressedRequests(session.submitted, shownRef, pending, answers.versionOf),
-    /** What the pill above the composer can go to: what has its buttons on a card in the chat. */
-    targets: items.flatMap(({ itemId, request, topic, entry }) =>
-      itemId
-        ? [
-            {
-              id: itemId,
-              topic: topic || entry.title,
-              kind: request ? ("open" as const) : ("waiting" as const),
-            },
-          ]
-        : [],
-    ),
     list,
     setComposer: useStableCallback((composer: typeof composerRef.current) => {
       composerRef.current = composer;
     }),
-    showItem,
     onOpen: useStableCallback(open),
-    /** From its card in the chat, whose words are typed in the composer. */
-    onReply: useStableCallback((request: ThreadPendingUserInput, focus: boolean) => {
-      if (!takesReply(request)) return;
-      set(openAnswering(read(), { key: request.requestId, request }));
-      // Attaching changes the composer's draft, which can replace its editor on the next render.
-      if (focus) requestAnimationFrame(() => composerRef.current?.focus());
-    }),
     onStep: useStableCallback((by: 1 | -1) => {
       const next = stepAnswering(read(), items, by);
       if (next) open(next);

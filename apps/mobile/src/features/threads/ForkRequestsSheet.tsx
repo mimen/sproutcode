@@ -49,7 +49,7 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
       onClose={() => {
         const picked = list.finish();
         if (!picked) return;
-        if (picked.onComposer || picked.itemId) questions.onOpen(picked);
+        if (picked.onComposer) questions.onOpen(picked);
         else navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(picked.entry) });
       }}
     >

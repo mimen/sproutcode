@@ -344,7 +344,7 @@ function More(props: {
   );
 }
 
-/** One whose buttons are somewhere else. */
+/** One that could not be read here. */
 function Elsewhere({ questions }: { questions: ForkQuestions }) {
   const gt = useGT();
   const navigation = useNavigation();
@@ -352,19 +352,13 @@ function Elsewhere({ questions }: { questions: ForkQuestions }) {
   if (!current) return null;
   return (
     <View className="flex-row items-center px-4 pb-2">
-      {current.itemId ? (
-        <AppText textRole="footnote" className="text-foreground-muted">
-          {gt`Answer it in the chat`}
-        </AppText>
-      ) : (
-        <Button
-          size="compact"
-          label={gt`Open in Inbox`}
-          onPress={() =>
-            navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(current.entry) })
-          }
-        />
-      )}
+      <Button
+        size="compact"
+        label={gt`Open in Inbox`}
+        onPress={() =>
+          navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(current.entry) })
+        }
+      />
     </View>
   );
 }
