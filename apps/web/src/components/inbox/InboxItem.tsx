@@ -110,6 +110,7 @@ import {
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { ShipAction } from "./ItemAction";
+import { InboxDraftDays } from "./InboxDraftDays";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
@@ -1004,17 +1005,20 @@ function OtherItem(
           }}
         />
       ) : draft ? (
-        <CommaDraftCard
-          environmentId={entry.environmentId}
-          item={draft}
-          held={working}
-          unconfirmed={unconfirmed}
-          lead={forkItemLead({ isPicked: false, holdsUnsent })}
-          onSend={(action) => {
-            actions.sendDraft(entry, draft, action);
-            props.onClosed(entry);
-          }}
-        />
+        <>
+          {detail?.days && <InboxDraftDays days={detail.days} nowMs={props.nowMs} />}
+          <CommaDraftCard
+            environmentId={entry.environmentId}
+            item={draft}
+            held={working}
+            unconfirmed={unconfirmed}
+            lead={forkItemLead({ isPicked: false, holdsUnsent })}
+            onSend={(action) => {
+              actions.sendDraft(entry, draft, action);
+              props.onClosed(entry);
+            }}
+          />
+        </>
       ) : item?.type === "secret_request" ? (
         <ForkCredentialCard environmentId={entry.environmentId} item={item} held={holdsUnsent} />
       ) : (

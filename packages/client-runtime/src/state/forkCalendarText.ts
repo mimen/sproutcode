@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- Wall times are named as UTC dates, which no time zone moves.
 
 import {
+  type ForkCalendar,
   type ForkOffered,
   type ForkTimeWindow,
   forkWallDay,
@@ -90,6 +91,24 @@ export function forkDaysLabel(
   const drops = first.slice(0, 7) === last.slice(0, 7) && !/^\d/.test(start);
   const end = drops ? String(forkDateNumber(last)) : name.format(forkDateOf(last));
   return first === last ? start : m(msg`${{ start }} to ${{ end }}`);
+}
+
+/** When the calendar was read: "4 PM" today, "Tuesday 4 PM" within a week, and then its date. */
+export function forkReadLabel(
+  { readAt, timeZone }: Pick<ForkCalendar, "readAt" | "timeZone">,
+  nowMs: number,
+  words: ForkCalendarWords,
+) {
+  const read = forkCalendarNow(timeZone, Date.parse(readAt));
+  const today = forkCalendarNow(timeZone, nowMs).day;
+  const time = forkTimeLabel(read.minutes, words);
+  if (read.day === today) return time;
+  const isRecent = Date.parse(today) - Date.parse(read.day) < 7 * 86_400_000;
+  const day = formatter(
+    words.locale,
+    isRecent ? { weekday: "long" } : { month: "long", day: "numeric" },
+  ).format(forkDateOf(read.day));
+  return words.m(msg`${{ day }} ${{ time }}`);
 }
 
 export const forkDraftMessageLabel = msg("Draft message");

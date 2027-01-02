@@ -33,6 +33,7 @@ import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { takeFocusForAccess } from "./forkAccessFocus";
 import { KeepFromComposer } from "./ForkAccessForm";
 import { AccessOnComposer } from "./ForkAccessSurface";
+import { ForkDraftBesideDays } from "./ForkDraftBesideDays";
 import { ForkCalendarAnswer } from "./ForkCalendarAnswer";
 import { useForkCardRoom } from "./forkCardRoom";
 import { useForkInputColor } from "./forkInputColor";
@@ -394,7 +395,8 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   const holdsUnsent = useHolds(questions, request).holdsUnsent;
   const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
   if (item.type !== "comma_draft") return null;
-  return (
+  const days = questions.answers.daysOf(request);
+  const draw = (over: ReactNode) => (
     <CommaDraftCard
       environmentId={threadRef.environmentId}
       item={item}
@@ -404,22 +406,30 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
       onSend={(action) => questions.sendDraft(request, action)}
       onComposer={{
         above: (
-          <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
-            <ForkRequestExchange questions={questions} request={request} />
-            {item.forkContext && (
-              <ChatMarkdown
-                text={item.forkContext}
-                cwd={questions.cwd}
-                threadRef={threadRef}
-                lineBreaks
-                className="text-sm text-foreground/85 tabular-nums"
-              />
-            )}
-          </div>
+          <>
+            {over}
+            <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
+              <ForkRequestExchange questions={questions} request={request} />
+              {item.forkContext && (
+                <ChatMarkdown
+                  text={item.forkContext}
+                  cwd={questions.cwd}
+                  threadRef={threadRef}
+                  lineBreaks
+                  className="text-sm text-foreground/85 tabular-nums"
+                />
+              )}
+            </div>
+          </>
         ),
         onDiscard: () => questions.dismiss(request.requestId),
       }}
     />
+  );
+  return days ? (
+    <ForkDraftBesideDays days={days} nowMs={questions.nowMs} renderDraft={draw} />
+  ) : (
+    draw(null)
   );
 }
 

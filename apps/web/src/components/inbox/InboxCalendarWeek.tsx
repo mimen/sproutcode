@@ -468,7 +468,7 @@ export function InboxCalendarWeek(props: {
                         <InboxCalendarFree
                           key={window.start}
                           window={window}
-                          hour={HOUR}
+                          hour={hourHeight}
                           words={words}
                         />
                       ),
@@ -479,7 +479,7 @@ export function InboxCalendarWeek(props: {
                       <InboxCalendarGone
                         key={window.start}
                         window={window}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                       />
                     ))}
@@ -502,7 +502,7 @@ export function InboxCalendarWeek(props: {
                         }
                         placed={placed}
                         calendar={calendar}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                         best={best === placed.window}
                         active={placed.window === live?.next}

@@ -15,6 +15,7 @@ import {
   type ForkCalendarWords,
   forkDaysLabel,
   forkOfferedLabels,
+  forkReadLabel,
   forkTimesElsewhere,
   forkWindowLabel,
   forkDraftMessageLabel,
@@ -32,7 +33,7 @@ import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState }
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
-import { formatDayAwareTimestamp, resolveHour12 } from "../../timestampFormat";
+import { resolveHour12 } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { InboxCalendarWeek } from "./InboxCalendarWeek";
 
@@ -69,7 +70,6 @@ export function InboxCalendar(props: {
   const gt = useGT();
   const isLow = props.offer === undefined;
   const words = useCalendarWords();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { calendar, times, nowMs, disabled } = props;
   const { windows } = times;
   const card = useRef<HTMLElement>(null);
@@ -194,7 +194,7 @@ export function InboxCalendar(props: {
         </h3>
         {isForkCalendarOld(calendar, nowMs) && (
           <span className="text-xs text-muted-foreground">
-            {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
+            {gt`As of ${{ time: forkReadLabel(calendar, nowMs, words) }}`}
           </span>
         )}
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">

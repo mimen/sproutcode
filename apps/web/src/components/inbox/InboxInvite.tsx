@@ -1,5 +1,10 @@
-import { forkCalendarNow, isForkCalendarOld } from "@t3tools/client-runtime/state/fork-calendar";
 import {
+  type ForkWindows,
+  forkCalendarNow,
+  isForkCalendarOld,
+} from "@t3tools/client-runtime/state/fork-calendar";
+import {
+  forkReadLabel,
   type ForkCalendarWords,
   forkForeignZone,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
@@ -23,8 +28,6 @@ import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-r
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
-import { useClientSettings } from "../../hooks/useSettings";
-import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
 import { HOUR, InboxCalendarWeek } from "./InboxCalendarWeek";
 import { ItemActionButton, ItemActionHint } from "./ItemAction";
@@ -73,6 +76,8 @@ export const roomIn = (space: number) => ({
   most: Math.min(24, space / LOWEST),
 });
 
+const NO_WINDOWS: ForkWindows = [];
+
 /** The day something is about, as the calendar has it, and below it what can be said or done. */
 export function InboxDayCard(props: {
   label: string;
@@ -84,6 +89,8 @@ export function InboxDayCard(props: {
   days: readonly string[];
   hours: ForkHours;
   moved?: ForkMoved;
+  /** Times to show on the days, only to look at. */
+  windows?: ForkWindows;
   nowMs: number;
   words: ForkCalendarWords;
   /** On the composer, which has its own frame and little height: how tall an hour is there. */
@@ -92,7 +99,6 @@ export function InboxDayCard(props: {
 }) {
   const { calendar, days, nowMs, words, lead, onComposer } = props;
   const gt = useGT();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // Columns have a place of their own for it.
   const zone = days.length === 1 && forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   return (
@@ -125,7 +131,7 @@ export function InboxDayCard(props: {
         {zone && <span className="text-xs text-muted-foreground">{zone}</span>}
         {isForkCalendarOld(calendar, nowMs) && (
           <span className="text-xs text-muted-foreground">
-            {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
+            {gt`As of ${{ time: forkReadLabel(calendar, nowMs, words) }}`}
           </span>
         )}
       </div>
@@ -133,7 +139,7 @@ export function InboxDayCard(props: {
         <InboxCalendarWeek
           calendar={calendar}
           days={days}
-          windows={[]}
+          windows={props.windows ?? NO_WINDOWS}
           hours={props.hours}
           {...(onComposer ? { hourHeight: onComposer, isLow: true } : {})}
           {...(props.moved ? { moved: props.moved } : {})}
