@@ -269,8 +269,7 @@ function Insight({
           <View className="h-[23px] justify-center">
             <InboxKindIcon
               size={16}
-              via={single?.via}
-              category={line.kind === "draft" ? "message" : line.kind}
+              of={single ?? { category: line.kind === "draft" ? "message" : line.kind }}
             />
           </View>
         ) : null}
@@ -335,7 +334,7 @@ function LinkedItems({ line }: { readonly line: TodayLine }) {
             className={cn("active:bg-subtle", i > 0 && "border-t border-border")}
           >
             <InboxLine
-              icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+              icon={<InboxKindIcon of={entry} />}
               title={entry.title}
               subtitle={bot}
               end={

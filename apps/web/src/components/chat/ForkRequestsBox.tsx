@@ -91,7 +91,7 @@ function RequestsBox({
                 return (
                   <InboxLine
                     key={item.key}
-                    icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+                    icon={<InboxKindIcon of={entry} />}
                     title={entry.title}
                     source={
                       <span dir="auto" className="block truncate">
@@ -103,7 +103,7 @@ function RequestsBox({
                             }}
                           />
                         ) : (
-                          (topic ?? kinds(entry.category).one)
+                          (topic ?? kinds(entry.category))
                         )}
                       </span>
                     }

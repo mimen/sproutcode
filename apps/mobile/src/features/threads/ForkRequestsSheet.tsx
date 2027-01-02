@@ -33,7 +33,7 @@ function Requests({ questions }: { readonly questions: ForkQuestions }) {
   const { items, snoozed, nowMs, list } = questions;
   const line = (entry: ForkInboxEntry, topic: string, end: ReactNode) => (
     <InboxLine
-      icon={<InboxKindIcon category={entry.category} via={entry.via} />}
+      icon={<InboxKindIcon of={entry} />}
       title={entry.title}
       {...(topic && topic !== entry.title ? { subtitle: topic } : {})}
       end={end}

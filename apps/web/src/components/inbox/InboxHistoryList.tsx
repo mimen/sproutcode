@@ -90,7 +90,7 @@ export function InboxHistoryList(props: {
                 entry.type === "report" ? (
                   <FileTextIcon aria-hidden className="size-4" />
                 ) : (
-                  <InboxKindIcon category={entry.category} via={entry.via} />
+                  <InboxKindIcon of={entry} />
                 )
               }
               title={entry.title}

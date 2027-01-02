@@ -125,11 +125,7 @@ export function InboxHistoryScreen() {
                 >
                   <InboxLine
                     icon={
-                      entry.type === "report" ? (
-                        <InboxReportIcon />
-                      ) : (
-                        <InboxKindIcon category={entry.category} via={entry.via} />
-                      )
+                      entry.type === "report" ? <InboxReportIcon /> : <InboxKindIcon of={entry} />
                     }
                     title={entry.title}
                     subtitle={bot}

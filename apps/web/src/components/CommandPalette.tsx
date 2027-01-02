@@ -1,5 +1,6 @@
 import { ForkBotPaletteFilter } from "./CommandPalette.forkBots"; // fork: bots
 import { filterPaletteWithBots as filterCommandPaletteGroups } from "./CommandPalette.forkSearch"; // fork: bots
+import { inboxPaletteItems } from "./inbox/inboxPaletteItems"; // fork: inbox
 import { tasksPaletteItem } from "./tasks/tasksPaletteItem"; // fork: tasks
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -93,7 +94,6 @@ import {
   PinOffIcon,
   PlugIcon,
   SquarePenIcon,
-  SunIcon, // fork: today
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
@@ -1543,28 +1543,8 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-  // fork: today
-  actionItems.push({
-    kind: "action",
-    value: "action:today",
-    searchTerms: ["today", "briefing", "priorities", "day"],
-    title: gt`Today`,
-    icon: <SunIcon className={ITEM_ICON_CLASS} />,
-    run: async () => {
-      await navigate({ to: "/bots/today" });
-    },
-  });
-  // fork: inbox
-  actionItems.push({
-    kind: "action",
-    value: "action:inbox",
-    searchTerms: ["inbox", "questions", "decisions", "bots"],
-    title: gt`Inbox`,
-    icon: <BotIcon className={ITEM_ICON_CLASS} />,
-    run: async () => {
-      await navigate({ to: "/bots/questions" });
-    },
-  });
+  // fork: inbox, today
+  actionItems.push(...inboxPaletteItems(messages, navigate));
 
   if (projects.length > 0) {
     const activeProjectTitle =

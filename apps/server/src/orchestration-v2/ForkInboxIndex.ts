@@ -65,9 +65,9 @@ import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
 import { readForkUpdateContents } from "./forkUpdateContentsTable.ts";
 import {
   inboxDraftTitle,
-  inboxItemCategory,
+  inboxItemKind,
   inboxItemTitle,
-  inboxQuestionCategory,
+  inboxQuestionKind,
   inboxQuestionTitle,
 } from "./ForkInboxTitles.ts";
 
@@ -180,11 +180,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   const notRolledBack = sql`NOT EXISTS (
     SELECT 1 FROM orchestration_v2_projection_runs run
     WHERE run.run_id = i.run_id AND run.status = 'rolled_back')`;
-  // A line needs the wording. What the person reads and picks from loads with the item.
-  const questionLine = sql`json_set(
-    json_remove(json_extract(i.payload_json, '$.questions[0]'), '$.forkContext',
-      '$.forkCalendar', '$.forkFacts.facts'),
-    '$.options', json('[]'))`;
+  // Its options and context tell what kind it is. They stay here: a line goes out without them.
+  const questionLine = sql`json_remove(json_extract(i.payload_json, '$.questions[0]'),
+    '$.forkCalendar', '$.forkFacts.facts')`;
   const talkColumn = sql`CASE WHEN json_type(i.payload_json, '$.forkTalk') = 'object'
     THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
       'waitingSince', json_extract(i.payload_json, '$.forkTalk.waitingSince'),
@@ -226,7 +224,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       type: "question",
       version: String(question.forkRevision ?? ""),
       title,
-      category: inboxQuestionCategory(question, title),
+      ...inboxQuestionKind(question, title),
     };
   };
 
@@ -375,7 +373,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           itemId: item.id,
           reported: true,
           title,
-          category: inboxItemCategory(item, title),
+          ...inboxItemKind(item, title),
           createdAt: item.since ?? decoded!.reportedAt,
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
@@ -395,7 +393,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         ...describeDraft(draft),
         // Its bot has to know something first, so it is a question until that is answered.
         ...(asks
-          ? { category: inboxQuestionCategory(asks, inboxQuestionTitle(asks)), via: undefined }
+          ? {
+              category: inboxQuestionKind(asks, inboxQuestionTitle(asks)).category,
+              via: undefined,
+              sendsBy: draft.platform,
+            }
           : {}),
         createdAt: draft.at,
         ...(startedThreadId ? { startedThreadId } : {}),

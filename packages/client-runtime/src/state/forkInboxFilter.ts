@@ -5,6 +5,7 @@ import { type M, msg } from "gt-i18n";
 
 import { forkThreadOwnerIds } from "../forkOwnerItem.ts";
 import { forkInboxBotNames, type ForkInboxView } from "./forkInboxAtoms.ts";
+import { forkInboxGroupKind, narrowForkInbox } from "./forkInboxFolders.ts";
 import {
   forkInboxBotKey,
   type ForkInboxEntry,
@@ -176,26 +177,9 @@ export function filterForkInbox<T extends ForkInboxView>(
   filters: readonly ForkInboxFilter[],
 ): T {
   if (filters.length === 0) return inbox;
-  const keep = <R extends Asked>(rows: readonly R[]) => [
-    ...filterForkInboxRows(rows, places, filters),
-  ];
-  return {
-    ...inbox,
-    open: keep(inbox.open),
-    bots: keep(inbox.bots),
-    snoozed: keep(inbox.snoozed),
-    waiting: keep(inbox.waiting),
-    updates: keep(inbox.updates),
-    briefings: keep(inbox.briefings),
-    deprioritized: {
-      open: keep(inbox.deprioritized.open),
-      bots: keep(inbox.deprioritized.bots),
-      snoozed: keep(inbox.deprioritized.snoozed),
-      waiting: keep(inbox.deprioritized.waiting),
-      updates: keep(inbox.deprioritized.updates),
-      briefings: keep(inbox.deprioritized.briefings),
-    },
-  };
+  const chosen = byLevel(filters);
+  const keep = (row: Asked) => ruledOutBy(places.of(row), chosen).length === 0;
+  return narrowForkInbox(inbox, keep, keep);
 }
 
 export const toggleForkInboxFilter = (
@@ -360,7 +344,7 @@ export function arrangeForkInbox<T extends ForkInboxEntry>(
     }
     return Array.from(groups, ([key, members]) => ({ key, entries: members }));
   };
-  if (group === "kind") return groupBy(sorted, (entry) => entry.category);
+  if (group === "kind") return groupBy(sorted, forkInboxGroupKind);
   if (group === "project") return groupBy(sorted, (entry) => places.of(entry).project[0] ?? "");
   return groupBy(sorted, (entry) => places.of(entry).bot[0] ?? forkInboxBotKey(entry)).flatMap(
     ({ key, entries: rows }) => {

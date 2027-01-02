@@ -1,3 +1,4 @@
+import { forkInboxPlace } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
@@ -8,6 +9,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useContentTopInset } from "../../components/ui/useBarInset";
+import { inboxView } from "../../state/fork-inbox-view";
 import { useEnabledNavigationTabs } from "../layout/workspace/navigation-tabs";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import {
@@ -53,9 +55,9 @@ export function ForkInboxTab() {
   );
 }
 
-/** What can be done to the list takes the place of its name, which the tab under it says. */
+/** Which place is open, and what can be done to its list. */
 export function ForkInboxTabTitle() {
-  return <InboxListTools inBar />;
+  return <InboxListTools />;
 }
 
 /** The day's briefing, beside the search of the Inbox. */
@@ -74,7 +76,7 @@ export function useForkTodayButton(tab: string) {
 /** The Inbox as a page: how Android reaches it from Chats, and where a link to it leads. */
 export function InboxRouteScreen({
   route,
-}: StaticScreenProps<{ readonly item?: string } | undefined>) {
+}: StaticScreenProps<{ readonly item?: string; readonly place?: string } | undefined>) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
   const { navigation, openEntry, openReport, openThread, showInChat } = useInboxNavigation();
@@ -82,16 +84,19 @@ export function InboxRouteScreen({
   const selectTab = useSelectWorkspaceTab();
   const [search, setSearch] = useState("");
   const item = route.params?.item;
+  const place = route.params?.place;
   const settle = () => {
+    // An item opens in the whole Inbox, wherever it is filed.
+    inboxView.place(forkInboxPlace(item ? undefined : place));
     // Where the Inbox has a tab, a link opens that rather than a second one over it.
     if (hasTab) selectTab("inbox");
     if (item) openEntry(item);
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a link lands on this route, and only then can it hand over to the tab and the entry it names
   useEffect(() => {
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each link: a second one can reach this page while it is open
     settle();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for the link that opened this page
-  }, []);
+  }, [item, place]);
   return (
     <>
       <AppBar

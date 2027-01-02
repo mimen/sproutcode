@@ -229,7 +229,7 @@ function Line({ line }: { readonly line: ForkInboxPhoneLine }) {
         key === "other"
           ? m(msg({ context: "group of single items" })`Other`)
           : grouping === "kind"
-            ? kinds(key).many
+            ? kinds(key)
             : grouping === "bot"
               ? bots.name(key)
               : key === "today"
