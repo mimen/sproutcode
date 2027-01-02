@@ -142,6 +142,8 @@ it.each(["button", "answer"])("accepts one date of a series once, by its %s", as
     .element(page.getByText("Every date, or only this one. Priya sees your yes."))
     .toBeVisible();
 
+  // A click right after something opened does not count yet.
+  await expect.poll(() => isInboxSettling(window)).toBe(false);
   const box = page.getByTestId("composer-editor");
   await userEvent.click(box);
   await expect.element(box).toHaveFocus();
