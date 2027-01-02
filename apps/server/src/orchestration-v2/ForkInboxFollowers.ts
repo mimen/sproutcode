@@ -125,7 +125,9 @@ export const notPostedNote = ({ asker, item }: Pick<FollowedRequest, "asker" | "
 const ASK_YOURSELF =
   "Nobody asks the user about it now. If your work still needs an answer, ask it yourself with t3_ask_user.";
 const NO_APPROVAL =
-  "This answer went to that thread and approves nothing for you: do not merge, release or send anything because of it. Decide what it means for your own work.";
+  "This answer went to that thread and approves nothing for you: do not merge, release or send anything because of it. They have decided this, so do not ask them the same again.";
+const THEY_SHIP =
+  "That approves the pull request for that thread alone, which merges and releases it. Do not do that yourself, and do not ask whether to ship it: they have decided. If your work waits for the merge, watch the pull request.";
 
 /** What a thread that waited hears once the request ended. `about` is the pull request it asked about. */
 export function followedEnded({ asker, item, askerGone }: FollowedRequest, about: string) {
@@ -149,8 +151,8 @@ export function followedEnded({ asker, item, askerGone }: FollowedRequest, about
         : `${from} took its question back${item.title ? `: ${quote(item.title)}` : "."} ${ASK_YOURSELF}`;
     return [
       `${from} asked ${quote(asked.question)}`,
-      `The user answered ${quote(words)}${item.forkLanding ? `, which approves the pull request for that thread. It merges and releases it` : ""}.`,
-      NO_APPROVAL,
+      `The user answered ${quote(words)}.`,
+      item.forkLanding ? THEY_SHIP : NO_APPROVAL,
     ].join("\n");
   })();
   return `[T3 Code: the question you wait for, about ${about}, has ended]\n${what}`;
