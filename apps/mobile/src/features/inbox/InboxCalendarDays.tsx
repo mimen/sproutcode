@@ -26,6 +26,7 @@ import {
   forkForeignZone,
   forkLongDay,
   forkRangeLabel,
+  forkShortRange,
   forkTimeLabel,
   forkWeekdayLabel,
   forkWindowLabel,
@@ -208,6 +209,7 @@ function OfferedTime(props: {
   placed: ForkPlacedOffer;
   calendar: ForkCalendar;
   words: ForkCalendarWords;
+  hourHeight: number;
   best: boolean;
   selected: boolean;
   disabled: boolean;
@@ -215,7 +217,7 @@ function OfferedTime(props: {
   onChange: (next: ForkTimeWindow | null) => void;
 }) {
   const gt = useGT();
-  const { placed, calendar, words, best, selected } = props;
+  const { placed, calendar, words, best, selected, hourHeight } = props;
   const { window, from, to, lanes } = placed;
   const across = acrossOf(placed);
   const beside = lanes > 1;
@@ -260,8 +262,8 @@ function OfferedTime(props: {
         selected && "border-2",
       )}
       style={{
-        top: topOf(from),
-        height: topOf(to - from),
+        top: topOf(from, hourHeight),
+        height: topOf(to - from, hourHeight),
         left: `${across.left * 100}%`,
         width: `${across.width * 100 - 3}%`,
       }}
@@ -280,7 +282,7 @@ function OfferedTime(props: {
         </View>
       )}
       <View className="min-w-0 flex-1">
-        {forkSlots(placed, calendar.minutes, (TILE / HOUR) * 60).map((slot) => (
+        {forkSlots(placed, calendar.minutes, (TILE / hourHeight) * 60).map((slot) => (
           <View
             key={slot.from}
             className={cn(
@@ -289,7 +291,7 @@ function OfferedTime(props: {
             )}
             style={{
               top: `${((slot.from - from) / (to - from)) * 100}%`,
-              height: Math.max(1, topOf(slot.to - slot.from) - 2),
+              height: Math.max(1, topOf(slot.to - slot.from, hourHeight) - 2),
             }}
           >
             <AppText
@@ -315,7 +317,10 @@ function OfferedTime(props: {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         className="absolute z-20 size-4 items-center justify-center rounded-full bg-card"
-        style={{ top: topOf(from) - 9, left: `${(across.left + across.width) * 100 - 14}%` }}
+        style={{
+          top: topOf(from, hourHeight) - 9,
+          left: `${(across.left + across.width) * 100 - 14}%`,
+        }}
       >
         <SymbolView
           name="exclamationmark.triangle"
@@ -324,6 +329,42 @@ function OfferedTime(props: {
         />
       </View>
     </>
+  );
+}
+
+/** A time the user picked before, only to look at: one block, since nobody chooses a start here. */
+function PickedTime(props: {
+  placed: ForkPlacedOffer;
+  words: ForkCalendarWords;
+  hourHeight: number;
+}) {
+  const { placed, words, hourHeight } = props;
+  const { window, from, to } = placed;
+  const across = acrossOf(placed);
+  return (
+    <View
+      accessible
+      accessibilityLabel={forkWindowLabel(window, words)}
+      className="absolute z-10 overflow-hidden rounded-md border border-primary bg-card"
+      style={{
+        top: topOf(from, hourHeight),
+        height: topOf(to - from, hourHeight),
+        left: `${across.left * 100}%`,
+        width: `${across.width * 100 - 3}%`,
+      }}
+    >
+      {/* Over the card's own color, or the lines of the hours would show through. */}
+      <View className="absolute inset-0 bg-primary/15 px-1">
+        <AppText
+          {...FIXED}
+          numberOfLines={1}
+          className="font-t3-medium text-3xs tabular-nums text-primary-text"
+          style={{ lineHeight: 14 }}
+        >
+          {forkShortRange(window, words)}
+        </AppText>
+      </View>
+    </View>
   );
 }
 
@@ -427,6 +468,8 @@ export function InboxCalendarDays(props: {
   readonly words: ForkCalendarWords;
   readonly disabled: boolean;
   readonly width: number;
+  /** The windows are only to look at. */
+  readonly isPicked?: boolean;
   /** Of all of it. Not needed with `hours`. */
   readonly height?: number;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
@@ -479,6 +522,13 @@ export function InboxCalendarDays(props: {
   const [firstHour] = useState(() =>
     props.hours ? props.hours.from : forkFirstHour(days, windows, (height - above) / HOUR),
   );
+
+  /** An hour right at the edge would have its name cut through, so it goes without. */
+  const isWhole = (hour: number) =>
+    !props.hours ||
+    [props.hours.from, props.hours.from + props.hours.count].every(
+      (edge) => Math.abs(hour - edge) * hourHeight >= 7,
+    );
 
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
   const columnAt = (x: number) => Math.min(days.length - 1, Math.max(0, Math.floor(x / column)));
@@ -719,7 +769,7 @@ export function InboxCalendarDays(props: {
                 className="text-right text-3xs tabular-nums text-foreground-muted"
                 style={{ width: GUTTER - 8, lineHeight: 14 }}
               >
-                {forkTimeLabel(hour * 60, words)}
+                {isWhole(hour) ? forkTimeLabel(hour * 60, words) : ""}
               </AppText>
               <View className="ml-1 flex-1 border-t border-border" />
             </View>
@@ -782,6 +832,13 @@ export function InboxCalendarDays(props: {
                         hourHeight={hourHeight}
                         moved={props.moved}
                       />
+                    ) : props.isPicked ? (
+                      <PickedTime
+                        key={`picked${placed.window.start}`}
+                        placed={placed}
+                        words={words}
+                        hourHeight={hourHeight}
+                      />
                     ) : one ? (
                       <one.Time
                         key="chosen"
@@ -794,6 +851,7 @@ export function InboxCalendarDays(props: {
                       />
                     ) : (
                       <OfferedTime
+                        hourHeight={hourHeight}
                         key={`offer${placed.window.start}`}
                         placed={placed}
                         calendar={calendar}

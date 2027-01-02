@@ -3,7 +3,7 @@ import type { AccessIcon, AccessRow } from "@t3tools/client-runtime/fork-access-
 import { accessTimeLeft } from "@t3tools/client-runtime/fork-access-card";
 import { secondTick } from "@t3tools/client-runtime/clock";
 import { useGT } from "gt-react-native";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, use, useState, useSyncExternalStore } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { withUniwind } from "uniwind";
@@ -13,6 +13,7 @@ import { AppText } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+import { AccessOnComposer, AccessScroll } from "./ForkAccessScroll";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { ACCESS_LOGOS } from "./forkAccessLogos";
 
@@ -67,6 +68,7 @@ export function AccessFrame(props: {
 }) {
   const { link } = props;
   const stacked = useAccessStacked();
+  const isOnComposer = use(AccessOnComposer);
   const aside = (
     <>
       {link ? (
@@ -102,6 +104,59 @@ export function AccessFrame(props: {
       ) : null}
     </>
   );
+  const error = props.error ? (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      className={cn(ACCESS_LINE, "flex-row items-start gap-2 px-4 py-3")}
+    >
+      <SymbolView
+        name="exclamationmark.circle"
+        size={16}
+        tintColorClassName="accent-danger-foreground"
+      />
+      <AppText className="min-w-0 flex-1 font-t3-medium text-sm leading-5 text-danger-foreground">
+        {props.error}
+      </AppText>
+    </View>
+  ) : null;
+  const foot = (
+    <View
+      className={cn(
+        ACCESS_LINE,
+        stacked
+          ? "flex-col-reverse gap-2 p-3"
+          : "min-h-[60px] flex-row items-center gap-1 px-2 py-2",
+      )}
+    >
+      {props.start}
+      {stacked ? null : <View className="flex-1" />}
+      {props.end}
+    </View>
+  );
+  if (isOnComposer)
+    return (
+      <View className="shrink">
+        <AccessScroll>
+          {props.line || link || props.where ? (
+            <View className={cn("px-4 pb-2.5", !stacked && "flex-row items-center gap-3.5")}>
+              <AppText
+                className={cn("text-sm leading-5 text-foreground-muted", !stacked && "flex-1")}
+                selectable={props.longLine === true}
+              >
+                {props.line}
+              </AppText>
+              {aside}
+            </View>
+          ) : null}
+          {props.children}
+          {error}
+          {props.above}
+        </AccessScroll>
+        {foot}
+        {props.beneath ? <View className="px-4 pb-2">{props.beneath}</View> : null}
+      </View>
+    );
   return (
     <View className="mb-3">
       <View className="overflow-hidden rounded-[20px] border border-border bg-card">
@@ -128,35 +183,9 @@ export function AccessFrame(props: {
           {stacked ? null : aside}
         </View>
         {props.children}
-        {props.error ? (
-          <View
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            className={cn(ACCESS_LINE, "flex-row items-start gap-2 px-4 py-3")}
-          >
-            <SymbolView
-              name="exclamationmark.circle"
-              size={16}
-              tintColorClassName="accent-danger-foreground"
-            />
-            <AppText className="min-w-0 flex-1 font-t3-medium text-sm leading-5 text-danger-foreground">
-              {props.error}
-            </AppText>
-          </View>
-        ) : null}
+        {error}
         {props.above}
-        <View
-          className={cn(
-            ACCESS_LINE,
-            stacked
-              ? "flex-col-reverse gap-2 p-3"
-              : "min-h-[60px] flex-row items-center gap-1 px-2 py-2",
-          )}
-        >
-          {props.start}
-          {stacked ? null : <View className="flex-1" />}
-          {props.end}
-        </View>
+        {foot}
       </View>
       {props.beneath}
     </View>

@@ -167,3 +167,15 @@ it("keeps a file through Undo, and lets go of its upload once the words are out"
   vi.useRealTimers();
   await vi.waitFor(() => expect(phone.released).toEqual(["uploaded-photo"]));
 });
+
+it("lets nothing open under the reply box until two seconds after its last key", async () => {
+  const { noteReplyKey, typedJustNow } = await import("./fork-answering-state");
+  vi.useFakeTimers({ toFake: ["performance"] });
+  onTestFinished(() => void vi.useRealTimers());
+  expect(typedJustNow()).toBe(false);
+  noteReplyKey();
+  vi.advanceTimersByTime(1_900);
+  expect(typedJustNow()).toBe(true);
+  vi.advanceTimersByTime(200);
+  expect(typedJustNow()).toBe(false);
+});

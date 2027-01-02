@@ -34,6 +34,7 @@ import {
   type ComponentProps,
   type ComponentRef,
   type ReactNode,
+  use,
   useEffect,
   useEffectEvent,
   useRef,
@@ -75,8 +76,10 @@ import {
   AccessWaiting,
   useAccessStacked,
 } from "./ForkAccessFrame";
+import { AccessFieldInSight, AccessOnComposer, useAccessFocus } from "./ForkAccessScroll";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { useThreadListNow } from "./use-thread-list-now";
+import { useStableCallback } from "../../lib/useStableCallback";
 
 type FillSecret = (value: string) => boolean;
 const pendingRequests = new Map<string, Set<FillSecret>>();
@@ -264,8 +267,13 @@ function OpenCard({
   const snoozed = until !== null && Date.parse(until) > Date.parse(now);
   const stacked = useAccessStacked();
   // In a thread the composer goes while someone types, which a card that fits does not need.
+  const isOnComposer = use(AccessOnComposer);
+  const focusFirst = useStableCallback(() => fields.current[0]?.focus());
+  useAccessFocus(disabled || view.inputs.length === 0 || source ? null : focusFirst);
   const inView = (field: ReactNode) =>
-    stacked || onPage ? (
+    isOnComposer ? (
+      <AccessFieldInSight>{field}</AccessFieldInSight>
+    ) : stacked || onPage ? (
       <KeepInView threadKey={scopedThreadKey(environmentId, item.threadId)} cardId={item.id}>
         {field}
       </KeepInView>

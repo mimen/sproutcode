@@ -5,9 +5,10 @@ import {
   forkPhoneNumber,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
+import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Linking, Platform, Pressable, View } from "react-native";
+import { Linking, Platform, Pressable, useWindowDimensions, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
@@ -57,19 +58,49 @@ function Fact(props: {
   readonly tall: boolean;
   readonly children: ReactNode;
 }) {
+  // Beside a large label there is no room for what it names.
+  const isStacked = useWindowDimensions().fontScale > 1.4;
   return (
-    <View className="flex-row gap-3 py-[5px]">
+    <View className={cn("py-[5px]", !isStacked && "flex-row gap-3")}>
       <AppText
         textRole="footnote"
-        className="w-16 text-foreground-muted"
-        style={{ lineHeight: 23, paddingTop: props.tall ? 5 : 1 }}
+        className={cn("text-foreground-muted", !isStacked && "w-16")}
+        style={isStacked ? undefined : { lineHeight: 23, paddingTop: props.tall ? 5 : 1 }}
       >
         {props.label}
       </AppText>
-      <View className="min-w-0 flex-1 gap-1">{props.children}</View>
+      <View className={cn("min-w-0 gap-1", !isStacked && "flex-1")}>{props.children}</View>
     </View>
   );
 }
+
+/** What they need for it: a number to call, a place, the hours. */
+export const TaskFacts = ({ facts }: { readonly facts: ForkInboxFacts["facts"] }) => (
+  <View>
+    {forkInboxFactLines(facts).map(({ label, lines }) => (
+      <Fact
+        key={label}
+        label={label}
+        tall={lines[0] !== undefined && forkInboxFactAction(label, lines[0]) !== null}
+      >
+        {lines.map((line) => (
+          <View
+            key={line}
+            className={cn(
+              "flex-row items-center gap-2",
+              forkInboxFactAction(label, line) ? "min-h-[34px]" : "min-h-[26px]",
+            )}
+          >
+            <AppText selectable textRole="body" className="min-w-0 flex-1">
+              {forkPhoneNumber(line)}
+            </AppText>
+            <FactAction label={label} value={line} />
+          </View>
+        ))}
+      </Fact>
+    ))}
+  </View>
+);
 
 /** Something the user agreed to do: what they need for it, then a place to say how it went. */
 export function InboxTaskCard(props: {
@@ -94,28 +125,7 @@ export function InboxTaskCard(props: {
         </AppText>
       </View>
       <View className="px-4 pb-2">
-        {forkInboxFactLines(facts?.facts).map(({ label, lines }) => (
-          <Fact
-            key={label}
-            label={label}
-            tall={lines[0] !== undefined && forkInboxFactAction(label, lines[0]) !== null}
-          >
-            {lines.map((line) => (
-              <View
-                key={line}
-                className={cn(
-                  "flex-row items-center gap-2",
-                  forkInboxFactAction(label, line) ? "min-h-[34px]" : "min-h-[26px]",
-                )}
-              >
-                <AppText selectable textRole="body" className="min-w-0 flex-1">
-                  {forkPhoneNumber(line)}
-                </AppText>
-                <FactAction label={label} value={line} />
-              </View>
-            ))}
-          </Fact>
-        ))}
+        <TaskFacts facts={facts?.facts} />
         <Fact tall label={gt`Notes`}>
           <AppTextInput
             multiline

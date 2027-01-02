@@ -21,6 +21,7 @@ import {
   forkInboxExchange,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkAccepts } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemRequest } from "@t3tools/client-runtime/state/fork-shown-requests";
 import {
   type ForkInboxEntry,
@@ -34,11 +35,14 @@ import {
   forkPressedRequests,
   forkThreadQuestionItem,
   forkThreadRequestEntry,
+  forkThreadSecretEntry,
   isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
+  asksForAccess,
   forkItemLead,
   splitForkShips,
+  withForkTimes,
   forkItemTopic,
   withoutForkShips,
 } from "@t3tools/client-runtime/state/fork-item";
@@ -51,22 +55,22 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
+import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   pendingThreadMessageJump,
-  requestThreadMessageJump,
   subscribeThreadMessageJump,
 } from "@t3tools/client-runtime/thread-message-jump";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
+import { staysWithBot } from "@t3tools/contracts/forkInbox";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   type EnvironmentId,
-  MessageId,
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -89,6 +93,7 @@ import { prepareAnswer, uploadedFiles } from "./fork-answer-files";
 import {
   closeQuestion,
   isQuestionClosed,
+  typedJustNow,
   loadClosedQuestions,
   readAnswering,
   setAnswering,
@@ -131,8 +136,8 @@ import { useQuietThreadStructure } from "./use-thread-detail";
 export interface ForkRequestItem extends AnsweringItem {
   readonly entry: ForkInboxEntry;
   readonly topic: string;
-  /** Where it is in the chat. Null for one the composer shows, and for one only its bot reported. */
-  readonly itemId: string | null;
+  /** A password or a code, whose card keeps what is typed to itself. */
+  readonly secret: SecretRequestItem | null;
 }
 
 /** What came back to the user that has opened by itself, so that closing it keeps it closed. */
@@ -152,11 +157,6 @@ setDictationReader((draftKey) => {
 const noCards: readonly OrchestrationV2ProjectedTurnItem[] = [];
 const noInputs: readonly ThreadPendingUserInput[] = [];
 const noItemsAtom = Atom.make(noCards);
-/** The one question to offer a way to, as `place id`, so a scroll only redraws on a change. */
-export const questionJumpAtom = Atom.family((_threadKey: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
-);
-
 /** Open secrets and drafts, which have their own cards in the conversation. */
 function openCards(rows: readonly OrchestrationV2ProjectedTurnItem[]) {
   const open = rows.filter(
@@ -190,10 +190,11 @@ function usePendingAsks(
 ) {
   const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? noInputs);
   // The pull request's card has the button that ships it, so nothing else here offers that.
-  const questions = requested.map(withoutForkShips);
+  const questions = requested.map(withoutForkShips).map(withForkTimes);
   const drafts = cards.flatMap(({ item }) =>
     item.type === "comma_draft" && item.forkSettledAs === undefined ? [item] : [],
   );
+  const secrets = cards.flatMap(({ item }) => (item.type === "secret_request" ? [item] : []));
   const pending = [
     ...questions,
     ...drafts.map((draft) =>
@@ -207,10 +208,13 @@ function usePendingAsks(
       snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
     })),
     ...cards.map(({ item }) => ({
-      snoozedUntil: item.type === "comma_draft" ? (item.forkSnoozedUntil ?? null) : null,
+      snoozedUntil:
+        item.type === "comma_draft" || item.type === "secret_request"
+          ? (item.forkSnoozedUntil ?? null)
+          : null,
     })),
   ]);
-  return { requested, forms, drafts, pending, nowMs };
+  return { requested, forms, drafts, secrets, pending, nowMs };
 }
 
 /** What the thread asks and where each of it stands. */
@@ -220,10 +224,10 @@ function useThreadAsks(read: {
   readonly projection: NonNullable<ReturnType<typeof useQuietThreadStructure>>["projection"] | null;
   readonly pending: readonly ThreadPendingUserInput[];
   readonly drafts: ReturnType<typeof usePendingAsks>["drafts"];
-  readonly cards: readonly OrchestrationV2ProjectedTurnItem[];
+  readonly secrets: ReturnType<typeof usePendingAsks>["secrets"];
   readonly nowMs: number;
 }) {
-  const { ref, shownRef, projection, pending, drafts, cards, nowMs } = read;
+  const { ref, shownRef, projection, pending, drafts, secrets, nowMs } = read;
   const sent = useAtomValue(questionReplies.sentAtom);
   const session = useAtomValue(inboxSession.stateAtom);
   const all = useForkThreadInbox(shownRef);
@@ -268,6 +272,11 @@ function useThreadAsks(read: {
   };
   const isOver = (key: string) =>
     isDone(key) ||
+    // The list still has a secure card for a moment after it is answered.
+    projection?.turnItems.some(
+      (item) =>
+        item.type === "secret_request" && item.id === key && item.secretStatus !== "pending",
+    ) === true ||
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
   const isDraftSnoozed = (requestId: string) => {
@@ -279,9 +288,6 @@ function useThreadAsks(read: {
       !isDone(request.requestId) &&
       !snoozedQuestionUntil(request.questions[0], nowMs) &&
       !isDraftSnoozed(request.requestId),
-  );
-  const openDrafts = cards.filter(
-    ({ item }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
   );
   const belongs = (entry: ForkInboxEntry) =>
     ref !== null &&
@@ -298,21 +304,31 @@ function useThreadAsks(read: {
     ...listed,
     // Asked since the list was read.
     ...awake.filter(({ requestId }) => !listed.some(({ key }) => key === requestId)).map(entryOf),
+    ...secrets
+      .filter(
+        ({ id, forkSnoozedUntil }) =>
+          !listed.some(({ key }) => key === id) && !(Date.parse(forkSnoozedUntil ?? "") > nowMs),
+      )
+      .map((item) =>
+        forkThreadSecretEntry(
+          shownRef,
+          item,
+          DateTime.formatIso(item.startedAt ?? item.updatedAt),
+          undefined,
+        ),
+      ),
   ].map((entry): ForkRequestItem => {
     const request = awake.find(({ requestId }) => requestId === entry.key) ?? null;
     const question = request?.questions[0];
-    const onComposer = question !== undefined && !isAnsweredOnCard(question);
+    const secret = secrets.find(({ id }) => id === entry.key) ?? null;
+    const onComposer = question !== undefined || secret !== null;
     return {
       key: entry.key,
       entry,
       request,
+      secret,
       onComposer,
       topic: request ? forkItemTopic(request) : "",
-      itemId: question
-        ? onComposer
-          ? null
-          : (loadedItem(request!.requestId)?.id ?? `item:${entry.key}`)
-        : (openDrafts.find(({ item }) => item.id === entry.key)?.item.id ?? null),
     };
   });
   return {
@@ -324,7 +340,6 @@ function useThreadAsks(read: {
     isGone,
     isDone,
     awake,
-    openDrafts,
     entryOf,
     items,
     snoozed: all.snoozed.filter(belongs),
@@ -348,8 +363,16 @@ export function useForkQuestions(
     ref ? environmentThreadDetails.timelineVisibleTurnItemsAtom(ref) : noItemsAtom,
     openCards,
   );
-  const { requested, forms, drafts, pending, nowMs } = usePendingAsks(requests, cards);
-  const asked = useThreadAsks({ ref, shownRef, projection, pending, drafts, cards, nowMs });
+  const { requested, forms, drafts, secrets, pending, nowMs } = usePendingAsks(requests, cards);
+  const asked = useThreadAsks({
+    ref,
+    shownRef,
+    projection,
+    pending,
+    drafts,
+    secrets,
+    nowMs,
+  });
   const { answers, draftOf, loadedItem, itemOf, isGone, isDone, awake, entryOf, items } = asked;
 
   // What was just sent makes room in the same frame its line and Undo appear, not in the one after.
@@ -366,20 +389,12 @@ export function useForkQuestions(
     request !== null &&
     !isDone(request.requestId) &&
     holdsReply(ref, { requestId: request.requestId, questionId: request.questions[0]!.id });
-  const showItem = useStableCallback((id: string) =>
-    requestThreadMessageJump(threadKey, MessageId.make(id)),
-  );
-  const showPlace = (key: string) => {
-    const item = items.find((one) => one.key === key);
-    if (item?.itemId) showItem(item.itemId);
-  };
   const follow = useStableCallback(() => {
     if (!ref) return;
     for (const request of pending) adoptSavedReply(ref, request);
     const current = read();
     const next = followAnswering(current, { items, isDone, holdsWords: holds(current.request) });
     set(next);
-    if (next.key !== null && next.key !== current.key) showPlace(next.key);
   });
   const ready = useClosedQuestionsReady() && requests != null && projection !== null;
   const itemsKey = JSON.stringify([
@@ -433,11 +448,11 @@ export function useForkQuestions(
   );
   const open = (item: Pick<ForkRequestItem, "key" | "request">) => {
     set(openAnswering(read(), item));
-    showPlace(item.key);
   };
   /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
     if (ref) putAwayIds(ref, read().request, awake).forEach(closeQuestion);
+    for (const { secret } of items) if (secret) closeQuestion(secretId(secret));
   };
 
   /** The requests sheet is up. */
@@ -450,7 +465,10 @@ export function useForkQuestions(
   const sought =
     jump === null
       ? undefined
-      : items.find(({ key, onComposer }) => onComposer && jump === `item:${key}`);
+      : items.find(
+          ({ key, secret, onComposer }) =>
+            onComposer && (jump === `item:${key}` || (secret !== null && jump === key)),
+        );
   const openSought = useStableCallback(() => {
     endKeptJump(threadKey);
     if (sought) open(sought);
@@ -463,7 +481,6 @@ export function useForkQuestions(
       (request) =>
         jump === `item:${request.requestId}` &&
         !isDone(request.requestId) &&
-        !isAnsweredOnCard(request.questions[0]!) &&
         snoozedQuestionUntil(request.questions[0], nowMs) !== null,
     );
   const isSought = sought !== undefined || isSoughtAsleep;
@@ -507,6 +524,12 @@ export function useForkQuestions(
   const asks = items.flatMap((item) =>
     item.request && item.onComposer ? [{ item, id: answeringId(shownRef, item.request) }] : [],
   );
+  /** Access the agent cannot go on without, so it does not wait for its turn to end. */
+  const access = items.flatMap((item) => {
+    const { request, secret } = item;
+    if (!isAccess(item) || secret?.forkAccess?.waiting) return [];
+    return [{ item, id: secret ? secretId(secret) : answeringId(shownRef, request!) }];
+  });
   /** The turn that ended last. Null while the agent works. */
   const endedTurn =
     projection && resolveActiveThreadRun(projection) === null
@@ -527,8 +550,10 @@ export function useForkQuestions(
     const isReturn = visited.current !== threadKey;
     visited.current = threadKey;
     const due = dueToOpen({
-      news: news.filter(({ id }) => !openedNews.has(id)),
-      asks,
+      news: [...news, ...access.filter(({ id }) => !isQuestionClosed(id))].filter(
+        ({ id }) => !openedNews.has(id),
+      ),
+      asks: [...asks, ...access.filter(({ item }) => item.secret)],
       endedTurn,
       isReturn,
       isClosed: isQuestionClosed,
@@ -540,13 +565,14 @@ export function useForkQuestions(
       read().key !== null ||
       isBlocked ||
       holdsMessage(ref) ||
+      typedJustNow() ||
       appAtomRegistry.get(questionReplies.typingAtom(threadKey)) ||
       appAtomRegistry.get(typingCardAtom(threadKey)) !== null;
     if (!first || isBusy) return;
     openedNews.add(first.id);
     open(first.item);
   });
-  const dueKey = [endedTurn, ...[...news, ...asks].map(({ id }) => id)].join("\n");
+  const dueKey = [endedTurn, ...[...news, ...asks, ...access].map(({ id }) => id)].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the system says when the app is back in front
   useEffect(() => {
     const subscription = AppState.addEventListener("change", openByItself);
@@ -572,7 +598,6 @@ export function useForkQuestions(
     typing,
     /** When a snooze last ended, or the thread was opened. It is not the time: that is `useNowMinuteMs`. */
     lastWokenMs: nowMs,
-    cards: asked.openDrafts,
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: asked.snoozed,
@@ -621,40 +646,16 @@ export function useForkQuestions(
       void inboxActions.snooze(entryOf(request), itemOf(request), null),
     /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
     onComposerIds: pending
-      .filter(
-        (request) =>
-          !isAnsweredOnCard(request.questions[0]!) &&
-          !session.submitted.has(answers.versionOf(request)),
-      )
+      .filter((request) => !session.submitted.has(answers.versionOf(request)))
       .map(({ requestId }) => requestId)
       .join("\n"),
     /** When the user dealt with each on this phone, which places its line until the server has it. */
     pressed: forkPressedRequests(session.submitted, shownRef, pending, answers.versionOf),
-    /** What the pill above the composer can go to: what has its buttons on a card in the chat. */
-    targets: items.flatMap(({ itemId, request, topic, entry }) =>
-      itemId
-        ? [
-            {
-              id: itemId,
-              topic: topic || entry.title,
-              kind: request ? ("open" as const) : ("waiting" as const),
-            },
-          ]
-        : [],
-    ),
     list,
     setComposer: useStableCallback((composer: typeof composerRef.current) => {
       composerRef.current = composer;
     }),
-    showItem,
     onOpen: useStableCallback(open),
-    /** From its card in the chat, whose words are typed in the composer. */
-    onReply: useStableCallback((request: ThreadPendingUserInput, focus: boolean) => {
-      if (!takesReply(request)) return;
-      set(openAnswering(read(), { key: request.requestId, request }));
-      // Attaching changes the composer's draft, which can replace its editor on the next render.
-      if (focus) requestAnimationFrame(() => composerRef.current?.focus());
-    }),
     onStep: useStableCallback((by: 1 | -1) => {
       const next = stepAnswering(read(), items, by);
       if (next) open(next);
@@ -699,9 +700,18 @@ export function useForkQuestions(
   };
 }
 
-/** A sign-in is done on its card alone, and has no words to type. */
-const takesComposer = (request: ThreadPendingUserInput) =>
-  takesReply(request) || !isAnsweredOnCard(request.questions[0]!);
+/** A password, a code or a sign-in. It is done on its card alone, and has no words to type. */
+const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret">) =>
+  secret !== null || (request !== null && asksForAccess(request.questions[0]!));
+
+const takesComposer = (request: ThreadPendingUserInput) => {
+  const question = request.questions[0]!;
+  return takesReply(request) || !asksForAccess(question);
+};
+
+/** Each step of a sign-in is another one, which the user has not put away yet. */
+const secretId = ({ threadId, id, forkRevision }: SecretRequestItem) =>
+  JSON.stringify(["secret", threadId, id, forkRevision]);
 
 export type ForkQuestions = ReturnType<typeof useForkQuestions>;
 
@@ -742,7 +752,15 @@ export function useForkQuestionAnswer(
   // Only this read says whether the server is too old to take words that leave a question open.
   const detail = useForkInboxItem(entry).data;
   const answersWords = detail?.item != null && detail.talks !== true;
+  const opened =
+    detail?.item?.type === "user_input_request" && detail.item.requestId === request?.requestId
+      ? detail.item
+      : null;
   return {
+    /** The request with its days, which a thread never carries. Null until it is read. */
+    opened,
+    /** The days a draft is about, which only its opened item has. */
+    days: request && String(detail?.item?.id) === request.requestId ? detail?.days : undefined,
     draft,
     picked,
     hasWords,
@@ -775,6 +793,30 @@ export function useForkQuestionAnswer(
     dismiss: async () => {
       if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
         dismissInThread(questions.ref, request, questions.itemOf(request));
+    },
+    /** Accepts an invite as it stands on screen. Words can never do that, so nothing typed goes along. */
+    accept: (label: string) => {
+      // A thread's own copy of the question comes without its invite.
+      const invited = opened?.questions[0];
+      if (!invited || !forkAccepts(invited).includes(label)) return;
+      if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
+        return;
+      const said = { text: label, attachments: [] };
+      sayInThread(questions.ref, request, opened, said, undefined, label);
+      // Whatever else was picked is answered with it, and must not go out later.
+      const { environmentId, threadId } = questions.ref;
+      const key = userInputDraftKey(environmentId, threadId, request.requestId);
+      for (const old of picked) pickBesideWords(key, question, old);
+      sentAt = performance.now();
+    },
+    /** Hands the picked times to the bot, which writes the message. */
+    offerTimes: (item: ForkInboxQuestionItem, windows: ForkWindows, labels: readonly string[]) => {
+      if (!questions?.ref || !request || !entry || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
+        return;
+      inboxActions.offerTimes(entry, item, windows, labels);
+      sentAt = performance.now();
     },
     /** Sends a message draft as it is on screen. Only its own button does. */
     sendDraft: (action: ForkCommaDraftAction) => {
@@ -828,15 +870,24 @@ export function useForkQuestionAnswer(
       };
       const both = picked.length > 0 && sendsChoice(question);
       const isDraft = questions.itemOf(request).type === "comma_draft";
+      // It stays with its bot until the answer is in the calendar.
+      const pressed = !isDraft && both && staysWithBot(question) ? picked[0] : undefined;
       // Whatever is said about a draft goes to its agent, and only its own button sends it.
       if (isDraft && !hasWords && picked.length === 0) return false;
-      const said = isDraft && both ? choiceWithWords(picked, words) : words;
-      if (taskDone === undefined && (isDraft || (hasWords && !both && !answersWords))) {
+      const said = (isDraft || pressed) && both ? choiceWithWords(picked, words) : words;
+      if (taskDone === undefined && (isDraft || pressed || (hasWords && !both && !answersWords))) {
         const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
         const attachments = uploadedFiles(key, ref.environmentId);
         if (attachments === null || !state.canSubmit()) return attachments === null && notReady();
         sendFromReplyBox(key, (box) =>
-          sayInThread(ref, request, questions.itemOf(request), { text: said, attachments }, box),
+          sayInThread(
+            ref,
+            request,
+            questions.itemOf(request),
+            { text: said, attachments },
+            box,
+            pressed,
+          ),
         );
         sentAt = performance.now();
         return true;
@@ -849,7 +900,7 @@ export function useForkQuestionAnswer(
       if (!answers) return false;
       const prepared = prepareAnswer(ref, request, answers, thread?.modelSelection);
       if (!prepared) return notReady();
-      answerInThread(ref, request, prepared);
+      answerInThread(ref, request, prepared, taskDone === true);
       sentAt = performance.now();
       return true;
     },

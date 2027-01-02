@@ -87,7 +87,7 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { renderForkFeedRow } from "./forkFeedRow"; // fork: inbox, comma-drafts, agent-messages
 import { type ForkAgentFeed, useForkAgentFeed, useForkAgentRows } from "./useForkAgentFeed"; // fork: agent-messages
-import { useForkQuestionPlaces } from "./forkQuestionPlaces"; // fork: inbox
+import { useForkFeedPassages } from "./forkQuestionPlaces"; // fork: inbox
 import { useForkFeedOrder, useForkShownRows } from "./useForkFeedOrder"; // fork: inbox
 import { expandForkFeedJump, useForkFeedJump } from "./forkFeedJump"; // fork: inbox
 import { isForkQuestionItem } from "@t3tools/client-runtime/work-log/thread-feed"; // fork: inbox
@@ -4607,7 +4607,6 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportMetrics = (ready: boolean) => {
-    measureForkQuestions(); // fork: inbox
     const state = listRef.current?.getState();
     if (!state) return;
     // Opening at the last user message lands when that scroll does, not at the end it starts from.
@@ -4762,17 +4761,13 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
   const gapRowsKey = gapSeamsByRow.size === 0 ? "" : JSON.stringify([...gapSeamsByRow]);
   const historyLoading = props.historyControls?.loading ?? false;
   // fork: inbox
-  const { passages: forkPassages, measure: measureForkQuestions } = useForkQuestionPlaces({
+  const forkPassages = useForkFeedPassages({
     threadKey: feedThreadKey,
     feed: groupedFeed as ReadonlyArray<ThreadFeedRow>,
     listRef,
-    headerSizeRef,
-    topInset: anchorTopInset,
-    bottomInset: props.contentInsetEndAdjustment,
-    keyboardOffset: props.keyboardOffset ?? 0,
   });
   const listExtraData = {
-    forkPassages: [...forkPassages.requestByRow].join() + [...forkPassages.explained].join(), // fork: inbox
+    forkPassages: [...forkPassages.requestByRow].join(), // fork: inbox
     appearance: listAppearanceData,
     pendingFoldMessageId,
     setupAnchorId: presentedFeed[setupAnchorIndex]?.id,

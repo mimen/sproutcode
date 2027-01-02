@@ -66,6 +66,10 @@ export function withForkTimes<Request extends Pick<ThreadPendingUserInput, "ques
     : request;
 }
 
+/** A sign-in or a command prepared for one. */
+export const asksForAccess = (question: Question | null | undefined) =>
+  question?.forkSignInInstanceId !== undefined || question?.forkPreparedAction !== undefined;
+
 /** Words that only ask to ship, whatever the change is. */
 const SHIP_WORDS = new Set(
   "a and as can change i in is it land me merge now ok okay pr pull ready release request shall ship should the this to we".split(
