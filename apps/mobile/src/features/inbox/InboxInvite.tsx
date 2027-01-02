@@ -1,4 +1,8 @@
-import { forkCalendarNow, isForkCalendarOld } from "@t3tools/client-runtime/state/fork-calendar";
+import {
+  forkAllDay,
+  forkCalendarNow,
+  isForkCalendarOld,
+} from "@t3tools/client-runtime/state/fork-calendar";
 import {
   type ForkCalendarWords,
   forkForeignZone,
@@ -9,7 +13,7 @@ import {
   type ForkHours,
   forkInviteCalendar,
   forkInviteDays,
-  forkInviteHours,
+  forkInviteFit,
   forkInviteOver,
   forkInviteTells,
   forkInviteTime,
@@ -21,7 +25,7 @@ import type { ForkCalendar } from "@t3tools/contracts/forkCalendar";
 import type { ForkInvite } from "@t3tools/contracts/forkInvite";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
-import { View } from "react-native";
+import { type LayoutChangeEvent, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
@@ -31,9 +35,7 @@ import { useCalendarWords } from "./InboxCalendar";
 import { HOUR, InboxCalendarDays, LOW_HEAD } from "./InboxCalendarDays";
 import { useInboxTime } from "./InboxFacts";
 import { InboxItemAction } from "./InboxItemAction";
-
-/** Hours that fit: fewer look empty, and with more the button leaves a small phone. */
-const ROOM = { least: 5.5, most: 8 };
+import { useInboxStage } from "./useInboxStage";
 
 const nothing = () => undefined;
 
@@ -81,6 +83,10 @@ export function InboxDayCard(props: {
   readonly moved?: ForkMoved;
   readonly nowMs: number;
   readonly words: ForkCalendarWords;
+  /** Laid out, and not shown yet. */
+  readonly isHidden?: boolean;
+  readonly onCard?: (event: LayoutChangeEvent) => void;
+  readonly onDays?: (event: LayoutChangeEvent) => void;
   readonly children?: ReactNode;
 }) {
   const { calendar, days, hours, hourHeight = HOUR, nowMs, words, lead } = props;
@@ -93,10 +99,12 @@ export function InboxDayCard(props: {
   return (
     <View
       className={props.isFlat ? undefined : QUESTION_CARD}
-      // The border is inside the measured width.
-      onLayout={({ nativeEvent }) =>
-        setWidth(Math.floor(nativeEvent.layout.width) - (props.isFlat ? 0 : 2))
-      }
+      style={props.isHidden ? { opacity: 0 } : undefined}
+      onLayout={(event) => {
+        // The border is inside the measured width.
+        setWidth(Math.floor(event.nativeEvent.layout.width) - (props.isFlat ? 0 : 2));
+        props.onCard?.(event);
+      }}
     >
       <View className="min-h-12 justify-center px-4 py-1.5">
         {lead}
@@ -127,26 +135,28 @@ export function InboxDayCard(props: {
           </AppText>
         ) : null}
       </View>
-      {width > 0 ? (
-        <InboxCalendarDays
-          calendar={calendar}
-          days={days}
-          windows={[]}
-          hours={hours}
-          hourHeight={hourHeight}
-          moved={props.moved}
-          selected={null}
-          now={forkCalendarNow(calendar.timeZone, nowMs)}
-          words={words}
-          disabled
-          width={width}
-          onSelect={nothing}
-          onChange={nothing}
-          onDragging={nothing}
-        />
-      ) : (
-        <View style={{ height: hours.count * hourHeight }} />
-      )}
+      <View onLayout={props.onDays}>
+        {width > 0 ? (
+          <InboxCalendarDays
+            calendar={calendar}
+            days={days}
+            windows={[]}
+            hours={hours}
+            hourHeight={hourHeight}
+            moved={props.moved}
+            selected={null}
+            now={forkCalendarNow(calendar.timeZone, nowMs)}
+            words={words}
+            disabled
+            width={width}
+            onSelect={nothing}
+            onChange={nothing}
+            onDragging={nothing}
+          />
+        ) : (
+          <View style={{ height: hours.count * hourHeight }} />
+        )}
+      </View>
       {props.children ? (
         <View className="gap-3 border-t border-border px-3 py-3">{props.children}</View>
       ) : null}
@@ -154,19 +164,23 @@ export function InboxDayCard(props: {
   );
 }
 
-const LOW = { least: 5.5, most: 8 };
-/** Any shorter, and a half hour no longer holds its name. */
-const SHORTEST = 24;
+/** An hour any shorter, and half of one no longer holds its name. */
+const HOURS = { usual: HOUR, lowest: 24 };
 /** The time and the date over the day. */
 const LEAD = 60;
-const daysHead = (invite: ForkInvite) =>
-  LEAD +
-  (invite.from === invite.to ? 4 : LOW_HEAD + 4) +
-  ([...invite.others, invite.event].some(({ start }) => start.length === 10) ? 23 : 0);
+/** What the days have over their hours: their names, where there are several, and all-day events. */
+function overHours(invite: ForkInvite) {
+  const { calendar, days } = forkInviteCalendar(invite);
+  const rows = Math.max(0, ...forkAllDay(days, calendar.events).map(({ row }) => row + 1));
+  return (days.length === 1 ? 4 : LOW_HEAD + 4) + rows * 23;
+}
 
-/** The least its day takes on the composer. */
-export const inviteKeeps = (invite: ForkInvite) =>
-  daysHead(invite) + forkInviteHours(invite, LOW).count * SHORTEST;
+/** What its day takes on the composer: with its usual hours, and the least that still shows it. */
+export function inviteKeeps(invite: ForkInvite) {
+  const head = LEAD + overHours(invite);
+  const lowest = (room: number) => forkInviteFit(invite, room, HOURS).hours.count * HOURS.lowest;
+  return { least: head + lowest(Infinity), fewest: head + lowest(0) };
+}
 
 /** What the user reads before pressing: when it is, and what is at that time already. */
 export function InviteWhen({
@@ -203,7 +217,6 @@ export function InviteDay(props: {
   const { invite, nowMs, room } = props;
   const words = useCalendarWords();
   const { calendar, days } = forkInviteCalendar(invite);
-  const hours = forkInviteHours(invite, LOW);
   return (
     <InboxDayCard
       isFlat
@@ -211,17 +224,34 @@ export function InviteDay(props: {
       lead={<InviteWhen invite={invite} nowMs={nowMs} />}
       calendar={calendar}
       days={days}
-      hours={hours}
-      hourHeight={Math.floor(
-        Math.min(HOUR, Math.max(SHORTEST, (room - daysHead(invite)) / hours.count)),
-      )}
+      {...forkInviteFit(invite, room - LEAD - overHours(invite), HOURS)}
       nowMs={nowMs}
       words={words}
     />
   );
 }
 
-/** The button that accepts it, and who sees that. Without a button, where the press stands. */
+/** The buttons that accept it, the first being the one most people want. */
+function AcceptButtons(props: {
+  readonly accepts: readonly string[];
+  readonly lead: ForkItemLead;
+  readonly disabled: boolean;
+  readonly onAccept: (label: string) => void;
+}) {
+  const [accept, one] = props.accepts;
+  return accept ? (
+    <InboxItemAction
+      lead={props.lead}
+      icon="checkmark"
+      label={accept}
+      disabled={props.disabled}
+      onPress={() => props.onAccept(accept)}
+      {...(one ? { second: { label: one, onPress: () => props.onAccept(one) } } : {})}
+    />
+  ) : null;
+}
+
+/** What accepts it, and who sees that. Without a button, where the press stands. */
 export function InviteAccept(props: {
   readonly invite: ForkInvite;
   readonly nowMs: number;
@@ -229,8 +259,8 @@ export function InviteAccept(props: {
   readonly lead: ForkItemLead;
   readonly progress: string | null;
   readonly isWaiting: boolean;
-  readonly label: string;
-  readonly onAccept: () => void;
+  readonly accepts: readonly string[];
+  readonly onAccept: (label: string) => void;
 }) {
   const { invite, nowMs, progress, isWaiting } = props;
   const gt = useGT();
@@ -243,17 +273,10 @@ export function InviteAccept(props: {
         accessibilityLiveRegion="polite"
         className={progress && !isWaiting ? undefined : "text-foreground-muted"}
       >
-        {progress ?? (isPast ? gt`This is already over` : forkInviteTells(invite, m))}
+        {progress ??
+          (isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, m))}
       </AppText>
-      {isWaiting || isPast ? null : (
-        <InboxItemAction
-          lead={props.lead}
-          icon="checkmark"
-          label={props.label}
-          disabled={props.disabled}
-          onPress={props.onAccept}
-        />
-      )}
+      {isWaiting || isPast ? null : <AcceptButtons {...props} />}
     </View>
   );
 }
@@ -281,13 +304,18 @@ export function InboxInvite(props: {
   const { calendar, days } = forkInviteCalendar(invite);
   const over = forkInviteOver(invite);
   const isPast = isForkInviteOver(invite, nowMs);
-  const [accept, one] = props.accepts;
+  const hasButton = !isWaiting && !isPast && props.accepts.length > 0;
+  // On a short screen the day gives way until the buttons clear the answers.
+  const { left, isHidden, onViewer, onStage } = useInboxStage(true, hasButton ? "button" : "");
   return (
     <InboxDayCard
       title={forkInviteDays(days, words)}
       calendar={calendar}
       days={days}
-      hours={forkInviteHours(invite, ROOM)}
+      {...forkInviteFit(invite, left === null ? Infinity : left - overHours(invite), HOURS)}
+      isHidden={isHidden}
+      onCard={onViewer}
+      onDays={onStage}
       nowMs={nowMs}
       words={words}
     >
@@ -309,16 +337,7 @@ export function InboxInvite(props: {
             (isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, words.m))}
         </AppText>
       </View>
-      {isWaiting || isPast || !accept ? null : (
-        <InboxItemAction
-          lead={props.lead}
-          icon="checkmark"
-          label={accept}
-          disabled={props.disabled}
-          onPress={() => props.onAccept(accept)}
-          {...(one ? { second: { label: one, onPress: () => props.onAccept(one) } } : {})}
-        />
-      )}
+      {hasButton ? <AcceptButtons {...props} /> : null}
     </InboxDayCard>
   );
 }

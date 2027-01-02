@@ -108,12 +108,7 @@ export function ForkAnswerCard(props: {
           onWriting={props.onWriting}
         >
           {(around) => (
-            <Body
-              {...props}
-              request={around.request}
-              around={around}
-              maxHeight={around.maxHeight}
-            />
+            <Body {...props} request={request!} around={around} maxHeight={around.maxHeight} />
           )}
         </ForkDaysBody>
       ) : draft ? (
@@ -448,7 +443,6 @@ function Body(props: {
         onHeight={props.around?.onHeight}
         lead={props.around?.lead}
         isAboutLast={props.around !== undefined}
-        isBrief={props.around?.isBrief}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
@@ -488,8 +482,7 @@ function Body(props: {
           ) : null
         }
         heading={
-          props.around?.heading ??
-          (ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined)
+          ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined
         }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}

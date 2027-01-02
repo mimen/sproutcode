@@ -91,30 +91,27 @@ export function draftCardRoom(input: {
   return { fieldMax, showsNote, conversation: left - (showsNote ? input.note : 0) };
 }
 
-/** Less than this under the days, and the answers are only their names. */
-const ANSWERS_IN_FULL = 170;
-/** The question or a heading, and two answers by name, which are in sight before anything scrolls. */
-const TWO_ANSWERS = 118;
+/** The question and its first answers, which are in sight before anything scrolls. */
+const FIRST_ANSWERS = 118;
 
 /**
  * How tall the days over the answers are: what the answers leave, and at least as much as shows
- * what it is about. Null where that leaves too few of the answers, or the text is too large for both.
+ * what it is about. Where even that is too much they give way down to `fewest`. Null where that
+ * leaves too few of the answers, or the text is too large for both.
  */
 export function daysOverAnswers(input: {
   /** What the card has for both. */
   readonly body: number;
   readonly least: number;
+  readonly fewest?: number;
   /** The answers with all there is to them. */
   readonly answers: number;
   readonly fontScale: number;
-}): { readonly days: number | null; readonly isBrief: boolean } {
-  const left = input.body - input.least;
-  if (input.fontScale > 1.4 || left < TWO_ANSWERS * input.fontScale)
-    return { days: null, isBrief: true };
-  return {
-    days: Math.max(input.least, input.body - input.answers),
-    isBrief: left < ANSWERS_IN_FULL * input.fontScale,
-  };
+}): number | null {
+  const { least, fewest = least } = input;
+  const most = input.body - FIRST_ANSWERS * input.fontScale;
+  if (input.fontScale > 1.4 || most < fewest) return null;
+  return most < least ? most : Math.max(least, input.body - input.answers);
 }
 
 /** How far the answers scroll so that the picked one is whole. Not at all while it already is. */

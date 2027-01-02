@@ -512,14 +512,13 @@ export function QuestionBody(props: {
 export const useBodyLine = () =>
   useScaledTextRole("body").lineHeight * useWindowDimensions().fontScale;
 
-/** What can be picked. A row tells only its name while there is no room for more. */
+/** What can be picked. */
 export function QuestionOptions(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
   readonly onSelect: (value: string) => void;
   readonly renderPreview: (markdown: string, value: string) => ReactNode;
-  readonly brief?: boolean;
   /** The picked one has a ground of its own, where no card is around them. */
   readonly tinted?: boolean;
   /** The option with a line under it, for those after it that stand apart. */
@@ -532,7 +531,7 @@ export function QuestionOptions(props: {
 }) {
   const gt = useGT();
   const line = useBodyLine();
-  const { question, draft, disabled, brief, tinted } = props;
+  const { question, draft, disabled, tinted } = props;
   if (question.forkSignInInstanceId) return null;
   return question.options.map((option) => {
     const value = option.value ?? option.label.trim();
@@ -550,8 +549,7 @@ export function QuestionOptions(props: {
           accessibilityState={{ checked: selected, disabled }}
           disabled={disabled}
           className={cn(
-            "flex-row gap-3 py-2 active:opacity-60",
-            brief ? "min-h-[44px] items-center" : "min-h-[48px] items-start",
+            "min-h-[48px] flex-row items-start gap-3 py-2 active:opacity-60",
             tinted && "rounded-[13px] px-2",
             tinted && selected && "bg-primary/10",
             disabled && "opacity-45",
@@ -577,12 +575,8 @@ export function QuestionOptions(props: {
             </View>
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
-            <View className={cn("flex-row items-center gap-x-2", !brief && "flex-wrap")}>
-              <AppText
-                textRole="body"
-                className="shrink text-foreground"
-                {...(brief ? { numberOfLines: 1 } : {})}
-              >
+            <View className="flex-row flex-wrap items-center gap-x-2">
+              <AppText textRole="body" className="shrink text-foreground">
                 {label}
               </AppText>
               {question.forkFacts?.words?.includes(value) ? (
@@ -598,14 +592,14 @@ export function QuestionOptions(props: {
                 </View>
               ) : null}
             </View>
-            {description && !brief ? (
+            {description ? (
               <AppText textRole="footnote" className="text-foreground-secondary">
                 {description}
               </AppText>
             ) : null}
           </View>
         </Pressable>
-        {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+        {option.preview ? props.renderPreview(option.preview, value) : null}
         {value === props.lineAfter ? <View className="mx-2 my-1 h-px bg-border" /> : null}
       </View>
     );

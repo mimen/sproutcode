@@ -21,6 +21,7 @@ import {
   forkInboxExchange,
   type ForkInboxTalkItem,
 } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkAccepts } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemRequest } from "@t3tools/client-runtime/state/fork-shown-requests";
 import {
   type ForkInboxEntry,
@@ -848,15 +849,19 @@ export function useForkQuestionAnswer(
         dismissInThread(questions.ref, request, questions.itemOf(request));
     },
     /** Accepts an invite as it stands on screen. Words can never do that, so nothing typed goes along. */
-    accept: () => {
-      const label = question?.forkFacts?.accepts;
-      if (!questions?.ref || !request || !label || !canAnswer(questions.ref)) return;
+    accept: (label: string) => {
+      // A thread's own copy of the question comes without its invite.
+      const invited = opened?.questions[0];
+      if (!invited || !forkAccepts(invited).includes(label)) return;
+      if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return;
       if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
         return;
       const said = { text: label, attachments: [] };
-      // Only the one that was read names the event, for the line with Undo.
-      const item = opened ?? questions.itemOf(request);
-      sayInThread(questions.ref, request, item, said, undefined, label);
+      sayInThread(questions.ref, request, opened, said, undefined, label);
+      // Whatever else was picked is answered with it, and must not go out later.
+      const { environmentId, threadId } = questions.ref;
+      const key = userInputDraftKey(environmentId, threadId, request.requestId);
+      for (const old of picked) pickBesideWords(key, question, old);
       sentAt = performance.now();
     },
     /** Hands the picked times to the bot, which writes the message. */
@@ -920,7 +925,8 @@ export function useForkQuestionAnswer(
       const both = picked.length > 0 && sendsChoice(question);
       const isDraft = questions.itemOf(request).type === "comma_draft";
       // An invite stays with its bot until the answer is in the calendar.
-      const pressed = !isDraft && both && question.forkFacts?.accepts ? picked[0] : undefined;
+      const pressed =
+        !isDraft && both && question.forkFacts?.accepts?.length ? picked[0] : undefined;
       // Whatever is said about a draft goes to its agent, and only its own button sends it.
       if (isDraft && !hasWords && picked.length === 0) return false;
       const said = (isDraft || pressed) && both ? choiceWithWords(picked, words) : words;

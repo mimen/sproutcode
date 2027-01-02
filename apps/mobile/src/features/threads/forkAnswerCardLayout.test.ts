@@ -86,14 +86,17 @@ it("gives the days what the answers leave, and no days where two answers would n
   const over = (body: number, more: object = {}) =>
     daysOverAnswers({ body, least: 240, answers: 250, fontScale: 1, ...more });
   // As on an iPhone 16 and an SE.
-  expect(over(460, { answers: 180 })).toEqual({ days: 280, isBrief: false });
-  expect(over(460)).toEqual({ days: 240, isBrief: false });
-  expect(over(376)).toEqual({ days: 240, isBrief: true });
+  expect(over(460, { answers: 180 })).toBe(280);
+  expect(over(460)).toBe(240);
+  expect(over(376)).toBe(240);
   // The day of a clash over seven hours, on an SE with its bar, its row and its name.
   const se = at(667, { share: DAYS_SHARE, top: 74, bottom: 16 }) - 46;
-  expect(over(se, { least: 90 + 7.25 * 22 })).toEqual({ days: 249.5, isBrief: true });
-  expect(over(340)).toEqual({ days: null, isBrief: true });
-  expect(over(460, { fontScale: 1.94 })).toEqual({ days: null, isBrief: true });
+  expect(over(se, { least: 90 + 7.25 * 22 })).toBe(249.5);
+  expect(over(340)).toBeNull();
+  // An invite has hours to give away before its day goes.
+  expect(over(340, { fewest: 180 })).toBe(222);
+  expect(over(290, { fewest: 180 })).toBeNull();
+  expect(over(460, { fontScale: 1.94 })).toBeNull();
 });
 
 it("scrolls the context alone, or everything when the options leave it no room", () => {

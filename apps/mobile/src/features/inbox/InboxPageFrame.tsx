@@ -170,11 +170,13 @@ export function InboxPageFrame({
   const ownRef = useRef<ScrollViewInstance>(null);
   const pageRef = scrollRef ?? ownRef;
   const offset = useRef(0);
+  const contentTop = useRef(0);
   const scroller = useMemo(
     () => ({
       covered: inField ? 0 : covered,
       scroll: (by: number, animated = true) =>
         pageRef.current?.scrollTo({ y: offset.current + by, animated }),
+      topOf: (y: number) => contentTop.current + y - offset.current,
     }),
     [covered, inField, pageRef],
   );
@@ -254,9 +256,10 @@ export function InboxPageFrame({
                 style={[{ paddingTop: TOP, paddingBottom: props.pinned ? 0 : 20 }, pushed]}
                 onFocus={onFieldFocus}
                 onBlur={onFieldBlur}
-                onLayout={({ nativeEvent }: LayoutChangeEvent) =>
-                  setContentHeight(nativeEvent.layout.height)
-                }
+                onLayout={({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+                  contentTop.current = layout.y;
+                  setContentHeight(layout.height);
+                }}
               >
                 {props.loading ? (
                   <StillLoading>{heading}</StillLoading>

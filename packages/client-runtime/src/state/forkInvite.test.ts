@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   forkInviteCalendar,
+  forkInviteFit,
   forkInviteHours,
   forkInviteOver,
   forkInviteProgress,
@@ -87,6 +88,34 @@ it("opens on all of the invite and all it overlaps, with air around them", () =>
   expect(hours(["00:00", "01:00"]).from).toBe(0);
   const late = hours(["22:30", "23:30"]);
   expect(late.from + late.count).toBe(24);
+});
+
+it("gives up height and then hours on a short screen, and never the invite or what it is over", () => {
+  const hour = { usual: 42, lowest: 24 };
+  const lunch = { title: "Lunch", start: "2040-01-03T12:00", end: "2040-01-03T13:00" };
+  const day = invite({ others: [lunch] });
+  const shown = (room: number, of = day) => {
+    const { hours, hourHeight } = forkInviteFit(of, room, hour);
+    return { ...hours, to: hours.from + hours.count, hourHeight, height: hours.count * hourHeight };
+  };
+  const usual = shown(Infinity);
+  expect(usual).toEqual({ ...shown(usual.height), hourHeight: 42 });
+  // An iPhone SE, with two lines of text over the day: 72 less than it takes.
+  const se = shown(138);
+  expect(se).toMatchObject({ from: usual.from, count: usual.count });
+  expect(se.height).toBeLessThanOrEqual(138);
+  for (const room of [120, 100, 80]) {
+    const low = shown(room);
+    expect(low.hourHeight).toBe(24);
+    expect(low.height).toBeLessThanOrEqual(room);
+    expect(low.from <= 14 && low.to >= 15).toBe(true);
+  }
+  // At its least, all of it and of what it is over is still there.
+  const over = invite({
+    others: [{ title: "Review", start: "2040-01-03T13:00", end: "2040-01-03T16:00" }],
+  });
+  const least = shown(0, over);
+  expect(least.from <= 13 && least.to >= 16).toBe(true);
 });
 
 it("says where a press stands, and nothing of typed words", () => {

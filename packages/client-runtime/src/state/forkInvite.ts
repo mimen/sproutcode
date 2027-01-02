@@ -28,7 +28,9 @@ import type { ThreadPendingUserInput } from "./threadRequests.ts";
 type Question = ThreadPendingUserInput["questions"][number];
 
 /** The answers that are buttons on the day as well. For a series the second is this one date. */
-export function forkAccepts(question: Question): readonly string[] {
+export function forkAccepts(
+  question: Pick<Question, "forkInvite" | "forkFacts" | "options">,
+): readonly string[] {
   const { forkInvite, forkFacts, options } = question;
   const labels = options.map(({ label }) => label);
   return (forkInvite && forkFacts?.accepts?.filter((label) => labels.includes(label))) ?? [];
@@ -156,6 +158,28 @@ export function forkInviteHours(
   const rest = timed.filter((other) => !overlaps(other)).map(onDay);
   // What is not in the way may take half an hour more to be whole. Past that it is left out.
   return forkWholeHours(hours, rest, seen, Math.min(most, hours.count + 0.5));
+}
+
+/** Hours that fit: fewer look empty, and with more the button leaves a small phone. */
+const ROOM = { least: 5.5, most: 8 };
+/** An hour with a little around it, for a screen that has no room for more. */
+const FEWEST = 2.25;
+
+/**
+ * The hours of an invite's day and how tall each is in `room`: the usual ones as long as they stay
+ * readable, and then fewer, down to the invite and what it overlaps. Less than that is never shown.
+ */
+export function forkInviteFit(
+  invite: ForkInvite,
+  room: number,
+  hour: { readonly usual: number; readonly lowest: number },
+): { readonly hours: ForkHours; readonly hourHeight: number } {
+  const usual = forkInviteHours(invite, ROOM);
+  const height = Math.floor(room / usual.count);
+  if (height >= hour.lowest) return { hours: usual, hourHeight: Math.min(hour.usual, height) };
+  // Half an hour is what it may add to keep another event whole.
+  const least = Math.min(ROOM.least, Math.max(FEWEST, room / hour.lowest - 0.5));
+  return { hours: forkInviteHours(invite, { ...ROOM, least }), hourHeight: hour.lowest };
 }
 
 /** Wall times of one zone. A whole day runs from midnight to midnight. */
