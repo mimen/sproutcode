@@ -26,7 +26,7 @@ import { cn } from "../../lib/utils";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
-import { InboxCalendarWeek } from "./InboxCalendarWeek";
+import { HOUR, InboxCalendarWeek } from "./InboxCalendarWeek";
 import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
@@ -45,24 +45,36 @@ function Fact({ icon, children }: { icon: ReactNode; children: string }) {
 }
 
 /** When, where and with whom, under the title, and what is at the same time, which has to be seen. */
-export function InviteFacts({ invite, nowMs }: { invite: ForkInvite; nowMs: number }) {
-  const gt = useGT();
-  const over = isForkInviteOver(invite, nowMs) ? [] : forkInviteOver(invite);
+export function InviteFacts({
+  invite,
+  nowMs,
+}: {
+  invite: ForkInvite;
+  /** Left out where the time and what it is over stand beside the button, in the same view. */
+  nowMs?: number;
+}) {
   const { place, people = [], by, repeats } = invite;
+  const words = useCalendarWords();
   return (
     <>
-      <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, useCalendarWords())}</Fact>
+      {nowMs !== undefined && (
+        <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, words)}</Fact>
+      )}
       {repeats && <Fact icon={<RepeatIcon aria-hidden />}>{repeats}</Fact>}
       {place && <Fact icon={<MapPinIcon aria-hidden />}>{place}</Fact>}
       <Fact icon={<UserIcon aria-hidden />}>{[by, ...people].join(", ")}</Fact>
-      {over.length > 0 && (
-        <span dir="auto" className="basis-full text-warning-foreground wrap-anywhere">
-          {gt`At the same time as ${{ events: over.join(", ") }}`}
-        </span>
-      )}
+      {nowMs !== undefined && <InviteClash invite={invite} nowMs={nowMs} />}
     </>
   );
 }
+
+/** Under this an hour holds no name for what takes half of it. */
+const LOWEST = 17;
+/** The hours that fit a height: at their usual size, or as many as can still be read. */
+export const roomIn = (space: number) => ({
+  least: Math.min(24, space / HOUR),
+  most: Math.min(24, space / LOWEST),
+});
 
 /** The day something is about, as the calendar has it, and below it what can be said or done. */
 export function InboxDayCard(props: {
@@ -77,9 +89,11 @@ export function InboxDayCard(props: {
   moved?: ForkMoved;
   nowMs: number;
   words: ForkCalendarWords;
+  /** On the composer, which has its own frame and little height: how tall an hour is there. */
+  onComposer?: number | undefined;
   children?: ReactNode;
 }) {
-  const { calendar, days, nowMs, words, lead } = props;
+  const { calendar, days, nowMs, words, lead, onComposer } = props;
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // Columns have a place of their own for it.
@@ -87,9 +101,17 @@ export function InboxDayCard(props: {
   return (
     <section
       aria-label={props.label}
-      className="flex min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs"
+      className={cn(
+        "flex min-w-0 shrink-0 flex-col overflow-hidden",
+        !onComposer && "rounded-2xl border bg-card shadow-xs",
+      )}
     >
-      <div className="flex min-h-11 items-center gap-2 px-4 py-2">
+      <div
+        className={cn(
+          "flex items-center gap-2 px-4",
+          onComposer ? (lead ? "min-h-11 pb-1" : "min-h-8 pb-1") : "min-h-11 py-2",
+        )}
+      >
         {lead}
         {(!lead || days.length === 1) && (
           <h3
@@ -97,7 +119,7 @@ export function InboxDayCard(props: {
               "tabular-nums",
               lead
                 ? "ms-auto shrink-0 self-start text-sm leading-6 text-muted-foreground"
-                : "text-base font-medium tracking-tight",
+                : cn("font-medium tracking-tight", onComposer ? "text-sm" : "text-base"),
             )}
           >
             {props.title}
@@ -116,6 +138,7 @@ export function InboxDayCard(props: {
           days={days}
           windows={[]}
           hours={props.hours}
+          {...(onComposer ? { hourHeight: onComposer, isLow: true } : {})}
           {...(props.moved ? { moved: props.moved } : {})}
           now={forkCalendarNow(calendar.timeZone, nowMs)}
           words={words}
@@ -134,11 +157,7 @@ export function InboxDayCard(props: {
   );
 }
 
-/**
- * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
- * which answers in the user's calendar. T3 changes nothing there itself.
- */
-export function InboxInvite(props: {
+interface InviteProps {
   invite: ForkInvite;
   nowMs: number;
   disabled: boolean;
@@ -150,24 +169,69 @@ export function InboxInvite(props: {
   /** The answers that accept it. The first is the one most people want. */
   accepts: readonly string[];
   onAccept: (label: string) => void;
+}
+
+/**
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
+ * which answers in the user's calendar. T3 changes nothing there itself.
+ */
+export function InboxInvite(props: InviteProps) {
+  return (
+    <InviteDay invite={props.invite} nowMs={props.nowMs}>
+      <InviteAccept {...props} isClashAbove />
+    </InviteDay>
+  );
+}
+
+function InviteClash({ invite, nowMs }: Pick<InviteProps, "invite" | "nowMs">) {
+  const gt = useGT();
+  const over = forkInviteOver(invite);
+  return over.length > 0 && !isForkInviteOver(invite, nowMs) ? (
+    <span dir="auto" className="basis-full text-warning-foreground wrap-anywhere">
+      {gt`At the same time as ${{ events: over.join(", ") }}`}
+    </span>
+  ) : null;
+}
+
+export function InviteDay(props: {
+  invite: ForkInvite;
+  nowMs: number;
+  /** What the composer has for the hours, in pixels. A page takes the height it needs. */
+  space?: number | undefined;
+  children?: ReactNode;
 }) {
-  const { invite, nowMs, progress, isWaiting } = props;
+  const { invite, nowMs, space } = props;
   const gt = useGT();
   const words = useCalendarWords();
   const { calendar, days } = forkInviteCalendar(invite);
-  const isPast = isForkInviteOver(invite, nowMs);
+  const hours = forkInviteHours(invite, space ? roomIn(space) : ROOM);
   return (
     <InboxDayCard
       label={gt`Invite`}
       title={forkInviteDays(days, words)}
       calendar={calendar}
       days={days}
-      hours={forkInviteHours(invite, ROOM)}
+      hours={hours}
       nowMs={nowMs}
       words={words}
+      onComposer={space && space / hours.count}
     >
-      <div className="me-auto flex min-w-48 flex-1 flex-col gap-0.5">
+      {props.children}
+    </InboxDayCard>
+  );
+}
+
+/** When it is, what it is over, who sees the answer, and the button. */
+export function InviteAccept(props: InviteProps & { isClashAbove?: boolean }) {
+  const { invite, nowMs, progress, isWaiting } = props;
+  const gt = useGT();
+  const words = useCalendarWords();
+  const isPast = isForkInviteOver(invite, nowMs);
+  return (
+    <>
+      <div className="me-auto flex min-w-40 flex-1 flex-col gap-0.5">
         <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
+        {!props.isClashAbove && <InviteClash invite={invite} nowMs={nowMs} />}
         {progress ? (
           <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
             {progress}
@@ -195,6 +259,6 @@ export function InboxInvite(props: {
           ))}
         </>
       )}
-    </InboxDayCard>
+    </>
   );
 }

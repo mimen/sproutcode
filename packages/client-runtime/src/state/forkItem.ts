@@ -50,6 +50,22 @@ export function withoutForkShips<Request extends Pick<ThreadPendingUserInput, "q
     : request;
 }
 
+/** Times to offer have their own button. Checking none of them is no answer, as it is elsewhere. */
+export function withForkTimes<Request extends Pick<ThreadPendingUserInput, "questions">>(
+  request: Request,
+): Request {
+  const isTimes = ({ forkFacts, multiSelect }: Request["questions"][number]) =>
+    forkFacts?.category === "date" && multiSelect;
+  return request.questions.some(isTimes)
+    ? {
+        ...request,
+        questions: request.questions.map((one) =>
+          isTimes(one) ? { ...one, required: true } : one,
+        ),
+      }
+    : request;
+}
+
 /** Words that only ask to ship, whatever the change is. */
 const SHIP_WORDS = new Set(
   "a and as can change i in is it land me merge now ok okay pr pull ready release request shall ship should the this to we".split(

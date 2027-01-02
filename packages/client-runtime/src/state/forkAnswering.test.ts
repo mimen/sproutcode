@@ -19,6 +19,11 @@ import {
   typeWords,
   withClosedAnswering,
 } from "./forkAnswering.ts";
+import { withForkTimes } from "./forkItem.ts";
+import {
+  buildPendingUserInputAnswers,
+  type PendingUserInputDraftAnswer,
+} from "./pendingUserInput.ts";
 
 const request = (key: string, version = 1) => ({
   requestId: RuntimeRequestId.make(key),
@@ -146,15 +151,15 @@ it("keeps a question closed until it asks something else", () => {
   expect(withClosedAnswering(many, "new")).toEqual([...many.slice(1), "new"]);
 });
 
-it("puts away the open question and all the card steps to, but none with a card of its own", () => {
+it("puts away the open question and all the card steps to, each once", () => {
   const thread = { environmentId: EnvironmentId.make("home"), threadId: ThreadId.make("t") };
-  const asks = (key: string, more: object = {}) => ({
+  const asks = (key: string) => ({
     requestId: RuntimeRequestId.make(key),
-    questions: [{ id: key, question: `${key}?`, options: [], ...more }] as never,
+    questions: [{ id: key, question: `${key}?`, options: [] }] as never,
   });
-  const [a, b, task] = [asks("a"), asks("b"), asks("task", { forkTask: true })];
+  const [a, b] = [asks("a"), asks("b")];
   const ids = [answeringId(thread, a!), answeringId(thread, b!)];
-  expect(putAwayIds(thread, a!, [a!, task!, b!])).toEqual(ids);
+  expect(putAwayIds(thread, a!, [a!, b!])).toEqual(ids);
   // Nothing open, or one that closed while it held words.
   expect(putAwayIds(thread, null, [a!, b!])).toEqual(ids);
   expect(putAwayIds(thread, a!, [b!])).toEqual(ids);
@@ -169,4 +174,15 @@ it("says why typed words can no longer be sent", () => {
     "answered",
   );
   expect(answeringConflict(request("a"), { ...open, live: null, isDone: true })).toBeNull();
+});
+
+it("takes no checked time as no answer, and words as one", () => {
+  const time = { label: "Tuesday, 10 AM", description: "" };
+  const times = { id: "q", options: [time], multiSelect: true, forkFacts: { category: "date" } };
+  const answered = (draft: PendingUserInputDraftAnswer) =>
+    buildPendingUserInputAnswers(withForkTimes({ questions: [times] as never }).questions, {
+      q: draft,
+    });
+  expect(answered({})).toBeNull();
+  expect(answered({ customAnswer: "After lunch" })).toEqual({ q: "After lunch" });
 });

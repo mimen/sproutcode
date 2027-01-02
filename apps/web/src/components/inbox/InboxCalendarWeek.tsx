@@ -51,7 +51,6 @@ import { InboxCalendarFree, InboxCalendarGone, InboxCalendarTime } from "./Inbox
 const GUTTER = 52;
 /** Pixels an hour takes. A half-hour tile still fits its time. */
 export const HOUR = 38;
-const HEIGHT = 24 * HOUR;
 const LINE = "border-foreground/9 dark:border-white/11";
 /** What a click on a free spot adds. */
 const CLICK_MINUTES = 60;
@@ -94,12 +93,13 @@ function CalendarEvent(props: {
   placed: ForkPlacedEvent;
   words: ForkCalendarWords;
   moved: ForkMoved | undefined;
+  hourHeight: number;
 }) {
   const gt = useGT();
-  const { placed, words, moved } = props;
+  const { placed, words, moved, hourHeight } = props;
   const { event, from, to, lane, lanes } = placed;
   const beside = lanes > 1;
-  const height = Math.max(13, ((to - from) / 60) * HOUR - 2);
+  const height = Math.max(13, ((to - from) / 60) * hourHeight - 2);
   const lines = Math.max(1, Math.floor((height - 1) / 14));
   const block = (
     <div
@@ -114,7 +114,7 @@ function CalendarEvent(props: {
         height < 24 ? "flex items-center" : height >= 34 && "py-0.75",
       )}
       style={{
-        top: (from / 60) * HOUR + 1,
+        top: (from / 60) * hourHeight + 1,
         height,
         insetInlineStart: `calc(${(lane / lanes) * 100}% + 1px)`,
         width: `calc(${100 / lanes}% - ${lane === lanes - 1 ? 9 : 2}px)`,
@@ -197,6 +197,10 @@ export function InboxCalendarWeek(props: {
   hours?: ForkHours;
   /** What a picked answer would move, to draw where it was and where it goes. */
   moved?: ForkMoved;
+  /** Less than usual where there is little room. Only for days nobody draws on. */
+  hourHeight?: number;
+  /** The names of the days on one line. */
+  isLow?: boolean;
   now: { readonly day: string; readonly minutes: number };
   words: ForkCalendarWords;
   disabled: boolean;
@@ -214,7 +218,7 @@ export function InboxCalendarWeek(props: {
 }) {
   const Time = props.one?.Time ?? InboxCalendarTime;
   const gt = useGT();
-  const { calendar, days, windows, now, words, disabled } = props;
+  const { calendar, days, windows, now, words, disabled, hourHeight = HOUR, isLow } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -223,13 +227,14 @@ export function InboxCalendarWeek(props: {
     const element = scroller.current;
     if (element)
       element.scrollTop =
-        (props.hours?.from ?? forkFirstHour(days, windows, element.clientHeight / HOUR)) * HOUR;
+        (props.hours?.from ?? forkFirstHour(days, windows, element.clientHeight / HOUR)) *
+        hourHeight;
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to the morning, or to the first time offered, when other days come up, and never under a change to a time
   useLayoutEffect(() => {
     toMorning();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each page of days
-  }, [first, last, props.hours?.from]);
+  }, [first, last, props.hours?.from, hourHeight]);
 
   const live = drag?.moved ? drag : null;
   const shown = live
@@ -343,7 +348,10 @@ export function InboxCalendarWeek(props: {
           <div
             key={day}
             aria-current={day === now.day ? "date" : undefined}
-            className="flex min-w-0 flex-1 flex-col items-center pt-1.5 pb-1"
+            className={cn(
+              "flex min-w-0 flex-1 items-center",
+              isLow ? "h-7 justify-center gap-1" : "flex-col pt-1.5 pb-1",
+            )}
           >
             <span
               className={cn(
@@ -357,7 +365,8 @@ export function InboxCalendarWeek(props: {
             </span>
             <span
               className={cn(
-                "flex h-8 min-w-8 items-center justify-center text-lg leading-none font-medium tracking-tight tabular-nums",
+                "flex items-center justify-center leading-none font-medium tracking-tight tabular-nums",
+                isLow ? "h-5 min-w-5 px-1 text-sm" : "h-8 min-w-8 text-lg",
                 day === now.day
                   ? "rounded-full bg-primary text-primary-foreground"
                   : (isForkWeekend(day) || day < now.day) && "text-muted-foreground",
@@ -406,20 +415,20 @@ export function InboxCalendarWeek(props: {
           "relative min-h-0 overflow-y-auto [scrollbar-width:none]",
           props.hours ? "shrink-0" : "flex-1",
         )}
-        style={props.hours && { height: props.hours.count * HOUR }}
+        style={props.hours && { height: props.hours.count * hourHeight }}
       >
-        <div className="relative" style={{ height: HEIGHT }}>
+        <div className="relative" style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
             <div key={hour}>
               <span
                 className="absolute start-0 -translate-y-1/2 text-end text-2xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums"
-                style={{ top: hour * HOUR, width: GUTTER - 10 }}
+                style={{ top: hour * hourHeight, width: GUTTER - 10 }}
               >
                 {forkTimeLabel(hour * 60, words)}
               </span>
               <span
                 className={cn("absolute end-0 border-t", LINE)}
-                style={{ top: hour * HOUR, insetInlineStart: GUTTER - 6 }}
+                style={{ top: hour * hourHeight, insetInlineStart: GUTTER - 6 }}
               />
             </div>
           ))}
@@ -481,6 +490,7 @@ export function InboxCalendarWeek(props: {
                         placed={placed}
                         words={words}
                         moved={props.moved}
+                        hourHeight={hourHeight}
                       />
                     ) : (
                       <Time
@@ -512,7 +522,7 @@ export function InboxCalendarWeek(props: {
                   {day === now.day && (
                     <span
                       className="pointer-events-none absolute inset-x-0 z-20 h-0.5 -translate-y-1/2 bg-destructive"
-                      style={{ top: (now.minutes / 60) * HOUR }}
+                      style={{ top: (now.minutes / 60) * hourHeight }}
                     >
                       <span className="absolute -start-1.5 top-1/2 size-3 -translate-y-1/2 rounded-full bg-destructive" />
                     </span>

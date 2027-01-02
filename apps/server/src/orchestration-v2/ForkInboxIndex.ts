@@ -63,7 +63,8 @@ import { readableItems } from "./ForkReadableRows.ts";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
-import { openSecretCard, secretCardTitle } from "./ForkSecretCards.ts";
+import { secretCardTitle } from "@t3tools/contracts/forkAccessCard";
+import { openSecretCard } from "./ForkSecretCards.ts";
 import { talkRunOf, withSavedAnswer } from "./ForkInboxTalk.ts";
 import { isForkItemMoved } from "../forkItems/forkItemsTable.ts";
 import { type KeptUpdates, readForkUpdates } from "../forkItems/forkUpdateItems.ts";
@@ -85,6 +86,9 @@ const ANSWER_PREVIEW = 160;
 const decodeReport = Schema.decodeUnknownOption(Schema.fromJsonString(ForkBotReport));
 const decodeQuestion = Schema.decodeUnknownOption(
   Schema.fromJsonString(OrchestrationV2UserInputQuestion),
+);
+const decodeFields = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String }))),
 );
 const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
 const decodeOffered = Schema.decodeUnknownOption(Schema.fromJsonString(ForkOffered));
@@ -360,7 +364,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           readonly enter: string | null;
           readonly valueLabel: string | null;
           readonly runsOutAt: string | null;
-          readonly access: number;
+          /** JSON, as the card has them. */
+          readonly fields: string | null;
           readonly revision: number | null;
           readonly snoozedUntil: string | null;
         }
@@ -372,7 +377,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.forkAccess.enter') AS enter,
           json_extract(i.payload_json, '$.forkAccess.valueLabel') AS "valueLabel",
           json_extract(i.payload_json, '$.forkAccess.expiresAt') AS "runsOutAt",
-          json_type(i.payload_json, '$.forkAccess') IS NOT NULL AS access,
+          json_extract(i.payload_json, '$.fields') AS fields,
           json_extract(i.payload_json, '$.forkRevision') AS revision,
           json_extract(i.payload_json, '$.forkSnoozedUntil') AS "snoozedUntil"
         FROM orchestration_v2_projection_threads t
@@ -480,7 +485,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         threadId: ThreadId.make(secret.threadId),
         botId: secret.botId,
         type: "secret",
-        title: secretCardTitle(secret),
+        title: secretCardTitle({
+          ...secret,
+          fields: Option.getOrNull(decodeFields(secret.fields)),
+        }),
         category: "access",
         createdAt: secret.at,
         ...(secret.revision ? { version: String(secret.revision) } : {}),
