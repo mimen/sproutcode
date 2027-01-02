@@ -1,5 +1,6 @@
 import { type ForkTaskClick, withForkTask } from "./forkThreadTask"; // fork: inbox
 import { forkReplyFooter } from "./forkReplyFooter"; // fork: inbox
+import { ComposerPickTags } from "./ForkPickTags"; // fork: inbox
 import { ForkCollapsedReply } from "./ForkCollapsedReply"; // fork: inbox
 import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
 import { createStore } from "zustand";
@@ -705,7 +706,6 @@ export interface ChatComposerProps {
   forkReply?: "open" | "held" | null;
   forkReplyBar?: React.ReactNode;
   forkReplyPlaceholder?: string;
-  forkReplyTag?: React.ReactNode;
   forkInboxMenu?: React.ReactNode; // fork: inbox
   onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
   onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
@@ -894,7 +894,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     forkReply = null, // fork: inbox
     forkReplyBar, // fork: inbox
     forkReplyPlaceholder = "", // fork: inbox
-    forkReplyTag, // fork: inbox
     forkInboxMenu, // fork: inbox
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
@@ -5556,7 +5555,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
-                {forkReplyTag /* fork: inbox */}
+                <ComposerPickTags /> {/* fork: inbox */}
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerMenuPromptEditor
                     highlight={composerMenuHighlight}

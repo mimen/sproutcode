@@ -2,7 +2,7 @@ import { asksWords, lacksWords, pickedTags } from "@t3tools/client-runtime/state
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { useGT } from "gt-react";
 import { XIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { createContext, type KeyboardEvent, use } from "react";
 
 import type { PendingUserInput } from "../../session-logic";
 import { Kbd } from "../ui/kbd";
@@ -59,6 +59,19 @@ export function PickTags({ tags, onClear, disabled }: PickTagsProps) {
       </Tooltip>
     </span>
   ));
+}
+
+/** What is picked for the question on a thread's composer. */
+export const ComposerPick = createContext<PickTagsProps | null>(null);
+
+/** The same, above the words in upstream's composer. */
+export function ComposerPickTags() {
+  const pick = use(ComposerPick);
+  return pick && pick.tags.length > 0 ? (
+    <div className="flex flex-wrap gap-1.5 pb-1.5">
+      <PickTags {...pick} />
+    </div>
+  ) : null;
 }
 
 /** Escape, or Backspace where there is no word left to remove, lets go of the last one. */

@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 
 import { ChatComposer } from "./ChatComposer";
 import { ForkAnswerPanel } from "./ForkAnswerPanel";
-import { clearsPick, PickTags, useThreadPick } from "./ForkPickTags";
+import { clearsPick, ComposerPick, useThreadPick } from "./ForkPickTags";
 import { ForkRequestsButton } from "./ForkRequestsButton";
 import { useForkThreadName } from "./ForkShownFrom";
 import type { useForkQuestions } from "./useForkQuestions";
@@ -19,7 +19,7 @@ export function ForkChatComposer({
   ...props
 }: Omit<
   ComponentProps<typeof ChatComposer>,
-  "forkReply" | "forkReplyBar" | "forkReplyPlaceholder" | "forkReplyTag" | "forkInboxMenu"
+  "forkReply" | "forkReplyBar" | "forkReplyPlaceholder" | "forkInboxMenu"
 > & {
   readonly forkQuestions: ReturnType<typeof useForkQuestions>;
   readonly isServerThread: boolean;
@@ -44,40 +44,34 @@ export function ForkChatComposer({
         if (forkQuestions.leave()) event.preventDefault();
       }}
     >
-      <ChatComposer
-        {...props}
-        // One that waits for the user to finish typing a reply has not come up yet.
-        pendingApprovals={attached ? NO_APPROVALS : props.pendingApprovals}
-        forkReply={attached ? (conflict || pick?.lacks ? "held" : "open") : null}
-        forkReplyPlaceholder={
-          pick?.asks
-            ? gt`Add the details`
-            : other
-              ? gt`Reply to ${{ thread }}`
-              : gt`Reply to the agent`
-        }
-        forkReplyTag={
-          pick &&
-          pick.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pb-1.5">
-              <PickTags {...pick} />
-            </div>
-          )
-        }
-        forkReplyBar={
-          isServerThread && (
-            <ForkAnswerPanel
-              questions={{
-                ...forkQuestions,
-                cwd: props.gitCwd ?? undefined,
-                canOperate: props.canOperateThread,
-                supportsAttachments: props.supportsQuestionAttachments,
-              }}
-            />
-          )
-        }
-        forkInboxMenu={isServerThread && <ForkRequestsButton questions={forkQuestions} />}
-      />
+      <ComposerPick value={pick}>
+        <ChatComposer
+          {...props}
+          // One that waits for the user to finish typing a reply has not come up yet.
+          pendingApprovals={attached ? NO_APPROVALS : props.pendingApprovals}
+          forkReply={attached ? (conflict || pick?.lacks ? "held" : "open") : null}
+          forkReplyPlaceholder={
+            pick?.asks
+              ? gt`Add the details`
+              : other
+                ? gt`Reply to ${{ thread }}`
+                : gt`Reply to the agent`
+          }
+          forkReplyBar={
+            isServerThread && (
+              <ForkAnswerPanel
+                questions={{
+                  ...forkQuestions,
+                  cwd: props.gitCwd ?? undefined,
+                  canOperate: props.canOperateThread,
+                  supportsAttachments: props.supportsQuestionAttachments,
+                }}
+              />
+            )
+          }
+          forkInboxMenu={isServerThread && <ForkRequestsButton questions={forkQuestions} />}
+        />
+      </ComposerPick>
     </div>
   );
 }
