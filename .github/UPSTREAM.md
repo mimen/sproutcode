@@ -97,6 +97,7 @@ Each link points to an example from 2026. These changes still need to be separat
 - **Local defaults.** This setup [preserves machine names](https://github.com/mimen/sproutcode/commit/18a254da346), [filters the provider environment](https://github.com/mimen/sproutcode/commit/c4c8fc43903), [defaults pull requests to the fork](https://github.com/mimen/sproutcode/commit/052b0c3da21) and walks an [ordered fallback list for text generation](../apps/server/src/textGeneration/forkTextGenerationFallbacks.ts) (defaulting to Gemini Helium → Claude Opus 5.6 → GPT-6.2 Sol) whenever the primary model is unavailable, out of usage or fails at runtime. <!-- features: env-name antigravity-env-strip fork-default-origin text-generation-fallbacks -->
 
 - [Crash recovery](../apps/server/src/orchestration-v2/ForkCrashResumeReactor.ts) uses the fork’s [server jobs](../apps/server/src/forkServer.ts) to resume interrupted runs. <!-- features: crash-resume server -->
+- [Links of a kind the phone does not know](../apps/mobile/src/lib/forkPlainLinks.ts) are plain text there, as they are on the web. This could go upstream. <!-- features: unknown-links -->
 
 ## Keeping the log current
 

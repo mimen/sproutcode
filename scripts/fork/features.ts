@@ -41,6 +41,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     tests: [`${runtime}/forkEnvironmentMirror.test.ts`],
   },
   {
+    id: "unknown-links",
+    does: "A link only newer apps know is plain text on the phone, not a link that does nothing.",
+    labels: ["unknown-links"],
+    tests: ["apps/mobile/src/lib/forkPlainLinks.test.ts"],
+  },
+  {
     id: "collab",
     does: "Collaborators can work together in a shared thread.",
     labels: ["collab"],
