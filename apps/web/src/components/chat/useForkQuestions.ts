@@ -49,7 +49,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { useNowMinute } from "../../hooks/useNowMinute";
+import { useSettledMinute } from "../../hooks/useSettledMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { placeForkRequests } from "../../forkRequestEntries";
@@ -136,8 +136,6 @@ export function useForkQuestions(
     threadId: activeThreadId,
   };
   const view = useOwnerWindow();
-  const now = useNowMinute() + "Z";
-  const nowMs = Date.parse(now);
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
   const loaded = projection !== null && projection.thread.id === threadRef?.threadId;
   const shown = useForkShown(
@@ -201,15 +199,17 @@ export function useForkQuestions(
     isDone(key) ||
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
-  const awake = inline.filter(
-    (request) =>
-      !isDone(request.requestId) &&
-      !snoozedQuestionUntil(request.questions[0], nowMs) &&
-      !snoozedDraftUntil(
-        drafts.find((draft) => String(draft.id) === request.requestId),
-        nowMs,
-      ),
+  const sleepsAt = (request: PendingUserInput, at: number) =>
+    snoozedQuestionUntil(request.questions[0], at) ??
+    snoozedDraftUntil(
+      drafts.find((draft) => String(draft.id) === request.requestId),
+      at,
+    );
+  // The whole chat hangs on this, so it renders again when one wakes and not once a minute.
+  const nowMs = useSettledMinute((at) =>
+    inline.flatMap((request) => (sleepsAt(request, at) ? [request.requestId] : [])).join(),
   );
+  const awake = inline.filter((request) => !isDone(request.requestId) && !sleepsAt(request, nowMs));
 
   const inbox = useForkThreadInbox({
     threadRef,
@@ -540,7 +540,6 @@ export function useForkQuestions(
 
   return {
     threadRef,
-    now,
     inline,
     awake,
     forms,
@@ -559,7 +558,6 @@ export function useForkQuestions(
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: inbox.snoozed,
-    nowMs,
     /** The one open or shelved. */
     current: items.find(({ key }) => key === state.key) ?? null,
     request: state.request,

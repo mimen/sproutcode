@@ -63,10 +63,15 @@ const noPastReportsAtom = Atom.make({
 
 export const forkInboxDataAtom = atoms.inboxAtom;
 
+/** What bots want from the user on every machine, and what this tab did with it, before the time counts. */
+export const useForkInboxSource = () => ({
+  data: useAtomValue(atoms.inboxAtom),
+  session: useAtomValue(inboxSession.stateAtom),
+});
+
 /** Everything bots want from the user on every machine, without what this tab already answered. */
 export function useForkInbox() {
-  const data = useAtomValue(atoms.inboxAtom);
-  const session = useAtomValue(inboxSession.stateAtom);
+  const { data, session } = useForkInboxSource();
   // The minute tick is a UTC time with its `Z` cut off.
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   return viewForkInbox(data, session.closed, nowMs, forkInboxHeld(session));

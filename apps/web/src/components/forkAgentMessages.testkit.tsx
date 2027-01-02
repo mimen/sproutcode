@@ -8,6 +8,7 @@ import { dispatchedCommands, threadWithHistory } from "../../test/fakeEnvironmen
 import { installCatalog } from "../../test/forkAgentThread";
 import { openApp } from "../../test/openApp";
 import { setForkAgentFilter } from "./chat/forkAgentView";
+import { isInboxSettling } from "./inbox/inboxClicks";
 
 const row = (id: string) =>
   document.querySelector<HTMLElement>(`[data-timeline-row-id="${CSS.escape(id)}"]`);
@@ -47,6 +48,8 @@ async function openCatalog(drawn = () => row("message-proofs-ready") !== null) {
 it("draws what agents said as lines, and the filter keeps the user's part or the agents'", async () => {
   using _choice = startWith("everything");
   await using _app = await openCatalog();
+  // Something opened by itself in the test before, and for a moment after that no click counts.
+  await vi.waitFor(() => expect(isInboxSettling(window)).toBe(false));
   const line = row("message-proofs-ready")!;
   await vi.waitFor(() => expect(line.textContent).toContain("Print Shop"));
   expect(line.textContent).toContain("Proofs are ready, on the same 120 g paper");
