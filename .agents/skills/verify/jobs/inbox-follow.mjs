@@ -53,6 +53,8 @@ try {
   right("the first question is posted", await until(() => asked(first) === 1, 30), asked(first));
   await page.getByText(ships).first().waitFor({ timeout: 15_000 });
   right("nobody waits for it yet", !(await words()).includes("waiting for this too"));
+  await page.waitForTimeout(1500);
+  await shot("follow-nobody");
 
   await open("expense-organizer");
   await ask("Merge the referral list?", "It holds up the January report.");
