@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -115,12 +116,13 @@ it.effect("a move that fails leaves tasks where they were, until one succeeds", 
 it.effect("keeps what was done in an older build, without what that build strips", () =>
   Effect.gen(function* () {
     const sql = yield* tables;
-    for (const id of ["by-user", "by-bot", "copy-failed", "same-version"]) yield* write(id);
+    for (const id of ["by-user", "copy-failed", "same-version"]) yield* write(id);
+    yield* write("by-bot", { content: { title: "Call Mara", part: "Ask for the date." } });
     yield* move;
     yield* sql`UPDATE fork_items SET with_bot_since = ${NOW}, snoozed_until = ${NOW}`;
     const stripped = { title: full.title, questions: full.questions };
     yield* write("by-user", { version: 2, state: "done", content: stripped, byUser: true });
-    yield* write("by-bot", { version: 2, content: { title: "Pay Mara by check" } });
+    yield* write("by-bot", { version: 2, content: { title: "Mail Mara" } });
     yield* write("new-there", { content: stripped });
     yield* sql`UPDATE fork_items SET version = 2, state = 'dropped' WHERE item_id = 'copy-failed'`;
     yield* sql`UPDATE fork_tasks SET state = 'done' WHERE task_id = 'same-version'`;
@@ -140,7 +142,7 @@ it.effect("keeps what was done in an older build, without what that build strips
       [item("by-user")?.waiting, item("by-user")?.snoozed_until, item("by-bot")?.snoozed_until],
       [null, null, NOW],
     );
-    assert.deepEqual(contentOf(item("by-bot")), { title: "Pay Mara by check" });
+    assert.deepEqual(contentOf(item("by-bot")), { title: "Mail Mara" });
     assert.equal(item("copy-failed")?.state, "dropped");
     assert.equal(item("same-version")?.state, "ready");
     // And an older build now reads the same.
@@ -150,6 +152,44 @@ it.effect("keeps what was done in an older build, without what that build strips
     assert.equal(history?.n, 2);
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect("keeps a payment that a bot could only rewrite as other work in an older build", () => {
+  const logged: string[] = [];
+  const logger = Logger.make(({ message }) => void logged.push(JSON.stringify(message)));
+  return Effect.gen(function* () {
+    const sql = yield* tables;
+    const changed = { ...full, payment: { ...full.payment, payeeDetails: "changed" } };
+    yield* write("theo", { content: changed });
+    yield* write("plain", { content: { title: "Call Mara" } });
+    yield* move;
+    // That build has no payments, so the warning that the details changed is gone there.
+    const { payment: _payment, ...stripped } = changed;
+    yield* write("theo", { version: 2, content: { ...stripped, part: "Pay by Zelle." } });
+    yield* write("theo", { version: 3, state: "done", byUser: true, content: stripped });
+    yield* write("plain", { version: 2, content: { title: "Call Mara again" } });
+    yield* move;
+    const kept = yield* sql<{
+      readonly id: string;
+      readonly state: string;
+      readonly version: number;
+      readonly content: string;
+    }>`
+      SELECT item_id AS id, state, version, content_json AS content FROM fork_items ORDER BY 1`;
+    assert.deepEqual(
+      kept.map(({ content, ...row }) => ({ ...row, content: JSON.parse(content) })),
+      [
+        { id: "plain", state: "ready", version: 2, content: { title: "Call Mara again" } },
+        { id: "theo", state: "done", version: 3, content: changed },
+      ],
+    );
+    const old = yield* sql`SELECT content_json FROM fork_tasks WHERE task_id = 'theo'`;
+    assert.deepEqual(old, [{ content_json: JSON.stringify(changed) }]);
+    assert.isTrue(
+      logged.some((line) => line.includes('"paymentKept":["theo"]')),
+      logged.join(),
+    );
+  }).pipe(Effect.provide(Layer.merge(layer, Logger.layer([logger]))));
+});
 
 it.effect("a deleted thread takes finished tasks along, but not what guards against a repeat", () =>
   Effect.gen(function* () {

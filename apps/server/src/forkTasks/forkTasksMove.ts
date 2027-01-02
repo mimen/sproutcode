@@ -51,6 +51,7 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
 
   const added: string[] = [];
   const taken: string[] = [];
+  const paymentKept: string[] = [];
   const differ: { id: string; kept: number; old: number }[] = [];
   const stale: string[] = [];
   for (const old of before.values()) {
@@ -65,7 +66,13 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
         WHERE task_id = ${old.id} AND version > ${item.version} AND by_user = 0 LIMIT 1`;
       // An older build drops the fields it does not know when it saves what the user did. Only
       // what a bot gave there is content of its own.
-      const content = byBot ? old.content : item.content;
+      const [lost] = yield* sql`
+        SELECT 1 WHERE json_extract(${item.content}, '$.payment') IS NOT NULL
+          AND json_extract(${old.content}, '$.payment') IS NULL`;
+      // From before payments, where a bot could only make other work of one. Whom to pay, and that
+      // the details changed, matter more than what it changed.
+      if (byBot && lost) paymentKept.push(old.id);
+      const content = byBot && !lost ? old.content : item.content;
       const snoozed = isEnded(old.state) ? null : undefined;
       yield* sql`
         UPDATE fork_items SET (thread_id, state, version, result_json, updated_at, tell_at) = (
@@ -162,6 +169,7 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
     yield* Effect.logWarning("tasks: the tables of an older build differed", {
       addedFromOlder: added,
       changedInOlder: taken,
+      paymentKept,
       kept: differ,
       missingInOlder: missing,
     });
