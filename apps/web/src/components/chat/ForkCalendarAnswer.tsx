@@ -7,6 +7,7 @@ import type { ForkCalendar } from "@t3tools/contracts/forkCalendar";
 import { useGT, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
@@ -89,7 +90,7 @@ function Opened({
   const raw = item.questions[0]!;
   const { accept, question } = splitForkAccept({ ...raw, multiSelect: raw.multiSelect ?? false });
   const { forkInvite: invite, forkClash: clash, forkCalendar: calendar } = question;
-  const { nowMs } = questions;
+  const nowMs = Date.parse(`${useNowMinute()}Z`);
   const lead = forkItemLead(props);
   const disabled =
     !questions.canOperate ||
