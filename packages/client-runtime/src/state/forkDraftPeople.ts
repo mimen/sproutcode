@@ -8,7 +8,7 @@ export const firstName = (name: string) =>
   /[,@\d]/.test(name) ? name : (name.trim().split(/\s+/)[0] ?? name);
 
 /** A person by first name, or a channel. A group, number or address stays out of the button. */
-export function shortRecipient(name: string) {
+function shortRecipient(name: string) {
   if (/^#[\w-]{1,24}$/.test(name)) return name;
   if (name.includes(",")) return null;
   const first = firstName(name);
