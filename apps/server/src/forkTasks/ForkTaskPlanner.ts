@@ -49,6 +49,7 @@ import {
   forkTaskClearMessage,
 } from "./forkTaskPlanText.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { openForkTaskStore } from "./forkTaskStore.ts";
 import { tellForkTaskThread } from "./forkTaskTell.ts";
 
 /** A second press of Refresh asks nothing new. */
@@ -147,6 +148,7 @@ const make = Effect.gen(function* () {
   const threads = yield* Threads.ThreadManagementService;
   const tasks = yield* ForkTasks.ForkTasks;
   const random = yield* SecureRandom.SecureRandom;
+  const store = yield* openForkTaskStore(sql);
   const changes = yield* SubscriptionRef.make(0);
   const changed = SubscriptionRef.update(changes, (count) => count + 1);
 
@@ -583,7 +585,7 @@ const make = Effect.gen(function* () {
     const open = new Set<string>((yield* tasks.open).map(({ id }) => id));
     // Undo can still bring these back.
     const fresh = yield* sql<{ readonly id: string }>`
-      SELECT task_id AS "id" FROM fork_tasks WHERE tell_at IS NOT NULL`;
+      SELECT ${sql(store.id)} AS "id" FROM ${sql(store.table)} WHERE tell_at IS NOT NULL`;
     for (const { id } of fresh) open.add(id);
     for (const saved of yield* holding) {
       const { block } = saved;
