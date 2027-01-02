@@ -554,5 +554,6 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/native/V5StackHeader.ios.tsx` | item-feedback: a submenu in the bar keeps its icon |
 | `apps/mobile/src/native/V5StackHeader.ios.test.tsx` | item-feedback: a submenu in the bar keeps its icon |
 | `patches/playwright-core@1.64.1.patch` | playwright-1.66: replaced by `patches/playwright-core@1.66.1.patch` |
+| `apps/mobile/src/lib/nativeMarkdownStream.ts` | unknown-links: a link of a kind the phone does not know is plain text |
 
 <!-- prettier-ignore-end -->

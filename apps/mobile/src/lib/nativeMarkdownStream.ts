@@ -12,6 +12,7 @@ import {
   markdownWithTableBreaks,
   markdownWithTextDirection,
 } from "./markdownDocument";
+import { withoutUnknownLinks } from "./forkPlainLinks"; // fork: unknown-links
 
 export interface NativeMarkdownOptions {
   readonly fileLink: RegExp | undefined;
@@ -35,6 +36,7 @@ export function wholeNativeMarkdown(
   { fileLink, math, fileEmbedLabel }: NativeMarkdownOptions,
   documentChecks?: FileLinkChecks,
 ): NativeMarkdown {
+  source = withoutUnknownLinks(source); // fork: unknown-links
   const markdown = math ? markdownWithWholeDisplayMath(source, true) : source;
   if (!fileLink || !fileEmbedLabel) {
     const rendered = markdownForNativeRendering(markdown, fileLink, documentChecks);
