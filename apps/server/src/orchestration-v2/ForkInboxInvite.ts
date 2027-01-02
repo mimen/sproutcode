@@ -133,6 +133,10 @@ function when({ event, timeZone: name }: ForkInvite) {
     : exact;
 }
 
+/** What closes an item that waits with its bot. */
+export const REPORT_BACK =
+  "Then use t3_update_request on this request: settledAs says in one sentence what stands now, once you read it back. If it did not work or the event changed, a replacement with the calendar as it is now, whose context opens with what happened. Until you do, they see it as waiting on you.";
+
 /** What the scheduler reads for a press. `open`: the item waits for what it says next. */
 export function inviteOrder(
   invite: ForkInvite,
@@ -156,7 +160,7 @@ export function inviteOrder(
     ...(input.words ? [`With these words, a note to you:\n${input.words}`] : []),
     "Read the event again first. If it moved, was called off or is answered already, change nothing. Write to nobody.",
     input.open
-      ? "Then use t3_update_request on this request: settledAs says in one sentence what stands now, once you read it back. If it did not work or the event changed, a replacement with the calendar as it is now, whose context opens with what happened. Until you do, they see it as waiting on you."
+      ? REPORT_BACK
       : "If it did not work or the event changed, ask again with a new request that opens with what happened.",
   ].join("\n");
 }

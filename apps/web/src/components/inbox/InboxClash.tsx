@@ -20,6 +20,8 @@ export function InboxClash(props: {
   clash: ForkClash;
   /** The answer that is picked, by its label. */
   pick: string | undefined;
+  /** Where an answer stands that was given already. */
+  progress: string | null;
   nowMs: number;
   /**
    * What the composer has for the hours, in pixels. There one line has to do for where something
@@ -27,7 +29,7 @@ export function InboxClash(props: {
    */
   space?: number | undefined;
 }) {
-  const { clash, pick, nowMs, space } = props;
+  const { clash, pick, progress, nowMs, space } = props;
   const gt = useGT();
   const words = useCalendarWords();
   const { calendar, days, hours, moved } = forkClashCalendar(
@@ -59,7 +61,9 @@ export function InboxClash(props: {
               {line}
             </span>
           ))}
-          {warning ? (
+          {progress ? (
+            <span className="wrap-anywhere">{progress}</span>
+          ) : warning ? (
             <span dir="auto" className="text-warning-foreground tabular-nums wrap-anywhere">
               {warning}
             </span>

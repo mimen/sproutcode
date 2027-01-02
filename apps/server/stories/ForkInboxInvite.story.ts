@@ -221,7 +221,7 @@ it.effect("comes back when the scheduler says nothing, or says it changed", () =
     }),
     // Still on screen somewhere as it was before.
     Story.when(press("old", "Accept", 1)),
-    Story.rejected("OrchestratorCommandRejectedError", /This invite changed/),
+    Story.rejected("OrchestratorCommandRejectedError", /This changed\. Look at it/),
   ),
 );
 
@@ -385,6 +385,31 @@ const answer = (pick: string) =>
     createdBy: "user",
     creationSource: "web",
   }));
+
+it.effect("an answered clash waits for what its bot says, and comes back without a word", () =>
+  story(
+    ...opened(inTheWay),
+    Story.when(sends("pick", "Move the printer call\n\nnot before ten", "Move the printer call")),
+    Story.turnStarts(
+      bot,
+      /pressed\]\nMove the printer call[\s\S]*They picked "Move the printer call"[\s\S]*evt-call moves to Fri, Jan 6, 10 to 10:30 AM[\s\S]*approves no message[\s\S]*a note to you:\nnot before ten[\s\S]*Until you do, they see it as waiting on you/,
+    ),
+    item((found, status) => {
+      assert.equal(status, "pending");
+      assert.isDefined(found.forkTalk?.waitingSince);
+    }),
+    Story.emit(Provider.turnCompleted(bot)),
+    isOpen("unfinished"),
+    Story.when(press("keep", "Keep both")),
+    Story.turnStarts(bot, /They picked "Keep both"[\s\S]*That settles it/),
+    Story.when(update("done", { revision: 1, settledAs: "Both stay. Nothing moved." })),
+    item((found, status) => {
+      assert.equal(status, "resolved");
+      assert.equal(found.forkSettledAs, "Both stay. Nothing moved.");
+    }),
+    Story.emit(Provider.turnCompleted(bot)),
+  ),
+);
 
 it.effect("a clash is a plain question that shows what an answer moves", () =>
   story(

@@ -89,6 +89,10 @@ function Opened({
   const { forkInvite: invite, forkClash: clash, forkCalendar: calendar } = question;
   const nowMs = Date.parse(`${useNowMinute()}Z`);
   const lead = forkItemLead(props);
+  const progress = forkInviteProgress(
+    { talk: item.forkTalk, accepts, bot: gt`The scheduler`, revision: raw.forkRevision },
+    m,
+  );
   const disabled =
     !questions.canOperate ||
     questions.conflict !== null ||
@@ -109,7 +113,15 @@ function Opened({
         ) : invite ? (
           <InviteDay invite={invite} nowMs={nowMs} space={spaceIn(room)} />
         ) : (
-          clash && <InboxClash clash={clash} pick={picked} nowMs={nowMs} space={spaceIn(room)} />
+          clash && (
+            <InboxClash
+              clash={clash}
+              pick={picked}
+              progress={progress}
+              nowMs={nowMs}
+              space={spaceIn(room)}
+            />
+          )
         )
       }
       about={
@@ -140,10 +152,7 @@ function Opened({
             nowMs={nowMs}
             disabled={disabled}
             lead={lead}
-            progress={forkInviteProgress(
-              { talk: item.forkTalk, accepts, bot: gt`The scheduler`, revision: raw.forkRevision },
-              m,
-            )}
+            progress={progress}
             isWaiting={false}
             accepts={accepts}
             onAccept={(label) => questions.accept(request, label)}

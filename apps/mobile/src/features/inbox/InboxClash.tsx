@@ -42,9 +42,11 @@ export function InboxClash(props: {
   readonly clash: ForkClash;
   /** The answer that is picked, by its label. */
   readonly pick: string | undefined;
+  /** Where an answer stands that was given already. */
+  readonly progress: string | null;
   readonly nowMs: number;
 }) {
-  const { clash, pick, nowMs } = props;
+  const { clash, pick, progress, nowMs } = props;
   const words = useCalendarWords();
   const room = use(InboxRoom);
   const page = use(PageScroller);
@@ -98,7 +100,9 @@ export function InboxClash(props: {
                 {line}
               </AppText>
             ))}
-            {warning ? (
+            {progress ? (
+              <AppText textRole="footnote">{progress}</AppText>
+            ) : warning ? (
               <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
                 {warning}
               </AppText>

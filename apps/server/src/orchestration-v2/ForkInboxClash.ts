@@ -14,6 +14,7 @@ import {
   readCalendarDays,
   wallOf,
 } from "./ForkInboxCalendar.ts";
+import { REPORT_BACK } from "./ForkInboxInvite.ts";
 
 /** Fork: two events in each other's way, with what each answer would do to them. */
 
@@ -136,3 +137,11 @@ export function clashNote(clash: ForkClash, pick: string) {
     ...(shown.length ? [LIMITS] : []),
   ].join("\n");
 }
+
+/** What the scheduler reads for a picked answer. The clash stays open until it says what came of it. */
+export const clashOrder = (clash: ForkClash, pick: string, words: string | undefined) =>
+  [
+    `They picked "${pick}". ${clashNote(clash, pick)}`,
+    ...(words ? [`With these words, a note to you:\n${words}`] : []),
+    `${REPORT_BACK} Where you drafted a message, settledAs says so.`,
+  ].join("\n");

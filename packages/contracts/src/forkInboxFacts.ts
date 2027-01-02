@@ -138,6 +138,8 @@ export const ForkInboxFactFields = {
   words: Schema.optional(Schema.Array(Schema.String)),
   /** The options that accept an invite, by label. They are buttons on the invite's day as well. */
   accepts: Schema.optional(Schema.Array(Schema.String)),
+  /** An answer leaves it open, and with its bot, until the bot says what came of it. */
+  reports: Schema.optional(Schema.Literal(true)),
   category: Schema.optional(TrimmedNonEmptyString),
 };
 
