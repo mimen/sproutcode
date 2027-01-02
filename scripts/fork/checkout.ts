@@ -455,6 +455,20 @@ function readReport(path: string): JsonReport | undefined {
   }
 }
 
+/** A test that needs a browser, most of them with the whole app in it. */
+export const isBrowserTest = (path: string) => /\.browser\.test\.tsx?$/.test(path);
+
+/**
+ * Chromium drops every open request when a network interface comes or goes, also those to this
+ * machine, and a test file that is loading then fails. Any container that starts does that. In a
+ * network of their own the browser's tests see none of it. Not every machine allows one.
+ */
+const ownNetwork = (): ReadonlyArray<string> => {
+  const join = "unshare --user --map-current-user --net --keep-caps sh -c".split(" ");
+  const own = [...join, 'ip link set lo up && exec "$@"', "sh"];
+  return NodeChildProcess.spawnSync(own[0]!, [...own.slice(1), "true"]).status === 0 ? own : [];
+};
+
 /** Server tests run one at a time whatever `workers` says, unless `together`. */
 export function runTests(
   cwd: string,
@@ -465,9 +479,11 @@ export function runTests(
   const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-prove-"));
   const output = NodePath.join(folder, "report.json");
   const startedAt = performance.now();
+  const [command, ...before] = [...(files.every(isBrowserTest) ? ownNetwork() : []), "vp"];
   const run = NodeChildProcess.spawnSync(
-    "vp",
+    command!,
     [
+      ...before,
       "test",
       "run",
       ...files,

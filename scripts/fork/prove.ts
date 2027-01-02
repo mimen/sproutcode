@@ -26,6 +26,7 @@ import {
   assertClean,
   editsOf,
   isEvidence,
+  isBrowserTest,
   runTests,
   type TestRun,
   withFiles,
@@ -158,33 +159,38 @@ const testWorkers = () => {
   return Math.max(1, Math.floor(fit));
 };
 
-/** One of these draws the whole app, which takes more of a machine than several other test files. */
-const isBrowserTest = (path: string) => /\.browser\.test\.tsx?$/.test(path);
-
-const bothRuns = (left: TestRun, right: TestRun): TestRun => ({
-  passed: new Set([...left.passed, ...right.passed]),
-  errors: [...left.errors, ...right.errors],
-  failed: [...left.failed, ...right.failed],
-  skipped: [...left.skipped, ...right.skipped],
-  reasons: new Map([...left.reasons, ...right.reasons]),
-  seconds: left.seconds + right.seconds,
-});
+/**
+ * The browser's files after all others, and two at a time at most. They draw the whole app, and beside
+ * the others a test of a few seconds took over 15 and was given up on.
+ */
+function runApart(files: ReadonlyArray<string>, workers: number): TestRun {
+  const runs = [
+    { files: files.filter((path) => !isBrowserTest(path)), workers },
+    { files: files.filter(isBrowserTest), workers: Math.min(workers, 2) },
+  ]
+    // Without a name, every test there is would run.
+    .filter((part) => part.files.length > 0)
+    .map((part) => runTests(root, part.files, part.workers, part.workers > 1));
+  return {
+    passed: new Set(runs.flatMap((run) => [...run.passed])),
+    errors: runs.flatMap((run) => run.errors),
+    failed: runs.flatMap((run) => run.failed),
+    skipped: runs.flatMap((run) => run.skipped),
+    reasons: new Map(runs.flatMap((run) => [...run.reasons])),
+    seconds: runs.reduce((sum, run) => sum + run.seconds, 0),
+  };
+}
 
 /**
  * Every feature's tests, several files at once. One at a time they take over 20 minutes. Upstream
  * does run server tests one at a time, because a busy machine can fail them side by side. So a file
- * that did not pass runs again on its own, and that result counts. The browser's files come after the
- * others and two at a time: beside them, a test of a few seconds took over 15 and was given up on.
+ * that did not pass runs again on its own, and that result counts.
  */
 function featureTests(workers: number): boolean {
   const files = [
     ...new Set(FEATURES.flatMap((feature) => [...feature.tests, ...(feature.also ?? [])])),
   ];
-  const others = files.filter((path) => !isBrowserTest(path));
-  const first = bothRuns(
-    runTests(root, others, workers, true),
-    runTests(root, files.filter(isBrowserTest), Math.min(workers, 2), true),
-  );
+  const first = runApart(files, workers);
   const unsure = files.filter(
     (path) =>
       first.failed.some((name) => name.startsWith(`${path} > `)) ||
@@ -203,7 +209,7 @@ function featureTests(workers: number): boolean {
   }
   for (const [name, reason] of first.reasons) console.log(`Not side by side: ${name}: ${reason}`);
   for (const error of first.errors) console.log(`Not side by side: ${error}`);
-  const alone = runTests(root, again, 1);
+  const alone = runApart(again, 1);
   for (const error of alone.errors) console.error(error);
   for (const name of alone.failed) console.error(`${name}: ${alone.reasons.get(name)}`);
   console.log(`${again.length} files again, one at a time: ${alone.passed.size} passed`);
