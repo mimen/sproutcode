@@ -1,0 +1,158 @@
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import {
+  ForkTaskPayment,
+  hasFullAccount,
+  hasFullCard,
+  hasNamedAccount,
+} from "./forkTaskPayment.ts";
+
+/**
+ * Fork: a payment its bot makes once the user says yes. T3 writes the answer that pays from the
+ * payment itself, so the amount the user agrees to is always the one that is saved.
+ */
+
+/** Flat text, since every agent carries this on every turn. `readForkInboxPayment` checks it. */
+const PaymentInput = Schema.optional(Schema.Record(Schema.String, Schema.String));
+/** Said once, on asking. A revision takes the same shape. */
+export const ForkInboxPaymentInputField = PaymentInput.annotate({
+  description:
+    "For category payment: payee, amount (462.50), currency (USD), for, method, to?, payeeDetails (known, new or changed), payeeNote unless known. T3 adds the answer that pays. options: the others.",
+});
+export const ForkInboxPaymentRevisionField = PaymentInput;
+export const ForkInboxAmountField = Schema.optional(Schema.String).annotate({
+  description: "For category money, its one figure: 850.00 USD, +200 USD or 6 hours.",
+});
+
+const decodePayment = Schema.decodeUnknownOption(ForkTaskPayment);
+const FIELDS = new Set(Object.keys(ForkTaskPayment.fields));
+
+/** The payment a bot passed, or in words what is wrong with it. */
+export function readForkInboxPayment(
+  given: Readonly<Record<string, string>>,
+): ForkTaskPayment | string {
+  const unknown = Object.keys(given).filter((name) => !FIELDS.has(name));
+  if (unknown.length) return `payment has no ${unknown.join(" or ")}.`;
+  const stated = Object.fromEntries(
+    Object.entries(given)
+      .map(([name, value]) => [name, value.trim()])
+      .filter(([, value]) => value),
+  );
+  const payment = Option.getOrUndefined(
+    decodePayment({
+      ...stated,
+      ...(stated.amount ? { amount: stated.amount.replace(/^\$|,(?=\d{3}\b)/g, "") } : {}),
+      ...(stated.currency ? { currency: stated.currency.toUpperCase() } : {}),
+    }),
+  );
+  if (!payment)
+    return "payment needs payee, amount as 462.50, currency as USD, for, method, and payeeDetails as known, new or changed.";
+  const { payee, method, to = "", payeeNote = "" } = payment;
+  const texts = [payee, payment.for];
+  if (
+    [method, to, payeeNote].some(hasFullAccount) ||
+    texts.some(hasFullCard) ||
+    texts.some(hasNamedAccount)
+  )
+    return "Leave out the full card or account number. The last four digits are enough.";
+  // The list of requests shows these, and never where the money goes.
+  if (/[@\d]/.test(method))
+    return "method is only the way to pay, such as Zelle. Put the rest in to.";
+  if (texts.some((text) => /\S@\S/.test(text)))
+    return "Put an email address or handle in to, not in payee or for.";
+  if (payment.payeeDetails !== "known" && !payeeNote)
+    return "Say in payeeNote what is new, where earlier payments went, and how the new details arrived.";
+  return payment;
+}
+
+/** "$462.50", and "$1,250" without empty cents. In English, as the bot reads it. */
+export const forkPaymentFigure = ({
+  amount,
+  currency,
+}: Pick<ForkTaskPayment, "amount" | "currency">) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    ...(Number.isInteger(Number(amount)) ? { maximumFractionDigits: 0 } : {}),
+  }).format(Number(amount));
+
+export const forkPayLabel = (payment: Pick<ForkTaskPayment, "amount" | "currency">) =>
+  `Pay ${forkPaymentFigure(payment)} now`;
+
+interface PayOption {
+  readonly label: string;
+  readonly description: string;
+}
+const FIGURE = /(?:[$€£]\s?|\b[A-Z]{3}\s)\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?[A-Z]{3}\b/g;
+
+/**
+ * The answers a payment offers: the one that pays, written here, and its bot's own. Where the money
+ * goes somewhere new to them, asking the payee comes first. Null when the bot's name another amount.
+ */
+export function forkPayOptions(
+  payment: ForkTaskPayment,
+  given: ReadonlyArray<PayOption>,
+): ReadonlyArray<PayOption> | null {
+  const isAmount = (figure: string) =>
+    Number(figure.replace(/[^\d.]/g, "")) === Number(payment.amount);
+  if (given.some(({ label }) => label.match(FIGURE)?.some((figure) => !isAmount(figure))))
+    return null;
+  const pays = {
+    label: forkPayLabel(payment),
+    description: `I’ll pay ${payment.payee} with ${payment.method}.`,
+  };
+  /** The bot's own words for the same yes. */
+  const isYes = ({ label }: PayOption) =>
+    /^(?:yes\b\W*)?(?:pay(?: (?:it|this|them))?(?: now)?)?\W*$/i.test(
+      label.replace(FIGURE, "").replace(payment.payee, "").replace(/\s+/g, " ").trim(),
+    );
+  const others = given.filter((option) => option.label !== pays.label && !isYes(option));
+  if (payment.payeeDetails !== "changed")
+    return [
+      pays,
+      ...(others.length
+        ? others
+        : [{ label: "Not yet", description: "I’ll pay nothing and ask what you want changed." }]),
+    ];
+  return [
+    ...(others.length
+      ? others
+      : [
+          {
+            label: "Ask the payee first",
+            description: `I’ll confirm the new details with ${payment.payee} and pay nothing until then.`,
+          },
+        ]),
+    pays,
+  ];
+}
+
+/** The payment in words, for what shows only a request's text: older apps, chat and search. */
+export function forkPaymentLines(payment: ForkTaskPayment): string {
+  const { payee, method, to, payeeDetails, payeeNote } = payment;
+  const care =
+    payeeDetails === "known" ? "" : payeeDetails === "new" ? "New details" : "Changed details";
+  return [
+    ...(care ? [`- **${care}:** ${payeeNote ?? ""}`] : []),
+    `- **Pay:** ${payee}, ${forkPaymentFigure(payment)}`,
+    `- **For:** ${payment.for}`,
+    `- **With:** ${method}${to ? `, to ${to}` : ""}`,
+  ].join("\n");
+}
+
+const AMOUNT = /^([+-]?)(\d{1,9}(?:\.\d{1,2})?) ([A-Za-z][A-Za-z ]{0,19})$/;
+/** A figure as it is saved, "+200 USD" or "6 hours", or null for words that are none. */
+export function readForkAmount(given: string): string | null {
+  const text = given.trim().replace(/,(?=\d{3}\b)/g, "");
+  const dollars = /^([+-]?)\$(\d.*)$/.exec(text);
+  const amount = dollars ? `${dollars[1]}${dollars[2]!.replace(/ ?USD$/, "")} USD` : text;
+  return AMOUNT.test(amount) ? amount : null;
+}
+/** Its parts, for an app to write in its own language. */
+export function forkAmountParts(amount: string) {
+  const [, sign, value, unit] = AMOUNT.exec(amount) ?? [];
+  return value && unit
+    ? { sign: sign as "" | "+" | "-", value, unit, isMoney: /^[A-Z]{3}$/.test(unit) }
+    : null;
+}

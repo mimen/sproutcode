@@ -17,6 +17,11 @@ import {
   ForkInboxRequestFactFields,
   ForkInboxTaskFactFields,
 } from "./forkInboxFacts.ts";
+import {
+  ForkInboxAmountField,
+  ForkInboxPaymentInputField,
+  ForkInboxPaymentRevisionField,
+} from "./forkInboxPayment.ts";
 import { ForkMedia } from "./forkMedia.ts";
 import type { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
 import { FORK_FEEDBACK_WORDS_MAX } from "./forkFeedback.ts";
@@ -199,6 +204,8 @@ export const ForkInboxQuestion = Schema.Struct({
   /** As T3 keeps it. An agent passes `ForkMediaInput`. */
   media: Schema.optional(ForkMedia),
   calendar: ForkCalendarField,
+  payment: ForkInboxPaymentInputField,
+  amount: ForkInboxAmountField,
 });
 
 export const ForkInboxEvidence = Schema.Struct({
@@ -217,6 +224,8 @@ export const ForkInboxReplacement = Schema.Struct({
   ...ForkInboxQuestion.fields,
   due: Schema.optional(Schema.NullOr(ForkBotReportedDue)),
   calendar: Schema.optional(ForkCalendarInput),
+  payment: ForkInboxPaymentRevisionField,
+  amount: Schema.optional(Schema.String),
 });
 
 export const ForkInboxUpdate = Schema.Struct({

@@ -7,6 +7,7 @@ import { ForkGivenFeedback } from "./forkFeedback.ts";
 import { ForkTodayRow } from "./forkToday.ts";
 import { ForkBriefing } from "./forkBriefings.ts";
 import { ForkBotItemDue, ForkInboxFactFields } from "./forkInboxFacts.ts";
+import { ForkInboxRowFacts } from "./forkInboxRowFacts.ts";
 import { ForkInboxTalkRun } from "./forkInboxTalk.ts";
 import { ForkOpenedUpdate, ForkUpdateRowFields, ForkUpdateVerdict } from "./forkUpdates.ts";
 import { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
@@ -52,6 +53,8 @@ export const ForkInboxRow = Schema.Struct({
   /** What they want and what a draft says, in a line, and the matter it belongs to. From its bot. */
   gist: Schema.optional(TrimmedNonEmptyString),
   topic: Schema.optional(TrimmedNonEmptyString),
+  /** What a row shows of its own kind. */
+  ...ForkInboxRowFacts,
   /** Who a draft goes to. */
   person: Schema.optional(TrimmedNonEmptyString),
   /** Who wrote last in its conversation: `me`, `them`, or `nobody` yet. Absent when T3 can't know. */

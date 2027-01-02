@@ -221,6 +221,7 @@ export function inboxCategory(input: {
   readonly access?: boolean | undefined;
   readonly command?: boolean | undefined;
   readonly pullRequest?: unknown;
+  readonly payment?: unknown;
   readonly title: string;
   /** It carries a message to send. */
   readonly message?: boolean | undefined;
@@ -231,6 +232,7 @@ export function inboxCategory(input: {
   if (input.access) return "access";
   if (input.task) return "task";
   if (input.pullRequest) return "code";
+  if (input.payment) return "payment";
   // Times to pick stay together, also when a message comes out of them.
   if (category === "date" || category === "scheduling") return "date";
   if (input.message) return "message";
@@ -262,6 +264,7 @@ export function inboxQuestionKind(
       title,
       message: carriesForkMessage(asked),
       pullRequest: forkFacts?.pullRequest,
+      payment: forkFacts?.payment,
       category: saidOrPaid(forkFacts?.category, title, question.forkAuthor?.at),
       task: question.forkTask,
       access: Boolean(question.forkSignInInstanceId || question.forkManualAuth),

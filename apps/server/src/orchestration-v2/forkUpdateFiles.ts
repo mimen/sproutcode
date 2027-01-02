@@ -14,7 +14,7 @@ import { createAttachmentId } from "../attachmentStore.ts";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as ServerConfig from "../config.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
-import { unplayableOnPhone } from "./forkVideoCodec.ts";
+import { unplayableOnPhone, videoSeconds } from "./forkVideoCodec.ts";
 
 const MB = 1024 * 1024;
 const MAX_BYTES = 50 * MB;
@@ -139,6 +139,7 @@ export const copyForkUpdateFile = Effect.fn("ForkUpdateFiles.copy")(function* (
     if (problem !== null)
       return yield* refuse(`An iPhone can't play this video (${problem}). ${SEND_INSTEAD}`);
   }
+  const seconds = isVideo ? yield* reading(() => videoSeconds(readAt, size)) : undefined;
   const attachmentId = createAttachmentId(
     threadId,
     type.mimeType.startsWith("image/") ? undefined : extension,
@@ -180,5 +181,6 @@ export const copyForkUpdateFile = Effect.fn("ForkUpdateFiles.copy")(function* (
     mimeType: type.mimeType,
     alt: input.alt,
     bytes: size,
+    ...(seconds === undefined ? {} : { seconds }),
   } satisfies ForkMediaPiece;
 }, Effect.scoped);

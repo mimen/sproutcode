@@ -19,8 +19,8 @@ const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset,
 const fourcc = (bytes: Uint8Array, at: number) =>
   String.fromCharCode(...bytes.subarray(at, at + 4));
 
-/** The video formats in a file, by their four-letter names, each with its H.264 profile if any. */
-async function videoFormats(read: ReadAt, size: number) {
+/** Reads the boxes of a file, which lie in one another. */
+function boxReader(read: ReadAt) {
   let left = MAX_BOXES;
   const children = async (from: number, to: number): Promise<readonly Box[]> => {
     const boxes: Box[] = [];
@@ -39,7 +39,28 @@ async function videoFormats(read: ReadAt, size: number) {
   };
   const inside = async (box: Box | undefined, type: string) =>
     box && (await children(box.from, box.to)).find((one) => one.type === type);
+  return { children, inside };
+}
 
+/** How long a video plays, as its index says. Undefined where that cannot be read. */
+export async function videoSeconds(read: ReadAt, size: number): Promise<number | undefined> {
+  const { children, inside } = boxReader(read);
+  const moov = (await children(0, size)).find(({ type }) => type === "moov");
+  const header = await inside(moov, "mvhd");
+  if (!header) return undefined;
+  const bytes = await read(header.from, 32);
+  // Version 1 keeps its times in twice the room.
+  const isLong = bytes[0] === 1;
+  if (bytes.length < (isLong ? 32 : 20)) return undefined;
+  const scale = view(bytes).getUint32(isLong ? 20 : 12);
+  const length = isLong ? Number(view(bytes).getBigUint64(24)) : view(bytes).getUint32(16);
+  const seconds = Math.round(length / scale);
+  return Number.isSafeInteger(seconds) && seconds > 0 && seconds < 360_000 ? seconds : undefined;
+}
+
+/** The video formats in a file, by their four-letter names, each with its H.264 profile if any. */
+async function videoFormats(read: ReadAt, size: number) {
+  const { children, inside } = boxReader(read);
   const moov = (await children(0, size)).find(({ type }) => type === "moov");
   if (!moov) return [];
   const formats: { readonly type: string; readonly profile?: number }[] = [];

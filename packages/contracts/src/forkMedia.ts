@@ -32,6 +32,8 @@ export const ForkMediaPiece = Schema.Struct({
   alt: Schema.optional(Schema.String),
   /** How large a file is, so the user can wait for Wi-Fi before a long video. */
   bytes: Schema.optional(NonNegativeInt),
+  /** How long a video is. */
+  seconds: Schema.optional(NonNegativeInt),
   /** Of a page. */
   height: Schema.optional(Schema.Number),
   heights: Schema.optional(Schema.Array(Schema.Tuple([Schema.Int, Schema.Number]))),

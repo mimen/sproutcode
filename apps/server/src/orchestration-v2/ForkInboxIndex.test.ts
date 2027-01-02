@@ -145,6 +145,37 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
         forkThreadId: ThreadId.make("started"),
       });
       yield* request("mine", "fork:inbox:mine:0", { forkFacts: { title: "Merge the fix" } });
+      yield* request("mine", "fork:inbox:mine:pay", {
+        forkFacts: {
+          title: "Pay Juniper",
+          payment: {
+            payee: "Juniper Paper Co.",
+            amount: "462.50",
+            currency: "USD",
+            for: "Cotton rag",
+            method: "PayPal",
+            to: "orders@juniper.example",
+            payeeDetails: "changed",
+            payeeNote: "A new address came by email.",
+          },
+          media: [
+            { type: "file", attachmentId: "small", mimeType: "image/png", bytes: 400_000 },
+            { type: "file", attachmentId: "second", mimeType: "image/png", bytes: 9_000_000 },
+          ],
+        },
+        forkCalendar: {
+          minutes: 45,
+          timeZone: "UTC",
+          readAt: AT as never,
+          from: "2026-12-04",
+          to: "2026-12-05",
+          events: [{ title: "Dentist", start: "2026-12-04T10:00", end: "2026-12-04T11:00" }],
+          offers: [
+            { start: "2026-12-04T09:00", end: "2026-12-04T10:00", gone: true },
+            { start: "2026-12-05T09:30", end: "2026-12-05T10:15" },
+          ],
+        },
+      });
       // A picker holds up its thread, and stays there.
       yield* request("mine", "picker", { forkRevision: undefined });
       yield* request(
@@ -189,8 +220,33 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
       const own = list.rows.filter(({ threadId }) => threadId === "mine");
       assert.deepStrictEqual(
         own.map(({ title, botId }) => [title, botId]),
-        [["Merge the fix", "thread:mine"]],
+        [
+          ["Merge the fix", "thread:mine"],
+          ["Pay Juniper", "thread:mine"],
+        ],
       );
+      const { payment, media, event } = own.find(({ title }) => title === "Pay Juniper")!;
+      assert.deepStrictEqual(
+        { payment, media, event },
+        {
+          payment: {
+            payee: "Juniper Paper Co.",
+            amount: "462.50",
+            currency: "USD",
+            for: "Cotton rag",
+            method: "PayPal",
+            details: "changed",
+          },
+          media: {
+            kind: "picture",
+            count: 2,
+            preview: { attachmentId: "small", mimeType: "image/png" },
+          },
+          event: { start: "2026-12-05T09:30", minutes: 45, timeZone: "UTC" },
+        },
+      );
+      // Where the money goes, and what else is on the calendar, stay with the opened request.
+      assert.notMatch(JSON.stringify(list), /juniper\.example|new address|Dentist/);
       const mine = { threadId: ThreadId.make("mine"), key: "fork:inbox:mine:0" };
       assert.strictEqual((yield* index.item(mine)).title, "Merge the fix");
       const history = yield* index.history();
