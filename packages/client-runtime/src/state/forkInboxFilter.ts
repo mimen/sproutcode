@@ -13,6 +13,7 @@ import {
   type ForkInboxGrouping,
   groupForkInbox,
 } from "./forkInboxList.ts";
+import { type ForkInboxMessageGrouping, groupForkInboxMessages } from "./forkInboxMessages.ts";
 import type { EnvironmentProject, EnvironmentThreadShell } from "./models.ts";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -305,7 +306,7 @@ export function forkInboxPicks(
   ].filter(({ picks }) => picks.length > 0);
 }
 
-export type ForkInboxGroupBy = ForkInboxGrouping | "project" | "none";
+export type ForkInboxGroupBy = ForkInboxGrouping | "project" | "none" | ForkInboxMessageGrouping;
 export type ForkInboxSort = "due" | "newest" | "oldest";
 
 /** `entries` come by due date. A group stands where its first entry does. */
@@ -328,6 +329,8 @@ export function arrangeForkInbox<T extends ForkInboxEntry>(
           .sort((a, b) => direction * (a.at - b.at))
           .map(({ entry }) => entry);
   if (group === "none") return sorted.length ? [{ key: "none", entries: sorted, bare: true }] : [];
+  if (group === "turn" || group === "topic")
+    return groupForkInboxMessages(sorted, group, { nowMs, sorted: sort !== "due" });
   if (group === "priority") {
     const order = ["today", "week", "whenever"];
     return groupForkInbox(sorted, group, nowMs).sort(

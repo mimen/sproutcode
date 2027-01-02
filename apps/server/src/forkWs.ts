@@ -86,6 +86,7 @@ export const makeHandlers = Effect.fn("ws.forkHandlers")(function* (
       [WS_METHODS.forkInboxBriefings]: inbox.briefings,
       [WS_METHODS.forkCommaDraftHistory]: commaDrafts.history,
       [WS_METHODS.forkCommaDraftAct]: commaDrafts.act,
+      [WS_METHODS.forkCommaDraftLastMessages]: commaDrafts.readLastMessages,
       [WS_METHODS.subscribeForkTasks]: () => tasks.snapshots,
       [WS_METHODS.forkTaskAct]: tasks.act,
       [WS_METHODS.subscribeForkTaskPlan]: () => planner.plans,

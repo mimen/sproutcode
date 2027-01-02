@@ -45,6 +45,12 @@ export const createForkCommaDraftCommands = <R, E>(
         ]),
     },
   }),
+  /** Asks the server who wrote last in email threads. The answer comes with the list. */
+  readCommaLastMessages: createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:server:fork-comma-drafts:last-messages",
+    tag: WS_METHODS.forkCommaDraftLastMessages,
+    concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
+  }),
   actOnCommaDraft: createEnvironmentRpcCommand(runtime, {
     label: "environment-data:server:fork-comma-drafts:act",
     tag: WS_METHODS.forkCommaDraftAct,

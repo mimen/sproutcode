@@ -5,6 +5,7 @@ import {
   forkInboxUpdateId,
 } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import {
+  type ForkInboxGroupBy,
   arrangeForkInbox,
   filterForkInbox,
   filterForkInboxRows,
@@ -19,6 +20,7 @@ import {
   isForkInboxEmpty,
   isInForkInboxPlace,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
+import { isForkInboxMessagePlace } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import {
   type ForkInboxBriefingEntry,
   forkInboxBriefingHistory,
@@ -81,6 +83,8 @@ import { ClosedDraft, ClosedItem, InboxItem, InboxReportLink, SettledDraft } fro
 import { InboxFoot } from "./InboxFoot";
 import { InboxHistoryList } from "./InboxHistoryList";
 import { filterInbox, InboxList, searchInboxUpdates } from "./InboxList";
+import { InboxColumns } from "./InboxColumns";
+import { useInboxLastMessages } from "./useInboxLastMessages";
 import { InboxListPane } from "./InboxListPane";
 import { InboxListTop } from "./InboxListTop";
 import { InboxReaderBlank, InboxReaderColumn } from "./InboxReader";
@@ -97,6 +101,8 @@ import { ForkShowInThread } from "./ForkShowInThread";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 const groupingSchema = Schema.Literals(["priority", "kind", "bot", "project", "none"]);
+const messageGroupingSchema = Schema.Literals(["list", "turn", "topic"]);
+const viewSchema = Schema.Literals(["list", "columns"]);
 const sortSchema = Schema.Literals(["due", "newest", "oldest"]);
 const NOTHING: ReadonlySet<string> = new Set();
 type Selection =
@@ -197,13 +203,35 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   const places = useInboxPlaces();
   const actions = useInboxActions();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const narrow = useMediaQuery("(max-width: 899px)");
+  const tooNarrow = useMediaQuery("(max-width: 899px)");
   const [view, setView] = useState<"queue" | "history">("queue");
-  const [grouping, setGrouping] = useLocalStorage(
+  const messages = isForkInboxMessagePlace(place);
+  const [layout, setLayout] = useLocalStorage(`t3code:inbox:view:${place}`, "list", viewSchema);
+  const columns = messages && layout === "columns" && !tooNarrow && view === "queue";
+  // Columns take the whole page, and a draft opens over them as it does on a narrow one.
+  const narrow = tooNarrow || columns;
+  const [messagesBy, setMessagesBy] = useLocalStorage(
+    "t3code:inbox:messages-by",
+    "list",
+    messageGroupingSchema,
+  );
+  const [listedBy, setListedBy] = useLocalStorage(
     "t3code:inbox:grouping",
     "priority",
     groupingSchema,
   );
+  const by = messagesBy === "topic" ? "topic" : "turn";
+  const grouping: ForkInboxGroupBy = columns
+    ? by
+    : messages && messagesBy !== "list"
+      ? messagesBy
+      : listedBy;
+  const setGrouping = (next: ForkInboxGroupBy) => {
+    if (next === "turn" || next === "topic") return setMessagesBy(next);
+    // Another place's grouping is no choice about messages.
+    if (messages) setMessagesBy("list");
+    setListedBy(next);
+  };
   const [sort, setSort] = useLocalStorage("t3code:inbox:sort", "due", sortSchema);
   const [filters, setFilters] = useState<readonly ForkInboxFilter[]>([]);
   const [search, setSearch] = useState("");
@@ -215,6 +243,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   const [seenReturn, setSeenReturn] = useState(returned);
   const [quietReturns, setQuietReturns] = useState(false);
 
+  useInboxLastMessages(messages && grouping === "turn", here.open);
   const all = forkInboxAllEntries(inbox);
   const allUpdates = [...inbox.updates, ...inbox.deprioritized.updates];
   const allBriefings = [...inbox.briefings, ...inbox.deprioritized.briefings];
@@ -608,10 +637,17 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
   return (
     <SidebarInset className="relative h-dvh min-h-0 flex-row overflow-hidden overscroll-y-none">
       <div className="flex min-h-0 min-w-0 flex-1 bg-background">
-        {listShown && (
-          <InboxListPane resizable={!narrow}>
+        {(listShown || columns) && (
+          <InboxListPane resizable={!narrow} hidden={!listShown}>
             <InboxListTop
               alone={narrow}
+              messages={messages}
+              view={messages && !tooNarrow ? layout : null}
+              onView={(next) => {
+                // What the list opened by itself would stand over the columns.
+                setSelection(null);
+                setLayout(next);
+              }}
               history={view === "history"}
               {...{ bots, places, filters, grouping, sort, search, place }}
               total={forkInboxPlaceCount(inbox, place)}
@@ -619,7 +655,7 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
               onToggle={(filter) => setFilters(toggleForkInboxFilter(filters, filter))}
               onClear={() => {
                 setFilters([]);
-                setGrouping("priority");
+                setGrouping(columns ? "turn" : "priority");
                 setSort("due");
               }}
               onGrouping={setGrouping}
@@ -658,6 +694,18 @@ function InboxAt({ initial, place }: Parameters<typeof InboxPage>[0]) {
               <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 p-6">
                 {state}
               </div>
+            ) : columns ? (
+              <InboxColumns
+                groups={arrangeForkInbox(visible, {
+                  group: by,
+                  sort,
+                  places,
+                  nowMs: inbox.nowMs,
+                })}
+                {...{ by, bots, nowMs: inbox.nowMs }}
+                onSelect={show}
+                onContextMenu={entryMenu.openEntryMenu}
+              />
             ) : (
               <InboxList
                 inbox={shown}

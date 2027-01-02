@@ -14,6 +14,7 @@ import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import { ForkReplyConversationId } from "@t3tools/contracts/forkInboxFacts";
 import {
   type ForkCommaDraftHistoryInput,
+  type ForkCommaDraftLastMessage,
   ForkCommaDraftHistoryResult,
   type ForkCommaDraftActInput,
   type ForkCommaDraftActResult,
@@ -60,7 +61,11 @@ import {
   commaClientKey,
   type CommaDraftItem,
   CommaDraftStatuses,
+  asksLastMessage,
   isConfirmed,
+  lastMessageKey,
+  lastMessageOf,
+  lastMessageRequest,
   movedOf,
   statusRequest,
 } from "./commaDraftStatus.ts";
@@ -90,6 +95,9 @@ type CardFields = Pick<
   | "forkContext"
   | "forkFollows"
   | "forkTitle"
+  | "forkGist"
+  | "forkTopic"
+  | "forkLastMessage"
   | "subject"
   | "to"
   | "cc"
@@ -128,6 +136,8 @@ export interface PrepareDraftInput {
   readonly text: string;
   readonly context?: string | undefined;
   readonly title?: string | undefined;
+  readonly gist?: string | undefined;
+  readonly topic?: string | undefined;
   readonly requestId?: RuntimeRequestId | undefined;
   readonly note?: string | undefined;
   readonly attachments?: ReadonlyArray<string> | undefined;
@@ -161,6 +171,8 @@ export interface PrepareGmailDraftInput {
   readonly attachments?: ReadonlyArray<string> | undefined;
   readonly context: string;
   readonly title?: string | undefined;
+  readonly gist?: string | undefined;
+  readonly topic?: string | undefined;
   readonly requestId?: RuntimeRequestId | undefined;
   readonly wakeOnSend?: boolean | undefined;
 }
@@ -223,6 +235,8 @@ export class CommaDrafts extends Context.Service<
     readonly history: (
       input: ForkCommaDraftHistoryInput,
     ) => Effect.Effect<ForkCommaDraftHistoryResult, ForkCommaDraftError>;
+    /** Reads who wrote last in the email threads of open drafts, each at most every ten minutes. */
+    readonly readLastMessages: () => Effect.Effect<void>;
     readonly act: (
       input: ForkCommaDraftActInput,
     ) => Effect.Effect<ForkCommaDraftActResult, ForkCommaDraftError>;
@@ -311,6 +325,10 @@ const decodeUpload = Schema.decodeUnknownEffect(Schema.Struct({ storageId: Schem
 
 /** Comma's own limit for one `status` call. */
 const STATUS_BATCH = 200;
+/** Cards to one call, as a new one also asks who wrote last. */
+const STATUS_CARDS = STATUS_BATCH / 2;
+/** An email thread is read again at most this often, and only while someone looks at whose turn it is. */
+const GMAIL_THREAD_READ_MS = 10 * 60_000;
 /** After a send: about as long as Comma keeps an unclaimed one, then the regular sync takes over. */
 const FOLLOW_UP_SECONDS = [1, 2, 4, 8, 15, 30, 60, 60];
 /** How long a send can still turn into delivered, failed or found after Comma first reported it. */
@@ -448,7 +466,13 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
   const askStatus = Effect.fn("CommaDrafts.askStatus")(function* (
     items: ReadonlyArray<CommaDraftItem>,
   ) {
-    const { status, body } = yield* post("status", { items: items.map(statusRequest) });
+    const { status, body } = yield* post("status", {
+      items: items.flatMap((item) =>
+        asksLastMessage(item)
+          ? [statusRequest(item), lastMessageRequest(item)]
+          : [statusRequest(item)],
+      ),
+    });
     if (status === 404) {
       reportsDelivery = false;
       return undefined;
@@ -680,8 +704,11 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
+            ...(input.gist ? { forkGist: input.gist } : {}),
+            ...(input.topic ? { forkTopic: input.topic } : {}),
             ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
+          yield* readNewCard(target.threadId, cardId);
         }
         return {
           draftId: snapshot.draftId,
@@ -765,8 +792,11 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             ...(input.requestId ? { forkFollows: input.requestId } : {}),
             ...(input.context ? { forkContext: input.context } : {}),
             ...(input.title ? { forkTitle: input.title } : {}),
+            ...(input.gist ? { forkGist: input.gist } : {}),
+            ...(input.topic ? { forkTopic: input.topic } : {}),
             ...(input.wakeOnSend === true ? { wakeOnSend: true } : {}),
           });
+          yield* readNewCard(target.threadId, cardId);
         }
         return {
           conversationId: prepared.conversationId,
@@ -1137,14 +1167,22 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         only?.turnItemId === undefined
           ? unsettled
           : unsettled.filter((item) => item.id === only.turnItemId);
-      for (let start = 0; start < items.length; start += STATUS_BATCH) {
-        const batch = items.slice(start, start + STATUS_BATCH);
+      for (let start = 0; start < items.length; start += STATUS_CARDS) {
+        const batch = items.slice(start, start + STATUS_CARDS);
         const answers = yield* askStatus(batch);
         if (answers === undefined) return;
         for (const item of batch) {
           const answer = answers.get(item.id);
           if (answer === undefined) continue;
           const change = cardChange(item, answer, now);
+          const last = answers.get(lastMessageKey(item));
+          // Anything else Comma says of the card comes first, and this again with the next sync.
+          if (change === null && last !== undefined) {
+            yield* applyIfCurrent(item, (target) =>
+              record(target, item.id, { ...cardOf(item), forkLastMessage: lastMessageOf(last) }),
+            );
+            continue;
+          }
           if (change !== null) {
             yield* applyIfCurrent(item, (target) => applyChange(target, item, change));
           } else if (
@@ -1180,6 +1218,73 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       );
     }
   });
+
+  const threadReadAt = new Map<string, number>();
+
+  /** Who wrote last in one email thread, which one Gmail call answers. */
+  const readGmailThread = Effect.fn("CommaDrafts.readGmailThread")(
+    function* (item: CommaDraftItem) {
+      const account = item.fromAccount ?? parseGogGmailConversationId(item.conversationId)?.account;
+      if (gog === undefined || !account || !item.gmailThreadId) return;
+      const now = yield* nowMillis;
+      const key = `${account}\n${item.gmailThreadId}`;
+      if (now - (threadReadAt.get(key) ?? 0) < GMAIL_THREAD_READ_MS) return;
+      threadReadAt.set(key, now);
+      const { messages } = yield* gog.threadHistory(account, item.gmailThreadId);
+      const newest = messages.toSorted((a, b) => b.sentAt - a.sentAt)[0];
+      const forkLastMessage: ForkCommaDraftLastMessage = newest
+        ? { by: newest.isFromMe ? "me" : "them", at: newest.sentAt }
+        : { by: "nobody" };
+      if (Equal.equals(forkLastMessage, item.forkLastMessage)) return;
+      yield* applyIfCurrent(item, (target) =>
+        record(target, item.id, { ...cardOf(item), forkLastMessage }),
+      );
+    },
+    (effect) =>
+      effect.pipe(Effect.catch((cause) => Effect.logDebug("email thread not read", { cause }))),
+  );
+
+  /** Someone looks at whose turn it is. Comma's own conversations are current within two minutes. */
+  const readLastMessages = Effect.fn("CommaDrafts.readLastMessages")(function* () {
+    yield* FiberMap.run(
+      background,
+      "last-messages",
+      withoutParentSpan(
+        Effect.gen(function* () {
+          const now = yield* nowMillis;
+          const cards = yield* openCards
+            .unsettled({ since: now })
+            .pipe(Effect.orElseSucceed(() => []));
+          yield* Effect.forEach(
+            cards.filter(
+              (item) =>
+                item.draftStatus === "open" && isGogGmailConversationId(item.conversationId),
+            ),
+            readGmailThread,
+            { concurrency: 2, discard: true },
+          );
+        }),
+      ),
+      { onlyIfMissing: true },
+    );
+  });
+
+  /** A new card says whose turn it is within seconds, not with the next sync. */
+  const readNewCard = (threadId: ThreadId, cardId: TurnItemId) =>
+    FiberMap.run(
+      background,
+      `new:${cardId}`,
+      withoutParentSpan(
+        Effect.gen(function* () {
+          const cards = yield* loadCards(threadId).pipe(Effect.orElseSucceed(() => []));
+          const card = cards.find(({ id }) => id === cardId);
+          if (card === undefined) return;
+          yield* isGogGmailConversationId(card.conversationId)
+            ? readGmailThread(card)
+            : sync({ threadId, turnItemId: cardId });
+        }),
+      ),
+    ).pipe(Effect.asVoid);
 
   /** Someone is looking at this thread's cards. */
   const syncOnView = Effect.fn("CommaDrafts.syncOnView")(function* (threadId: ThreadId) {
@@ -1610,6 +1715,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               kept: reopened.kept,
               ...(item.forkContext ? { forkContext: item.forkContext } : {}),
               ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
+              ...listedAs(item),
               ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
               ...(item.goAhead ? { goAhead: item.goAhead } : {}),
             });
@@ -1626,6 +1732,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             kept: reopened.kept,
             ...(item.forkContext ? { forkContext: item.forkContext } : {}),
             ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
+            ...listedAs(item),
             ...(item.subject === undefined ? {} : { subject: item.subject }),
             ...(item.wakeOnSend === true ? { wakeOnSend: true } : {}),
             ...(item.goAhead ? { goAhead: item.goAhead } : {}),
@@ -1856,6 +1963,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     prepareGmail,
     register,
     history,
+    readLastMessages,
     act,
     sendOnGoAhead,
     sync,
@@ -1872,12 +1980,20 @@ const sendBody = (item: CommaDraftItem, next: CardFields) => ({
   clientKey: commaClientKey(item),
 });
 
+/** What the list says of a draft before it is opened. */
+const listedAs = (item: CommaDraftItem) => ({
+  ...(item.forkGist ? { forkGist: item.forkGist } : {}),
+  ...(item.forkTopic ? { forkTopic: item.forkTopic } : {}),
+  ...(item.forkLastMessage ? { forkLastMessage: item.forkLastMessage } : {}),
+});
+
 /** The card's own fields, without the turn item's bookkeeping. */
 function cardOf(item: CommaDraftItem): CardFields {
   return {
     type: item.type,
     ...(item.forkContext ? { forkContext: item.forkContext } : {}),
     ...(item.forkTitle ? { forkTitle: item.forkTitle } : {}),
+    ...listedAs(item),
     conversationId: item.conversationId,
     draftId: item.draftId,
     draftUpdatedAt: item.draftUpdatedAt,
