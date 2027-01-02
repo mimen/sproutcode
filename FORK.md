@@ -556,5 +556,6 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/shared/src/markdownHast.ts` | rules: a `rule:` link stays a link |
 | `apps/web/src/components/chat/markdownUrlTransform.ts` | rules: a `rule:` link stays a link |
 | `apps/web/src/components/ChatMarkdown.tsx` | rules: a `rule:` link is drawn as the rule |
+| `apps/mobile/src/lib/nativeMarkdownStream.ts` | unknown-links: a link of a kind the phone does not know is plain text |
 
 <!-- prettier-ignore-end -->
