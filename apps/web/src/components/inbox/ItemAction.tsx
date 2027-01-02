@@ -58,6 +58,8 @@ export function ShipAction(props: {
 /** The button that does what an item is for. Other ways to do the same open from the arrow on it. */
 export function ItemActionButton(props: {
   lead: ForkItemLead;
+  /** Beside the one that leads, so never filled. */
+  isSecond?: boolean;
   disabled: boolean;
   onPress: () => void;
   more?: readonly {
@@ -71,7 +73,11 @@ export function ItemActionButton(props: {
   const gt = useGT();
   const disabled = props.disabled || lead === "off";
   const button = (
-    <Button variant={VARIANT[lead]} disabled={disabled} onClick={props.onPress}>
+    <Button
+      variant={props.isSecond ? "outline" : VARIANT[lead]}
+      disabled={disabled}
+      onClick={props.onPress}
+    >
       {props.children}
     </Button>
   );

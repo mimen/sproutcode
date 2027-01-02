@@ -36,10 +36,10 @@ export function useAnswerCardHeight(input: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
-  /** The composer's row is away, which leaves its room to the card. */
-  readonly isRowFolded?: boolean;
   /** How much of the page stays in sight above it. */
   readonly keep?: number | undefined;
+  /** The composer's row is away, which leaves its room to the card. */
+  readonly isRowFolded?: boolean;
   readonly share?: number | undefined;
 }) {
   const { rowHeight, isRowFolded = false } = input;
@@ -174,6 +174,9 @@ export const AnswerCardError = ({ children }: { readonly children: string }) => 
   </AppText>
 );
 
+/** Over the end of what scrolls, where there is more of it. */
+const FADE_HEIGHT = 32;
+
 /** One question, what it rests on, its options, and what of it goes out. */
 export function AnswerCardBody(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
@@ -187,8 +190,6 @@ export function AnswerCardBody(props: {
   readonly lead?: ReactNode;
   /** The answers come first, and what they rest on after them. */
   readonly isAboutLast?: boolean;
-  /** An answer is only its name, where there is no room for more. */
-  readonly isBrief?: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
   /** How tall it would be with all there is to it. */
@@ -291,15 +292,22 @@ export function AnswerCardBody(props: {
             alwaysBounceVertical={false}
             scrollEnabled={isCut}
             style={room === null ? undefined : { maxHeight: room }}
-            contentContainerClassName="gap-3 px-4 pb-1 pt-2"
-            onContentSizeChange={(_width, height) => measure("context", height)}
+            // Room for the fade under the last line, which is pale otherwise even at the end.
+            contentContainerStyle={{ paddingBottom: isCut ? FADE_HEIGHT : 0 }}
           >
-            {about}
+            {/* Measured without that room, which would keep it cut once it fits. */}
+            <View
+              className="gap-3 px-4 pb-1 pt-2"
+              onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
+            >
+              {about}
+            </View>
           </ScrollView>
           {isCut ? (
             <View
               pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-composer-panel to-composer-panel/0"
+              style={{ height: FADE_HEIGHT }}
+              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
             />
           ) : null}
         </View>
@@ -324,7 +332,6 @@ export function AnswerCardBody(props: {
             // The words beside a choice do not take its place, as they do in a provider's form.
             draft={{ selectedOptionValues: [...props.picked] }}
             disabled={props.disabled}
-            brief={props.isBrief === true && !isTyping}
             onPlace={(value, place) =>
               setRows((known) =>
                 known[value]?.top === place.top && known[value].height === place.height

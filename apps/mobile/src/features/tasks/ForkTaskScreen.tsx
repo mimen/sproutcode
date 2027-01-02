@@ -15,6 +15,7 @@ import {
   forkTaskErrorLabel,
   forkTaskMinutesLabel,
 } from "@t3tools/client-runtime/state/fork-task-text";
+import { forkRequestReasons } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ForkTaskId } from "@t3tools/contracts/forkTasks";
@@ -38,12 +39,14 @@ import {
   forkTaskCard,
   forkTaskFiltersAtom,
   forkTaskNoticeAtom,
+  rateForkTask,
   sendForkTask,
   useCanActOnForkTasks,
   useForkTasks,
 } from "../../state/fork-tasks";
 import { InboxPageFrame } from "../inbox/InboxPageFrame";
 import { useInboxNavigation } from "../inbox/useInboxNavigation";
+import { inBarOrder, useItemThumb } from "../inbox/useItemThumb";
 import { ForkPaymentCard } from "./ForkPaymentCard";
 import { ForkTaskAnswerCard } from "./ForkTaskAnswerCard";
 import { ForkTaskDetails } from "./ForkTaskDetails";
@@ -177,6 +180,12 @@ function Task(props: {
     (until) => void finish(() => endForkTask(task, { type: "snooze", until })),
   );
   const canSnooze = !closed && !disabled && !isSnoozed;
+  const thumb = useItemThumb({
+    reasons: task.rates ? forkRequestReasons(m) : undefined,
+    given: (ended ?? task).feedback,
+    disabled,
+    onGive: (given) => void rateForkTask(ended ?? task, given),
+  });
   return (
     <InboxPageFrame
       bot={bot}
@@ -191,9 +200,10 @@ function Task(props: {
         previous && forkTaskKey(previous),
         next && forkTaskKey(next),
         canSnooze && snooze.version,
+        thumb.version,
       ])}
       onBack={props.onBack}
-      menus={canSnooze ? [snooze.menu] : []}
+      menus={inBarOrder([...thumb.menus, ...(canSnooze ? [snooze.menu] : [])])}
       actions={
         previous || next
           ? [

@@ -13,8 +13,9 @@ import {
   forkInboxUpdateItem,
   forkInboxUpdateTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-updates";
+import { forkUpdateReasons } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Keyboard, Pressable, useWindowDimensions, View } from "react-native";
 
@@ -52,8 +53,10 @@ import { InboxUpdateDetail } from "./InboxUpdateDetail";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useWorkspaceRoot } from "./useInboxQuestion";
 import { useInboxSteps, useInboxTurn } from "./useInboxStep";
+import { inBarOrder, useItemThumb } from "./useItemThumb";
 import {
   chooseInboxUpdate,
+  rateInboxUpdate,
   type InboxUpdateChoice,
   useInboxUpdateChoices,
 } from "./useInboxUpdateChoice";
@@ -169,6 +172,7 @@ function OpenUpdate(props: {
 }) {
   const { update, news, nowMs, onClosed } = props;
   const gt = useGT();
+  const m = useMessages();
   const moment = useInboxMoment(nowMs);
   const bots = useInboxBots();
   const { openThread } = useInboxNavigation();
@@ -207,6 +211,17 @@ function OpenUpdate(props: {
     chooseInboxUpdate(update, choice);
     onClosed();
   };
+  const thumb = useItemThumb({
+    // More or less of a review means nothing.
+    reasons: update.review ? undefined : forkUpdateReasons(update, bot, m),
+    given: undefined,
+    disabled: !canOperate || working,
+    onGive: (given) => {
+      if (!given) return;
+      rateInboxUpdate(update, given, bot);
+      onClosed();
+    },
+  });
   const run = data?.talkRun;
   const markdown = (value: string) => (
     <QuestionMarkdown value={value} {...threadRef} workspaceRoot={workspaceRoot} />
@@ -227,15 +242,17 @@ function OpenUpdate(props: {
         about,
         canOperate,
         working,
+        thumb.version,
         props.around.previous?.id,
         props.around.next?.id,
       ])}
       onBack={props.onBack}
-      menus={[
+      menus={inBarOrder([
+        ...thumb.menus,
         {
           title: gt`More actions`,
           icon: "ellipsis",
-          separateBackground: true,
+          separateBackground: false,
           items: [
             steps,
             ...choices.map(({ id, icon, label }) => ({
@@ -253,7 +270,7 @@ function OpenUpdate(props: {
             },
           ],
         },
-      ]}
+      ])}
       talk={
         showsInboxTalk(exchange) ? (
           <InboxTalk
@@ -381,8 +398,8 @@ function UpdateTray(props: {
           accessibilityLabel={label}
           disabled={props.disabled}
           className={cn(
-            "min-h-[46px] flex-row items-center gap-2.5 rounded-xl px-3 active:bg-subtle",
-            large ? "w-1/4 justify-center" : "w-1/2",
+            "min-h-[46px] w-1/2 flex-row items-center gap-2.5 rounded-xl px-3 active:bg-subtle",
+            large && "justify-center",
             props.disabled && "opacity-45",
           )}
           onPress={() => props.onChoose(id)}

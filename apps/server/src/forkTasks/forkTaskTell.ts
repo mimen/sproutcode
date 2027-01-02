@@ -113,6 +113,8 @@ export const makeForkTaskTeller = Effect.gen(function* () {
     messageId: string,
     words: string,
     attachments: readonly ChatAttachment[] = [],
+    /** Goes with it to a bot that moved to another machine. */
+    onceMoved = FROM_BEFORE_THE_MOVE,
   ) {
     let at: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } = {
       environmentId: here,
@@ -135,7 +137,7 @@ export const makeForkTaskTeller = Effect.gen(function* () {
           at.environmentId,
           at.threadId,
           messageId,
-          `${withFiles(words, attachments, ". They are still on that machine. Ask the user for one you need.")}\n\n${FROM_BEFORE_THE_MOVE}`,
+          `${withFiles(words, attachments, ". They are still on that machine. Ask the user for one you need.")}\n\n${onceMoved}`,
         );
         if (!next) return true;
         at = next;

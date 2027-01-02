@@ -32,6 +32,11 @@ import {
 import { forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
+import {
+  forkRequestReasons,
+  isForkAccessCard,
+  takesForkFeedback,
+} from "@t3tools/client-runtime/state/fork-item-feedback";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ForkInboxItemResult } from "@t3tools/contracts/forkInboxList";
 import type { ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
@@ -52,6 +57,7 @@ import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
+  giveInboxFeedback,
   inboxActions,
   inboxSession,
   type InboxBots,
@@ -110,6 +116,7 @@ import { useInboxJump } from "./useInboxJump";
 import { useInboxNavigation } from "./useInboxNavigation";
 import { useInboxQuestion, useWorkspaceRoot } from "./useInboxQuestion";
 import { useInboxSteps, useInboxTurn } from "./useInboxStep";
+import { inBarOrder, useItemThumb } from "./useItemThumb";
 
 export type InboxItemParams = {
   /** A request or an update, by its id. */
@@ -232,6 +239,7 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
       <WithMenu
         key={forkInboxTalkId(entry)}
         entry={entry}
+        item={detail?.item}
         page={page}
         around={around}
         onClosed={onClosed}
@@ -276,9 +284,27 @@ function QueueItem({ id, over }: { readonly id: string; readonly over: boolean }
   );
 }
 
+/** More or less like this on a request, open or from the history. */
+function useEntryThumb(
+  entry: ForkInboxEntry | ForkInboxHistoryEntry | null,
+  item: ForkInboxItemResult["item"] | undefined,
+  canOperate: boolean,
+) {
+  const m = useMessages();
+  const isAccess =
+    item?.type === "user_input_request" ? isForkAccessCard(item) : entry?.category === "access";
+  return useItemThumb({
+    reasons: entry && !isAccess && takesForkFeedback(entry) ? forkRequestReasons(m) : undefined,
+    given: entry?.feedback,
+    disabled: !canOperate,
+    onGive: (given) => entry && void giveInboxFeedback(entry, given),
+  });
+}
+
 /** The same menu a row has, as the page's bar shows it. */
 function WithMenu(props: {
   readonly entry: ForkInboxEntry;
+  readonly item: ForkInboxItemResult["item"] | undefined;
   readonly page: Page;
   readonly around: Parameters<typeof useInboxSteps>[0];
   readonly onClosed: () => void;
@@ -295,6 +321,7 @@ function WithMenu(props: {
     onCustomSnooze: props.onCustomSnooze,
     onClosed: props.onClosed,
   });
+  const thumb = useEntryThumb(entry, props.item, menu.canOperate);
   const steps = useInboxSteps(props.around);
   const toItem = (action: (typeof menu.actions)[number]): AppBarMenuItem => {
     const shared = {
@@ -334,11 +361,15 @@ function WithMenu(props: {
     separateBackground: false,
     items: menu.snooze.map(toItem),
   };
-  const menus = snoozes ? [snooze, more] : [more];
+  const menus = [...thumb.menus, ...(snoozes ? [snooze] : []), more];
   return props.children(
-    // UIKit fills the right of the bar from the screen edge inward.
-    Platform.OS === "ios" ? [...menus].reverse() : menus,
-    JSON.stringify([menu.canOperate, menu.actions.map(({ id }) => id), menu.snooze.length]),
+    inBarOrder(menus),
+    JSON.stringify([
+      menu.canOperate,
+      menu.actions.map(({ id }) => id),
+      menu.snooze.length,
+      thumb.version,
+    ]),
   );
 }
 
@@ -547,8 +578,8 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
-  const { accept } = question;
-  const invite = accept ? single?.forkInvite : undefined;
+  const { accepts } = question;
+  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
   // Another version of the request has other times, and none of them is open.
   const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
@@ -678,7 +709,7 @@ function QuestionItem(
         threadRef={threadRef}
         className="mb-3.5"
         // Where there is Ship, the answers fold instead.
-        staysClear={attached !== null && question.ships.length === 0 && !accept}
+        staysClear={attached !== null && question.ships.length === 0 && !invite}
       />
       <ForkPullRequestCard
         threadRef={threadRef}
@@ -704,7 +735,7 @@ function QuestionItem(
           nowMs={nowMs}
         />
       ) : null}
-      {invite && accept ? (
+      {invite ? (
         <InboxInvite
           key={`invite:${single?.id}`}
           invite={invite}
@@ -712,11 +743,11 @@ function QuestionItem(
           disabled={!answerable}
           lead={question.lead}
           progress={forkInviteProgress(
-            { talk: item.forkTalk, invite, bot, revision: single?.forkRevision },
+            { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
             m,
           )}
           isWaiting={question.exchange.workingSince !== null}
-          label={accept.label}
+          accepts={accepts}
           onAccept={question.onAccept}
         />
       ) : null}
@@ -1089,6 +1120,7 @@ function PastItem({ id }: { readonly id: string }) {
   );
   const kinds = useInboxKinds();
   const item = detail?.item;
+  const thumb = useEntryThumb(entry, item, canOperate);
   const bot = entry ? page.bots.name(forkInboxBotKey(entry)) : gt`History`;
   if (entry && detail && item?.type === "user_input_request") {
     const { canTakeBack } = forkInboxClosing(item, { bot, fromHistory: true, m });
@@ -1102,7 +1134,7 @@ function PastItem({ id }: { readonly id: string }) {
         entry={entry}
         item={item}
         detail={detail}
-        menus={[]}
+        menus={thumb.menus}
         // A word says what this does where an arrow alone would not.
         {...(canTakeBack && Platform.OS === "ios"
           ? {
@@ -1129,18 +1161,27 @@ function PastItem({ id }: { readonly id: string }) {
                   ]
                 : [],
             })}
-        version={JSON.stringify([id, canTakeBack, canOperate, undoing])}
+        version={JSON.stringify([id, canTakeBack, canOperate, undoing, thumb.version])}
       />
     );
   }
   if (entry && item?.type === "comma_draft" && item.forkSettledAs)
-    return <SettledDraft {...page} entry={entry} item={item} version={id} />;
+    return (
+      <SettledDraft
+        {...page}
+        entry={entry}
+        item={item}
+        menus={thumb.menus}
+        version={id + thumb.version}
+      />
+    );
   return (
     <InboxPageFrame
       bot={bot}
       kind={entry ? kinds(entry.category) : ""}
       title={entry?.title ?? ""}
-      version={id}
+      menus={thumb.menus}
+      version={id + thumb.version}
       onBack={page.onBack}
       renderFloating={(bottom) => page.toast(bottom)}
       renderReply={

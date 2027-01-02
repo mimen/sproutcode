@@ -19,6 +19,7 @@ import {
   forkInboxBriefingRequests,
   forkInboxBriefingStage,
 } from "@t3tools/client-runtime/state/fork-inbox-requests";
+import type { ForkFeedbackInput } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { createForkInboxPhone } from "@t3tools/client-runtime/state/fork-inbox-phone";
 import {
   forkInboxUpdateItem,
@@ -282,6 +283,22 @@ export function useForkReportRequests(briefing: ForkInboxBriefingEntry) {
 }
 
 export const useForkInboxHistory = () => useAtomValue(inboxAtoms.historyAtom);
+
+/** What was said of an update with its rating, for the line that tells where later ones go. */
+export const inboxRatedAtom = Atom.make<{
+  readonly closes: string;
+  readonly reason?: string | undefined;
+  readonly bot?: string | undefined;
+} | null>(null).pipe(Atom.keepAlive);
+
+/** What the user thought of a request, open or from the history. */
+export async function giveInboxFeedback(
+  entry: ForkInboxEntry | ForkInboxHistoryEntry,
+  given: ForkFeedbackInput | null,
+) {
+  await inboxActions.giveFeedback(entry, given);
+  if ("outcome" in entry) inboxAtoms.refreshHistory(appAtomRegistry, entry.environmentId);
+}
 
 /** One bot's past reports, newest first, read while they are on screen. */
 export const useForkPastReports = (
