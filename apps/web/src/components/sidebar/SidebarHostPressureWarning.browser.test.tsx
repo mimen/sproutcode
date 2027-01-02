@@ -147,7 +147,13 @@ describe("SidebarHostPressureWarning", () => {
     ["a follow-up is held after Stop", { source: { handoffBlocked: true } }, true],
     [
       "a subagent still works after the turn",
-      { source: {}, pendingBackgroundTasks: [{ kind: "subagent" }] },
+      { source: {}, pendingBackgroundTasks: [{ kind: "subagent", taskId: "task-1" }] },
+      true,
+    ],
+    // fork: bots
+    [
+      "a background command still runs",
+      { source: {}, pendingBackgroundTasks: [{ kind: "command", taskId: "task-1" }] },
       true,
     ],
     // An older host hides a held follow-up and never sends `handoffBlocked`.

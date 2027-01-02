@@ -3,6 +3,7 @@ import type { ForkDraftDays } from "@t3tools/contracts/forkDraftDays";
 import { CalendarIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { observeResize } from "../../lib/observeResize";
 import { InboxDraftDays, useDraftDaysLine } from "../inbox/InboxDraftDays";
 
@@ -20,11 +21,11 @@ const READ = 14;
 /** A message on the composer with the days it is about, which are only there to look at. */
 export function ForkDraftBesideDays(props: {
   days: ForkDraftDays;
-  nowMs: number;
   /** The message. `above` stands over it where there is no room beside it, and little for the chat. */
   renderDraft: (above: ReactNode, isNarrow: boolean) => ReactNode;
 }) {
-  const { days, nowMs } = props;
+  const { days } = props;
+  const nowMs = Date.parse(`${useNowMinute()}Z`);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const measure = (element: HTMLDivElement | null) => {
     if (!element) return;

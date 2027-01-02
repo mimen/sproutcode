@@ -13,6 +13,7 @@ import {
   UnlinkIcon,
 } from "lucide-react";
 import { use, type ReactNode } from "react";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import type { PendingUserInput } from "../../session-logic";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -39,13 +40,13 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   const gt = useGT();
   const questions = use(ForkQuestionsContext);
   const { threadRef, onToggleWorkEntry, timestampFormat } = use(TimelineRowCtx);
+  const now = `${useNowMinute()}Z`;
   const question = item.questions[0];
   const record = forkInboxHistory(item);
   if (!question) return null;
   const request = questions?.inline.find((entry) => entry.requestId === item.requestId) ?? null;
   const left = request && (questions?.answers.doneAs(request) ?? null);
-  const wakes =
-    questions && request ? snoozedQuestionUntil(question, Date.parse(questions.now)) : null;
+  const wakes = questions && request ? snoozedQuestionUntil(question, Date.parse(now)) : null;
   if (questions && request && !left && !wakes)
     return <OpenQuestion item={item} request={request} questions={questions} />;
   if (!record) return null;
@@ -123,7 +124,7 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
               environmentId={questions.threadRef.environmentId}
               threadId={item.threadId}
               request={request}
-              wake={{ now: questions.now, until: wakes }}
+              wake={{ now, until: wakes }}
             />
           </div>
         </div>
