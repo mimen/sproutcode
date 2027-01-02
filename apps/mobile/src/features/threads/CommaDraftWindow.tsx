@@ -3,7 +3,7 @@ import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { Button } from "../../components/ui/Button";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
-import { isPerson, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
+import { draftRecipient, personFace } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react-native";
@@ -75,9 +75,9 @@ export function DraftLine(props: {
 /** A channel, group or number has no initials, so there the app's logo is in the chip. */
 export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
   const gt = useGT();
-  const { platform, recipientName: name, recipientAddress: address } = item;
+  const { platform, recipientName: name } = item;
+  const { isPerson: person, isGroup, line: address } = draftRecipient(item);
   const logo = <CommaServiceIcon platform={platform} size={19} />;
-  const person = isPerson(name);
   const linkInfo = emailDraftLinkInfo(item);
   return (
     <DraftLine
@@ -110,9 +110,9 @@ export function DraftRecipient({ item }: { readonly item: CommaDraftItem }) {
           {name}
         </AppText>
       </View>
-      {address !== "" && address !== name ? (
+      {address !== "" ? (
         <AppText selectable className="pt-0.5 text-sm leading-5 text-foreground-muted">
-          {forkPhoneNumber(address)}
+          {isGroup ? address : forkPhoneNumber(address)}
         </AppText>
       ) : null}
     </DraftLine>
