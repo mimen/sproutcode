@@ -862,6 +862,7 @@ function OtherItem(
 ) {
   const { entry, item, bots, actions, detail } = props;
   const gt = useGT();
+  const kinds = useInboxKinds();
   const threadRef = inboxThreadRef(entry);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
@@ -878,6 +879,7 @@ function OtherItem(
   return (
     <InboxFrame
       entry={entry}
+      kind={draft && !asks ? kinds(entry.category ?? "message") : undefined}
       bots={bots}
       onBack={props.onBack}
       facts={<InboxItemFacts facts={entry} nowMs={props.nowMs} />}

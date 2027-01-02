@@ -22,7 +22,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { CommaClosedDraft } from "./CommaClosedDraft";
-import { CommaDraftRecipient } from "./CommaDraftRecipient";
+import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { useForkCardRoom } from "./forkCardRoom";
 import {
@@ -50,9 +50,16 @@ export function CommaDraftCard(props: CommaDraftProps) {
         !props.onComposer && "rounded-2xl border bg-card shadow-xs",
       )}
     >
-      {!props.onComposer && !draft.editableEmail && (
+      {!props.onComposer && (
         <div className="px-4 pt-3 pb-1">
-          <CommaDraftRecipient item={item} wrap />
+          {draft.editableEmail ? (
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <COMMA_DRAFT_ICON.gmail aria-hidden className="size-4" />
+              <T>Gmail</T>
+            </div>
+          ) : (
+            <CommaDraftRecipient item={item} wrap />
+          )}
         </div>
       )}
       <DraftScroll onComposer={!!props.onComposer}>
