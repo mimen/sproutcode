@@ -109,6 +109,11 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
                     setWriting(writing);
                     onEditorFocusChange?.(writing);
                   }}
+                  onShowReply={() => {
+                    // Its row has to be there again before it can take the focus.
+                    setWriting(false);
+                    requestAnimationFrame(() => editorRef?.current?.focus());
+                  }}
                 />
               ) : null,
             isRowFolded: isWriting,

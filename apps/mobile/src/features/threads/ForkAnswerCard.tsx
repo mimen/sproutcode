@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -12,6 +13,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
+import { cn } from "../../lib/cn";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
@@ -28,6 +30,8 @@ import {
   useAnswerCardHeight,
 } from "./ForkAnswerCardParts";
 import { ForkDraftBody } from "./ForkDraftBody";
+import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
+import type { CommaDraftItem } from "./useOpenDraft";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
@@ -49,34 +53,44 @@ export function ForkAnswerCard(props: {
   /** The user writes in a field of the card, and the composer's row is away. */
   readonly isRowFolded: boolean;
   readonly onWriting: (isWriting: boolean) => void;
+  readonly onShowReply: () => void;
 }) {
   const { questions } = props;
   const { request, current, isShelved } = questions;
   const { style, resting } = useAnswerCardHeight(props);
   const item = request && questions.itemOf(request);
+  /** One its agent still asks about is answered as a question first. */
+  const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
   if (!current && !request) return null;
   return (
     <Animated.View testID="fork-answer-card" style={style}>
-      <Head questions={questions} answer={props.answer} />
-      {isShelved ? null : item?.type === "comma_draft" ? (
+      {draft && !isShelved ? (
+        <DraftHead questions={questions} answer={props.answer} item={draft} />
+      ) : (
+        <Head questions={questions} answer={props.answer} />
+      )}
+      {isShelved ? null : draft ? (
         <ForkDraftBody
-          key={item.id}
+          key={draft.id}
           environmentId={questions.ref!.environmentId}
-          item={item}
+          item={draft}
           disabled={
-            !questions.canOperate || questions.conflict !== null || questions.isDone(item.id)
+            !questions.canOperate || questions.conflict !== null || questions.isDone(draft.id)
           }
           lead={props.answer.lead}
           error={props.answer.error}
           maxHeight={resting}
-          onAction={props.answer.actOnDraft}
+          onRelease={props.answer.onRelease}
+          onSend={props.answer.sendDraft}
+          onDiscard={props.answer.discardDraft}
           onWriting={props.onWriting}
+          onShowReply={props.onShowReply}
           about={
             <View className="gap-2 px-4">
               <ForkRequestTalk questions={questions} request={request!} />
-              {item.forkContext ? (
+              {draft.forkContext ? (
                 <QuestionMarkdown
-                  value={item.forkContext}
+                  value={draft.forkContext}
                   {...questions.ref!}
                   workspaceRoot={props.workspaceRoot}
                   scale={0.94}
@@ -98,14 +112,13 @@ export function ForkAnswerCard(props: {
 function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer }) {
   const gt = useGT();
   const kinds = useInboxKinds();
-  const { current, request, items, isShelved } = questions;
+  const { current, request, isShelved } = questions;
   const category = current?.entry.category ?? "decision";
   const topic =
     current?.topic ||
     (request && forkItemTopic(request)) ||
     (!request && current?.entry.title) ||
     kinds(category);
-  const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (
     <AnswerCardTopic
       icon={<InboxKindIcon of={current?.entry ?? { category }} size={16} />}
@@ -133,6 +146,43 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
           {name}
         </View>
       )}
+      <Controls questions={questions} answer={answer} />
+    </View>
+  );
+}
+
+/** A draft's name is who it goes to. Beside other requests or with large text the buttons go under it. */
+function DraftHead(props: { questions: ForkQuestions; answer: Answer; item: CommaDraftItem }) {
+  const gt = useGT();
+  const { fontScale } = useWindowDimensions();
+  const { questions, item } = props;
+  const hasTwoRows = questions.items.length > 1 || fontScale > 1.4;
+  return (
+    <View className={cn("pl-4 pr-1 pt-0.5", !hasTwoRows && "flex-row items-start")}>
+      <View accessibilityRole="header" className={cn("flex-row", !hasTwoRows && "min-w-0 flex-1")}>
+        {isEditableEmailDraft(item) ? (
+          <View className="flex-row items-center gap-2">
+            <DraftAppIcon item={item} />
+            <AppText className="font-t3-medium text-foreground">{gt`Gmail`}</AppText>
+          </View>
+        ) : (
+          <DraftTo item={item} />
+        )}
+      </View>
+      <View className="flex-row items-center justify-end">
+        <Controls questions={questions} answer={props.answer} />
+      </View>
+    </View>
+  );
+}
+
+/** Its other actions, the ones beside it, and the two ways to put it away. */
+function Controls({ questions, answer }: { questions: ForkQuestions; answer: Answer }) {
+  const gt = useGT();
+  const { current, request, items, isShelved } = questions;
+  const at = items.findIndex(({ key }) => key === current?.key) + 1;
+  return (
+    <>
       {current && request && current.onComposer && !isShelved && questions.canOperate ? (
         <More questions={questions} entry={current.entry} answer={answer} request={request} />
       ) : null}
@@ -176,7 +226,7 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
         width={40}
         onPress={questions.leave}
       />
-    </View>
+    </>
   );
 }
 

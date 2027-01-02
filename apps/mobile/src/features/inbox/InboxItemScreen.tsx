@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import type {
@@ -51,6 +52,7 @@ import { useControlTheme } from "../../components/ui/useControlTheme";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
   inboxActions,
+  inboxSession,
   type InboxBots,
   inboxMessageDraftKey,
   useForkInbox,
@@ -819,6 +821,10 @@ function OtherItem(
     isPicked: false,
     holdsUnsent: box.text.trim() !== "" || box.attachments.length > 0,
   });
+  const version = forkInboxVersionId(entry);
+  const isUnconfirmed = useAtomValue(inboxSession.stateAtom, (state) =>
+    state.unconfirmed.has(version),
+  );
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
   const context = asks?.forkContext ?? draft?.forkContext;
   return (
@@ -868,6 +874,7 @@ function OtherItem(
           page={{
             held: talk.working,
             lead,
+            onRelease: isUnconfirmed ? () => inboxSession.release(version) : undefined,
             onSend: (action) => {
               inboxActions.sendDraft(entry, draft, action);
               props.onClosed();

@@ -196,13 +196,8 @@ export function useForkQuestions(
   const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
   // The pull request's card has the button that ships it, so nothing else here offers that.
   const questions = requested.map(withoutForkShips);
-  // One its agent still asks something about has that question on its card in the chat.
   const drafts = cards.flatMap(({ item }) =>
-    item.type === "comma_draft" &&
-    item.forkSettledAs === undefined &&
-    item.forkQuestion === undefined
-      ? [item]
-      : [],
+    item.type === "comma_draft" && item.forkSettledAs === undefined ? [item] : [],
   );
   const draftOf = (requestId: string): ForkInboxDraftItem | undefined =>
     drafts.find(({ id }) => String(id) === requestId);
@@ -560,15 +555,25 @@ export function useForkQuestions(
       };
     },
     errorOf: answers.errorOf,
+    /** What became of a draft here, until the server has it. */
+    draftStage: (request: ThreadPendingUserInput) => {
+      const version = answers.versionOf(request);
+      const done = session.submitted.get(version)?.kind;
+      if (done) return done === "dismiss" ? ("dismissed" as const) : ("sending" as const);
+      if (isDone(request.requestId)) return isGone(request.requestId) ? "sending" : "withAgent";
+      if (session.unconfirmed.has(version)) return "unconfirmed";
+      const draft = draftOf(request.requestId);
+      return draft?.draftDelivery?.state === "failed" || session.errors.has(version)
+        ? "unsent"
+        : "open";
+    },
+    versionOf: answers.versionOf,
     /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
     onComposerIds: pending
       .filter(
         (request) =>
           !isAnsweredOnCard(request.questions[0]!) &&
-          // On its way out, a draft has no second card to send it from.
-          (draftOf(request.requestId) !== undefined
-            ? !isDraftSnoozed(request.requestId)
-            : !session.submitted.has(answers.versionOf(request))),
+          !session.submitted.has(answers.versionOf(request)),
       )
       .map(({ requestId }) => requestId)
       .join("\n"),
@@ -716,16 +721,29 @@ export function useForkQuestionAnswer(
       if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
         dismissInThread(questions.ref, request, questions.itemOf(request));
     },
-    /** Sends a message draft as it is on screen, or throws it away. Only its own buttons do. */
-    actOnDraft: (action: ForkCommaDraftAction | "discard") => {
+    /** Sends a message draft as it is on screen. Only its own button does. */
+    sendDraft: (action: ForkCommaDraftAction) => {
       if (!questions?.ref || !request || !canAnswer(questions.ref)) return;
       const item = questions.itemOf(request);
       if (isSettling() || item.type !== "comma_draft" || questions.isDone(request.requestId))
         return;
-      if (action === "discard") dismissInThread(questions.ref, request, item);
-      else sendDraftInThread(questions.ref, request, item, action);
+      sendDraftInThread(questions.ref, request, item, action);
       sentAt = performance.now();
     },
+    discardDraft: () => {
+      if (!questions?.ref || !request || !canAnswer(questions.ref)) return;
+      if (isSettling() || questions.isDone(request.requestId)) return;
+      dismissInThread(questions.ref, request, questions.itemOf(request));
+      sentAt = performance.now();
+    },
+    /** Set while nobody can tell whether the draft went out. */
+    onRelease:
+      questions && request && questions.draftStage(request) === "unconfirmed"
+        ? () => {
+            inboxSession.release(questions.versionOf(request));
+            sentAt = performance.now();
+          }
+        : undefined,
     /** Only Send sends it. */
     select: (value: string) => {
       if (!questions?.ref || !request || !question || isSettling()) return;
@@ -756,13 +774,14 @@ export function useForkQuestionAnswer(
       const both = picked.length > 0 && sendsChoice(question);
       const isDraft = questions.itemOf(request).type === "comma_draft";
       // Whatever is said about a draft goes to its agent, and only its own button sends it.
-      if (isDraft && !hasWords) return false;
-      if (taskDone === undefined && hasWords && !both && (isDraft || !answersWords)) {
+      if (isDraft && !hasWords && picked.length === 0) return false;
+      const said = isDraft && both ? choiceWithWords(picked, words) : words;
+      if (taskDone === undefined && (isDraft || (hasWords && !both && !answersWords))) {
         const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
         const attachments = uploadedFiles(key, ref.environmentId);
         if (attachments === null || !state.canSubmit()) return attachments === null && notReady();
         sendFromReplyBox(key, (box) =>
-          sayInThread(ref, request, questions.itemOf(request), { text: words, attachments }, box),
+          sayInThread(ref, request, questions.itemOf(request), { text: said, attachments }, box),
         );
         sentAt = performance.now();
         return true;

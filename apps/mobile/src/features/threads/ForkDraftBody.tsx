@@ -1,16 +1,19 @@
-// fork: comma-drafts. A message draft on the thread's composer: who it goes to, what was said before,
-// and the message itself in a field with its own Send.
-import {
-  emailDraftLinkInfo,
-  shouldSkipCommaConversation,
-} from "@t3tools/client-runtime/state/fork-bots";
-import { draftRecipient, isPerson } from "@t3tools/client-runtime/state/fork-draft-people";
+// fork: comma-drafts. An open message draft, on the thread's composer and on its Inbox page: what was
+// said before, and the message itself in a field with its own Send.
+import { shouldSkipCommaConversation } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
-import { Keyboard, Linking, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import {
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+import { Keyboard, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -19,8 +22,7 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
-import { DRAFT_FIELD, DraftFiles, DraftNotice, Face } from "./CommaDraftWindow";
-import { CommaServiceIcon } from "./CommaServiceIcon";
+import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 
 const LINE = 24;
@@ -29,12 +31,12 @@ const LINE = 24;
  * Whether the user writes in one of the draft's fields. The reply box is away for that long. With a
  * hardware keyboard nothing takes its room, so it stays.
  */
-function useWriting(onWriting: (isWriting: boolean) => void) {
+function useWriting(onWriting: ((isWriting: boolean) => void) | undefined) {
   const hasKeyboard = useKeyboardState((state) => state.isVisible);
   const [field, setField] = useState<string | null>(null);
   const [isLate, setLate] = useState(false);
   const isWriting = field !== null && (hasKeyboard || !isLate);
-  const tell = useEffectEvent(onWriting);
+  const tell = useEffectEvent((next: boolean) => onWriting?.(next));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a keyboard that is not on screen soon after the focus is not coming
   useEffect(() => {
     if (field === null) return;
@@ -60,6 +62,15 @@ function useWriting(onWriting: (isWriting: boolean) => void) {
   };
 }
 
+/** What a page does for a field on it, since it scrolls and has a reply box of its own. */
+interface DraftPageField {
+  readonly start: () => void;
+  readonly stop: () => void;
+  readonly reveal: () => void;
+  /** Stays above the keyboard. */
+  readonly actions: RefObject<ComponentRef<typeof View> | null>;
+}
+
 export function ForkDraftBody(props: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
@@ -67,29 +78,54 @@ export function ForkDraftBody(props: {
   readonly lead: ForkItemLead;
   readonly error: string | null;
   /** What was said about it, and why it is written. It makes room for what is written. */
-  readonly about: ReactNode;
-  /** With the keyboard down. */
-  readonly maxHeight: number;
-  readonly onAction: (action: ForkCommaDraftAction | "discard") => void;
-  readonly onWriting: (isWriting: boolean) => void;
+  readonly about?: ReactNode;
+  /** With the keyboard down. Null on a page, which scrolls. */
+  readonly maxHeight: number | null;
+  readonly page?: DraftPageField | undefined;
+  /** Nobody can tell whether it went out, so no press sends it until the user says it did not. */
+  readonly onRelease?: (() => void) | undefined;
+  readonly onSend: (action: ForkCommaDraftAction) => void;
+  /** Left out where the page's own bar has it. */
+  readonly onDiscard?: (() => void) | undefined;
+  readonly onWriting?: (isWriting: boolean) => void;
+  /** Brings back the reply box, which is away while the user writes here. */
+  readonly onShowReply?: () => void;
 }) {
-  const { item, disabled, lead } = props;
+  const { item, disabled, lead, page, maxHeight } = props;
   const gt = useGT();
   const m = useMessages();
   const draft = useOpenDraft(props);
-  const { isWriting, watch } = useWriting(props.onWriting);
+  const { isWriting, watch: watchField } = useWriting(props.onWriting);
   const { height, fontScale } = useWindowDimensions();
   const keyboard = useKeyboardState((state) => state.height);
-  const isReplying = !isWriting && lead === "off";
+  const [ccExpanded, setCcExpanded] = useState(false);
+  const isReplying = !page && !isWriting && lead === "off";
   // An email is read on its own, so it gets more of the screen than a reply to a chat.
-  const fieldHeight = isWriting
-    ? (height - keyboard) * (draft.isEmail ? 0.34 : 0.24)
-    : Math.min(LINE * fontScale * 5, props.maxHeight * 0.4);
-  const address = (name: "toText" | "ccText", label: string) => (
-    <DraftRow label={label}>
+  const fieldHeight =
+    maxHeight === null
+      ? undefined
+      : isWriting
+        ? (height - keyboard) * (draft.isEmail ? 0.34 : 0.24)
+        : Math.min(LINE * fontScale * 5, maxHeight * 0.4);
+  const watch = (name: string) => {
+    const own = watchField(name);
+    return {
+      onFocus: () => {
+        own.onFocus();
+        page?.start();
+      },
+      onBlur: () => {
+        own.onBlur();
+        page?.stop();
+      },
+    };
+  };
+  const address = (name: "toText" | "ccText", label: string, end?: ReactNode) => (
+    <DraftRow label={label} end={end}>
       <AppTextInput
         accessibilityLabel={label}
         value={draft[name]}
+        placeholder={name === "toText" ? gt`name@example.com` : gt`Optional`}
         keyboardType="email-address"
         autoCapitalize="none"
         autoCorrect={false}
@@ -102,9 +138,9 @@ export function ForkDraftBody(props: {
       />
     </DraftRow>
   );
+  const showsCc = ccExpanded || draft.ccText.trim() !== "";
   return (
     <View className="shrink">
-      {draft.isEmail ? null : <DraftTo item={item} />}
       <ScrollView
         className="shrink"
         style={{ flexGrow: 0 }}
@@ -113,8 +149,8 @@ export function ForkDraftBody(props: {
         contentContainerClassName="gap-2"
       >
         {isWriting || isReplying ? null : props.about}
-        {draft.isEmail ? (
-          <View className="px-4">
+        {draft.isEmail || item.subject !== undefined ? (
+          <View className="px-4 pb-1">
             {item.fromAccount ? (
               <DraftRow label={gt({ context: "email sender account" })`From`}>
                 <AppText numberOfLines={1} className="py-1 text-foreground-muted">
@@ -122,30 +158,50 @@ export function ForkDraftBody(props: {
                 </AppText>
               </DraftRow>
             ) : null}
-            {address("toText", gt({ context: "who a message goes to" })`To`)}
-            {draft.ccText
+            {draft.isEmail
+              ? address(
+                  "toText",
+                  gt({ context: "who a message goes to" })`To`,
+                  showsCc || disabled ? null : (
+                    <Pressable
+                      accessibilityRole="button"
+                      hitSlop={8}
+                      className="min-h-[36px] justify-center px-1 active:opacity-60"
+                      onPress={() => setCcExpanded(true)}
+                    >
+                      <AppText textRole="footnote" className="font-t3-medium text-foreground-muted">
+                        <T>+ Cc</T>
+                      </AppText>
+                    </Pressable>
+                  ),
+                )
+              : null}
+            {draft.isEmail && showsCc
               ? address("ccText", gt({ context: "email carbon copy recipients" })`Cc`)
               : null}
-            <DraftRow label={gt`Subject`}>
-              <AppTextInput
-                accessibilityLabel={gt`Subject`}
-                value={draft.subject}
-                multiline
-                submitBehavior="blurAndSubmit"
-                editable={!disabled}
-                onChangeText={(next) => draft.change({ subject: next.replace(/\s*\n\s*/g, " ") })}
-                className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
-                {...watch("subject")}
-              />
-            </DraftRow>
+            {item.subject !== undefined ? (
+              <DraftRow label={gt`Subject`}>
+                <AppTextInput
+                  accessibilityLabel={gt`Subject`}
+                  value={draft.subject}
+                  // It wraps like text, but a subject is one line.
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  editable={!disabled}
+                  onChangeText={(next) => draft.change({ subject: next.replace(/\s*\n\s*/g, " ") })}
+                  className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
+                  {...watch("subject")}
+                />
+              </DraftRow>
+            ) : null}
           </View>
         ) : null}
       </ScrollView>
       {draft.failed || shouldSkipCommaConversation(item) ? null : (
-        <CommaConversation environmentId={props.environmentId} item={item} onComposer />
+        <CommaConversation environmentId={props.environmentId} item={item} isOnPage={!!page} />
       )}
       {draft.isBehind ? (
-        <View className="px-4 pb-2">
+        <View className="items-start gap-2 px-4 pb-2">
           <AppText textRole="footnote" className="text-foreground-muted">
             <T>This message changed while you were editing. You see your own text.</T>
           </AppText>
@@ -167,7 +223,7 @@ export function ForkDraftBody(props: {
         testID="fork-draft-field"
         className={cn(
           "mx-2.5 mb-2.5 rounded-2xl border bg-card",
-          isWriting ? "border-primary" : "border-border",
+          isWriting ? "border-primary" : "border-foreground/25",
         )}
       >
         <AppTextInput
@@ -181,6 +237,7 @@ export function ForkDraftBody(props: {
           onChangeText={(text) => draft.change({ text })}
           className={cn(DRAFT_FIELD, "px-3 pb-1 pt-2.5")}
           style={{ maxHeight: fieldHeight }}
+          onContentSizeChange={page?.reveal}
           {...watch("text")}
         />
         {item.attachments.length > 0 ? (
@@ -188,7 +245,11 @@ export function ForkDraftBody(props: {
             <DraftFiles names={item.attachments} />
           </View>
         ) : null}
-        <View className="flex-row flex-wrap items-center justify-end gap-1 p-1.5">
+        <View
+          ref={page?.actions}
+          collapsable={false}
+          className="flex-row flex-wrap items-center justify-end gap-1 p-1.5"
+        >
           {isWriting ? (
             <IconButton
               icon={{ ios: "keyboard.chevron.compact.down", android: "keyboard_hide" }}
@@ -205,30 +266,58 @@ export function ForkDraftBody(props: {
             />
           ) : null}
           <View className="flex-1" />
-          <IconButton
-            icon="trash"
-            label={gt`Discard`}
-            disabled={disabled}
-            onPress={() => props.onAction("discard")}
-          />
-          <Button
-            icon="paperplane"
-            tone={lead === "filled" ? "primary" : "secondary"}
-            label={draft.failed ? gt`Try again` : gt`Send`}
-            accessibilityLabel={
-              draft.sendTarget ? gt`Send to ${{ name: draft.sendTarget }}` : gt`Send`
-            }
-            disabled={!draft.canSend}
-            onPress={() => {
-              if (draft.canSend) props.onAction(draft.action());
-            }}
-          />
+          {props.onDiscard ? (
+            <IconButton
+              icon="trash"
+              label={gt`Discard`}
+              disabled={disabled}
+              onPress={props.onDiscard}
+            />
+          ) : null}
+          {props.onRelease ? (
+            // In place of Send, so that no second press can send it twice.
+            <>
+              <AppText textRole="footnote" className="px-1 text-danger-foreground">
+                {gt`Not confirmed`}
+              </AppText>
+              <Button
+                tone="secondary"
+                label={gt`It was not sent`}
+                disabled={disabled}
+                onPress={props.onRelease}
+              />
+            </>
+          ) : (
+            <Button
+              icon="paperplane"
+              tone={lead === "filled" ? "primary" : "secondary"}
+              label={draft.failed ? gt`Try again` : gt`Send`}
+              accessibilityLabel={
+                draft.sendTarget ? gt`Send to ${{ name: draft.sendTarget }}` : gt`Send`
+              }
+              disabled={!draft.canSend}
+              onPress={() => {
+                if (draft.canSend) props.onSend(draft.action());
+              }}
+            />
+          )}
         </View>
-        {lead === "off" ? (
+        {lead !== "off" ? null : isWriting && props.onShowReply ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={gt`Goes to your reply`}
+            className="min-h-[36px] items-center justify-center px-3 pb-2 active:opacity-60"
+            onPress={props.onShowReply}
+          >
+            <AppText textRole="footnote" className="text-center text-foreground">
+              {gt`Your reply to the agent isn't sent yet`}
+            </AppText>
+          </Pressable>
+        ) : (
           <View className="px-3 pb-2">
             <InboxItemActionHint lead={lead} />
           </View>
-        ) : null}
+        )}
       </View>
     </View>
   );
@@ -259,92 +348,16 @@ function IconButton(props: {
   );
 }
 
-const DraftRow = (props: { readonly label: string; readonly children: ReactNode }) => (
+const DraftRow = (props: {
+  readonly label: string;
+  readonly end?: ReactNode;
+  readonly children: ReactNode;
+}) => (
   <View className="flex-row items-start gap-3">
     <AppText textRole="footnote" className="w-16 py-1.5 text-foreground-muted">
       {props.label}
     </AppText>
     <View className="min-w-0 flex-1">{props.children}</View>
+    {props.end}
   </View>
 );
-
-/** Everybody it goes to. A tap says their numbers, and who is in a group with a name. */
-function DraftTo({ item }: { readonly item: CommaDraftItem }) {
-  const gt = useGT();
-  const [showsMore, setShowsMore] = useState(false);
-  const { recipientName: name, recipientAddress } = item;
-  const people = item.recipients?.length ? item.recipients : [{ name, address: recipientAddress }];
-  const isNamedGroup =
-    draftRecipient(item).isGroup && name !== "" && name !== recipientAddress && !name.includes(",");
-  const link = emailDraftLinkInfo(item);
-  const logo = <CommaServiceIcon platform={item.platform} size={18} />;
-  const chips = isNamedGroup ? [{ name, address: "" }] : people;
-  return (
-    <View className="flex-row items-start gap-2 px-4 pb-2">
-      {link ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={
-            link.customLabel ?? (link.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`)
-          }
-          hitSlop={10}
-          className="h-8 justify-center active:opacity-60"
-          onPress={() => void Linking.openURL(link.url)}
-        >
-          {logo}
-        </Pressable>
-      ) : (
-        <View className="h-8 justify-center">{logo}</View>
-      )}
-      <AppText className="leading-8 text-foreground-muted">
-        <T context="who a message goes to">To</T>
-      </AppText>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: showsMore }}
-        className="min-w-0 flex-1 gap-1 active:opacity-70"
-        onPress={() => setShowsMore(!showsMore)}
-      >
-        <View className="flex-row flex-wrap gap-1.5">
-          {chips.map((person) => (
-            <View
-              key={person.address}
-              className="min-h-8 max-w-full flex-row items-center gap-1.5 rounded-lg bg-foreground/5 px-2 py-1"
-            >
-              {isNamedGroup ? (
-                <SymbolView
-                  name="person.2"
-                  size={15}
-                  tintColorClassName="accent-foreground-muted"
-                />
-              ) : person.name && person.name !== person.address && isPerson(person.name) ? (
-                <Face name={person.name} />
-              ) : null}
-              <AppText className="shrink font-t3-medium text-foreground">
-                {person.name || person.address}
-              </AppText>
-            </View>
-          ))}
-        </View>
-        {showsMore ? (
-          people.map((person) => (
-            <AppText
-              key={person.address}
-              selectable
-              textRole="footnote"
-              className="text-foreground-muted"
-            >
-              {person.name && person.name !== person.address
-                ? `${person.name}  ${person.address}`
-                : person.address}
-            </AppText>
-          ))
-        ) : isNamedGroup ? (
-          <AppText textRole="footnote" numberOfLines={2} className="text-foreground-muted">
-            {people.map((person) => person.name || person.address).join(", ")}
-          </AppText>
-        ) : null}
-      </Pressable>
-    </View>
-  );
-}
