@@ -28,6 +28,10 @@ export const ForkCommaDraftBaseline = Schema.Struct({
 });
 export type ForkCommaDraftBaseline = typeof ForkCommaDraftBaseline.Type;
 
+export const ForkCommaDraftRecipients = Schema.Array(
+  Schema.Struct({ name: Schema.optional(Schema.String), address: Schema.String }),
+);
+
 /** What Comma knows about the latest send. `unknown`: nobody can tell whether it went out. */
 export const ForkCommaDraftDelivery = Schema.Struct({
   state: Schema.Literals(["sending", "sent", "delivered", "failed", "unknown"]),
@@ -64,6 +68,8 @@ export const ForkCommaDraftFields = {
   recipientName: Schema.String,
   /** Display-ready: a formatted phone number, an email address, or a Slack handle. */
   recipientAddress: Schema.String,
+  /** Everybody it goes to, from a Comma that names them. The address is display-ready. */
+  recipients: Schema.optional(ForkCommaDraftRecipients),
   forkContext: Schema.optional(Schema.String),
   /** What the message is for, as the Inbox lists it. Never sent. */
   forkTitle: Schema.optional(Schema.String),

@@ -23,6 +23,7 @@ import {
   type ForkCommaDraftAction,
   type ForkCommaDraftMoved,
   ForkCommaDraftPlatform,
+  ForkCommaDraftRecipients,
   type ForkCommaDraftStatus,
 } from "@t3tools/contracts/forkCommaDrafts";
 import * as Context from "effect/Context";
@@ -85,6 +86,7 @@ type CardFields = Pick<
   | "platform"
   | "recipientName"
   | "recipientAddress"
+  | "recipients"
   | "forkContext"
   | "forkFollows"
   | "forkTitle"
@@ -240,7 +242,11 @@ const PrepareResponse = Schema.Struct({
   draftId: Schema.String,
   updatedAt: Schema.Number,
   platform: ForkCommaDraftPlatform,
-  recipient: Schema.Struct({ name: Schema.String, address: Schema.String }),
+  recipient: Schema.Struct({
+    name: Schema.String,
+    address: Schema.String,
+    people: Schema.optional(ForkCommaDraftRecipients),
+  }),
   subject: Schema.optional(Schema.String),
   attachments: Schema.Array(Schema.Struct({ filename: Schema.String })),
   path: Schema.String,
@@ -501,6 +507,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     platform: prepared.platform,
     recipientName: prepared.recipient.name,
     recipientAddress: prepared.recipient.address,
+    ...(prepared.recipient.people === undefined ? {} : { recipients: prepared.recipient.people }),
     ...(prepared.subject === undefined ? {} : { subject: prepared.subject }),
     text,
     attachments: prepared.attachments.map((attachment) => attachment.filename),
@@ -1877,6 +1884,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     platform: item.platform,
     recipientName: item.recipientName,
     recipientAddress: item.recipientAddress,
+    ...(item.recipients === undefined ? {} : { recipients: item.recipients }),
     ...(item.subject === undefined ? {} : { subject: item.subject }),
     ...(item.to === undefined ? {} : { to: item.to }),
     ...(item.cc === undefined ? {} : { cc: item.cc }),

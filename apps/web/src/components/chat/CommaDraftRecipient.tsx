@@ -1,5 +1,5 @@
 // fork: comma-drafts. Who a draft goes to and through which app, drawn here for every state of the card.
-import { isPerson } from "@t3tools/client-runtime/state/fork-draft-people";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
 import type { ReactNode } from "react";
 
@@ -32,7 +32,7 @@ export function CommaDraftRecipient(props: {
       <Logo aria-hidden className="size-4" />
     </span>
   );
-  const person = isPerson(name);
+  const person = draftRecipient(props.item).isPerson;
   return (
     <>
       <span className={cn("flex min-w-0 flex-1 items-center gap-x-2", props.wrap && "flex-wrap")}>

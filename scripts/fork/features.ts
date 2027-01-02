@@ -191,6 +191,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/ChatView.forkQuestions.browser.test.tsx`,
       `${web}/ChatView.forkDrafts.browser.test.tsx`,
       `${web}/ChatView.forkDraftCard.browser.test.tsx`,
+      `${runtime}/state/forkDraftPeople.test.ts`,
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [

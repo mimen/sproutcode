@@ -4,7 +4,7 @@ import {
   commaDraftFailureLine,
   commaDraftMovedLine,
 } from "@t3tools/client-runtime/state/fork-bots";
-import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, CircleAlertIcon, InfoIcon, SendIcon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -211,7 +211,7 @@ function DraftHeader({
       </>
     );
   }
-  const address = item.recipientAddress === item.recipientName ? "" : item.recipientAddress;
+  const address = draftRecipient(item).line;
   return (
     <div className={HEAD}>
       <span className={HEAD_LABEL}>
@@ -376,7 +376,7 @@ function DraftActions({
   const gt = useGT();
   const m = useMessages();
   const { disabled } = draft;
-  const recipient = draft.editableEmail ? draft.sendTarget : shortRecipient(item.recipientName);
+  const recipient = draft.editableEmail ? draft.sendTarget : draftRecipient(item).short;
   return (
     <div className="flex items-center gap-1 border-t border-foreground/6 p-2 dark:border-white/8">
       {draft.edited && !draft.isBehind ? (

@@ -4,6 +4,7 @@ import {
   emailDraftLinkInfo,
   formatEmailAddressList,
 } from "@t3tools/client-runtime/state/fork-bots";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
@@ -140,9 +141,7 @@ export function CommaClosedDraft(props: {
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
           <CommaDraftRecipient item={item}>
             <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              {open
-                ? item.recipientAddress !== item.recipientName && item.recipientAddress
-                : item.subject || item.text}
+              {open ? draftRecipient(item).line : item.subject || item.text}
             </span>
           </CommaDraftRecipient>
         </span>

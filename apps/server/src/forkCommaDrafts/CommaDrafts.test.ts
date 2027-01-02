@@ -995,6 +995,34 @@ it.effect("a reply from another app closes an untouched draft, and Reopen keeps 
   );
 });
 
+it.effect("a draft to a group names everybody and goes to the group's chat, once", () => {
+  const people = [{ name: "Maya Lane", address: "(555) 014-2231" }, { address: "(555) 014-2232" }];
+  const { comma, now, act, sync, run } = scene({
+    ...fresh,
+    conversationId: "reading-crew",
+    recipientName: "Reading crew",
+    recipientAddress: people.map(({ address }) => address).join(", "),
+    recipients: people,
+  } as OrchestrationV2TurnItem);
+  return run(
+    Effect.gen(function* () {
+      comma.state.direct = false;
+      yield* sync;
+      expect((yield* act({ type: "send", text: "Doors at 6:30", seenMovedAt: null })).outcome).toBe(
+        "sent",
+      );
+      const sends = comma.calls.filter(({ route }) => route === "send");
+      // The chat alone says who gets it. No one person's address goes along.
+      expect(sends).toHaveLength(1);
+      expect(sends[0]!.body).toMatchObject({
+        conversationId: "reading-crew",
+        text: "Doors at 6:30",
+      });
+      expect(now()).toMatchObject({ draftStatus: "sent", recipients: people });
+    }),
+  );
+});
+
 it.effect("a reply never closes a group's draft, an edited one, or one from before baselines", () =>
   Effect.gen(function* () {
     for (const kind of [
