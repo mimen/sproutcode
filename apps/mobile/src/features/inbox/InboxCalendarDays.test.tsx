@@ -3,7 +3,7 @@ import { act, type ReactNode, type Ref, useEffect, useImperativeHandle, useState
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-type Box = { readonly top?: number; readonly height?: number };
+type Box = { readonly top?: number; readonly height?: number; readonly marginTop?: number };
 
 vi.mock("react-native", () => ({
   View: (props: {
@@ -15,6 +15,7 @@ vi.mock("react-native", () => ({
       aria-label={props.accessibilityLabel}
       data-top={props.style?.top}
       data-height={props.style?.height}
+      data-shift={props.style?.marginTop}
     >
       {props.children}
     </div>
@@ -57,8 +58,10 @@ const { HOUR, InboxCalendarDays } = await import("./InboxCalendarDays");
 
 const DAY = "2040-01-12";
 
-it("shows its hours where iOS gives it a scroll view another calendar has used", () => {
-  const hours = { from: 13, count: 5 };
+it.each([
+  ["a few hours", { from: 13, count: 5 }],
+  ["a full calendar", undefined],
+])("shows the events of %s where iOS has used its scroll view before", (_, hours) => {
   const home = document.createElement("div");
   const root = createRoot(home);
   onTestFinished(() => act(() => root.unmount()));
@@ -78,7 +81,7 @@ it("shows its hours where iOS gives it a scroll view another calendar has used",
         }}
         days={[DAY]}
         windows={[]}
-        hours={hours}
+        {...(hours ? { hours } : { height: 462 })}
         selected={null}
         now={{ day: "2040-01-02", minutes: 540 }}
         words={{ locale: "en-US", hour12: true, m: String as never }}
@@ -90,11 +93,13 @@ it("shows its hours where iOS gives it a scroll view another calendar has used",
       />,
     ),
   );
-  const top = Number(home.querySelector<HTMLElement>("[data-offset]")!.dataset.offset);
+  const scrolled = home.querySelector<HTMLElement>("[data-offset]")?.dataset.offset;
+  const shifted = home.querySelector<HTMLElement>("[data-shift]")?.dataset.shift;
+  const top = scrolled === undefined ? -Number(shifted) : Number(scrolled);
+  const tall = hours ? hours.count * HOUR : 400;
   const inSight = [...home.querySelectorAll<HTMLElement>("[data-top]")].filter(
     ({ dataset }) =>
-      Number(dataset.top) >= top &&
-      Number(dataset.top) + Number(dataset.height) <= top + hours.count * HOUR,
+      Number(dataset.top) >= top && Number(dataset.top) + Number(dataset.height) <= top + tall,
   );
   expect(inSight.filter((one) => one.ariaLabel?.startsWith("Staff review"))).toHaveLength(1);
   expect(inSight.map(({ textContent }) => textContent)).toContain("3 PM");
