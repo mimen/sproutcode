@@ -31,7 +31,7 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
-const ROOM = { least: 6.5, most: 9 };
+const ROOM = { least: 5, most: 9 };
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -44,23 +44,26 @@ function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   );
 }
 
-/** When, where and with whom, under the title. */
+/** When, where and with whom, under the title, and what is at the same time, which has to be seen. */
 export function InviteFacts({
   invite,
-  isTimed = true,
+  nowMs,
 }: {
   invite: ForkInvite;
-  /** Left out where the time stands beside the button, in the same view. */
-  isTimed?: boolean;
+  /** Left out where the time and what it is over stand beside the button, in the same view. */
+  nowMs?: number;
 }) {
   const { place, people = [], by, repeats } = invite;
   const words = useCalendarWords();
   return (
     <>
-      {isTimed && <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, words)}</Fact>}
+      {nowMs !== undefined && (
+        <Fact icon={<ClockIcon aria-hidden />}>{forkInviteTime(invite, words)}</Fact>
+      )}
       {repeats && <Fact icon={<RepeatIcon aria-hidden />}>{repeats}</Fact>}
       {place && <Fact icon={<MapPinIcon aria-hidden />}>{place}</Fact>}
       <Fact icon={<UserIcon aria-hidden />}>{[by, ...people].join(", ")}</Fact>
+      {nowMs !== undefined && <InviteClash invite={invite} nowMs={nowMs} />}
     </>
   );
 }
@@ -163,21 +166,31 @@ interface InviteProps {
   progress: string | null;
   /** The scheduler has it now, so there is nothing to press. */
   isWaiting: boolean;
-  /** The button's own word. */
-  label: string;
-  onAccept: () => void;
+  /** The answers that accept it. The first is the one most people want. */
+  accepts: readonly string[];
+  onAccept: (label: string) => void;
 }
 
 /**
- * The day of an invite with the invite in it, and the button that accepts it. The press goes to the
- * scheduler, which answers in the user's calendar. T3 changes nothing there itself.
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
+ * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: InviteProps) {
   return (
     <InviteDay invite={props.invite} nowMs={props.nowMs}>
-      <InviteAccept {...props} />
+      <InviteAccept {...props} isClashAbove />
     </InviteDay>
   );
+}
+
+function InviteClash({ invite, nowMs }: Pick<InviteProps, "invite" | "nowMs">) {
+  const gt = useGT();
+  const over = forkInviteOver(invite);
+  return over.length > 0 && !isForkInviteOver(invite, nowMs) ? (
+    <span dir="auto" className="basis-full text-warning-foreground wrap-anywhere">
+      {gt`At the same time as ${{ events: over.join(", ") }}`}
+    </span>
+  ) : null;
 }
 
 export function InviteDay(props: {
@@ -209,38 +222,41 @@ export function InviteDay(props: {
 }
 
 /** When it is, what it is over, who sees the answer, and the button. */
-export function InviteAccept(props: InviteProps) {
+export function InviteAccept(props: InviteProps & { isClashAbove?: boolean }) {
   const { invite, nowMs, progress, isWaiting } = props;
   const gt = useGT();
   const words = useCalendarWords();
-  const over = forkInviteOver(invite);
   const isPast = isForkInviteOver(invite, nowMs);
   return (
     <>
       <div className="me-auto flex min-w-40 flex-1 flex-col gap-0.5">
         <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
-        {over.length > 0 && !isPast && (
-          <span dir="auto" className="text-warning-foreground wrap-anywhere">
-            {gt`At the same time as ${{ events: over.join(", ") }}`}
-          </span>
-        )}
+        {!props.isClashAbove && <InviteClash invite={invite} nowMs={nowMs} />}
         {progress ? (
           <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
             {progress}
           </span>
         ) : (
           <span className="text-muted-foreground">
-            {isPast ? gt`This is already over` : forkInviteTells(invite, words.m)}
+            {isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, words.m)}
           </span>
         )}
       </div>
       {!isWaiting && !isPast && (
         <>
           <ItemActionHint lead={props.lead} />
-          <ItemActionButton lead={props.lead} disabled={props.disabled} onPress={props.onAccept}>
-            {props.label}
-            <CheckIcon aria-hidden />
-          </ItemActionButton>
+          {props.accepts.toReversed().map((label) => (
+            <ItemActionButton
+              key={label}
+              lead={props.lead}
+              isSecond={label !== props.accepts[0]}
+              disabled={props.disabled}
+              onPress={() => props.onAccept(label)}
+            >
+              {label}
+              {label === props.accepts[0] && <CheckIcon aria-hidden />}
+            </ItemActionButton>
+          ))}
         </>
       )}
     </>

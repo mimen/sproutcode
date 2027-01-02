@@ -74,3 +74,35 @@ it.each(["leadingItems", "trailingItems", "toolbarItems"] as const)(
     }
   },
 );
+
+// fork: item-feedback
+it("keeps the icon of a submenu, and gives a section none", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const icon = { type: "sfSymbol", name: "hand.thumbsdown" } as const;
+  const items: NativeStackHeaderItem[] = [
+    {
+      type: "menu",
+      label: "Feedback",
+      menu: {
+        items: [
+          { type: "submenu", label: "Less like this", icon, items: [] },
+          { type: "submenu", label: "Text size", icon, inline: true, items: [] },
+        ],
+      },
+    },
+  ];
+  try {
+    act(() =>
+      root.render(
+        <V5StackHeader canGoBack={false} options={{ unstable_headerRightItems: () => items }} />,
+      ),
+    );
+    const item = (bridge.ios as StackHeaderConfigProps["ios"])?.trailingItems?.[0];
+    const menu = item && "menu" in item ? item.menu : undefined;
+    expect(menu?.children.map((child) => child.icon)).toEqual([icon, undefined]);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

@@ -243,3 +243,20 @@ export function forkPullRequestProgress(
     ? { state: "merged", icon: "alert", label: m(msg("Merged with changes")) }
     : { state: "merged", label: m(msg({ context: "pull request state" })`Merged`) };
 }
+
+/** Who else waits for the answer, for a line under the pull request. There is nothing to do about it. */
+export function forkFollowersLine(
+  {
+    status,
+    forkFollowers: followers = [],
+  }: Pick<ForkInboxQuestionItem, "status" | "forkFollowers">,
+  m: M,
+): string | null {
+  const [first, ...others] = followers;
+  if (status !== "waiting" || !first) return null;
+  const { name } = first;
+  const count = followers.length;
+  return others.length === 0
+    ? m(msg`${{ name }} is waiting for this too`)
+    : m(msg`${{ count }} others are waiting for this too`);
+}

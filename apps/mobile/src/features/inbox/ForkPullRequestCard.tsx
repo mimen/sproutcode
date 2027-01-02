@@ -10,6 +10,7 @@ import {
 import {
   type ForkPullRequestBadge,
   type ForkPullRequestFact,
+  forkFollowersLine,
   forkPullRequestCard,
   forkPullRequestProgress,
   forkPullRequestSummary,
@@ -23,7 +24,7 @@ import * as DateTime from "effect/DateTime";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode, useId, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
@@ -295,11 +296,11 @@ function Description(props: {
   );
 }
 
-function Shell(props: { readonly className: string | undefined; readonly children: ReactNode }) {
+function Shell(props: { readonly children: ReactNode }) {
   const colors = useColors();
   return (
     <View
-      className={cn("overflow-hidden rounded-xl border", props.className)}
+      className="overflow-hidden rounded-xl border"
       style={{ borderColor: colors.line, backgroundColor: colors.canvas }}
     >
       {props.children}
@@ -310,7 +311,7 @@ function Shell(props: { readonly className: string | undefined; readonly childre
 interface CardProps {
   readonly threadRef: ScopedThreadRef;
   readonly item: Pick<ForkInboxQuestionItem, "requestId" | "questions" | "forkLanding" | "status"> &
-    Partial<Pick<ForkInboxQuestionItem, "startedAt">>;
+    Partial<Pick<ForkInboxQuestionItem, "startedAt" | "forkFollowers">>;
   readonly className?: string;
   /** The pull request ended, here or elsewhere, and the request with it. */
   readonly onClosed?: () => void;
@@ -324,15 +325,29 @@ interface CardProps {
  * request, and one line once the request has its answer.
  */
 export function ForkPullRequestCard(props: CardProps) {
-  return props.item.questions[0]?.forkFacts?.pullRequest ? <NamedPullRequest {...props} /> : null;
+  const { className, ...card } = props;
+  const followers = forkFollowersLine(card.item, useMessages());
+  if (!card.item.questions[0]?.forkFacts?.pullRequest) return null;
+  return (
+    <View className={cn("gap-2", className)}>
+      <NamedPullRequest {...card} />
+      {followers ? (
+        <AppText textRole="footnote" className="px-1 text-foreground-muted">
+          {followers}
+        </AppText>
+      ) : null}
+    </View>
+  );
 }
 
-function NamedPullRequest({ threadRef, item, className, onClosed, action }: CardProps) {
+function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps, "className">) {
   const gt = useGT();
   const m = useMessages();
   const colors = useColors();
   const nowMs = useNowMinuteMs();
   const navigation = useNavigation();
+  // Side by side the state, the checks and the repository would each be cut, or break inside a word.
+  const isLarge = useWindowDimensions().fontScale >= 1.5;
   const question = item.questions[0]!;
   const { repository, number } = question.forkFacts!.pullRequest!;
   // A question's id is only its version, which other requests have too.
@@ -371,7 +386,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
   ) : null;
   if (progress)
     return (
-      <Shell className={className}>
+      <Shell>
         <Pressable
           accessibilityRole="button"
           disabled={!params}
@@ -404,7 +419,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
       disabled={!url}
       className={cn(
         "min-h-[44px] min-w-[44px] flex-row items-center gap-1.5 active:opacity-60",
-        open ? "max-w-[64%]" : "-mr-3.5 max-w-[35%] justify-end pr-3.5",
+        isLarge ? "max-w-full" : open ? "max-w-[64%]" : "-mr-3.5 max-w-[35%] justify-end pr-3.5",
       )}
       onPress={() => url && void tryOpenWebLink(url, "pull-request")}
     >
@@ -415,12 +430,12 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
         className="shrink"
         style={{ color: colors.muted }}
       >
-        {open ? repository : repository.split("/").at(-1)}
+        {open || isLarge ? repository : repository.split("/").at(-1)}
       </AppText>
     </Pressable>
   );
   return (
-    <Shell className={className}>
+    <Shell>
       <Pressable
         accessible={false}
         disabled={!card}
@@ -449,11 +464,13 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
             </Pressable>
           ) : null}
         </View>
-        <View className="min-h-[44px] flex-row items-center gap-3">
+        <View className={cn("min-h-[44px] flex-row items-center gap-x-3", isLarge && "flex-wrap")}>
           {card ? (
             <>
               <StateBadge state={card.state} label={card.stateLabel} />
-              <View className="min-w-0 flex-1 gap-1 py-1.5">
+              <View
+                className={cn("min-w-0 gap-1 py-1.5", isLarge ? "max-w-full shrink" : "flex-1")}
+              >
                 {forkPullRequestSummary(card, true).map((fact) => (
                   <View key={fact.id} className="max-w-full flex-row items-center gap-1.5">
                     <Octicon

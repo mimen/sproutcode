@@ -4,6 +4,7 @@ export const FORK_INBOX_KEYBINDING_COMMANDS = [
   "inbox.lowerPriority",
   "inbox.lessLikeThis",
   "inbox.moreLikeThis",
+  "inbox.feedback",
   "inbox.write",
   "inbox.undo",
   "inbox.openRequest",

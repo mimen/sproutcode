@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 
 import { ONCE_RETRY_WINDOW_MS } from "../scheduledTasks/forkOnceRetry.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ForkFeedback from "../mcp/forkFeedback.ts";
 import * as ForkUpdateContents from "./ForkUpdateContents.ts";
 
 /** Bot fields copied onto the newly imported thread record. */
@@ -171,6 +172,7 @@ export const forkImportBotSchedules = Effect.fn("ForkBotImport.importSchedules")
 ) {
   const contents = yield* ForkUpdateContents.ForkUpdateContents;
   yield* contents.receive(imported.threadId, input.forkBot?.updateContents);
+  yield* (yield* ForkFeedback.ForkFeedback).receive(imported.threadId, input.forkBot?.feedback);
   const schedules = input.forkBot?.schedules;
   if (!schedules || schedules.length === 0) return;
   const schedulerOpt = yield* Effect.serviceOption(ScheduledTasks.ScheduledTaskService);

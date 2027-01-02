@@ -91,7 +91,8 @@ export function useForkTaskAct(task: ForkTaskEntry) {
     setBusy(false);
     if (result._tag === "Success") {
       if (action.type === "undo") restoreDraft(task, m(DONE));
-      showEnded(isForkTaskUndo(action) ? null : { ...result.value, environmentId });
+      if (action.type !== "rate")
+        showEnded(isForkTaskUndo(action) ? null : { ...result.value, environmentId });
       return true;
     }
     const failure = squashAtomCommandFailure(result);

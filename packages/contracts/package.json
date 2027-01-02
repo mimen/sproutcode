@@ -48,6 +48,7 @@
     "./forkCommaDrafts": "./src/forkCommaDrafts.ts",
     "./forkMessageSender": "./src/forkMessageSender.ts",
     "./forkFleetSearch": "./src/forkFleetSearch.ts",
+    "./forkFeedback": "./src/forkFeedback.ts",
     "./forkInbox": "./src/forkInbox.ts",
     "./forkClash": "./src/forkClash.ts",
     "./forkInvite": "./src/forkInvite.ts",

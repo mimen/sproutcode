@@ -1,3 +1,4 @@
+import type { ForkFeedbackInput } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { useAtomValue } from "@effect/atom-react";
 import {
   createForkTaskAtoms,
@@ -100,6 +101,17 @@ export async function endForkTask(
   if (result.type === "failed") return result;
   appAtomRegistry.set(forkTaskNoticeAtom, result);
   return null;
+}
+
+/** What the user thought of being handed it. It stays where it is. */
+export async function rateForkTask(task: ForkTaskEntry, given: ForkFeedbackInput | null) {
+  const result = await act(task, {
+    type: "rate",
+    rating: given?.rating ?? null,
+    ...(given?.reason ? { reason: given.reason } : {}),
+    ...(given?.words ? { words: given.words } : {}),
+  });
+  if (result.type === "failed") appAtomRegistry.set(forkTaskNoticeAtom, result);
 }
 
 /** What the card always says, whatever its bot wrote. */

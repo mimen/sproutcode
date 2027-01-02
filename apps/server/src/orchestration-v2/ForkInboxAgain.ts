@@ -52,6 +52,8 @@ export const askAgain = Effect.fn("ForkInboxAgain.ask")(function* (
     requestId: askedId,
     questions: [question],
     responseMode: "message",
+    // Whoever waited for the answer waits for the new one.
+    ...(item.forkFollowers ? { forkFollowers: item.forkFollowers } : {}),
   };
   const thread = yield* store.getThread(threadId);
   const briefings = moveForkBriefingRequest(thread.botReport?.briefings, item.requestId, askedId);
