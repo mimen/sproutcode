@@ -15,6 +15,7 @@ import { InboxCalendar, OfferTimes, useCalendarWords } from "../inbox/InboxCalen
 import { InboxClash } from "../inbox/InboxClash";
 import { InviteAccept, InviteDay, InviteFacts } from "../inbox/InboxInvite";
 import { Spinner } from "../ui/spinner";
+import { ComposerBanner } from "./ComposerBanner";
 import { useForkCardHeight } from "./forkCardRoom";
 import type { ForkQuestions } from "./useForkQuestions";
 
@@ -22,6 +23,10 @@ type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
 
 /** From here the day stands beside what it is about. Below, it stays on top while that scrolls. */
 const BESIDE = 580;
+/** From here the day has room for a whole date, and the answers for a line under each. */
+const WIDE = 660;
+/** Under this the answers of an invite go without their small lines, which say what the label does. */
+const TALL = 320;
 /** The least height worth drawing days in. */
 const LEAST = 220;
 /** What the answers keep for themselves where the days are over them. */
@@ -41,7 +46,11 @@ export function ForkCalendarAnswer(props: {
   holdsUnsent: boolean;
   /** What it is about, and the answers. */
   about: ReactNode;
-  renderAnswers: (question: PendingUserInput["questions"][number], hasAction: boolean) => ReactNode;
+  /** With an action of its own, its other answers can be headed as such. */
+  renderAnswers: (
+    question: PendingUserInput["questions"][number],
+    over: { readonly hasAction: boolean; readonly isHeaded: boolean },
+  ) => ReactNode;
 }) {
   const { questions, request, entry } = props;
   const item = questions.answers.openedOf(request);
@@ -91,18 +100,26 @@ function Opened({
     const events = invite ? [...invite.others, invite.event] : (clash?.events ?? []);
     const names = clash || invite?.from !== invite?.to ? 28 : 0;
     const allDay = events.filter(({ start }) => start.length === 10).length;
-    return Math.max(80, room - (clash ? 46 : 34) - names - Math.min(allDay, 4) * 22);
+    return Math.max(50, room - (clash ? 46 : 34) - names - Math.min(allDay, 4) * 22);
   };
   return (
     <Halves
       height={height}
-      renderDays={(room) =>
+      renderDays={(room, isNarrow) =>
         calendar ? (
           <Times calendar={calendar} entry={entry} item={item} nowMs={nowMs} disabled={disabled} />
         ) : invite ? (
           <InviteDay invite={invite} nowMs={nowMs} space={spaceIn(room)} />
         ) : (
-          clash && <InboxClash clash={clash} pick={picked} nowMs={nowMs} space={spaceIn(room)} />
+          clash && (
+            <InboxClash
+              clash={clash}
+              pick={picked}
+              nowMs={nowMs}
+              space={spaceIn(room)}
+              isShort={isNarrow}
+            />
+          )
         )
       }
       about={
@@ -116,11 +133,21 @@ function Opened({
         </>
       }
       foot={invite ? 77 : calendar ? 49 : 0}
-      answers={
+      // The other answers of an invite are as much in sight as its button.
+      isPinned={accept !== null && question.options.length <= 2}
+      renderAnswers={(isShort, isHeaded) =>
         calendar ? (
           <Picked entry={entry} item={item} />
         ) : (
-          props.renderAnswers(question, accept !== null)
+          props.renderAnswers(
+            isShort && accept
+              ? {
+                  ...question,
+                  options: question.options.map(({ label }) => ({ label, description: "" })),
+                }
+              : question,
+            { hasAction: accept !== null, isHeaded },
+          )
         )
       }
       action={
@@ -156,9 +183,11 @@ function Opened({
 /** The days beside everything else, or over it where the chat is narrow. */
 function Halves(props: {
   height: number;
-  renderDays: (room: number) => ReactNode;
+  renderDays: (room: number, isNarrow: boolean) => ReactNode;
   about: ReactNode;
-  answers: ReactNode;
+  renderAnswers: (isShort: boolean, isHeaded: boolean) => ReactNode;
+  /** The answers stay, and only what it is about scrolls. */
+  isPinned: boolean;
   action: ReactNode;
   /** How tall the action is under the days. */
   foot: number;
@@ -171,7 +200,11 @@ function Halves(props: {
   };
   const isBeside = width !== null && width >= BESIDE;
   // Under the days, two answers and the button stay in sight.
-  const room = isBeside ? props.height : Math.max(150, props.height - UNDER - props.foot);
+  const least = props.isPinned ? 90 : 150;
+  const room = isBeside ? props.height : Math.max(least, props.height - UNDER - props.foot);
+  const isNarrow = isBeside && width < WIDE;
+  const isShort = !isBeside || isNarrow || props.height < TALL;
+  const answers = props.renderAnswers(isShort, isBeside && props.height >= TALL);
   return (
     <div ref={measure} className={cn("flex min-h-0 flex-1", !isBeside && "flex-col")}>
       {width !== null && (
@@ -183,18 +216,30 @@ function Halves(props: {
             )}
             style={{ height: room }}
           >
-            {props.renderDays(room)}
+            {props.renderDays(room, isNarrow)}
           </div>
           <div
             className={cn(
               "flex min-h-0 min-w-0 flex-col",
-              isBeside ? cn("shrink-0", width < 660 ? "w-72" : "w-80") : "flex-1",
+              isBeside ? cn("shrink-0", isNarrow ? "w-72" : "w-80") : "flex-1",
             )}
           >
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-2 text-sm">
-              {props.about}
-              {props.answers}
-            </div>
+            <ComposerBanner.Scroll className="max-h-none min-h-0 flex-1 overscroll-contain text-sm">
+              <div className="px-4 pt-1.5">
+                {props.about}
+                {!props.isPinned && answers}
+              </div>
+            </ComposerBanner.Scroll>
+            {props.isPinned && (
+              <div
+                className={cn(
+                  "shrink-0 px-4 pb-1.5 text-sm",
+                  !isBeside && "[&_[role=group]]:grid [&_[role=group]]:grid-cols-2",
+                )}
+              >
+                {answers}
+              </div>
+            )}
             {props.action && (
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1.5 border-t px-4 py-2 text-sm">
                 {props.action}

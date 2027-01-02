@@ -367,14 +367,17 @@ function ThreadDays({ questions, request }: { questions: Questions; request: Pen
       request={request}
       entry={entry}
       about={<About questions={questions} request={request} />}
-      renderAnswers={(question, hasAction) => (
+      renderAnswers={(question, { hasAction, isHeaded }) => (
         <div className="-mx-5.5 pt-1">
           <ForkAnswerQuestion
             onPage
             isNamed={hasAction}
             questions={questions}
             request={{ ...request, questions: [question] }}
-            about={hasAction && <p className="text-sm font-medium">{gt`Instead of accepting`}</p>}
+            about={
+              isHeaded &&
+              hasAction && <p className="text-sm font-medium">{gt`Instead of accepting`}</p>
+            }
           />
         </div>
       )}
