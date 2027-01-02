@@ -8,6 +8,12 @@ import { startApp } from "./drive.mjs";
 process.env.PROOF_GITHUB = "1";
 const drive = await startApp();
 const { home, page, right, until, open, words, threads, say, shot } = drive;
+// The pictures are public, so nothing of the real GitHub may get into them.
+const outside = [];
+await page.route(/^https?:\/\/([^/]+\.)?github(usercontent)?\.com\//, (route) => {
+  outside.push(route.request().url());
+  return route.abort();
+});
 const read = (query, ...values) => {
   const database = new NodeSqlite.DatabaseSync(NodePath.join(home, "userdata", "statev2.sqlite"), {
     readOnly: true,
@@ -118,6 +124,7 @@ try {
   await open("expense-organizer");
   await page.waitForTimeout(1500);
   await shot("follow-told");
+  right("the page asked nothing of the real GitHub", outside.length === 0, outside);
   right(
     "a question asked after that is posted",
     await ask("Merge the referral list?", "It still holds up the report.").then(() =>

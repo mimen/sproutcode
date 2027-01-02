@@ -97,7 +97,7 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/inbox-follow.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+8"]
+      "expect": ["+9"]
     },
     "inbox-shown": {
       "what": "A thread shows another thread's request, and the answer goes to the thread that asked",

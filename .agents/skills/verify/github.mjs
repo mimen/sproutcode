@@ -4,13 +4,12 @@
 const real = globalThis.fetch;
 const HEAD = "0d4b0f79e2ce58761c0da328051489be04fa6254";
 const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
-const person = {
-  __typename: "User",
-  id: "U_1",
-  login: "rowan-hale",
-  name: "Rowan Hale",
-  avatarUrl: "",
-};
+// GitHub allows no two hyphens in a row, so this is nobody's name. Every other one may be somebody's,
+// and a client would fetch that person's photo. The picture is drawn here for the same reason.
+const LOGIN = "made--up";
+const PICTURE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23708090'/%3E%3C/svg%3E";
+const person = { __typename: "User", id: "U_1", login: LOGIN, name: "Made Up", avatarUrl: PICTURE };
 const page = (nodes) => ({
   nodes,
   totalCount: nodes.length,
@@ -102,7 +101,7 @@ const answer = (body, status = 200) =>
 globalThis.fetch = async (input, init) => {
   const url = new URL(String(input?.url ?? input));
   if (!/(^|\.)github(usercontent)?\.com$/.test(url.hostname)) return real(input, init);
-  if (url.pathname === "/user") return answer({ login: "rowan-hale", id: 1, name: "Rowan Hale" });
+  if (url.pathname === "/user") return answer({ login: LOGIN, id: 1, name: "Made Up" });
   if (url.pathname !== "/graphql") return answer({ message: "made up" }, 404);
   const { query = "" } = await new Response(init?.body ?? "{}").json();
   const names = [...new Set(query.match(/(?:_\d+_)?repository(?=:repository\(|\()/g) ?? [])];
