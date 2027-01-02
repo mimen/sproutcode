@@ -132,17 +132,17 @@ export const moveForkItems = Effect.fn("ForkItems.move")(function* (sql: SqlClie
   const startedAt = yield* Clock.currentTimeMillis;
   yield* Effect.gen(function* () {
     yield* ensureForkItems(sql);
-    const isFirst = !(yield* isForkItemMoved(sql, "updates"));
     const now = DateTime.formatIso(yield* DateTime.now);
-    const { tasks, updates } = yield* sql.withTransaction(
+    const { isFirst, tasks, updates } = yield* sql.withTransaction(
       Effect.gen(function* () {
+        const isFirst = !(yield* isForkItemMoved(sql, "updates"));
         const tasks = yield* moveForkTasks(sql, now);
         yield* checkTasks(sql);
         const older = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = ${OLDER_BUILD_RAN}`;
         const updates = isFirst || older.length ? yield* moveUpdates(sql) : 0;
         yield* markForkItemMoved(sql, "updates");
         yield* sql`DROP INDEX IF EXISTS ${sql(OLDER_BUILD_RAN)}`;
-        return { tasks, updates };
+        return { isFirst, tasks, updates };
       }),
     );
     if (isFirst) {

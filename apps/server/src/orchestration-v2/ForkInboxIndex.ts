@@ -231,7 +231,9 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   };
 
   // The list shows rows alone. What the user cleared never leaves the server.
-  const listedReport = sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates')`;
+  const listedReport = (hasRows: boolean) =>
+    sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates'
+      ${hasRows ? sql`, '$.updates'` : sql``})`;
   const wholeReport = sql`json_extract(t.payload_json, '$.botReport')`;
   /** A review stays until the user has read it, and merging settles its thread. */
   const hasReviews = sql`json_type(t.payload_json, '$.botReport.updates') = 'array'`;
@@ -257,12 +259,13 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   const list = Effect.fn("ForkInboxIndex.list")(function* () {
     const now = yield* DateTime.now;
     const nowMs = DateTime.toEpochMillis(now);
+    const moved = yield* movedUpdates("unread");
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
       botReports(
         sql`((${isBot} AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
           OR (NOT ${isBot} AND ${hasReviews}))`,
-        listedReport,
+        listedReport(moved !== undefined),
         sql`1 = 1`,
       ),
       sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
@@ -327,7 +330,6 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     ]);
 
     const rows: Array<ForkInboxRow> = [];
-    const moved = yield* movedUpdates("unread");
     const updates: Array<ForkInboxListResult["updates"][number]> = [];
     const verdicts: Array<ForkUpdateVerdict> = [];
     const briefings: Array<ForkInboxBriefingRow> = [];
