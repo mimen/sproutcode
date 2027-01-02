@@ -22,7 +22,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { CommaClosedDraft } from "./CommaClosedDraft";
-import { COMMA_DRAFT_ICON, CommaDraftRecipient } from "./CommaDraftRecipient";
+import { COMMA_DRAFT_ICON, CommaDraftRecipient, startsNewChat } from "./CommaDraftRecipient";
 import { DraftFiles, ForkDraftConversation } from "./ForkDraftConversation";
 import { useForkCardRoom } from "./forkCardRoom";
 import {
@@ -64,8 +64,13 @@ export function CommaDraftCard(props: CommaDraftProps) {
       )}
       <DraftScroll onComposer={!!props.onComposer}>
         {props.onComposer?.above}
-        {!draft.failed && !draft.skipConversation && (
-          <ForkDraftConversation environmentId={environmentId} item={item} />
+        {startsNewChat(item) ? (
+          <NewChatRecipients item={item} />
+        ) : (
+          !draft.failed &&
+          !draft.skipConversation && (
+            <ForkDraftConversation environmentId={environmentId} item={item} />
+          )
         )}
         {draft.editableEmail && <EmailHeader item={item} draft={draft} />}
         <DraftFields item={item} draft={draft} />
@@ -127,6 +132,28 @@ function DraftExternalLink({ draft }: { readonly draft: CommaDraftControls }) {
         <TooltipPopup>{label}</TooltipPopup>
       </Tooltip>
     </span>
+  );
+}
+
+function NewChatRecipients({ item }: { readonly item: CommaDraftItem }) {
+  const recipients = item.recipients?.length
+    ? item.recipients
+    : [{ name: item.recipientName, address: item.recipientAddress }];
+  return (
+    <ul className="grid grid-cols-[fit-content(45%)_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 pb-2 text-sm wrap-anywhere">
+      {recipients.map(({ name, address }) => (
+        <li key={address} className="col-span-full grid grid-cols-subgrid">
+          {name && name !== address ? (
+            <>
+              <bdi className="font-medium">{name}</bdi>
+              <bdi className="text-muted-foreground tabular-nums">{address}</bdi>
+            </>
+          ) : (
+            <bdi className="col-span-full tabular-nums">{address}</bdi>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -261,7 +288,7 @@ function DraftFields({
               <PencilIcon aria-hidden className="size-3" />
               <T>Draft</T>
             </span>
-            {!draft.editableEmail && <DraftExternalLink draft={draft} />}
+            {!startsNewChat(item) && !draft.editableEmail && <DraftExternalLink draft={draft} />}
           </div>
           <textarea
             aria-label={m(msg`Message to ${{ name: item.recipientName || item.recipientAddress }}`)}
@@ -439,6 +466,8 @@ function DraftActions({
               <span className="truncate">
                 {draft.failed ? (
                   <T>Try again</T>
+                ) : startsNewChat(item) ? (
+                  <T>Send in new chat</T>
                 ) : namedGroup ? (
                   gt`Send to ${{ name: namedGroup }}`
                 ) : (

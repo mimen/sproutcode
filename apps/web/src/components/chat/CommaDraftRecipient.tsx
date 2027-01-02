@@ -1,6 +1,7 @@
 // fork: comma-drafts. Who a draft goes to and through which app, drawn here for every state of the card.
 import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { ForkCommaDraftPlatform } from "@t3tools/contracts/forkCommaDrafts";
+import { T } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
@@ -14,6 +15,10 @@ export const COMMA_DRAFT_ICON: Record<ForkCommaDraftPlatform, Icon> = {
   slack: SlackIcon,
 };
 const APP_NAME = { imessage: "iMessage", gmail: "Gmail", slack: "Slack" } as const;
+
+/** An empty history alone never means that sending will create a conversation. */
+export const startsNewChat = (item: CommaDraftItem) =>
+  item.platform === "imessage" && "newConversation" in item && item.newConversation === true;
 
 /** The same destination heads the conversation and its line in the chat. */
 export function CommaDraftRecipient({
@@ -36,6 +41,7 @@ export function CommaDraftRecipient({
     recipientName.trim() && recipientName !== recipientAddress
       ? recipientName
       : people || recipientAddress;
+  const newChat = wrap && startsNewChat(item);
   const Logo = COMMA_DRAFT_ICON[platform];
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm">
@@ -50,12 +56,14 @@ export function CommaDraftRecipient({
             wrap ? "max-h-20 overflow-y-auto wrap-anywhere" : "max-w-[70%] truncate",
           )}
         >
-          {name}
-          {wrap && people && people !== name && (
+          {newChat ? <T>iMessage or SMS</T> : name}
+          {!newChat && wrap && people && people !== name && (
             <bdi className="block text-xs font-normal text-muted-foreground">{people}</bdi>
           )}
-          {showAddress && !isGroup && recipientAddress && recipientAddress !== name && (
-            <bdi className="ms-2 font-normal text-muted-foreground">{recipientAddress}</bdi>
+          {!newChat && showAddress && !isGroup && recipientAddress && recipientAddress !== name && (
+            <bdi className="ms-2 inline-block max-w-full font-normal text-muted-foreground">
+              {recipientAddress}
+            </bdi>
           )}
         </TooltipTrigger>
         <TooltipPopup>
