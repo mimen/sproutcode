@@ -15,6 +15,8 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon } from "lucide-react";
 import { useState } from "react";
+import type { ForkLimitSwitchProps } from "./ForkLimitSwitch"; // fork: limit-switch
+import { ForkRecoveryMenu, useForkRecoveryMenu, withForkLimitSwitch } from "./ForkLimitSwitch"; // fork: limit-switch
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { OpenAI } from "../Icons";
 import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
@@ -38,6 +40,7 @@ type RecoveryProps = {
   resetPassed?: boolean;
   displayPassed?: boolean;
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
+  forkSwitch?: ForkLimitSwitchProps | null | undefined; // fork: limit-switch
 };
 
 function parseEpochMs(isoDate: string | null): number | null {
@@ -83,6 +86,11 @@ export function useUsageLimitRecoveryBannerItem(
   const resetPassed = useDeadlinePassed(props === null ? null : parseEpochMs(props.resetAt));
   const displayPassed = useDeadlinePassed(parseEpochMs(displayAt));
   if (props === null) return null;
+  // fork: limit-switch
+  if (props.forkSwitch) {
+    const item = usageLimitRecoveryBannerItem({ ...props, resetPassed, displayPassed }, resolve);
+    return withForkLimitSwitch(item, props.forkSwitch, props);
+  }
   return usageLimitRecoveryBannerItem({ ...props, resetPassed, displayPassed }, resolve);
 }
 
@@ -141,6 +149,10 @@ function usageLimitRecoveryBannerItem(
       : resetDescription,
     actions: (
       <>
+        {/* fork: limit-switch */}
+        {props.forkSwitch && workspaceLimit && resetAt && !(props.isRetry && resumes) ? (
+          <span className="text-muted-foreground tabular-nums">{resetDescription}</span>
+        ) : null}
         {workspaceLimit && props.isRetry && resumes ? (
           <span className="text-muted-foreground">{resetDescription}</span>
         ) : null}
@@ -200,6 +212,11 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
       });
     }
     setPendingAction(null);
+  }
+  // fork: limit-switch
+  const menu = useForkRecoveryMenu();
+  if (menu) {
+    return <ForkRecoveryMenu {...{ scheduled, snoozed, resetPassed, pending, toggle }} />;
   }
   // Inline errors would widen the actions column and crush the title.
   return (

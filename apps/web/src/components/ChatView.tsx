@@ -3240,6 +3240,11 @@ export default function ChatView(props: ChatViewProps) {
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
+          // fork: limit-switch
+          forkSwitch: serverConfig && {
+            thread: activeThreadShell,
+            source: { ...serverConfig, providers: providerStatuses },
+          },
           onChange: async (limitRecovery) => {
             const result = await updateThreadMetadata({
               environmentId,
