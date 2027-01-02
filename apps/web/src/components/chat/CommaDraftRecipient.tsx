@@ -68,7 +68,7 @@ export function CommaDraftRecipient({
 /** The way to a draft in its own app. */
 export function DraftExternalLink({
   item,
-  children = <ArrowUpRightIcon aria-hidden />,
+  children,
 }: {
   readonly item: CommaDraftItem;
   readonly children?: ReactNode;
@@ -90,7 +90,7 @@ export function DraftExternalLink({
           />
         }
       >
-        {children}
+        {children ?? <ArrowUpRightIcon aria-hidden />}
       </TooltipTrigger>
       <TooltipPopup>{label}</TooltipPopup>
     </Tooltip>
@@ -135,7 +135,7 @@ export function RecipientChip({
     CHIP,
     !hasFace && "ps-2.5",
     // A channel's name is long, and on a narrow card it shares its line with the controls.
-    known?.startsWith("#") && "@max-sm:px-1.5 @max-sm:text-xs",
+    (known ?? address).startsWith("#") && "@max-sm:px-1.5 @max-sm:text-xs",
     isTall && "@sm:grid @sm:grid-cols-[auto_1fr] @sm:gap-y-0 @sm:py-1.5 @sm:pe-3",
   );
   const chip = (
