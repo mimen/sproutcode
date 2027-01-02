@@ -109,6 +109,8 @@ it("says where a press stands, and nothing of typed words", () => {
     /“Accept Jan 3”/,
   );
   expect(says(talk({ news: "unfinished" }, "Accept"))).toMatch(/hasn’t said/);
+  // A clash has nothing that accepts it.
+  expect(says(talk(waiting, "Move the call"), 1, [])).toMatch(/“Move the call”/);
   // Also once it was opened. A new version of the invite has no answer yet.
   expect(says(talk({}, "Accept"))).toMatch(/hasn’t said/);
   expect(says(talk({ news: "changed" }, "Accept"), 2)).toBeNull();

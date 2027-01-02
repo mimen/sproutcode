@@ -288,6 +288,10 @@ export const isAnsweredOnCard = (
   question.forkCalendar !== undefined ||
   question.forkFacts?.accepts !== undefined;
 
+/** A picked answer goes out as a press, and the item stays open until its bot says what came of it. */
+export const staysWithBot = ({ forkFacts }: Pick<Asked, "forkFacts">) =>
+  forkFacts?.accepts !== undefined || forkFacts?.reports === true;
+
 /**
  * What a request asked over time, oldest first. Other words in the question or on its options make
  * another decision. Any other change belongs to the one it was made to.

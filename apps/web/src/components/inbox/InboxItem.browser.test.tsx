@@ -191,6 +191,7 @@ it("shows what an answer to a clash would move, and sends nothing until it is se
         header: "Clash",
         question: "Which one should move?",
         options: ["Move the call", "Keep both"].map(option),
+        forkFacts: { reports: true },
         forkClash: {
           timeZone: "America/Los_Angeles",
           readAt: AT,
@@ -242,7 +243,13 @@ it("shows what an answer to a clash would move, and sends nothing until it is se
 
   await userEvent.click(page.getByRole("button", { name: "Send reply" }));
   inboxSession.flush();
-  await expect.poll(answers).toEqual([{ "decision-1": "Keep both" }]);
+  // It goes to the bot and stays open until the bot says what came of it.
+  const talks = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
+    );
+  await expect.poll(talks).toMatchObject([{ pick: "Keep both", text: "Keep both", revision: 1 }]);
+  expect(answers()).toEqual([]);
 });
 
 it("ships by its own button, and never with words still in the box", async () => {

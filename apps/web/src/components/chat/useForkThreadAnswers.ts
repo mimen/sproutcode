@@ -33,6 +33,7 @@ import {
   questionAnswerModel,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { staysWithBot } from "@t3tools/contracts/forkInbox";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
@@ -251,8 +252,8 @@ export function useForkThreadAnswers(input: {
       const item = itemOf(request);
       // Whatever is said about a draft goes to its agent. Only its own button sends it.
       const draft = item.type === "comma_draft" ? item : null;
-      // An invite stays with its bot until the answer is in the calendar.
-      const pressed = !draft && both && question.forkFacts?.accepts ? picked[0] : undefined;
+      // It stays with its bot until the answer is in the calendar.
+      const pressed = !draft && both && staysWithBot(question) ? picked[0] : undefined;
       const said = (draft || pressed) && both ? choiceWithWords(picked, words) : words;
       if (!draft && !pressed) {
         if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
