@@ -30,7 +30,7 @@ On [c32c30dfd57](https://github.com/pingdotgg/t3code/commit/c32c30dfd57), the co
 
 ### Test server safeguards
 
-Use `--disable-providers` to allow only Replay, the test provider, and suppress automatic continuation on restart. Use `--no-restart-continuation` alone to prevent automatic resumption while keeping live providers available. The [original change](https://github.com/mimen/sproutcode/commit/6aa18190057) includes fork-specific documentation. The isolated patch leaves that out and updates two imports. <!-- features: live-turn-guard test-harness-provider-safety -->
+Use `--disable-providers` to allow only Replay, the test provider, and suppress automatic continuation on restart. Use `--no-restart-continuation` alone to prevent automatic resumption while keeping live providers available. The [original change](https://github.com/mimen/sproutcode/commit/6aa18190057) includes fork-specific documentation. The isolated patch leaves that out and updates two imports. <!-- features: live-turn-guard test-harness test-harness-provider-safety -->
 
 ```bash
 git fetch https://github.com/mimen/sproutcode.git picks/test-server-guards
