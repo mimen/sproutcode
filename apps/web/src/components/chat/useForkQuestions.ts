@@ -546,7 +546,16 @@ export function useForkQuestions(
     forms,
     answers,
     /** What only this device draws in the chat: a bot's items, and requests of other threads. */
-    reported: [...reported, ...drawn],
+    reported: [
+      // Nobody asked an open one here, so the chat has no place for it until it is over.
+      ...reported.filter(
+        ({ item, request }) =>
+          item.status !== "waiting" ||
+          answers.doneAs(request) !== null ||
+          isAnsweredOnCard(request.questions[0]!),
+      ),
+      ...drawn,
+    ],
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: inbox.snoozed,

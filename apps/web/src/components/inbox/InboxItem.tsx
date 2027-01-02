@@ -902,6 +902,7 @@ function OtherItem(
             onTakeBack={
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }
+            askedIn={draft?.id}
             onThread={
               (draft && entry.startedThreadId) || isForkInboxThreadSource(entry.botId)
                 ? undefined
