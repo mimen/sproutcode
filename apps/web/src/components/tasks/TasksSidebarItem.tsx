@@ -10,7 +10,7 @@ import { useForkTaskPlan, useNowMs } from "../../state/forkTaskPlan";
 import { useForkTasks } from "../../state/forkTasks";
 import { SidebarFolder, SidebarCount, type useSidebarFolders } from "../inbox/InboxFolders";
 import { SidebarMenuButton } from "../ui/sidebar";
-import { taskKindIcon } from "./TaskParts";
+import { TaskKindIcon } from "./TaskParts";
 
 export const TASKS_FOLDER = "tasks";
 
@@ -44,7 +44,7 @@ function TaskRow(props: {
     >
       {props.icon}
       <span className="min-w-0 flex-1 truncate">{props.label}</span>
-      <SidebarCount count={props.count} part={kind !== undefined} />
+      <SidebarCount count={props.count} />
     </SidebarMenuButton>
   );
 }
@@ -78,7 +78,7 @@ export function TasksSidebarItem({
           icon={<SquareCheckIcon aria-hidden />}
           label={label}
           isActive={current !== null && shown === undefined}
-          count={count}
+          count={open && parts.length > 0 ? 0 : count}
           onNavigate={onNavigate}
         />
       }
@@ -87,7 +87,7 @@ export function TasksSidebarItem({
         row: (
           <TaskRow
             kind={part.kind}
-            icon={taskKindIcon(part.kind)}
+            icon={<TaskKindIcon kind={part.kind} />}
             label={forkTaskKindLabel(part.kind, m)}
             isActive={shown === part.kind}
             count={part.count}

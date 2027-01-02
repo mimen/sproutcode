@@ -12,13 +12,13 @@ import {
 } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { CornerDownLeftIcon, CornerUpRightIcon, PlusIcon } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, use, useState } from "react";
 
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
 import { InboxKindIcon } from "./InboxFacts";
-import { InboxEntryState, walkInboxLines } from "./InboxList";
+import { InboxEntryState, InboxOneKind, walkInboxLines } from "./InboxList";
 import { InboxSource } from "./InboxSource";
 
 function WroteIcon({ by }: { by: "me" | "them" | "nobody" }) {
@@ -65,6 +65,7 @@ function MessageCard(props: {
   onContextMenu: (entry: ForkInboxEntry, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { entry, nowMs } = props;
+  const oneKind = use(InboxOneKind);
   const m = useMessages();
   const locale = useLocale();
   const wrote = forkInboxLastWrote(entry, { nowMs, locale, m });
@@ -89,9 +90,11 @@ function MessageCard(props: {
         >
           {entry.person ?? entry.title}
         </span>
-        <span className="flex h-5 shrink-0 items-center">
-          <InboxKindIcon of={entry} className="size-3.5" />
-        </span>
+        {!oneKind && (
+          <span className="flex h-5 shrink-0 items-center">
+            <InboxKindIcon of={entry} className="size-3.5" />
+          </span>
+        )}
       </span>
       {line && (
         <span dir="auto" className="line-clamp-2 wrap-anywhere">

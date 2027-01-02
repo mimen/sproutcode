@@ -634,17 +634,3 @@ export function forkInboxEntryMenu(input: {
   };
 }
 export type ForkInboxEntryMenu = ReturnType<typeof forkInboxEntryMenu>;
-
-/** T3's own color for each kind of request, light and dark. */
-export const FORK_INBOX_KIND_COLORS: Readonly<Record<string, readonly [string, string]>> = {
-  decision: ["#4f39f6", "#a3b3ff"],
-  message: ["#1b4ed8", "#4b7cf3"],
-  date: ["#00a6f4", "#00a6f4"],
-  code: ["#009966", "#00d492"],
-  command: ["#71717b", "#818181"],
-  access: ["#fe9a00", "#fe9a00"],
-  review: ["#e12afb", "#ed6aff"],
-  task: ["#ec003f", "#ff637e"],
-  money: ["#009689", "#00d5be"],
-  payment: ["#5ea500", "#9ae600"],
-};

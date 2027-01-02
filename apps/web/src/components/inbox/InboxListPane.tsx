@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { RESIZABLE_WIDTH_PROPERTY, useResizableWidth } from "../../hooks/useResizableWidth";
 import { observeResize } from "../../lib/observeResize";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
+import { InboxOneKind } from "./InboxList";
 
 const DEFAULT_WIDTH = 420;
 const MIN_WIDTH = 340;
@@ -16,6 +17,8 @@ export function InboxListPane(props: {
   resizable: boolean;
   /** Something is open over it, and it keeps its place for when that closes. */
   hidden?: boolean;
+  /** Its rows are all of one kind. */
+  oneKind: boolean;
   children: ReactNode;
 }) {
   const { resizable } = props;
@@ -55,7 +58,7 @@ export function InboxListPane(props: {
           : undefined
       }
     >
-      {props.children}
+      <InboxOneKind value={props.oneKind}>{props.children}</InboxOneKind>
       {resizable && (
         <RightPanelResizeHandle
           handlers={handlers}

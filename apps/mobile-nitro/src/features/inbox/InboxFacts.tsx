@@ -1,5 +1,5 @@
 import { forkInboxTone } from "@t3tools/client-runtime/state/fork-inbox-list";
-import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-phone";
+import { FORK_INBOX_KIND_COLORS } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import {
   forkInboxDueLabel,
   forkInboxKindLabels,
