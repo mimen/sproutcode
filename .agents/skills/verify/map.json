@@ -114,6 +114,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+15"]
+    },
+    "rules": {
+      "what": "A rule beside what an agent did opens its words and uses, stops at once, and leads back to the reply",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/rules.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+17"]
     }
   }
 }

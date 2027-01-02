@@ -131,6 +131,31 @@ async function spendAndClose(server, text) {
   return used;
 }
 
+/** Its next answer, once, from the file "reply": a JSON list of what it says, with { "ran": … } between. */
+async function sayReply(sessionId, file) {
+  const parts = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+  NodeFS.rmSync(file);
+  for (const [at, part] of parts.entries()) {
+    if (typeof part === "string") say(sessionId, part);
+    else
+      send({
+        method: "session/update",
+        params: {
+          sessionId,
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId: `ran-${Date.now()}-${at}`,
+            title: part.ran,
+            kind: "execute",
+            status: "completed",
+            content: [{ type: "content", content: { type: "text", text: "ok" } }],
+          },
+        },
+      });
+    await new Promise((done) => setTimeout(done, 150));
+  }
+}
+
 for await (const line of NodeReadline.createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) continue;
@@ -169,6 +194,8 @@ for await (const line of NodeReadline.createInterface({ input: process.stdin }))
             : spendAndClose
         )(own, text.slice(woke)).catch((error) => `COULD NOT USE IT ${error}`),
       );
+    else if (NodeFS.existsSync(NodePath.join(home, "reply")))
+      await sayReply(params.sessionId, NodePath.join(home, "reply"));
     else if (!tool) say(params.sessionId, "Hello from the made-up agent.");
     else if (!own) say(params.sessionId, "TOOL REFUSED T3 Code gave this agent no tools");
     else

@@ -1,4 +1,6 @@
 import { isForkQuestionEntry } from "./forkQuestionRows"; // fork: inbox
+import type { ForkFoldedRule } from "@t3tools/shared/forkRuleLinks"; // fork: rules
+import { forkFoldRules } from "./forkFoldRules"; // fork: rules
 import { selectOpenQuestionReplyIds } from "@t3tools/client-runtime/turn-fold-replies"; // fork: inbox
 import { type ForkAgentRow, isForkAgentRow, sameForkAgentRow } from "./forkAgentTimeline"; // fork: agent-messages
 import type { WorkflowAgentCounts } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -701,6 +703,7 @@ type MessagesTimelineRowContent =
       runId: RunId;
       label: string;
       expanded: boolean;
+      forkRules?: ReadonlyArray<ForkFoldedRule>; // fork: rules
     }
   | {
       kind: "attempt-fold";
@@ -2575,6 +2578,7 @@ export function deriveMessagesTimelineRows(
         label: turnFold.label,
         agents: agentsByRun.get(turnFold.runId),
         expanded,
+        ...(expanded ? {} : forkFoldRules(turnFold, timelineEntryById)), // fork: rules
       });
     }
 
@@ -3607,6 +3611,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bf.label &&
         a.expanded === bf.expanded &&
         (a.kind !== "turn-fold" || (bf.kind === "turn-fold" && shallow(a.agents, bf.agents))) &&
+        // fork: rules
+        (a.kind !== "turn-fold" ||
+          JSON.stringify(a.forkRules) === JSON.stringify((bf as typeof a).forkRules)) &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );
