@@ -23,7 +23,7 @@ import { VideoThumbnailImage } from "../../components/VideoThumbnailImage";
 import { cn } from "../../lib/cn";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import { mediaVideoThumbnailKey } from "../../lib/videoPreviewSource";
-import { useAssetUrlState, useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
 
 const STAGE = 288;
@@ -49,6 +49,7 @@ const nameOf = ({ piece }: Piece) => piece.alt ?? piece.name ?? "";
 const previewOf = (shown: Shown): FilePreviewItem => ({
   kind: "image",
   name: nameOf(shown),
+  ...(shown.piece.alt ? { forkTitle: shown.piece.alt } : {}),
   environmentId: shown.environmentId,
   resource: fileResource(shown),
 });
@@ -95,7 +96,11 @@ function StagePicture(props: Shown & { readonly onOpen: () => void }) {
       />
     );
   return (
-    <PresentationSource identifier={filePreviewSourceIdentifier(previewOf(props))}>
+    // It has no size of its own, and a picture as large as nothing is not drawn.
+    <PresentationSource
+      identifier={filePreviewSourceIdentifier(previewOf(props))}
+      style={{ width: "100%", height: "100%" }}
+    >
       <Pressable
         accessibilityRole="imagebutton"
         accessibilityLabel={nameOf(props) || gt`Picture`}
@@ -145,7 +150,8 @@ function StageVideo(props: Shown & { readonly seconds: Map<string, number> }) {
   const { environmentId, piece, attachmentId, seconds } = props;
   const gt = useGT();
   const resource = fileResource(props);
-  const asset = useAssetUrlState(environmentId, resource);
+  // What is on screen stays there while the connection is away. Play asks for a link of its own.
+  const asset = useImageAssetUrlState(environmentId, resource);
   const refresh = useRefreshAssetUrl(environmentId, resource);
   const [isStarted, setIsStarted] = useState(false);
   const [playerRef] = useState(() => keepPlace(attachmentId, seconds));
@@ -228,7 +234,7 @@ function SmallPicture(props: Shown) {
 
 /** Its first picture. No player runs for it. */
 function SmallVideo(props: Shown) {
-  const asset = useAssetUrlState(props.environmentId, fileResource(props));
+  const asset = useImageAssetUrlState(props.environmentId, fileResource(props));
   return (
     <>
       <VideoThumbnailImage
