@@ -20,6 +20,8 @@ import { InboxRoom } from "./InboxPageFrame";
 const HOURS = { least: 5.5, most: 9 };
 /** Any shorter, and a half hour no longer holds its name. */
 const SHORTEST = 24;
+/** On the composer, where the answers need the room more. A half hour still holds its name there. */
+const LOWEST = 22;
 /** What stands over the hours: two lines, the days, and a row for events that last all day. */
 const HEAD = 56 + LOW_HEAD + 4;
 const ROW = 23;
@@ -32,6 +34,10 @@ const rowsOf = ({ events }: ForkClash) =>
 /** The least the card takes with all it has to show. The answers scroll before they take that. */
 export const inboxClashKeeps = (clash: ForkClash) =>
   HEAD + rowsOf(clash) + forkClashCalendar(clash, undefined, HOURS).hours.count * SHORTEST;
+
+/** The least its days take on the composer. */
+export const clashKeepsOnComposer = (clash: ForkClash) =>
+  HEAD + rowsOf(clash) + forkClashCalendar(clash, undefined, HOURS).hours.count * LOWEST;
 
 /** Its days on the composer, in the room the answers leave, and never less than they take. */
 export function ClashDays(props: {
@@ -47,7 +53,7 @@ export function ClashDays(props: {
       {...props}
       isFlat
       hourHeight={Math.floor(
-        Math.min(HOUR, Math.max(SHORTEST, (room - HEAD - rowsOf(clash)) / count)),
+        Math.min(HOUR, Math.max(LOWEST, (room - HEAD - rowsOf(clash)) / count)),
       )}
     />
   );

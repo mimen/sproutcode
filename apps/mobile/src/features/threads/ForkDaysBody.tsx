@@ -14,7 +14,7 @@ import { AppText } from "../../components/ui/AppText";
 import { useForkTimes } from "../../state/fork-times";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "../inbox/InboxCalendar";
-import { ClashDays, ClashSays, inboxClashKeeps } from "../inbox/InboxClash";
+import { ClashDays, ClashSays, clashKeepsOnComposer } from "../inbox/InboxClash";
 import { InviteAccept, InviteDay, inviteKeeps, InviteWhen } from "../inbox/InboxInvite";
 import { ANSWER_CARD_HEAD, daysOverAnswers } from "./forkAnswerCardLayout";
 import { QuestionMarkdown } from "./ForkQuestionCard";
@@ -28,7 +28,9 @@ export interface AnswersUnderDays {
   readonly onHeight: (height: number) => void;
   /** Only their names, as there is little room. */
   readonly isBrief: boolean;
-  /** In place of the days. The question itself then follows the answers. */
+  /** The card's name and its button have said the question already. */
+  readonly isNamed: boolean;
+  /** In place of the days. */
   readonly lead?: ReactNode;
   /** The button, where it scrolls with the answers. */
   readonly action?: ReactNode;
@@ -101,7 +103,7 @@ function OverAnswers(props: Input) {
     ) : null;
   const room = daysOverAnswers({
     body: props.resting - ANSWER_CARD_HEAD - (accept ? Math.max(drawn.action, 76) : 0),
-    least: clash ? inboxClashKeeps(clash) : invite ? inviteKeeps(invite) : LOADING,
+    least: clash ? clashKeepsOnComposer(clash) : invite ? inviteKeeps(invite) : LOADING,
     answers,
     fontScale,
     // The question of an invite is its name, and its two answers are short.
@@ -149,9 +151,10 @@ function OverAnswers(props: Input) {
         onHeight: setAnswers,
         isBrief: isAboutDays && room.isBrief,
         ...(accept && !room.isBrief ? { heading: gt`Instead of accepting` } : {}),
-        ...(invite || isLow
+        isNamed: accept !== null,
+        ...(isLow
           ? {
-              lead: isLow ? (
+              lead: (
                 <View className="px-4 pb-1">
                   {clash ? (
                     <ClashSays clash={clash} pick={pick} isSmall />
@@ -159,7 +162,7 @@ function OverAnswers(props: Input) {
                     <InviteWhen invite={invite} nowMs={nowMs} isSmall />
                   ) : null}
                 </View>
-              ) : null,
+              ),
             }
           : {}),
         ...(isLow && accept ? { action: accept } : {}),

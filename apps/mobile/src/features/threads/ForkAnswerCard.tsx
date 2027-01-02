@@ -26,7 +26,7 @@ import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { useInboxPictures } from "../inbox/InboxQuestionCard";
 import { useInboxEntryMenu } from "../inbox/useInboxEntryMenu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
-import { ANSWER_CARD_HEAD } from "./forkAnswerCardLayout";
+import { ANSWER_CARD_HEAD, DAYS_SHARE } from "./forkAnswerCardLayout";
 import {
   AnswerCardBody,
   AnswerCardControl,
@@ -64,7 +64,10 @@ export function ForkAnswerCard(props: {
 }) {
   const { questions } = props;
   const { request, current, isShelved } = questions;
-  const { style, resting, now } = useAnswerCardHeight(props);
+  const { style, resting, now } = useAnswerCardHeight({
+    ...props,
+    share: request?.questions[0]?.forkFacts?.category === "date" ? DAYS_SHARE : undefined,
+  });
   const pull = usePullAway(props.isRowFolded, questions.blur);
   const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);
   const item = request && questions.itemOf(request);
@@ -431,13 +434,12 @@ function Body(props: {
       <AnswerCardBody
         question={question}
         named={
-          props.around?.isBrief === true && props.around.lead !== undefined
-            ? true
-            : ships.length > 0 &&
-              forkShipRepeats(
-                question,
-                `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
-              )
+          props.around?.isNamed === true ||
+          (ships.length > 0 &&
+            forkShipRepeats(
+              question,
+              `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
+            ))
         }
         picked={answer.picked}
         disabled={disabled}
@@ -459,11 +461,6 @@ function Body(props: {
         notice={<Notice questions={questions} />}
         about={
           <>
-            {props.around?.lead ? (
-              <AppText textRole="body" className="font-t3-medium">
-                {question.question}
-              </AppText>
-            ) : null}
             <ForkRequestTalk questions={questions} request={request} />
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />

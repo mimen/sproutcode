@@ -4,6 +4,8 @@
 const MAX_HEIGHT = 600;
 /** What is left of the screen keeps some of the chat in view, on a small phone and with large text. */
 const MAX_SHARE = 0.7;
+/** A day with its answers is worth a little more of it. */
+export const DAYS_SHARE = 0.75;
 /** Its name and the way around, which never leave. */
 export const ANSWER_CARD_HEAD = 46;
 const ROW_HEIGHT = 44;
@@ -26,11 +28,13 @@ export function answerCardMaxHeight(input: {
   readonly filesHeight: number;
   /** What the answers are about and change as they are picked. They scroll before they cover it. */
   readonly keep?: number;
+  /** The most of the screen, where that is not the usual. */
+  readonly share?: number;
 }): number {
   "worklet";
   const free =
     input.windowHeight - Math.max(0, input.keyboardHeight) - input.top - input.bottom - GAP;
-  const whole = Math.min(MAX_HEIGHT, input.windowHeight * MAX_SHARE, free);
+  const whole = Math.min(MAX_HEIGHT, input.windowHeight * (input.share ?? MAX_SHARE), free);
   const around = (input.rowHeight ?? ROW_HEIGHT) + input.filesHeight;
   const most = Math.max(ANSWER_CARD_HEAD, Math.floor(whole - around));
   return input.keep === undefined

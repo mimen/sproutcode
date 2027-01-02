@@ -35,6 +35,7 @@ export function useAnswerCardHeight(input: {
   readonly isRowFolded?: boolean;
   /** How much of the page stays in sight above it. */
   readonly keep?: number | undefined;
+  readonly share?: number | undefined;
 }) {
   const { rowHeight, isRowFolded = false } = input;
   const insets = useSafeAreaInsets();
@@ -49,6 +50,7 @@ export function useAnswerCardHeight(input: {
     bottom: input.bottomInset,
     filesHeight: input.filesHeight,
     ...(input.keep === undefined ? {} : { keep: input.keep }),
+    ...(input.share === undefined ? {} : { share: input.share }),
   };
   const style = useAnimatedStyle(() => ({
     maxHeight: answerCardMaxHeight({

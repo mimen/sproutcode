@@ -5,6 +5,7 @@ import {
   answerCardStartsFolded,
   answerContextRoom,
   answersCoverAction,
+  DAYS_SHARE,
   daysOverAnswers,
   draftCardRoom,
   wholeLines,
@@ -87,6 +88,9 @@ it("gives the days what the answers leave, and no days where two answers would n
   expect(over(460, { answers: 180 })).toEqual({ days: 280, isBrief: false });
   expect(over(460)).toEqual({ days: 240, isBrief: false });
   expect(over(376)).toEqual({ days: 240, isBrief: true });
+  // The day of a clash over seven hours, on an SE with its bar, its row and its name.
+  const se = at(667, { share: DAYS_SHARE, top: 74, bottom: 16 }) - 46;
+  expect(over(se, { least: 90 + 7.25 * 22 })).toEqual({ days: 249.5, isBrief: true });
   expect(over(340)).toEqual({ days: null, isBrief: true });
   expect(over(460, { fontScale: 1.94 })).toEqual({ days: null, isBrief: true });
 });
