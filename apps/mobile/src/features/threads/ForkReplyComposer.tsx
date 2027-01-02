@@ -35,6 +35,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkAnswerCard, ForkRequestsButton } from "./ForkAnswerCard";
+import { leaveDraftField } from "./ForkDraftBody";
 import { ForkRequestsSheet } from "./ForkRequestsSheet";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { ThreadComposer, type ThreadComposerProps } from "./ThreadComposer";
@@ -77,11 +78,16 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
     setComposer?.({
       focus: () => editorRef?.current?.focus(),
       // `Keyboard.dismiss` does not reach the native editor.
-      blur: () => editorRef?.current?.blur(),
+      blur: () => {
+        editorRef?.current?.blur();
+        leaveDraftField();
+      },
     });
     return () => setComposer?.(null);
   }, [setComposer, editorRef]);
   const isTyping = isFocused && hasKeyboard;
+  /** In a field of the card, for which the row of the composer makes room. */
+  const [isWriting, setWriting] = useState(false);
   useFocusForWords(answer.asks, () => editorRef?.current?.focus());
   const own = {
     ...props,
@@ -102,8 +108,19 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
                   rowHeight={props.rowHeight}
                   filesHeight={answer.draft?.attachmentCount && isFocused ? FILES_HEIGHT : 0}
                   bottomInset={props.bottomInset ?? 0}
+                  isRowFolded={isWriting}
+                  onWriting={(writing) => {
+                    setWriting(writing);
+                    onEditorFocusChange?.(writing);
+                  }}
+                  onShowReply={() => {
+                    // Its row has to be there again before it can take the focus.
+                    setWriting(false);
+                    requestAnimationFrame(() => editorRef?.current?.focus());
+                  }}
                 />
               ) : null,
+            isRowFolded: isWriting,
             button:
               questions.current ||
               questions.request ||

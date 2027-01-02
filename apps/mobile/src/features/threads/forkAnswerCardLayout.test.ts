@@ -5,6 +5,9 @@ import {
   answerCardStartsFolded,
   answerContextRoom,
   answersCoverAction,
+  draftCardRoom,
+  wholeLines,
+  wholeRows,
 } from "./forkAnswerCardLayout";
 
 const at = (windowHeight: number, more: object = {}) =>
@@ -30,6 +33,42 @@ it("keeps some chat in view, and the row with Send on screen", () => {
     // Its name and the way to close it are all that is left on the smallest.
     expect(card === 46 || card + 152 + 336 + 105 + 30 < windowHeight).toBe(true);
   }
+});
+
+it("cuts no message and no line of a draft while one fits", () => {
+  // Newest first. The third would be sliced, so it waits for a scroll.
+  expect(wholeRows([58, 40, 58], 130)).toBe(98);
+  expect(wholeRows([58, 40, 58], 156)).toBe(156);
+  expect(wholeRows([90], 60)).toBeNull();
+  const field = (room: number, fontScale = 1) =>
+    wholeLines({ room, line: 24 * fontScale, padding: 14, most: 5 });
+  expect(field(400)).toBe(5 * 24 + 14);
+  expect(field(100)).toBe(3 * 24 + 14);
+  // Large text has room for its first line and what is above it, however little there is.
+  expect(field(20, 2.2)).toBe(Math.ceil(24 * 2.2 + 14));
+});
+
+it("gives a short card to the message, then to what was said last, and to the note at the end", () => {
+  const room = (card: number, more: object = {}) =>
+    draftCardRoom({
+      card,
+      fixed: 120,
+      line: 45,
+      padding: 14,
+      most: 5,
+      field: 400,
+      newest: 130,
+      note: 90,
+      ...more,
+    });
+  const full = 5 * 45 + 14;
+  expect(room(120 + full + 220)).toEqual({ fieldMax: full, showsNote: true, conversation: 130 });
+  expect(room(120 + full + 219)).toEqual({ fieldMax: full, showsNote: false, conversation: 219 });
+  // Three lines and a bit are three lines, and the bit is too little for anything else.
+  expect(room(120 + 170)).toEqual({ fieldMax: 149, showsNote: false, conversation: 21 });
+  // Without a conversation the note stays as long as it fits, and a short message leaves it room.
+  expect(room(120 + full + 90, { newest: 0 }).showsNote).toBe(true);
+  expect(room(120 + 59 + 220, { field: 59 })).toMatchObject({ showsNote: true, conversation: 130 });
 });
 
 it("scrolls the context alone, or everything when the options leave it no room", () => {

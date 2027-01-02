@@ -16,11 +16,16 @@ import { useGT } from "gt-react";
 import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
 import { InboxCalendarWeek } from "./InboxCalendarWeek";
 import { ItemActionButton, ItemActionHint } from "./ItemAction";
+
+/** A low window, or a list and a sidebar beside a narrow page. The answers then cover more of it. */
+const SHORT = "(max-height: 859px), (min-width: 768px) and (max-width: 1199px)";
+export const useIsInviteShort = () => useMediaQuery(SHORT);
 
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
@@ -72,15 +77,21 @@ export function InboxInvite(props: {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { calendar, days } = forkInviteCalendar(invite);
   const over = forkInviteOver(invite);
+  const isShort = useIsInviteShort();
   // Columns have a place of their own for it.
   const zone = days.length === 1 && forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const isPast = isForkInviteOver(invite, nowMs);
+  const clash = over.length > 0 && !isPast && (
+    <span dir="auto" className="text-sm text-warning-foreground wrap-anywhere">
+      {gt`At the same time as ${{ events: over.join(", ") }}`}
+    </span>
+  );
   return (
     <section
       aria-label={gt`Invite`}
       className="flex min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs"
     >
-      <div className="flex min-h-11 items-center gap-2 px-4 py-2">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2 px-4 py-2">
         <h3 className="text-base font-medium tracking-tight tabular-nums">
           {forkInviteDays(days, words)}
         </h3>
@@ -90,6 +101,8 @@ export function InboxInvite(props: {
             {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
           </span>
         )}
+        {/* The foot can be behind the answers there, and this has to be seen. */}
+        {isShort && clash}
       </div>
       <div className="flex flex-col border-t">
         <InboxCalendarWeek
@@ -108,11 +121,7 @@ export function InboxInvite(props: {
       <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t py-2.5 ps-4 pe-3 text-sm">
         <div className="me-auto flex min-w-48 flex-1 flex-col gap-0.5">
           <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
-          {over.length > 0 && !isPast && (
-            <span dir="auto" className="text-warning-foreground wrap-anywhere">
-              {gt`At the same time as ${{ events: over.join(", ") }}`}
-            </span>
-          )}
+          {!isShort && clash}
           {progress ? (
             <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
               {progress}

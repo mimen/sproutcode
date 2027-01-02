@@ -9,7 +9,7 @@ import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkOpenRequests from "./mcp/forkOpenRequests.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
-import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
+import * as ForkFeedback from "./mcp/forkFeedback.ts";
 import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
 import * as ForkAccessCardReactor from "./orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts";
@@ -21,6 +21,7 @@ import * as ForkBots from "./orchestration-v2/ForkBots.ts";
 import * as ForkCollabReactor from "./orchestration-v2/ForkCollabReactor.ts";
 import * as ForkCrashResumeReactor from "./orchestration-v2/ForkCrashResumeReactor.ts";
 import * as ForkInboxExpiryReactor from "./orchestration-v2/ForkInboxExpiryReactor.ts";
+import * as ForkInboxFollowReactor from "./orchestration-v2/ForkInboxFollowReactor.ts";
 import * as ForkInboxPullRequestReactor from "./orchestration-v2/ForkInboxPullRequestReactor.ts";
 import * as ForkInboxTalkReactor from "./orchestration-v2/ForkInboxTalkReactor.ts";
 import * as ForkInboxWakeReactor from "./orchestration-v2/ForkInboxWakeReactor.ts";
@@ -31,6 +32,8 @@ import * as ForkStalePickerReactor from "./orchestration-v2/ForkStalePickerReact
 import * as ForkTitleDriftReactor from "./orchestration-v2/ForkTitleDriftReactor.ts";
 import * as ForkUpdateContents from "./orchestration-v2/ForkUpdateContents.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
+import * as PeerLinks from "./peer/PeerLinks.ts";
+import * as PeerMcpClient from "./peer/PeerMcpClient.ts";
 import * as ProcessRunner from "./processRunner.ts";
 
 // Before anything opens a watch.
@@ -80,6 +83,10 @@ const jobs = Layer.mergeAll(
   started(ForkInboxTalkReactor.ForkInboxTalkReactor).pipe(
     Layer.provide(ForkInboxTalkReactor.layer),
   ),
+  started(ForkInboxFollowReactor.ForkInboxFollowReactor).pipe(
+    Layer.provide(ForkInboxFollowReactor.layer),
+    Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
+  ),
   started(ForkInboxPullRequestReactor.ForkInboxPullRequestReactor).pipe(
     Layer.provide(ForkInboxPullRequestReactor.layer),
   ),
@@ -109,7 +116,7 @@ export const reactors = Layer.effectDiscard(
 export const services = Layer.mergeAll(
   ForkBots.layer,
   ForkThreadOwners.layer,
-  ForkUpdateRatings.layer,
+  ForkFeedback.layer,
   ForkOpenRequests.layer,
   ForkUpdateContents.layer.pipe(Layer.provide(ForkBots.layer)),
 );

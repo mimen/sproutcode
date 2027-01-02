@@ -68,6 +68,43 @@ export interface ForkHours {
 const AIR = { above: 0.75, below: 0.5 };
 const MORNING = 8.75;
 
+interface Block {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Air over and under what stands at the edge, which also keeps the hour beside it readable. */
+const EDGE = 0.25;
+
+/**
+ * The same hours without an event cut through at either end: with all of it where it fits into
+ * `most`, and otherwise without it, as long as what has to be seen stays.
+ */
+export function forkWholeHours(
+  hours: ForkHours,
+  beside: readonly Block[],
+  seen: readonly Block[],
+  most: number,
+): ForkHours {
+  const need = {
+    from: Math.min(...seen.map((one) => one.from)),
+    to: Math.max(...seen.map((one) => one.to)),
+  };
+  let { from } = hours;
+  let to = from + hours.count;
+  const over = beside.filter((one) => one.from < from && one.to > from);
+  if (over.length > 0) {
+    const start = Math.min(...over.map((one) => one.from)) - EDGE;
+    from = to - start <= most ? start : Math.min(need.from, Math.max(...over.map((one) => one.to)));
+  }
+  const under = beside.filter((one) => one.from < to && one.to > to - EDGE);
+  if (under.length > 0) {
+    const end = Math.max(...under.map((one) => one.to)) + EDGE;
+    to = end - from <= most ? end : Math.max(need.to, Math.min(...under.map((one) => one.from)));
+  }
+  return { from: Math.max(0, from), count: Math.min(24, to) - Math.max(0, from) };
+}
+
 /**
  * The hours to open an invite's day on: all of it and all it overlaps, with a little air. `least`
  * and `most` are the hours that fit. Where the overlap is longer than that, the invite goes first.
@@ -83,9 +120,9 @@ export function forkInviteHours(
     from: forkWallDay(one.start) < day ? 0 : forkWallMinutes(one.start) / 60,
     to: forkWallDay(one.end) > day ? 24 : forkWallMinutes(one.end) / 60,
   });
-  const beside = others
-    .filter((other) => !isForkAllDay(other) && other.start < end && start < other.end)
-    .map(onDay);
+  const timed = others.filter((other) => !isForkAllDay(other));
+  const overlaps = (other: ForkCalendarEvent) => other.start < end && start < other.end;
+  const beside = timed.filter(overlaps).map(onDay);
   const own = isForkAllDay(event) ? [] : [onDay(event)];
   const around = (blocks: readonly { from: number; to: number }[]) => ({
     from: Math.min(...blocks.map(({ from }) => from)) - AIR.above,
@@ -100,7 +137,10 @@ export function forkInviteHours(
   const all = around([...own, ...beside]);
   if (all.to - all.from > most) return inDay(around(own.length ? own : beside).from, most);
   const count = Math.max(least, all.to - all.from);
-  return inDay(all.from - (count - (all.to - all.from)) / 2, count);
+  const hours = inDay(all.from - (count - (all.to - all.from)) / 2, count);
+  const rest = timed.filter((other) => !overlaps(other)).map(onDay);
+  // What is not in the way may take half an hour more to be whole. Past that it is left out.
+  return forkWholeHours(hours, rest, [...own, ...beside], Math.min(most, count + 0.5));
 }
 
 /** Wall times of one zone. A whole day runs from midnight to midnight. */

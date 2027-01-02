@@ -33,6 +33,55 @@ export function answerCardMaxHeight(input: {
   );
 }
 
+/** How much of `room` the first rows fill without cutting one, or null where not even one fits. */
+export function wholeRows(heights: readonly number[], room: number): number | null {
+  let filled = 0;
+  for (const height of heights) {
+    if (filled + height > room) break;
+    filled += height;
+  }
+  return filled > 0 ? filled : null;
+}
+
+/** How tall a field is that shows only whole lines of its text, `most` of them at the most. */
+export const wholeLines = (input: {
+  readonly room: number;
+  readonly line: number;
+  /** Above and below the text. */
+  readonly padding: number;
+  readonly most: number;
+}) =>
+  Math.ceil(
+    Math.max(1, Math.min(input.most, Math.floor((input.room - input.padding) / input.line))) *
+      input.line +
+      input.padding,
+  );
+
+/**
+ * Who gets the room on a draft's card when there is little: first whole lines of the message, then
+ * what was said last, if all of it fits, and the note about it only after both. The chat above has
+ * the note too.
+ */
+export function draftCardRoom(input: {
+  /** The card, and what always stays of it: who it goes to, an email's fields, notices, buttons. */
+  readonly card: number;
+  readonly fixed: number;
+  readonly line: number;
+  readonly padding: number;
+  readonly most: number;
+  /** How tall the field is now. It is shorter than it may be around a short message. */
+  readonly field: number;
+  /** The least of the conversation that makes sense, and the note. Zero where there is none. */
+  readonly newest: number;
+  readonly note: number;
+}) {
+  const room = input.card - input.fixed;
+  const fieldMax = wholeLines({ ...input, room });
+  const left = Math.max(0, room - Math.min(input.field, fieldMax));
+  const showsNote = input.note > 0 && input.newest + input.note <= left;
+  return { fieldMax, showsNote, conversation: left - (showsNote ? input.note : 0) };
+}
+
 const OPTION = 48;
 /** Its foot, the composer's row and what is under that. */
 const REST = 110;

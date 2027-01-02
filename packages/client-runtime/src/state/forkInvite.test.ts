@@ -73,6 +73,9 @@ it("opens on all of the invite and all it overlaps, with air around them", () =>
   expect(fits(11, 18.5, hours(["14:00", "15:00"], ["14:30", "18:30"], ["11:00", "14:15"]))).toBe(
     true,
   );
+  // What is not in the way is there whole, or not at all.
+  expect(hours(["14:00", "15:00"], ["11:30", "12:30"]).from).toBeLessThan(11.5);
+  expect(hours(["14:00", "15:00"], ["08:00", "12:30"]).from).toBe(12.5);
   // Longer than fits: the invite itself stays whole.
   expect(fits(16, 17, hours(["16:00", "17:00"], ["07:00", "22:00"]))).toBe(true);
   const days = invite({

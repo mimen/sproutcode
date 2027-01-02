@@ -71,6 +71,7 @@ const reactTests = [
   "src/widgets/SubscriptionUsageCoordinator.test.tsx",
   "src/features/inbox/InboxToast.test.tsx", // fork: inbox
   "src/features/inbox/InboxCalendarDays.test.tsx", // fork: inbox
+  "src/lib/useSettledMinute.test.tsx", // fork: inbox
   "src/features/tasks/useForkTaskFinish.test.tsx", // fork: tasks
 ];
 
