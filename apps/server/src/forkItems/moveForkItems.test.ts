@@ -100,6 +100,10 @@ const thread = Effect.fnUntraced(function* (
       ${deletedAt}, ${JSON.stringify({ botId, botReport })})`;
 });
 /** As a database that has never had the table. */
+const olderBuildRan = Effect.flatMap(
+  SqlClient.SqlClient,
+  (sql) => sql`CREATE INDEX IF NOT EXISTS fork_tasks_tell_idx ON fork_tasks(tell_at)`,
+);
 const neverMoved = Effect.flatMap(SqlClient.SqlClient, (sql) =>
   sql`DROP TABLE IF EXISTS fork_items`.pipe(Effect.andThen(sql`DELETE FROM fork_item_moves`)),
 );
@@ -146,6 +150,7 @@ it.effect("moves updates once, and takes what an older build did since", () =>
     const [first] = older.updates!;
     yield* thread("bot", clearForkUpdates(older, new Set([first!.id])));
     yield* thread("no-bot", { ...review, updates: [unmarked] }, { botId: null });
+    yield* olderBuildRan;
     yield* moveForkItems(sql);
     assert.deepEqual(
       yield* list,
@@ -163,10 +168,12 @@ it.effect("gives reports back what a later release keeps only here", () =>
     const sql = yield* SqlClient.SqlClient;
     const report = busy(40).at(-1)!;
     yield* thread("bot", report);
+    yield* olderBuildRan;
     yield* moveForkItems(sql);
     const { updates: _unread, pastUpdates: _read, ...rest } = report;
     yield* thread("bot", { ...rest, updatesIn: "items" } as ForkBotReport);
     const rows = yield* all;
+    yield* olderBuildRan;
     yield* moveForkItems(sql);
     assert.deepEqual(yield* all, rows);
     const [stored] = yield* sql<{ readonly report: string }>`

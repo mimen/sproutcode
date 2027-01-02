@@ -181,6 +181,7 @@ it.layer(SqlitePersistence.layerMemory)("ForkInboxIndex", (it) => {
       yield* request("talent", "fork:inbox:item:paid", { forkReportItemId: "paid" }, over);
       yield* request("talent", "fork:inbox:direct:0", { forkFacts: { title: "Rent it" } }, over);
 
+      yield* sql`DELETE FROM fork_item_moves WHERE name = 'updates'`;
       yield* moveForkItems(sql);
       const index = yield* makeForkInboxIndex;
       const list = yield* index.list();
@@ -599,6 +600,7 @@ it.effect("opens an item's own text with an answer that was only kept beside it"
     assert.lengthOf(yield* back(event!.payload), 0);
     assert.lengthOf(yield* back(draft("comma-draft:sent", "sent")), 0);
 
+    yield* sql`DELETE FROM fork_item_moves WHERE name = 'updates'`;
     yield* moveForkItems(sql);
     const index = yield* makeForkInboxIndex;
     const opened = yield* index.item({ threadId, key: "update:tour" });

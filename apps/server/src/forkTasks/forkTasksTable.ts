@@ -30,9 +30,6 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       yield* sql`ALTER TABLE fork_tasks ADD COLUMN ${sql(column)} TEXT`;
   yield* sql`CREATE INDEX IF NOT EXISTS fork_tasks_state_idx ON fork_tasks(state, updated_at)`;
   yield* sql`
-    CREATE INDEX IF NOT EXISTS fork_tasks_tell_idx ON fork_tasks(tell_at)
-    WHERE tell_at IS NOT NULL`;
-  yield* sql`
     CREATE TABLE IF NOT EXISTS fork_task_history (
       task_id TEXT NOT NULL,
       version INTEGER NOT NULL,

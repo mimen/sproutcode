@@ -11,10 +11,12 @@ import { ensureForkUpdateContents } from "./forkUpdateContentsTable.ts";
  */
 export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")(function* (
   sql: SqlClient.SqlClient,
+  isCli = false,
 ) {
   yield* ensureForkUpdateContents(sql);
   yield* ensureForkTasks(sql);
-  yield* moveForkItems(sql);
+  // After an update a command can run beside the older server, which goes on writing where it knows.
+  if (!isCli) yield* moveForkItems(sql);
   // Unfiltered, this index made the planner scan every run when upstream reads one long thread.
   yield* sql`DROP INDEX IF EXISTS fork_runs_provider_instance_status_completed_idx`;
   yield* sql`

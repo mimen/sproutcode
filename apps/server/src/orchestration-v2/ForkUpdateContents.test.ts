@@ -62,6 +62,7 @@ const setUp = Effect.gen(function* () {
         ) VALUES (${threadId}, 'project-1', 'Bookings', 'codex', 'full-access', 'default', ${AT},
           ${AT}, NULL, ${deletedAt},
           ${JSON.stringify({ botId: "bookings", worktreePath: folder, botReport })})`;
+      yield* sql`DELETE FROM fork_item_moves WHERE name = 'updates'`;
       yield* moveForkItems(sql);
     });
   yield* save([]);

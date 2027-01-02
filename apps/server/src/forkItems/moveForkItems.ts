@@ -85,7 +85,7 @@ const moveUpdates = Effect.fn("ForkItems.moveUpdates")(function* (sql: SqlClient
       if (!isFirst)
         yield* Effect.logInfo("fork items: updates taken from an older build", {
           threadId,
-          ids: changed.flatMap((rows) => rows.map((row) => row.id)),
+          rows: changed.flat().length,
         });
     }
     if (digest(reported) !== digest(kept))
@@ -118,6 +118,13 @@ const checkTasks = Effect.fn("ForkItems.checkTasks")(function* (sql: SqlClient.S
 });
 
 /**
+ * Every release before this one makes this index as it opens the database, and this one does not. So
+ * where it stands, one of them ran since the last move. Without it, a start would have to read every
+ * thread to learn that nothing changed.
+ */
+const OLDER_BUILD_RAN = "fork_tasks_tell_idx";
+
+/**
  * At every start, all of it or nothing. If it fails, whatever was never moved goes on from its old
  * place. `fork items: MOVE FAILED` is the line to look for.
  */
@@ -131,8 +138,10 @@ export const moveForkItems = Effect.fn("ForkItems.move")(function* (sql: SqlClie
       Effect.gen(function* () {
         const tasks = yield* moveForkTasks(sql, now);
         yield* checkTasks(sql);
-        const updates = yield* moveUpdates(sql);
+        const older = yield* sql`SELECT 1 FROM sqlite_schema WHERE name = ${OLDER_BUILD_RAN}`;
+        const updates = isFirst || older.length ? yield* moveUpdates(sql) : 0;
         yield* markForkItemMoved(sql, "updates");
+        yield* sql`DROP INDEX IF EXISTS ${sql(OLDER_BUILD_RAN)}`;
         return { tasks, updates };
       }),
     );
