@@ -14,6 +14,7 @@ import { forkDraftSource } from "@t3tools/client-runtime/state/fork-draft-edits"
 import {
   commaDraftBusy,
   commaDraftClosedLabel,
+  emailDraftFromAccount,
   emailDraftLinkInfo,
   formatEmailAddressList,
   isEditableEmailDraft,
@@ -34,7 +35,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { DraftNotice } from "./CommaDraftWindow";
 import { CommaServiceIcon } from "./CommaServiceIcon";
 import { ForkDraftBody } from "./ForkDraftBody";
-import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
+import { DraftTo, EmailDraftHeader } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
 
 /** The Inbox gives a draft a page, whose bar holds everything but the message and its Send. */
@@ -122,6 +123,7 @@ function CommaDraft(props: {
     const state = forkCommaDraftState(item);
     const unnamed = state === "unknown" || state === "replied" || state === "replaced";
     const closedLink = emailDraftLinkInfo(item);
+    const closedFromAccount = item.platform === "gmail" ? emailDraftFromAccount(item) : null;
     return (
       <View className="mb-3 gap-2 px-1">
         <View className="min-h-[44px] flex-row items-center gap-2">
@@ -172,9 +174,9 @@ function CommaDraft(props: {
         </View>
         {sent && viewing ? (
           <View className="gap-1 pl-6">
-            {item.fromAccount ? (
+            {closedFromAccount ? (
               <Text selectable className="font-sans text-xs text-foreground-muted">
-                {m(msg`From: ${{ account: item.fromAccount }}`)}
+                {m(msg`From: ${{ account: closedFromAccount }}`)}
               </Text>
             ) : null}
             {item.to && item.to.length > 0 ? (
@@ -249,11 +251,8 @@ function OpenDraft(props: {
   return (
     <View className={cn("w-full rounded-[20px] border border-border bg-card", !page && "mb-3")}>
       <View className="flex-row px-4 pt-1">
-        {isEditableEmailDraft(item) ? (
-          <View className="flex-row items-center gap-2">
-            <DraftAppIcon item={item} />
-            <Text className="font-t3-medium text-foreground">{gt`Gmail`}</Text>
-          </View>
+        {isEditableEmailDraft(item) || item.platform === "gmail" ? (
+          <EmailDraftHeader item={item} />
         ) : (
           <DraftTo item={item} />
         )}

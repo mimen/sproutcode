@@ -27,7 +27,34 @@ export type EmailRecipientValidation =
 export interface EmailDraftLinkInfo {
   readonly url: string;
   readonly kind: "gmail" | "comma";
+  readonly isThread?: boolean;
   readonly customLabel?: string;
+}
+
+/** Sending account for a Gmail draft card, falling back to its conversationId or Gmail URL. */
+export function emailDraftFromAccount(item: {
+  readonly fromAccount?: string | undefined;
+  readonly conversationId?: string | undefined;
+  readonly url?: string | undefined;
+}): string | null {
+  const explicit = item.fromAccount?.trim();
+  if (explicit) return explicit;
+  const cid = item.conversationId?.trim();
+  if (cid && cid.startsWith("gmail:")) {
+    const rest = cid.slice("gmail:".length);
+    const colon = rest.indexOf(":");
+    if (colon > 0) return rest.slice(0, colon).trim() || null;
+  }
+  const rawUrl = item.url?.trim();
+  if (rawUrl && isGmailExternalUrl(rawUrl)) {
+    try {
+      const authuser = new URL(rawUrl).searchParams.get("authuser")?.trim();
+      if (authuser && authuser.includes("@")) return authuser;
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return null;
 }
 
 /** Whether a draft card exposes editable email headers (To, Cc, Subject) rather than fixed Comma recipients. */
@@ -144,15 +171,34 @@ function isGmailExternalUrl(url: string): boolean {
 export function emailDraftLinkInfo(item: {
   readonly url: string;
   readonly externalLabel?: string | undefined;
+  readonly fromAccount?: string | undefined;
+  readonly conversationId?: string | undefined;
+  readonly gmailThreadId?: string | undefined;
 }): EmailDraftLinkInfo | null {
+  const customLabel = item.externalLabel?.trim() || undefined;
+  const threadId = item.gmailThreadId?.trim();
+  const account = emailDraftFromAccount(item);
+  if (threadId && account) {
+    return {
+      url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(threadId)}`,
+      kind: "gmail",
+      isThread: true,
+      ...(customLabel ? { customLabel } : {}),
+    };
+  }
   const url = item.url.trim();
   if (url === "") return null;
-  const customLabel = item.externalLabel?.trim() || undefined;
   const kind =
     isGmailExternalUrl(url) || (customLabel !== undefined && /\bgmail\b/i.test(customLabel))
       ? "gmail"
       : "comma";
-  return { url, kind, ...(customLabel ? { customLabel } : {}) };
+  const isThread = kind === "gmail" && /#(all|inbox)\/[^/?#]+/i.test(url);
+  return {
+    url,
+    kind,
+    ...(isThread ? { isThread: true } : {}),
+    ...(customLabel ? { customLabel } : {}),
+  };
 }
 
 /** Concise target label for the Send button on an editable email card so it never shows a stale name. */

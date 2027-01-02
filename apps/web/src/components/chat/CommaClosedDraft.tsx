@@ -1,6 +1,7 @@
 // fork: comma-drafts. A draft that is no longer open: one row, and for a sent one its conversation.
 import {
   commaDraftClosedLabel,
+  emailDraftFromAccount,
   emailDraftLinkInfo,
   formatEmailAddressList,
 } from "@t3tools/client-runtime/state/fork-bots";
@@ -87,25 +88,31 @@ function SentConversation({
         </ol>
       ) : null}
       <ol className="border-t border-border/70 py-2.5">
-        {item.fromAccount || (item.to && item.to.length > 0) || (item.cc && item.cc.length > 0) ? (
-          <li className="space-y-0.5 px-4 pb-2 text-xs text-muted-foreground">
-            {item.fromAccount ? (
-              <div className="truncate">
-                <T context="email sender account">From</T>: {item.fromAccount}
-              </div>
-            ) : null}
-            {item.to && item.to.length > 0 ? (
-              <div className="wrap-anywhere">
-                <T context="who a message goes to">To</T>: {formatEmailAddressList(item.to)}
-              </div>
-            ) : null}
-            {item.cc && item.cc.length > 0 ? (
-              <div className="wrap-anywhere">
-                <T context="email carbon copy recipients">Cc</T>: {formatEmailAddressList(item.cc)}
-              </div>
-            ) : null}
-          </li>
-        ) : null}
+        {(() => {
+          const fromAccount = item.platform === "gmail" ? emailDraftFromAccount(item) : null;
+          return fromAccount ||
+            (item.to && item.to.length > 0) ||
+            (item.cc && item.cc.length > 0) ? (
+            <li className="space-y-0.5 px-4 pb-2 text-xs text-muted-foreground">
+              {fromAccount ? (
+                <div className="truncate">
+                  <T context="email sender account">From</T>: {fromAccount}
+                </div>
+              ) : null}
+              {item.to && item.to.length > 0 ? (
+                <div className="wrap-anywhere">
+                  <T context="who a message goes to">To</T>: {formatEmailAddressList(item.to)}
+                </div>
+              ) : null}
+              {item.cc && item.cc.length > 0 ? (
+                <div className="wrap-anywhere">
+                  <T context="email carbon copy recipients">Cc</T>:{" "}
+                  {formatEmailAddressList(item.cc)}
+                </div>
+              ) : null}
+            </li>
+          ) : null;
+        })()}
         <ConversationMessages
           bubbles={bubbles}
           messages={[sent]}

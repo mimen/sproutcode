@@ -3,6 +3,7 @@
 import {
   commaDraftFailureLine,
   commaDraftMovedLine,
+  emailDraftFromAccount,
 } from "@t3tools/client-runtime/state/fork-bots";
 import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { T, msg, useGT, useMessages } from "gt-react";
@@ -18,8 +19,8 @@ import { CommaClosedDraft } from "./CommaClosedDraft";
 import {
   COMMA_DRAFT_ICON,
   DraftAppIcon,
-  DraftExternalLink,
   DraftTo,
+  EmailDraftThreadLink,
   RecipientChip,
   startsNewChat,
 } from "./CommaDraftRecipient";
@@ -41,6 +42,7 @@ export function CommaDraftCard(props: CommaDraftProps) {
     return <CommaClosedDraft environmentId={environmentId} item={item} draft={draft} />;
   }
   const name = item.recipientName || item.recipientAddress;
+  const fromAccount = item.platform === "gmail" ? emailDraftFromAccount(item) : null;
   return (
     <section
       data-v2-item-type={item.type}
@@ -52,10 +54,24 @@ export function CommaDraftCard(props: CommaDraftProps) {
     >
       {!props.onComposer && (
         <div className="px-4 pt-3 pb-1">
-          {draft.editableEmail ? (
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <COMMA_DRAFT_ICON.gmail aria-hidden className="size-4" />
-              <T>Gmail</T>
+          {draft.editableEmail || item.platform === "gmail" ? (
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <COMMA_DRAFT_ICON.gmail aria-hidden className="size-4 shrink-0" />
+              {fromAccount ? (
+                <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    <T context="email sender account">From</T>
+                  </span>
+                  <bdi className="min-w-0 truncate font-medium text-foreground">{fromAccount}</bdi>
+                </span>
+              ) : (
+                <span className="font-medium">
+                  <T>Gmail</T>
+                </span>
+              )}
+              <div className="ms-auto shrink-0">
+                <EmailDraftThreadLink item={item} />
+              </div>
             </div>
           ) : (
             <div className="flex items-start gap-1.5 text-sm">
@@ -157,16 +173,6 @@ function EmailHeader({
 
   return (
     <>
-      {item.fromAccount ? (
-        <div className={HEAD}>
-          <span className={HEAD_LABEL}>
-            <T context="email sender account">From</T>
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-2 text-sm leading-7 text-muted-foreground">
-            <bdi className="min-w-0 wrap-anywhere">{item.fromAccount}</bdi>
-          </span>
-        </div>
-      ) : null}
       <div className={HEAD}>
         <span className={HEAD_LABEL}>
           <T context="who a message goes to">To</T>
@@ -200,7 +206,6 @@ function EmailHeader({
             <T>+ Cc</T>
           </Button>
         ) : null}
-        <DraftExternalLink item={item} />
       </div>
       {showCc ? (
         <div className={cn(HEAD, "cursor-text")}>

@@ -217,13 +217,6 @@ export function ForkDraftBody(props: {
       >
         {draft.isEmail || item.subject !== undefined ? (
           <View className="px-4 pb-1">
-            {item.fromAccount ? (
-              <DraftRow label={gt({ context: "email sender account" })`From`}>
-                <AppText numberOfLines={1} className="py-1 text-foreground-muted">
-                  {item.fromAccount}
-                </AppText>
-              </DraftRow>
-            ) : null}
             {draft.isEmail
               ? address(
                   "toText",

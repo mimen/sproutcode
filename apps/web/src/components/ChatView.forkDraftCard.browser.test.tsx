@@ -469,3 +469,32 @@ it("opens on the composer from Show in chat in the Inbox", async () => {
   await expect.element(message("Jonas Reed")).toBeVisible();
   await expect.element(page.getByRole("region", { name: "Requests" })).toBeVisible();
 });
+
+it("shows the sending account and Gmail thread link on an email draft on the composer and in the Inbox", async () => {
+  const name = "draft-gmail-account-thread";
+  const account = "milad@afternoonumbrellafriends.com";
+  await using drafts = await openDrafts(name, {
+    platform: "gmail",
+    conversationId: `gmail:${account}:r-55`,
+    draftId: "r-55",
+    fromAccount: account,
+    gmailThreadId: "thread-777",
+    to: ["dave@thetrip.uk"],
+    cc: [],
+    subject: "Re: Umbrella Weekend 2027",
+    recipientName: "Maya Lane",
+    recipientAddress: "dave@thetrip.uk",
+    url: `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#drafts/m-55`,
+  });
+  const threadUrl = `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/thread-777`;
+  const shown = async () => {
+    await expect.element(page.getByText(account)).toBeVisible();
+    const link = page.getByRole("link", { name: "Open thread in Gmail" });
+    await expect.element(link).toBeVisible();
+    await expect.element(link).toHaveAttribute("href", threadUrl);
+  };
+  await shown();
+  const item = JSON.stringify([ENVIRONMENT_ID, name, `comma-draft:${name}:Maya Lane`].join("\n"));
+  await drafts.go(`/bots/questions?item=${encodeURIComponent(item)}`);
+  await shown();
+});

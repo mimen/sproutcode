@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   emailAddressListsEqual,
+  emailDraftFromAccount,
   emailDraftLinkInfo,
   emailDraftSendTarget,
   formatEmailAddressList,
@@ -79,6 +80,28 @@ describe("forkEmailDraft", () => {
       url: "https://comma.example/c/123",
       kind: "comma",
     });
+    expect(
+      emailDraftLinkInfo({
+        url: "https://mail.google.com/mail/?authuser=milad%40auf.com#drafts/m1",
+        fromAccount: "milad@auf.com",
+        gmailThreadId: "thread-99",
+      }),
+    ).toEqual({
+      url: "https://mail.google.com/mail/?authuser=milad%40auf.com#all/thread-99",
+      kind: "gmail",
+      isThread: true,
+    });
+    expect(
+      emailDraftFromAccount({
+        conversationId: "gmail:milad@afternoonumbrellafriends.com:r-1",
+        url: "",
+      }),
+    ).toBe("milad@afternoonumbrellafriends.com");
+    expect(
+      emailDraftFromAccount({
+        url: "https://mail.google.com/mail/?authuser=milad%40gmail.com#all/t-1",
+      }),
+    ).toBe("milad@gmail.com");
     expect(
       shouldSkipCommaConversation({
         platform: "gmail",

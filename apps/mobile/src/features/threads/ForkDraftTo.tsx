@@ -1,5 +1,5 @@
 // fork: comma-drafts. Who a draft goes to and through which app, for its card and its Inbox page.
-import { emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
+import { emailDraftFromAccount, emailDraftLinkInfo } from "@t3tools/client-runtime/state/fork-bots";
 import { draftRecipient, isPerson } from "@t3tools/client-runtime/state/fork-draft-people";
 import { forkPhoneNumber } from "@t3tools/client-runtime/state/fork-inbox-text";
 import { T, useGT } from "gt-react-native";
@@ -29,7 +29,12 @@ export function DraftAppIcon({ item }: { readonly item: CommaDraftItem }) {
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={
-        link.customLabel ?? (link.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`)
+        link.customLabel ??
+        (link.kind === "gmail"
+          ? link.isThread
+            ? gt`Open thread in Gmail`
+            : gt`Open in Gmail`
+          : gt`Open in Comma`)
       }
       hitSlop={10}
       className="justify-center active:opacity-60"
@@ -41,6 +46,83 @@ export function DraftAppIcon({ item }: { readonly item: CommaDraftItem }) {
   ) : (
     <View className="justify-center" style={{ height: line }}>
       {logo}
+    </View>
+  );
+}
+
+/** Explicit Gmail thread or draft link, sized to match adjacent header controls. */
+export function EmailDraftLink({ item }: { readonly item: CommaDraftItem }) {
+  const gt = useGT();
+  const { line } = useLine();
+  const link = emailDraftLinkInfo(item);
+  if (!link) return null;
+  const linkText = link.isThread ? gt`Open thread` : gt`Open in Gmail`;
+  const linkLabel =
+    link.customLabel ??
+    (link.kind === "gmail"
+      ? link.isThread
+        ? gt`Open thread in Gmail`
+        : gt`Open in Gmail`
+      : gt`Open in Comma`);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={linkLabel}
+      hitSlop={8}
+      className="flex-row items-center gap-1 pr-1.5 active:opacity-60"
+      style={{ minHeight: line }}
+      onPress={() => void Linking.openURL(link.url)}
+    >
+      <AppText textRole="label" className="font-t3-medium text-foreground-muted">
+        {linkText}
+      </AppText>
+      <SymbolView
+        name="arrow.up.right"
+        size={11}
+        weight="medium"
+        tintColorClassName="accent-foreground-muted"
+      />
+    </Pressable>
+  );
+}
+
+/** Email card header: one Gmail icon, quiet From account, and optional link to the thread or draft. */
+export function EmailDraftHeader({
+  item,
+  showLink = true,
+  compact = false,
+}: {
+  readonly item: CommaDraftItem;
+  readonly showLink?: boolean;
+  readonly compact?: boolean;
+}) {
+  const gt = useGT();
+  const { line } = useLine();
+  const fromAccount = emailDraftFromAccount(item);
+  return (
+    <View className="min-w-0 flex-1 flex-row items-center gap-2">
+      <View className="justify-center" style={compact ? undefined : { height: line }}>
+        <CommaServiceIcon platform="gmail" size={16} />
+      </View>
+      {fromAccount ? (
+        <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+          <AppText textRole="label" className="shrink-0 text-foreground-muted">
+            <T context="email sender account">From</T>
+          </AppText>
+          <AppText
+            textRole="label"
+            numberOfLines={1}
+            className="shrink font-t3-medium text-foreground"
+          >
+            {fromAccount}
+          </AppText>
+        </View>
+      ) : (
+        <AppText textRole="label" className="min-w-0 flex-1 font-t3-medium text-foreground">
+          {gt`Gmail`}
+        </AppText>
+      )}
+      {showLink ? <EmailDraftLink item={item} /> : null}
     </View>
   );
 }

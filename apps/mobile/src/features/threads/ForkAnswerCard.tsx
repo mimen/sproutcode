@@ -43,7 +43,7 @@ import {
 import { ForkAccessBody } from "./ForkAccessBody";
 import { type AnswersUnderDays, ForkDaysBody } from "./ForkDaysBody";
 import { ForkDraftBody } from "./ForkDraftBody";
-import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
+import { DraftTo, EmailDraftHeader, EmailDraftLink } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
@@ -215,21 +215,28 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
 
 /** A draft's name is who it goes to. Beside other requests or with large text the buttons go under it. */
 function DraftHead(props: { questions: ForkQuestions; answer: Answer; item: CommaDraftItem }) {
-  const gt = useGT();
   const { fontScale } = useWindowDimensions();
   const { questions, item } = props;
+  if (isEditableEmailDraft(item) || item.platform === "gmail") {
+    return (
+      <View className="pl-4 pr-1 pt-2.5">
+        <View accessibilityRole="header" className="flex-row pr-3">
+          <EmailDraftHeader item={item} showLink={false} compact />
+        </View>
+        <View className="flex-row items-center justify-between">
+          <EmailDraftLink item={item} />
+          <View className="flex-row items-center justify-end">
+            <Controls questions={questions} answer={props.answer} />
+          </View>
+        </View>
+      </View>
+    );
+  }
   const hasTwoRows = questions.items.length > 1 || fontScale > 1.4;
   return (
     <View className={cn("pl-4 pr-1 pt-0.5", !hasTwoRows && "flex-row items-start")}>
       <View accessibilityRole="header" className={cn("flex-row", !hasTwoRows && "min-w-0 flex-1")}>
-        {isEditableEmailDraft(item) ? (
-          <View className="flex-row items-center gap-2">
-            <DraftAppIcon item={item} />
-            <AppText className="font-t3-medium text-foreground">{gt`Gmail`}</AppText>
-          </View>
-        ) : (
-          <DraftTo item={item} />
-        )}
+        <DraftTo item={item} />
       </View>
       <View className="flex-row items-center justify-end">
         <Controls questions={questions} answer={props.answer} />
