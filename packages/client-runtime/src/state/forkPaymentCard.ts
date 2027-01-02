@@ -27,17 +27,20 @@ export function forkPaymentAnswers(task: Pick<Task, "outcomes">) {
   return (task.outcomes ?? []).filter((outcome) => outcome !== paid && outcome !== asks);
 }
 
+/** Null where they were paid this way before. A word this app does not know counts as the careful one. */
+export const forkPaymentCare = ({
+  payeeDetails,
+}: Pick<NonNullable<Task["payment"]>, "payeeDetails">) =>
+  payeeDetails === "known" ? null : payeeDetails === "new" ? "new" : "changed";
+
 export function readForkPayment(task: Task) {
   if (!task.payment) return null;
-  const { payeeDetails } = task.payment;
   const { paid, asks } = actionsOf(task);
   const [address] = task.links ?? [];
   const opens = address ? (forkPaymentLink(address.url) ?? ("unsafe" as const)) : null;
-  // A word this app does not know counts as the careful one.
-  const care = payeeDetails === "known" || payeeDetails === "new" ? payeeDetails : "changed";
+  const care = forkPaymentCare(task.payment);
   return {
-    /** Null where the payee was paid this way before. */
-    care: care === "known" ? null : care,
+    care,
     /** The app names its button, with the amount, whatever the bot calls the outcome. */
     paid: done(paid?.label),
     asks: asks ? { label: asks.label, action: done(asks.label) } : null,

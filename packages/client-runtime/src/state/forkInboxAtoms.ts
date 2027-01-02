@@ -27,6 +27,7 @@ import {
 } from "./forkInboxList.ts";
 import { isForkUpdateWithBot } from "./forkInboxUpdates.ts";
 import type { ForkInboxSessionState } from "./forkInboxSession.ts";
+import { threadPullRequestsOf } from "../threadPullRequests.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
@@ -57,6 +58,21 @@ const WARM_MS = 5_000;
 
 const byNewest = (left: { readonly at: string }, right: { readonly at: string }) =>
   right.at.localeCompare(left.at);
+
+/** What the app already knows of the checks of a request's pull request, from its thread's links. */
+function checksOf({ pullRequest }: ForkInboxEntry, shell: EnvironmentThreadShell | undefined) {
+  if (!pullRequest || !shell) return undefined;
+  const host = (pullRequest.host ?? "github.com").toLowerCase();
+  const repository = pullRequest.repository.toLowerCase();
+  const { snapshot } =
+    threadPullRequestsOf(shell).find(
+      (link) =>
+        link.number === pullRequest.number &&
+        link.repository.toLowerCase() === repository &&
+        link.host.toLowerCase() === host,
+    ) ?? {};
+  return snapshot?.state === "open" ? (snapshot.checksState ?? undefined) : undefined;
+}
 
 /** The Inbox of every machine as one list, from one bounded read of each. */
 export function createForkInboxListAtoms(input: {
@@ -115,6 +131,13 @@ export function createForkInboxListAtoms(input: {
     const putOff: EnvironmentThreadShell[] = [];
     const shells = get(input.shellsAtom);
     const deprioritized = deprioritizedThreadKeys(shells);
+    if (entries.some(({ pullRequest }) => pullRequest)) {
+      const byKey = new Map(shells.map((shell) => [`${shell.environmentId}\n${shell.id}`, shell]));
+      for (const [index, entry] of entries.entries()) {
+        const checks = checksOf(entry, byKey.get(`${entry.environmentId}\n${entry.threadId}`));
+        if (checks) entries[index] = { ...entry, checks };
+      }
+    }
     // Work a bot's provider can only finish with the user lives in the thread, not in the index.
     for (const thread of shells) {
       if (!thread.botId) {

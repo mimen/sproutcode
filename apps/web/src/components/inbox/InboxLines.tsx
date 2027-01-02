@@ -33,7 +33,7 @@ export function InboxLines<T extends { readonly id: string }>(props: {
           data={props.lines}
           keyExtractor={(line) => line.id}
           extraData={props.selected}
-          estimatedItemSize={48}
+          estimatedItemSize={58}
           getItemType={typeOf}
           drawDistance={320}
           contentContainerStyle={PADDING}

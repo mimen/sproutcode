@@ -63,6 +63,7 @@ import { readableItems } from "./ForkReadableRows.ts";
 import { isToday, readToday, type TodayPublication } from "./ForkToday.ts";
 import { draftDays } from "./ForkDraftDays.ts";
 import { offerLabel } from "./ForkInboxCalendar.ts";
+import { inboxRowFacts } from "./ForkInboxRowFacts.ts";
 import { reportItemRequest, withdrawnItemRequest } from "./ForkInboxAct.ts";
 import { secretCardTitle } from "@t3tools/contracts/forkAccessCard";
 import { openSecretCard } from "./ForkSecretCards.ts";
@@ -101,6 +102,17 @@ const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkComm
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 const decodeStrings = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+
+const decodeAskedTimes = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      timeZone: Schema.String,
+      minutes: Schema.optional(Schema.Number),
+      starts: Schema.Array(Schema.String),
+      end: Schema.optional(Schema.String),
+    }),
+  ),
 );
 
 const RowTalk = Schema.fromJsonString(
@@ -212,6 +224,20 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     THEN json_object('id', json_extract(i.payload_json, '$.forkTalk.id'),
       'waitingSince', json_extract(i.payload_json, '$.forkTalk.waitingSince'),
       'news', json_extract(i.payload_json, '$.forkTalk.news')) END`;
+  // A calendar is large and its titles are private. Only the times asked about leave it.
+  const calendarAt = (path: string) =>
+    sql`json_extract(i.payload_json, ${`$.questions[0].${path}`})`;
+  const timesColumn = sql`CASE
+    WHEN json_type(i.payload_json, '$.questions[0].forkInvite') = 'object'
+    THEN json_object('timeZone', ${calendarAt("forkInvite.timeZone")},
+      'starts', json_array(${calendarAt("forkInvite.event.start")}),
+      'end', ${calendarAt("forkInvite.event.end")})
+    WHEN json_type(i.payload_json, '$.questions[0].forkCalendar') = 'object'
+    THEN json_object('timeZone', ${calendarAt("forkCalendar.timeZone")},
+      'minutes', ${calendarAt("forkCalendar.minutes")},
+      'starts', json((SELECT json_group_array(json_extract(offer.value, '$.start'))
+        FROM json_each(i.payload_json, '$.questions[0].forkCalendar.offers') offer
+        WHERE json_extract(offer.value, '$.gone') IS NOT 1))) END`;
   const draftColumns = sql`
     i.turn_item_id AS key, i.thread_id AS "threadId",
     ${sourceId} AS "botId",
@@ -328,10 +354,17 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         listedReport(moved !== undefined),
         sql`1 = 1`,
       ),
-      sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
+      sql<
+        QuestionRow & {
+          readonly reportItemId: string | null;
+          readonly talk: string | null;
+          readonly times: string | null;
+        }
+      >`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
           ${sourceId} AS "botId", r.created_at AS at,
           ${questionLine} AS question, ${talkColumn} AS talk,
+          ${timesColumn} AS times,
           json_extract(i.payload_json, '$.questions[0].forkReportItemId') AS "reportItemId"
         FROM orchestration_v2_projection_runtime_requests r
         JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
@@ -363,6 +396,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
         Omit<QuestionRow, "question"> & {
           readonly label: string;
           readonly enter: string | null;
+          readonly icon: string | null;
           readonly valueLabel: string | null;
           readonly runsOutAt: string | null;
           /** JSON, as the card has them. */
@@ -376,6 +410,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           json_extract(i.payload_json, '$.startedAt') AS at,
           json_extract(i.payload_json, '$.label') AS label,
           json_extract(i.payload_json, '$.forkAccess.enter') AS enter,
+          json_extract(i.payload_json, '$.forkAccess.icon') AS icon,
           json_extract(i.payload_json, '$.forkAccess.valueLabel') AS "valueLabel",
           json_extract(i.payload_json, '$.forkAccess.expiresAt') AS "runsOutAt",
           json_extract(i.payload_json, '$.fields') AS fields,
@@ -401,8 +436,15 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const question = Option.getOrUndefined(decodeQuestion(row.question));
       if (!question) continue;
       if (question.forkThreadId) started.add(question.forkThreadId);
+      const described = describeQuestion(row, question);
       rows.push({
-        ...describeQuestion(row, question),
+        ...described,
+        ...inboxRowFacts({
+          category: described.category,
+          facts: question.forkFacts,
+          times: Option.getOrUndefined(decodeAskedTimes(row.times ?? "null")),
+          signIn: question.forkSignInInstanceId,
+        }),
         createdAt: row.at,
         ...(question.forkReportItemId ? { itemId: question.forkReportItemId } : {}),
         ...(question.forkReportDue ? { due: question.forkReportDue } : {}),
@@ -439,6 +481,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       for (const item of decoded?.items ?? []) {
         if (asked.has(`${id}\n${item.id}`)) continue;
         const title = inboxItemTitle(item);
+        const kind = inboxItemKind(item, title);
         rows.push({
           key: forkInboxItemRequestId(threadId, item),
           threadId,
@@ -447,7 +490,8 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           itemId: item.id,
           reported: true,
           title,
-          ...inboxItemKind(item, title),
+          ...kind,
+          ...inboxRowFacts({ category: kind.category, facts: item }),
           createdAt: item.since ?? decoded!.reportedAt,
           ...(item.due ? { due: item.due } : {}),
           ...(item.waiting ? { waiting: item.waiting } : {}),
@@ -491,6 +535,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
           fields: Option.getOrNull(decodeFields(secret.fields)),
         }),
         category: "access",
+        service: secret.icon ?? secret.label,
         createdAt: secret.at,
         ...(secret.revision ? { version: String(secret.revision) } : {}),
         ...(secret.runsOutAt ? { runsOutAt: secret.runsOutAt } : {}),

@@ -12,6 +12,7 @@ import {
   forkInboxEntryId,
   type ForkInboxUpdateEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxShowsLogos } from "@t3tools/client-runtime/state/fork-inbox-row";
 import { forkInboxBriefingOpen } from "@t3tools/client-runtime/state/fork-inbox-requests";
 import { FORK_GOOD_TO_KNOW } from "@t3tools/client-runtime/state/fork-inbox-stream";
 import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -61,6 +62,7 @@ import {
   InboxFootRow,
   InboxHeading,
   InboxLine,
+  InboxLogos,
   InboxOneKind,
   InboxPill,
   InboxReportRow,
@@ -245,7 +247,6 @@ function InboxListAt(props: InboxListProps) {
             bots={bots}
             working={inbox.bots.includes(line.entry)}
             selected={line.id === selected}
-            aged={group === "bot"}
             nowMs={nowMs}
             width={width}
             backgroundColor={colors["--color-screen"]}
@@ -386,64 +387,66 @@ function InboxListAt(props: InboxListProps) {
     ) : null;
 
   return (
-    <View className="flex-1 bg-screen">
-      <View style={{ paddingTop: props.topInset }}>
-        {props.tools ? (
-          <View className="px-4">
-            <InboxListTools />
+    <InboxLogos value={forkInboxShowsLogos(place, here.open)}>
+      <View className="flex-1 bg-screen">
+        <View style={{ paddingTop: props.topInset }}>
+          {props.tools ? (
+            <View className="px-4">
+              <InboxListTools />
+            </View>
+          ) : null}
+          <InboxListChips places={places} bots={bots} />
+        </View>
+        {rows.length === 0 ? null : (
+          <SwipeableScrollGateProvider enabled={swipeEnabled}>
+            <InboxRowsSwipe value={swipeEnabled}>
+              <LegendList<ForkInboxPhoneRow>
+                // A sticky heading that moves up without a scroll stays drawn where it was.
+                key={listKey}
+                data={rows}
+                renderItem={({ item }) => renderRow(item)}
+                keyExtractor={(line) => line.id}
+                getItemType={(line) => line.type}
+                estimatedItemSize={58}
+                drawDistance={400}
+                recycleItems
+                extraData={[nowMs, unfolded, openFoot, inbox, selected, group]}
+                stickyHeaderIndices={rows.flatMap((row, index) =>
+                  row.type === "group" ? [index] : [],
+                )}
+                renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
+                contentInsetAdjustmentBehavior="never"
+                initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
+                contentContainerStyle={{ paddingBottom: props.bottomInset }}
+                keyboardDismissMode="on-drag"
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={Platform.OS !== "android"}
+                style={{ flex: 1 }}
+                {...scrollGateHandlers}
+                scrollEventThrottle={16}
+              />
+            </InboxRowsSwipe>
+          </SwipeableScrollGateProvider>
+        )}
+        {nothing ? (
+          <View
+            pointerEvents="box-none"
+            className="absolute inset-x-0 items-center justify-center gap-3.5"
+            style={{ top: props.topInset + 40, bottom: props.bottomInset }}
+          >
+            {nothing}
           </View>
         ) : null}
-        <InboxListChips places={places} bots={bots} />
+        <InboxListToast bottom={props.bottomInset} />
+        <InboxPlaceSheet inbox={whole} />
+        <InboxFilterSheet open={here.open} places={places} bots={bots} />
+        {snoozing ? (
+          <CustomSnoozeSheet
+            onClose={() => setSnoozing(null)}
+            onSnooze={(until) => void inboxActions.snoozeEntry(snoozing, until)}
+          />
+        ) : null}
       </View>
-      {rows.length === 0 ? null : (
-        <SwipeableScrollGateProvider enabled={swipeEnabled}>
-          <InboxRowsSwipe value={swipeEnabled}>
-            <LegendList<ForkInboxPhoneRow>
-              // A sticky heading that moves up without a scroll stays drawn where it was.
-              key={listKey}
-              data={rows}
-              renderItem={({ item }) => renderRow(item)}
-              keyExtractor={(line) => line.id}
-              getItemType={(line) => line.type}
-              estimatedItemSize={56}
-              drawDistance={400}
-              recycleItems
-              extraData={[nowMs, unfolded, openFoot, inbox, selected, group]}
-              stickyHeaderIndices={rows.flatMap((row, index) =>
-                row.type === "group" ? [index] : [],
-              )}
-              renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
-              contentInsetAdjustmentBehavior="never"
-              initialScrollOffset={listKey === firstKey ? props.initialScrollOffset : 0}
-              contentContainerStyle={{ paddingBottom: props.bottomInset }}
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={Platform.OS !== "android"}
-              style={{ flex: 1 }}
-              {...scrollGateHandlers}
-              scrollEventThrottle={16}
-            />
-          </InboxRowsSwipe>
-        </SwipeableScrollGateProvider>
-      )}
-      {nothing ? (
-        <View
-          pointerEvents="box-none"
-          className="absolute inset-x-0 items-center justify-center gap-3.5"
-          style={{ top: props.topInset + 40, bottom: props.bottomInset }}
-        >
-          {nothing}
-        </View>
-      ) : null}
-      <InboxListToast bottom={props.bottomInset} />
-      <InboxPlaceSheet inbox={whole} />
-      <InboxFilterSheet open={here.open} places={places} bots={bots} />
-      {snoozing ? (
-        <CustomSnoozeSheet
-          onClose={() => setSnoozing(null)}
-          onSnooze={(until) => void inboxActions.snoozeEntry(snoozing, until)}
-        />
-      ) : null}
-    </View>
+    </InboxLogos>
   );
 }

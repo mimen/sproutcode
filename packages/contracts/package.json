@@ -55,6 +55,8 @@
     "./forkInvite": "./src/forkInvite.ts",
     "./forkMedia": "./src/forkMedia.ts",
     "./forkInboxFacts": "./src/forkInboxFacts.ts",
+    "./forkInboxPayment": "./src/forkInboxPayment.ts",
+    "./forkInboxRowFacts": "./src/forkInboxRowFacts.ts",
     "./forkInboxList": "./src/forkInboxList.ts",
     "./forkInboxPullRequest": "./src/forkInboxPullRequest.ts",
     "./forkInboxTalk": "./src/forkInboxTalk.ts",

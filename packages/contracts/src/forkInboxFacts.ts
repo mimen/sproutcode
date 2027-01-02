@@ -1,7 +1,9 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { forkPaymentLines } from "./forkInboxPayment.ts";
 import { ForkMedia } from "./forkMedia.ts";
+import { ForkTaskPayment } from "./forkTaskPayment.ts";
 
 /** An ISO date (`2026-12-05`) or date-time. */
 export const ForkBotItemDue = Schema.String.check(
@@ -154,6 +156,10 @@ export const ForkInboxFacts = Schema.Struct({
   ...ForkInboxFactFields,
   /** When the person agreed to a task. */
   agreedAt: Schema.optional(IsoDateTime),
+  /** What its bot pays once the user says so. */
+  payment: Schema.optional(ForkTaskPayment),
+  /** The one figure a money question is about, as `forkAmountParts` reads it. */
+  amount: Schema.optional(Schema.String),
 });
 export type ForkInboxFacts = typeof ForkInboxFacts.Type;
 
@@ -208,6 +214,14 @@ const factLines = (facts: ForkInboxFacts["facts"]) =>
         )
         .join("\n")
     : "";
+
+/** A payment also ends its context, as a task's facts do, so an older app shows it with its warning. */
+export const withForkPayment = (context: string, payment: ForkInboxFacts["payment"]) =>
+  payment ? `${withoutForkPayment(context, payment)}\n\n${forkPaymentLines(payment)}` : context;
+export function withoutForkPayment(context: string, payment: ForkInboxFacts["payment"]): string {
+  const lines = payment && `\n\n${forkPaymentLines(payment)}`;
+  return lines && context.endsWith(lines) ? context.slice(0, -lines.length) : context;
+}
 
 /** A task's facts also end its context, for the readers that show only that: phones, chat, search. */
 export function withForkFacts(

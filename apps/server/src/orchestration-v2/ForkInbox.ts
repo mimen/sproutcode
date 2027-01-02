@@ -9,8 +9,14 @@ import {
   forkReplyLink,
   ForkReplyConversationId,
   withForkFacts,
+  withForkPayment,
   type ForkInboxFacts,
 } from "@t3tools/contracts/forkInboxFacts";
+import {
+  forkPayOptions,
+  readForkAmount,
+  readForkInboxPayment,
+} from "@t3tools/contracts/forkInboxPayment";
 import { forkShipOptions } from "@t3tools/contracts/forkInboxPullRequest";
 import {
   forkBotItemDueMs,
@@ -61,10 +67,15 @@ const inheritsTaskTitle = (prior: string, next: string) =>
   prior === next ||
   (stripRecommendedSuffix(prior) !== prior && stripRecommendedSuffix(prior) === next);
 
+/** As asked, or as a revision has it, whose payment is checked here alone. */
+type QuestionInput = Omit<typeof ForkInboxQuestion.Type, "payment"> & {
+  readonly payment?: Parameters<typeof readForkInboxPayment>[0] | undefined;
+};
+
 // Answers are keyed by question id. Changing it on revision rejects stale submissions
 // even on clients that predate the Inbox.
 const question = Effect.fn("ForkInbox.question")(function* (
-  input: typeof ForkInboxQuestion.Type,
+  input: QuestionInput,
   revision: number,
   gate: ReturnType<typeof taskGate>,
   previous?: {
@@ -96,6 +107,8 @@ const question = Effect.fn("ForkInbox.question")(function* (
     multiSelect,
     calendar: read,
     replyConversationId,
+    payment: paid,
+    amount: figure,
     ...facts
   } = input;
   // Kept apart from the options, whose shape is upstream's.
@@ -163,6 +176,8 @@ const question = Effect.fn("ForkInbox.question")(function* (
     words: _words,
     accepts: _accepts,
     reports: _reports,
+    payment: paidBefore,
+    amount: figureBefore,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -182,6 +197,33 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const since = pullRequest?.since;
   if (since && !cameBack && !before?.since)
     return yield* Effect.fail("since is only for bringing back one the user approved.");
+  const isOther =
+    task || Boolean(signInInstanceId || calendar || invite || clash || pullRequest) || multiSelect;
+  if (paid && isOther)
+    return yield* Effect.fail("A payment stands alone. Ask anything else apart.");
+  const payment = paid
+    ? readForkInboxPayment(paid)
+    : isOther || (facts.category ?? "payment") !== "payment"
+      ? undefined
+      : paidBefore;
+  if (typeof payment === "string") return yield* Effect.fail(payment);
+  const payOptions = payment && forkPayOptions(payment, options);
+  if (payOptions === null)
+    return yield* Effect.fail(
+      "An option names another amount than the payment. T3 adds the one that pays. Ask for another amount as its own payment.",
+    );
+  if (payOptions && payOptions.length > 12)
+    return yield* Effect.fail("Give at most 11 options with payment. T3 adds the one that pays.");
+  const amount =
+    payment || (facts.category ?? "money") !== "money"
+      ? undefined
+      : figure
+        ? readForkAmount(figure)
+        : figureBefore;
+  if (amount === null)
+    return yield* Effect.fail(
+      "amount is one figure with its unit: 850.00 USD, +200 USD or 6 hours.",
+    );
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
@@ -190,6 +232,8 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(calendar || invite || clash ? { category: "date" } : {}),
     ...(invite ? { accepts: forkAcceptLabels(invite) } : {}),
     ...(clash ? { reports: true as const } : {}),
+    ...(payment ? { payment, category: "payment" } : {}),
+    ...(amount ? { amount } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {
@@ -199,7 +243,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
       ? calendarOptions(calendar)
       : invite
         ? inviteOptions(invite, options)
-        : (ship?.options ?? options),
+        : (ship?.options ?? payOptions ?? options),
     ...(invite ? { forkInvite: invite } : {}),
     ...(clash ? { forkClash: clash } : {}),
     ...(calendar
@@ -220,9 +264,12 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...(reportItemId ? { forkReportItemId: reportItemId } : {}),
     ...(signInInstanceId ? { forkSignInInstanceId: signInInstanceId } : {}),
     id: `decision-${revision}`,
-    forkContext: withForkFacts(
-      since ? `**Since your approval:** ${since}\n\n${context}` : context,
-      forkFacts.facts,
+    forkContext: withForkPayment(
+      withForkFacts(
+        since ? `**Since your approval:** ${since}\n\n${context}` : context,
+        forkFacts.facts,
+      ),
+      payment,
     ),
     forkRevision: revision,
   };

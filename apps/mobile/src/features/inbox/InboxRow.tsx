@@ -4,11 +4,8 @@ import {
   forkInboxBotKey,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import {
-  forkInboxAgo,
-  forkInboxNewsLabel,
-} from "@t3tools/client-runtime/state/fork-inbox-exchange";
-import { useGT, useLocale, useMessages } from "gt-react-native";
+import { forkInboxNewsLabel } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { useGT, useMessages } from "gt-react-native";
 import { createContext, type ReactNode, use } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -30,11 +27,15 @@ import {
   useInboxDueHeading,
   useInboxRequestCount,
 } from "./InboxFacts";
+import { AccessLogo } from "../threads/ForkAccessFrame";
+import { InboxRowContent, inboxRowWords, useInboxRowView } from "./InboxRowContent";
 import { InboxNews } from "./InboxTalk";
 import { useInboxEntryMenu } from "./useInboxEntryMenu";
 
 /** Around a list whose rows are all of one kind, which its bar names. They go without an icon. */
 export const InboxOneKind = createContext(false);
+/** Around a list with a column for the logos of services. */
+export const InboxLogos = createContext(false);
 
 /** One line of the Inbox, the same for what is open, put off, or closed. */
 export function InboxLine(props: {
@@ -54,54 +55,63 @@ export function InboxLine(props: {
   /** News asks nothing, so it is not as strong as a request. */
   readonly quiet?: boolean;
   readonly trailing?: ReactNode;
+  /** The two lines of a request, in place of its title and what is around that. */
+  readonly children?: ReactNode;
+  /** In the room of the icon, also where the rows have none. */
+  readonly mark?: ReactNode;
 }) {
   const oneKind = use(InboxOneKind);
   const { fontScale } = useWindowDimensions();
   // Text this large leaves no room beside the title.
   const stacked = fontScale >= 1.5;
   const firstLine = { minHeight: (props.small ? 20 : 23) * fontScale };
+  const mark = props.mark ?? (oneKind ? undefined : props.icon);
   return (
-    <View className="flex-row gap-3 px-5 py-[7px]">
-      {props.icon && !oneKind ? (
+    <View
+      className={cn("flex-row gap-3 px-5", props.children ? "min-h-[58px] py-[8px]" : "py-[7px]")}
+    >
+      {mark || props.mark !== undefined ? (
         <View className="w-5 items-center">
           <View className="justify-center" style={firstLine}>
-            {props.icon}
+            {mark}
           </View>
         </View>
       ) : null}
-      <View className="min-w-0 flex-1">
-        <View className={stacked ? undefined : "flex-row gap-3"}>
-          <AppText
-            numberOfLines={stacked ? 4 : 2}
-            textRole={props.small ? "footnote" : "body"}
-            className={cn(
-              "text-foreground",
-              !props.quiet && "font-t3-medium",
-              !stacked && "min-w-0 flex-1",
-            )}
-          >
-            {props.title}
-          </AppText>
-          {props.titleEnd}
-        </View>
-        {props.takeaway ? (
-          <AppText textRole="footnote" numberOfLines={3}>
-            {props.takeaway}
-          </AppText>
-        ) : null}
-        {stacked && (props.end || props.below) ? (
-          <View className="flex-row flex-wrap items-center gap-x-3">
-            {props.end}
-            {props.below}
+      {props.children ?? (
+        <View className="min-w-0 flex-1">
+          <View className={stacked ? undefined : "flex-row gap-3"}>
+            <AppText
+              numberOfLines={stacked ? 4 : 2}
+              textRole={props.small ? "footnote" : "body"}
+              className={cn(
+                "text-foreground",
+                !props.quiet && "font-t3-medium",
+                !stacked && "min-w-0 flex-1",
+              )}
+            >
+              {props.title}
+            </AppText>
+            {props.titleEnd}
           </View>
-        ) : null}
-        {props.source}
-        {props.subtitle ? (
-          <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
-            {props.subtitle}
-          </AppText>
-        ) : null}
-      </View>
+          {props.takeaway ? (
+            <AppText textRole="footnote" numberOfLines={3}>
+              {props.takeaway}
+            </AppText>
+          ) : null}
+          {stacked && (props.end || props.below) ? (
+            <View className="flex-row flex-wrap items-center gap-x-3">
+              {props.end}
+              {props.below}
+            </View>
+          ) : null}
+          {props.source}
+          {props.subtitle ? (
+            <AppText textRole="footnote" numberOfLines={1} className="text-foreground-muted">
+              {props.subtitle}
+            </AppText>
+          ) : null}
+        </View>
+      )}
       {!stacked && (props.end || props.below) ? (
         <View className="max-w-32 items-end">
           <View className="justify-center" style={firstLine}>
@@ -134,8 +144,6 @@ export function InboxEntryRow(props: {
   readonly nowMs: number;
   /** Its bot has it, or is about to. */
   readonly working?: boolean;
-  /** Its heading names the source already, so the row says how old it is. */
-  readonly aged?: boolean;
   /** It is open beside the list. */
   readonly selected?: boolean;
   readonly width: number;
@@ -148,7 +156,6 @@ export function InboxEntryRow(props: {
   const { entry, bots, nowMs } = props;
   const gt = useGT();
   const m = useMessages();
-  const locale = useLocale();
   const isWorking = props.working === true || entry.talk?.waitingSince !== undefined;
   const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   const mark = returned && (returned === "unsent" ? gt`Not sent` : gt`Not confirmed`);
@@ -162,7 +169,8 @@ export function InboxEntryRow(props: {
   });
   const key = `${entry.environmentId}:${entry.threadId}:${entry.key}`;
   const dueHeading = useInboxDueHeading(nowMs);
-  const age = props.aged ? forkInboxAgo(entry.createdAt, { nowMs, locale, m }) : null;
+  const view = useInboxRowView(entry, { own: use(InboxOneKind), logos: use(InboxLogos), nowMs });
+  const source = bots.name(forkInboxBotKey(entry));
   const { due, waiting } = entry;
   /** What is at the end of the title, in words that make sense without seeing where it is. */
   const standing =
@@ -194,10 +202,10 @@ export function InboxEntryRow(props: {
         accessibilityRole="button"
         // All the row shows, in its order: a screen reader gets no further into it.
         accessibilityLabel={[
-          entry.title,
+          ...inboxRowWords(view),
           standing,
           entry.quick ? gt`Quick` : null,
-          age ?? bots.name(forkInboxBotKey(entry)),
+          source,
         ]
           .filter(Boolean)
           .join(", ")}
@@ -207,33 +215,38 @@ export function InboxEntryRow(props: {
       >
         <InboxLine
           icon={<InboxKindIcon of={entry} />}
-          title={entry.title}
-          source={
-            age !== null ? (
-              <AppText textRole="footnote" className="text-foreground-muted">
-                {age}
-              </AppText>
-            ) : (
-              <InboxSource source={forkInboxBotKey(entry)} bots={bots} />
-            )
-          }
-          end={
-            mark ? (
-              <AppText textRole="footnote" className="text-danger-foreground">
-                {mark}
-              </AppText>
-            ) : isWorking ? (
-              <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
-            ) : entry.talk?.news ? (
-              <InboxNews news={entry.talk.news} />
-            ) : entry.due ? (
-              <InboxDue due={entry.due} nowMs={nowMs} />
-            ) : entry.waiting ? (
-              <InboxWaiting waiting={entry.waiting} />
+          mark={
+            view.logo === undefined ? undefined : view.logo ? (
+              <AccessLogo icon={view.logo} size={18} />
             ) : null
           }
-          below={entry.quick ? <InboxQuick /> : null}
-        />
+          title={view.title}
+        >
+          <InboxRowContent
+            entry={entry}
+            view={view}
+            source={source}
+            state={
+              mark ? (
+                <AppText textRole="footnote" className="text-danger-foreground">
+                  {mark}
+                </AppText>
+              ) : isWorking ? (
+                <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
+              ) : entry.talk?.news ? (
+                <InboxNews news={entry.talk.news} />
+              ) : null
+            }
+            due={
+              entry.due ? (
+                <InboxDue due={entry.due} nowMs={nowMs} />
+              ) : entry.waiting ? (
+                <InboxWaiting waiting={entry.waiting} />
+              ) : null
+            }
+            quick={entry.quick ? <InboxQuick /> : null}
+          />
+        </InboxLine>
       </RowPressable>
     </Menu>
   );

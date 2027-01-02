@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { RESIZABLE_WIDTH_PROPERTY, useResizableWidth } from "../../hooks/useResizableWidth";
 import { observeResize } from "../../lib/observeResize";
 import { RightPanelResizeHandle } from "../preview/RightPanelResizeHandle";
-import { InboxOneKind } from "./InboxList";
+import { InboxLogos, InboxOneKind } from "./InboxList";
 
 const DEFAULT_WIDTH = 420;
 const MIN_WIDTH = 340;
@@ -19,6 +19,8 @@ export function InboxListPane(props: {
   hidden?: boolean;
   /** Its rows are all of one kind. */
   oneKind: boolean;
+  /** They have a column for logos. */
+  logos: boolean;
   children: ReactNode;
 }) {
   const { resizable } = props;
@@ -58,7 +60,9 @@ export function InboxListPane(props: {
           : undefined
       }
     >
-      <InboxOneKind value={props.oneKind}>{props.children}</InboxOneKind>
+      <InboxOneKind value={props.oneKind}>
+        <InboxLogos value={props.logos}>{props.children}</InboxLogos>
+      </InboxOneKind>
       {resizable && (
         <RightPanelResizeHandle
           handlers={handlers}
