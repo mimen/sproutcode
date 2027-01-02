@@ -304,6 +304,29 @@ it.effect(
       const updateArgs = calls.find((args) => args.includes("update"))!;
       expect(updateArgs).toContain("--cc");
       expect(updateArgs[updateArgs.indexOf("--cc") + 1]).toBe("");
+      expect(updateArgs).not.toContain("--clear-reply-context");
+
+      yield* client.updateDraft({
+        account: "milad@afternoonumbrellafriends.com",
+        draftId: "r-100",
+        to: ["dave@thetrip.uk"],
+        subject: "Re: Umbrella Weekend",
+        text: "Attaching to reply thread",
+        replyToMessageId: "msg-reply",
+        threadId: "t-300",
+        replyAll: true,
+        quote: true,
+        autoFromAddressedAlias: true,
+      });
+      const replyUpdateArgs = calls.filter((args) => args.includes("update"))[1]!;
+      expect(replyUpdateArgs).toContain("--reply-to-message-id");
+      expect(replyUpdateArgs[replyUpdateArgs.indexOf("--reply-to-message-id") + 1]).toBe(
+        "msg-reply",
+      );
+      expect(replyUpdateArgs).not.toContain("--thread-id");
+      expect(replyUpdateArgs).toContain("--reply-all");
+      expect(replyUpdateArgs).toContain("--quote");
+      expect(replyUpdateArgs).toContain("--auto-from-addressed-alias");
 
       expect(yield* client.getDraft("milad@afternoonumbrellafriends.com", "r-missing")).toBe(
         "gone",
@@ -637,3 +660,192 @@ it("refuses typed go-ahead if Gmail draft To, Cc, or From changed", () => {
   });
   expect(result).toEqual({ refused: GO_AHEAD_REFUSALS.recipients });
 });
+
+it.effect(
+  "passes replyToMessageId and threadId through when t3_gmail_draft updates an existing draft",
+  () => {
+    const updateInputs: Array<Parameters<GogGmailClient["updateDraft"]>[0]> = [];
+    const standalone: GogGmailDraftSnapshot = {
+      account: "milad@afternoonumbrellafriends.com",
+      draftId: "r-standalone",
+      messageId: "m-standalone",
+      threadId: "t-old",
+      internalDateMs: 1000,
+      fromAccount: "milad@afternoonumbrellafriends.com",
+      to: ["fletch@agency.com"],
+      cc: [],
+      subject: "Re: Fletch for Umbrella Weekend",
+      text: "Original body",
+      attachments: [],
+      url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-standalone",
+    };
+    const gog: GogGmailClient = {
+      getDraft: () => Effect.succeed(standalone),
+      createDraft: () => Effect.die("unexpected createDraft"),
+      updateDraft: (input) => {
+        updateInputs.push(input);
+        return Effect.succeed({
+          ...standalone,
+          threadId: "t-reply-target",
+          gmailThreadId: "t-reply-target",
+          internalDateMs: 2000,
+          text: input.text,
+          subject: input.subject,
+          to: input.to ?? standalone.to,
+          cc: input.cc ?? standalone.cc,
+        });
+      },
+      sendDraft: () => Effect.die("unexpected sendDraft"),
+      deleteDraft: () => Effect.die("unexpected deleteDraft"),
+      threadHistory: () => Effect.succeed({ messages: [] }),
+    };
+    const scene = makeGmailScene([], gog);
+    return Effect.gen(function* () {
+      const service = yield* CommaDrafts.CommaDrafts;
+      const attached = yield* service.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          draftId: "r-standalone",
+          replyToMessageId: "msg-fletch-1",
+          context: "Attach standalone Fletch draft to the booking thread.",
+        },
+        { threadId: scene.threadId },
+      );
+      expect(attached.threadId).toBe("t-reply-target");
+      expect(updateInputs).toHaveLength(1);
+      expect(updateInputs[0]).toMatchObject({
+        draftId: "r-standalone",
+        replyToMessageId: "msg-fletch-1",
+        text: "Original body",
+        to: ["fletch@agency.com"],
+      });
+      const recorded = scene.items.find(
+        (item): item is CommaDraftItem =>
+          item.type === "comma_draft" && item.draftStatus === "open",
+      );
+      expect(recorded?.gmailThreadId).toBe("t-reply-target");
+    }).pipe(Effect.provide(scene.layer));
+  },
+);
+
+it.effect(
+  "closes open Gmail cards on sync when deleted in Gmail, and lets agents withdraw unedited drafts",
+  () => {
+    let remoteState: GogGmailDraftSnapshot | "gone" = {
+      account: "milad@afternoonumbrellafriends.com",
+      draftId: "r-clear-1",
+      messageId: "m-clear-1",
+      threadId: "t-clear-1",
+      internalDateMs: 1000,
+      fromAccount: "milad@afternoonumbrellafriends.com",
+      to: ["dave@thetrip.uk"],
+      cc: [],
+      subject: "The Trip",
+      text: "Draft body",
+      attachments: [],
+      url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-clear-1",
+    };
+    let deleteCalls = 0;
+    const gog: GogGmailClient = {
+      getDraft: () => Effect.succeed(remoteState),
+      createDraft: () => Effect.succeed(remoteState as GogGmailDraftSnapshot),
+      updateDraft: () => Effect.die("unexpected updateDraft"),
+      sendDraft: () => Effect.die("unexpected sendDraft"),
+      deleteDraft: () =>
+        Effect.sync(() => {
+          deleteCalls += 1;
+          remoteState = "gone";
+          return "deleted" as const;
+        }),
+      threadHistory: () => Effect.succeed({ messages: [] }),
+    };
+    const scene = makeGmailScene([], gog);
+    return Effect.gen(function* () {
+      const service = yield* CommaDrafts.CommaDrafts;
+      const first = yield* service.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          draftId: "r-clear-1",
+          context: "The Trip email.",
+        },
+        { threadId: scene.threadId },
+      );
+
+      // Deleted outside T3 via gog -> sync closes the open Gmail card.
+      remoteState = "gone";
+      yield* service.sync({ threadId: scene.threadId });
+      const afterSync = scene.items.find(
+        (item): item is CommaDraftItem =>
+          item.type === "comma_draft" && item.id === first.requestId,
+      );
+      expect(afterSync?.draftStatus).toBe("discarded");
+
+      // Re-open a fresh unedited draft card and withdraw via agent.
+      remoteState = {
+        account: "milad@afternoonumbrellafriends.com",
+        draftId: "r-clear-2",
+        messageId: "m-clear-2",
+        threadId: "t-clear-2",
+        internalDateMs: 2000,
+        fromAccount: "milad@afternoonumbrellafriends.com",
+        to: ["ero@agency.com"],
+        cc: [],
+        subject: "ERO808",
+        text: "Hey",
+        attachments: [],
+        url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-clear-2",
+      };
+      const second = yield* service.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          draftId: "r-clear-2",
+          context: "ERO808 email.",
+        },
+        { threadId: scene.threadId },
+      );
+      yield* service.withdrawDraft({
+        threadId: scene.threadId,
+        requestId: second.requestId! as never,
+      });
+      expect(deleteCalls).toBe(1);
+      const afterWithdraw = scene.items.find(
+        (item): item is CommaDraftItem =>
+          item.type === "comma_draft" && item.id === second.requestId,
+      );
+      expect(afterWithdraw?.draftStatus).toBe("discarded");
+
+      // Refuses to withdraw a draft the user edited in Gmail.
+      remoteState = {
+        account: "milad@afternoonumbrellafriends.com",
+        draftId: "r-clear-3",
+        messageId: "m-clear-3",
+        threadId: "t-clear-3",
+        internalDateMs: 3000,
+        fromAccount: "milad@afternoonumbrellafriends.com",
+        to: ["ero@agency.com"],
+        cc: [],
+        subject: "ERO808",
+        text: "Original",
+        attachments: [],
+        url: "https://mail.google.com/mail/?authuser=milad%40afternoonumbrellafriends.com#drafts/m-clear-3",
+      };
+      const third = yield* service.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          draftId: "r-clear-3",
+          context: "ERO808 email.",
+        },
+        { threadId: scene.threadId },
+      );
+      remoteState = { ...remoteState, internalDateMs: 4000, text: "User edited in Gmail" };
+      const refused = yield* Effect.flip(
+        service.withdrawDraft({
+          threadId: scene.threadId,
+          requestId: third.requestId! as never,
+        }),
+      );
+      expect(refused.message).toContain("edited this draft in Gmail");
+      expect(deleteCalls).toBe(1);
+    }).pipe(Effect.provide(scene.layer));
+  },
+);

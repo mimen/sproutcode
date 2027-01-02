@@ -975,6 +975,8 @@ it.effect("sendDraft sends for the calling thread alone, and never beside anothe
                   text: "Running late",
                 };
               }),
+            withdrawDraft: (input) =>
+              Effect.succeed({ requestId: TurnItemId.make(input.requestId) }),
           }),
         ),
       ),

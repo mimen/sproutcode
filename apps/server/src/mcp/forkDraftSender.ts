@@ -5,14 +5,21 @@ import * as Layer from "effect/Layer";
 
 import * as CommaDrafts from "../forkCommaDrafts/CommaDrafts.ts";
 
-/** fork: comma-drafts. Sends a draft on the user's typed words. Without its layer, it sends nothing. */
+/** fork: comma-drafts. Sends or withdraws a draft from an agent's thread. Without its layer, it refuses. */
 export class ForkDraftSender extends Context.Reference<
-  Pick<CommaDrafts.CommaDrafts["Service"], "sendOnGoAhead">
+  Pick<CommaDrafts.CommaDrafts["Service"], "sendOnGoAhead" | "withdrawDraft">
 >("t3/mcp/ForkDraftSender", {
   defaultValue: () => ({
     sendOnGoAhead: () =>
       Effect.fail(
         new ForkCommaDraftError({ reason: "not_told", detail: "This server cannot send drafts." }),
+      ),
+    withdrawDraft: () =>
+      Effect.fail(
+        new ForkCommaDraftError({
+          reason: "comma_failed",
+          detail: "This server cannot withdraw drafts.",
+        }),
       ),
   }),
 }) {}
