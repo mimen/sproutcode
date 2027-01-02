@@ -145,7 +145,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "inbox-updates",
     does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
     labels: ["inbox-updates"],
-    tests: [`${v2}/ForkUpdateContents.test.ts`],
+    tests: [`${v2}/ForkUpdateContents.test.ts`, `${server}/forkItems/moveForkItems.test.ts`],
     also: [
       "packages/contracts/src/forkUpdates.test.ts",
       `${runtime}/state/forkInboxUpdates.test.ts`,

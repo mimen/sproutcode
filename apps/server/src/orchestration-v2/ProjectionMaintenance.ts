@@ -765,7 +765,7 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
             last_error = NULL
           WHERE thread_id = ${threadId} AND status = 'failed' AND ${stillDeleted}
         `;
-        // fork: live-turn-guard, items
+        // fork: live-turn-guard, inbox-updates
         yield* forkPurgeThread(sql, threadId, expiredOutputMark(threadId), stillDeleted);
         // Its v1 events then go with the imported-history prune, and no import refills it.
         yield* sql`
@@ -861,7 +861,7 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
                 last_error = NULL
               WHERE thread_id = ${threadId} AND status = 'failed'
             `;
-            // fork: live-turn-guard, items
+            // fork: live-turn-guard, inbox-updates
             yield* forkPurgeThread(sql, threadId, expiredOutputMark(threadId));
             yield* sql`
               UPDATE orchestration_v2_legacy_imports

@@ -116,9 +116,9 @@ it.effect(
 const saveOldQuestions = Effect.fn("test.saveOldQuestions")(function* (id: string) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    UPDATE fork_tasks SET content_json =
+    UPDATE fork_items SET content_json =
       json_set(content_json, '$.questions', json(${JSON.stringify(oldQuestions)}))
-    WHERE task_id = ${id}`;
+    WHERE item_id = ${id}`;
 });
 
 it.effect("tells the bot what the user did, unless they undo it first", () => {
@@ -219,7 +219,7 @@ it.effect("keeps trying a thread it cannot reach, and leaves a note in an archiv
     yield* TestClock.adjust("11 seconds");
     yield* tasks.tellDue;
     assert.deepEqual([sent.length, left.length], [1, 1]);
-    assert.deepEqual(yield* sql`SELECT 1 FROM fork_tasks WHERE tell_at IS NOT NULL`, []);
+    assert.deepEqual(yield* sql`SELECT 1 FROM fork_items WHERE tell_at IS NOT NULL`, []);
   }).pipe(Effect.provide(layer));
 });
 

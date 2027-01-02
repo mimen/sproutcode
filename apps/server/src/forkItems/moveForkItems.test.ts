@@ -183,7 +183,7 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       yield* neverMoved;
       yield* thread("a", sends(null, 1, { text: "First" }));
-      yield* thread("b", sends(null, 2, { text: "Second" }));
+      yield* thread("b", sends(null, 2, { text: "Second" }), { botId: "venues" });
       const before = yield* list;
       assert.strictEqual(before.length, 2);
       yield* moveForkItems(sql);

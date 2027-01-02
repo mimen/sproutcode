@@ -3,11 +3,13 @@ import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import { ForkBotUpdate } from "@t3tools/contracts/forkUpdates";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+import { moveForkTasks } from "../forkTasks/forkTasksMove.ts";
 import { ensureForkItems, isForkItemMoved, markForkItemMoved } from "./forkItemsTable.ts";
 import { forkUpdateWrites, type KeptUpdates, readForkUpdates } from "./forkUpdateItems.ts";
 
@@ -98,6 +100,23 @@ const moveUpdates = Effect.fn("ForkItems.moveUpdates")(function* (sql: SqlClient
   return count;
 });
 
+/** Every task of the old table has to be here, as new as there and with its history. */
+const checkTasks = Effect.fn("ForkItems.checkTasks")(function* (sql: SqlClient.SqlClient) {
+  const lost = yield* sql<{ readonly id: string }>`
+    SELECT task_id AS id FROM fork_tasks old
+    LEFT JOIN fork_items item ON item.item_id = old.task_id AND item.type = 'task'
+    WHERE item.item_id IS NULL OR item.version < old.version
+    UNION
+    SELECT old.task_id FROM fork_task_history old
+    JOIN fork_tasks USING (task_id)
+    LEFT JOIN fork_item_history item ON item.item_id = old.task_id AND item.version = old.version
+    WHERE item.item_id IS NULL`;
+  if (lost.length)
+    return yield* new ForkItemsLost({
+      message: `These tasks are not all here: ${lost.map(({ id }) => id).join(", ")}`,
+    });
+});
+
 /**
  * At every start, all of it or nothing. If it fails, whatever was never moved goes on from its old
  * place. `fork items: MOVE FAILED` is the line to look for.
@@ -107,16 +126,24 @@ export const moveForkItems = Effect.fn("ForkItems.move")(function* (sql: SqlClie
   yield* Effect.gen(function* () {
     yield* ensureForkItems(sql);
     const isFirst = !(yield* isForkItemMoved(sql, "updates"));
-    const updates = yield* sql.withTransaction(
+    const now = DateTime.formatIso(yield* DateTime.now);
+    const { tasks, updates } = yield* sql.withTransaction(
       Effect.gen(function* () {
-        const count = yield* moveUpdates(sql);
+        const tasks = yield* moveForkTasks(sql, now);
+        yield* checkTasks(sql);
+        const updates = yield* moveUpdates(sql);
         yield* markForkItemMoved(sql, "updates");
-        return count;
+        return { tasks, updates };
       }),
     );
     if (isFirst) {
       const ms = (yield* Clock.currentTimeMillis) - startedAt;
-      yield* Effect.logInfo("fork items: moved", { updates, ms });
+      yield* Effect.logInfo("fork items: moved", {
+        tasks: tasks.added.length,
+        endedWithTheirThread: tasks.ended.length,
+        updates,
+        ms,
+      });
     }
   }).pipe(
     Effect.catchCause((cause) =>
