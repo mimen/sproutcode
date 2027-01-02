@@ -11,7 +11,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useForkTimes } from "../../state/forkTimes";
-import { InboxCalendar } from "./InboxCalendar";
+import { InboxCalendar, OfferTimes } from "./InboxCalendar";
+import { InboxDraftDays, useRepeatsDays } from "./InboxDraftDays";
 
 const NOW = Date.parse("2040-01-02T17:00:00Z");
 const calendar: ForkCalendar = {
@@ -38,16 +39,24 @@ const item = {
   questions: [{ id: "decision-1", forkCalendar: calendar }],
 } as unknown as ForkInboxQuestionItem;
 
-function Card({ onWrite }: { onWrite: Parameters<typeof InboxCalendar>[0]["onWrite"] }) {
+function Card({ onWrite }: { onWrite: Parameters<typeof OfferTimes>[0]["onWrite"] }) {
+  const times = useForkTimes(entry, item);
   return (
     <div className="flex h-160 w-200 flex-col">
       <InboxCalendar
         calendar={calendar}
-        times={useForkTimes(entry, item)}
+        times={times}
         nowMs={NOW}
         disabled={false}
-        lead="filled"
-        onWrite={onWrite}
+        offer={
+          <OfferTimes
+            calendar={calendar}
+            windows={times.windows}
+            disabled={false}
+            lead="filled"
+            onWrite={onWrite}
+          />
+        }
       />
     </div>
   );
@@ -108,4 +117,28 @@ it("adds, moves, stretches and removes times by pointer and keys, and hands over
     ],
     ["Tue, Jan 3, 1:15 to 2:30 PM", "Wed, Jan 4, 2:30 to 4 PM", "Thu, Jan 5, 10 to 11:30 AM"],
   );
+});
+
+it("shows the picked times beside a message only to look at, and no line that says just that", async () => {
+  const windows = [
+    { start: "2040-01-04T10:00", end: "2040-01-04T11:30" },
+    { start: "2040-01-05T11:00", end: "2040-01-05T12:30" },
+  ];
+  const days = { times: { calendar, offered: { timeZone: "UTC", windows } } };
+  const Line = ({ text }: { text: string }) => !useRepeatsDays(days, text) && <p>{text}</p>;
+  await using _screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <InboxDraftDays days={days} nowMs={NOW + 30 * 3_600_000} />
+      <Line text="You picked these times." />
+      <Line text="Dana asked for these times." />
+    </RegistryContext.Provider>,
+  );
+  await expect.element(page.getByText("10 to 11:30")).toBeVisible();
+  await expect.element(page.getByText("11 to 12:30")).toBeVisible();
+  await expect.element(page.getByText("As of Monday 4:30 PM")).toBeVisible();
+  // What the bot offered before is not what the user picked.
+  expect(document.querySelectorAll("[data-inbox-time]")).toHaveLength(2);
+  expect(page.getByRole("button").elements()).toHaveLength(0);
+  await expect.element(page.getByText("Dana asked for these times.")).toBeVisible();
+  await expect.element(page.getByText("You picked these times.")).not.toBeInTheDocument();
 });

@@ -55,7 +55,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/sidebar/SidebarChrome.tsx` | branding: show the wordmark and selected sidebar landscape |
 | `apps/mobile/src/features/settings/ProviderAccount.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/server/src/mcpApps/McpSignIn.test.ts` | bots: its settings layer goes after the replay harness, which exposes server settings |
-| `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts` and `forkInboxList.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` and `forkTaskPlan.ts`; item-feedback: exports `forkFeedback.ts` |
+| `packages/contracts/package.json` | bots: exports `forkBots.ts`, `forkBotQuestions.ts` and `forkBotHandoff.ts`; fleet-search: exports `forkFleetSearch.ts`; comma-drafts: exports `forkCommaDrafts.ts`; inbox: shared async decision schemas, `forkInboxFacts.ts`, `forkInboxList.ts`, `forkInvite.ts`, `forkClash.ts` and `forkDraftDays.ts`; collab: exports `forkCollab.ts`; today: export the briefing schema; text-generation-fallbacks: exports `forkTextGeneration.ts`; inbox-updates: exports `forkUpdates.ts`; secure-cards: exports `forkSecretCards.ts`; access-card: exports `forkAccessCard.ts`; tasks: exports `forkTasks.ts` and `forkTaskPlan.ts`; item-feedback: exports `forkFeedback.ts` |
 | `apps/server/src/orchestration-v2/ProjectionStore.test.ts` | fleet-search: archived threads stay indexed |
 | `apps/mobile-nitro/src/features/keyboard/CommandPalette.tsx` | bots: show bot identity and filter the palette to bots; today: open Today |
 | `apps/mobile-nitro/src/features/keyboard/commandPaletteItems.ts` | bots: match bots by name, team and parent |
@@ -92,7 +92,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ShellStream.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
 | `packages/provider-core/src/server/mcpSession.ts` | inbox: register questions directly for Codex |
-| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow` |
+| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow`, and its fields `AccessForm`, which also works inside the composer |
 | `apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions |
 | `apps/mobile-nitro/src/state/threadRequests.ts` | inbox: select asynchronous questions, scope answer drafts to the active request, and keep unsent replies to a closed question |
@@ -225,6 +225,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
+| `apps/web/src/components/chat/useComposerFocus.ts` | inbox: the cursor goes to an open password or code field, never to the reply box under it |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: the open request sits on the composer, a reply that cannot be sent is held, and a button opens the first request; settle-command: runs `/settle`; access-card: pasted keys fill `ForkAccessCard` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
 | `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting; text-generation-fallbacks: `forkTextGenerationFallbacks` server setting |

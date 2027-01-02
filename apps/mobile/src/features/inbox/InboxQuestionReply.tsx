@@ -11,6 +11,7 @@ import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { AnswerPreview } from "../threads/ForkAnswerCard";
 import { ForkAttachedAnswers, useAnswerFold } from "../threads/ForkAttachedAnswers";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
+import { inboxClashKeeps } from "./InboxClash";
 import { InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import type { useInboxPictures } from "./InboxQuestionCard";
 import { InboxReplyBox } from "./InboxReplyBox";
@@ -39,8 +40,9 @@ export function InboxQuestionReply(props: {
   const rowHeight = useSharedValue<number | null>(null);
   const isTyping = useKeyboardState((keyboard) => keyboard.isVisible);
   const isShip = question.ships.length > 0;
+  const hasAction = isShip || question.accepts.length > 0;
   const { isFolded, onFold, onHeight } = useAnswerFold({
-    hasAction: isShip,
+    hasAction,
     room: props.room,
     isTouched:
       isTyping || question.picked.length > 0 || question.typed !== "" || question.files > 0,
@@ -96,6 +98,7 @@ export function InboxQuestionReply(props: {
           onClear={select}
           rowHeight={rowHeight}
           hasFiles={question.files > 0}
+          keep={asked.forkClash ? inboxClashKeeps(asked.forkClash) : undefined}
         />
       }
     />

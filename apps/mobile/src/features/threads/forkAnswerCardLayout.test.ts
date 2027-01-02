@@ -5,9 +5,13 @@ import {
   answerCardStartsFolded,
   answerContextRoom,
   answersCoverAction,
+  DAYS_SHARE,
+  daysOverAnswers,
   draftCardRoom,
   wholeLines,
   wholeRows,
+  offsetToSee,
+  offsetToShow,
 } from "./forkAnswerCardLayout";
 
 const at = (windowHeight: number, more: object = {}) =>
@@ -20,6 +24,14 @@ const at = (windowHeight: number, more: object = {}) =>
     filesHeight: 0,
     ...more,
   });
+
+it("scrolls its answers before it covers what they change, down to two of them", () => {
+  const small = { top: 74, bottom: 8, keep: 264 };
+  expect(at(667, small)).toBe(667 - 74 - 8 - 24 - 264 - 44);
+  // A page with more room gives the answers no less than they had.
+  expect(at(932, { keep: 200 })).toBe(Math.min(at(932), 932 - 105 - 30 - 24 - 200 - 44));
+  expect(at(568, { ...small, keep: 400 })).toBe(210);
+});
 
 it("keeps some chat in view, and the row with Send on screen", () => {
   // A tall phone stops at 600, and a small one at 70 percent of its height.
@@ -71,6 +83,23 @@ it("gives a short card to the message, then to what was said last, and to the no
   expect(room(120 + 59 + 220, { field: 59 })).toMatchObject({ showsNote: true, conversation: 130 });
 });
 
+it("gives the days what the answers leave, and no days where two answers would not be in sight", () => {
+  const over = (body: number, more: object = {}) =>
+    daysOverAnswers({ body, least: 240, answers: 250, fontScale: 1, ...more });
+  // As on an iPhone 16 and an SE.
+  expect(over(460, { answers: 180 })).toBe(280);
+  expect(over(460)).toBe(240);
+  expect(over(376)).toBe(240);
+  // The day of a clash over seven hours, on an SE with its bar, its row and its name.
+  const se = at(667, { share: DAYS_SHARE, top: 74, bottom: 16 }) - 46;
+  expect(over(se, { least: 90 + 7.25 * 22 })).toBe(249.5);
+  expect(over(340)).toBeNull();
+  // An invite has hours to give away before its day goes.
+  expect(over(340, { fewest: 180 })).toBe(222);
+  expect(over(290, { fewest: 180 })).toBeNull();
+  expect(over(460, { fontScale: 1.94 })).toBeNull();
+});
+
 it("scrolls the context alone, or everything when the options leave it no room", () => {
   expect(answerContextRoom({ maxHeight: 556, around: 300, context: 700 })).toBe(256);
   expect(answerContextRoom({ maxHeight: 420, around: 400, context: 700 })).toBeNull();
@@ -102,4 +131,27 @@ it("folds the answers only where they would lie over the button of the page", ()
   // A page with nothing to press scrolls over them, and one not laid out yet is not judged.
   expect(covers({ room: 240, hasAction: false })).toBe(false);
   expect(covers({ room: null })).toBe(false);
+});
+
+it("makes an answer whole when it is picked, and moves nothing when it is", () => {
+  const view = { height: 190, content: 260 };
+  const decline = { top: 130, height: 64 };
+  // As on an iPhone 16 once the tag under the answers took its room.
+  expect(offsetToSee(decline, view, 0)).toBe(4);
+  expect(offsetToSee(decline, view, 30)).toBe(30);
+  expect(offsetToSee({ top: 0, height: 64 }, view, 30)).toBe(0);
+  // One that is taller than the view stays at the line it was tapped on.
+  const tall = { top: 60, height: 300 };
+  const long = { height: 190, content: 600 };
+  expect(offsetToSee(tall, long, 0)).toBe(60);
+  expect(offsetToSee(tall, long, 120)).toBe(120);
+  expect(offsetToSee(tall, long, 300)).toBe(170);
+});
+
+it("keeps the picked answer whole while the keyboard leaves room for less", () => {
+  const view = { height: 130, content: 260 };
+  expect(offsetToShow({ top: 40, height: 64 }, view)).toBe(0);
+  expect(offsetToShow({ top: 104, height: 64 }, view)).toBe(104);
+  // The last one ends the list, and no room is left empty under it.
+  expect(offsetToShow({ top: 190, height: 64 }, view)).toBe(130);
 });

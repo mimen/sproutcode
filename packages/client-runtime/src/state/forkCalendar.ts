@@ -172,6 +172,11 @@ export function forkAllDay(
   events: readonly ForkCalendarEvent[],
 ): readonly ForkAllDay[] {
   const [first, last] = [days[0]!, days.at(-1)!];
+  /** Days can be left out in between, as between two events that clash and where one could go. */
+  const columns = {
+    from: (day: string) => days.findIndex((one) => one >= day),
+    to: (day: string) => days.findLastIndex((one) => one <= day),
+  };
   const rows: number[] = [];
   return events
     .filter(isLong)
@@ -184,11 +189,10 @@ export function forkAllDay(
           ? forkDayPlus(forkWallDay(event.end), -1)
           : forkWallDay(event.end),
     }))
-    .filter(({ start, end }) => start <= last && end >= first)
+    .filter(({ start, end }) => days.some((day) => start <= day && end >= day))
     .sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end))
     .map(({ event, start, end }) => {
-      const from = Math.max(0, daysBetween(first, start));
-      const to = Math.min(days.length - 1, daysBetween(first, end));
+      const [from, to] = [columns.from(start), columns.to(end)];
       const free = rows.findIndex((until) => until < from);
       const row = free < 0 ? rows.length : free;
       rows[row] = to;

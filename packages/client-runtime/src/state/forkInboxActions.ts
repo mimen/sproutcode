@@ -69,6 +69,7 @@ import {
   forkInboxVersionId,
 } from "./forkInboxList.ts";
 import type {
+  ForkInboxDid,
   ForkInboxHolding,
   ForkInboxMessage,
   ForkInboxOutcome,
@@ -82,6 +83,7 @@ import {
   type ForkInboxSecretItem,
   forkInboxThreadBrief,
 } from "./forkInboxText.ts";
+import { forkAccepts } from "./forkInvite.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import {
   type AtomCommandResult,
@@ -526,6 +528,7 @@ export function createForkInboxActions(
     options: {
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
+      readonly did?: ForkInboxDid | undefined;
       readonly onLeave?: (() => void) | undefined;
       readonly onUndo?: (() => void) | undefined;
       /** The same words without what is still being prepared. */
@@ -552,6 +555,7 @@ export function createForkInboxActions(
       staysOpen: options.staysOpen,
       message: options.message,
       undoTo: options.undoTo,
+      did: options.did,
       onLeave: options.onLeave,
       onUndo: options.onUndo,
       submitted: options.submitted,
@@ -616,7 +620,15 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "onUndo" | "words"
+      | "staysOpen"
+      | "onSent"
+      | "message"
+      | "submitted"
+      | "undoTo"
+      | "onLeave"
+      | "onUndo"
+      | "words"
+      | "did"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -882,6 +894,8 @@ export function createForkInboxActions(
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
       box?: ForkInboxReplyBox,
+      /** The answer that was pressed on an invite. `text` starts with it. */
+      pick?: string,
     ) {
       // oxlint-disable-next-line effecttsgo/global-date -- when the user pressed Send, outside Effect
       const typedAt = Date.now();
@@ -895,8 +909,20 @@ export function createForkInboxActions(
         ...(edited === undefined ? {} : { draftText: edited }),
         ...(draft?.text.trim() ? { draft } : {}),
         ...(times ? { times } : {}),
+        ...(pick === undefined ? {} : { pick }),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
+      const asked = item.type === "user_input_request" ? item.questions[0] : undefined;
+      const accepts = asked ? forkAccepts(asked) : [];
+      const accepted =
+        pick !== undefined && accepts.includes(pick)
+          ? {
+              type: "accepted" as const,
+              name: asked!.forkInvite!.event.title,
+              // "all" or "Jan 14", as its button has it.
+              ...(accepts.length > 1 ? { part: pick.replace(/^Accept /, "") } : {}),
+            }
+          : undefined;
       const jobOf = (prepared: ForkInboxPreparedReply) => {
         const job = message(
           entry,
@@ -907,7 +933,8 @@ export function createForkInboxActions(
         return "error" in job ? job : { ...job, typedAt, talk: { ...talk, text: prepared.text } };
       };
       submitEntry(entry, "reply", map(ready, jobOf), {
-        words: wordsOf(text, jobOf),
+        // What was pressed is no text to go on editing.
+        words: pick === undefined ? wordsOf(text, jobOf) : null,
         message: {
           about: forkInboxEntryId({ ...entry, key: item.forkTalk?.id ?? entry.key }),
           messageId,
@@ -915,9 +942,11 @@ export function createForkInboxActions(
           // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
           at: new Date().toISOString(),
           ...(attachments?.length ? { attachments } : {}),
+          ...(pick === undefined ? {} : { pick }),
         },
         onLeave,
         ...box,
+        ...(accepted ? { did: accepted } : {}),
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.
@@ -1016,6 +1045,8 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedAnswer>,
       /** What was picked, where `ready` still has to work out what to send. */
       picked = typeof ready === "function" ? undefined : ready.answers,
+      /** It says that a task is done. */
+      isDone = false,
     ) {
       submitEntry(
         entry,
@@ -1029,7 +1060,10 @@ export function createForkInboxActions(
           ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           ...prepared,
         })),
-        { submitted: submitted(entry, "answer", picked) },
+        {
+          submitted: submitted(entry, "answer", picked),
+          ...(isDone ? { did: { type: "done", name: entry.title } as const } : {}),
+        },
       );
     },
 

@@ -272,7 +272,6 @@ import { McpServerIconsProvider } from "./McpServerIconsContext";
 
 import { ForkReplyComposer } from "./ForkReplyComposer"; // fork: inbox
 import { ForkThreadInbox } from "./ForkThreadInbox"; // fork: inbox
-import { useForkQuestionJump } from "./forkQuestionPlaces"; // fork: inbox
 import { typingCardAtom } from "../../state/fork-card-typing"; // fork: inbox
 import type { ForkQuestions } from "../../state/use-fork-questions"; // fork: inbox
 import { splitQuestions } from "@t3tools/client-runtime/state/thread-requests"; // fork: inbox
@@ -703,8 +702,6 @@ function ThreadDetailBody(
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   // fork: inbox
   const typingInCard = useAtomValue(typingCardAtom(selectedThreadKey)) !== null;
-  const offeredJump = useForkQuestionJump(props.forkQuestions, selectedThreadKey);
-  const questionJump = typingInCard ? null : offeredJump;
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1090,7 +1087,6 @@ function ThreadDetailBody(
     if (props.activePendingApproval !== null || props.activePendingUserInput !== null) {
       return null;
     }
-    if (questionJump !== null) return questionJump; // fork: inbox
     if (props.creationState?.kind === "preparing") {
       // The feed shows worktree setup in place, so only a plain start needs the pill.
       if (props.worktreeSetup || props.creationState.preparingWorktree) return null;

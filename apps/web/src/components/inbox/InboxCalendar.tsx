@@ -1,5 +1,5 @@
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
-import { ItemActionHint } from "./ItemAction";
+import { ItemActionButton, ItemActionHint } from "./ItemAction";
 import {
   forkCalendarNow,
   forkCalendarPages,
@@ -15,6 +15,7 @@ import {
   type ForkCalendarWords,
   forkDaysLabel,
   forkOfferedLabels,
+  forkReadLabel,
   forkTimesElsewhere,
   forkWindowLabel,
   forkDraftMessageLabel,
@@ -27,11 +28,12 @@ import {
 } from "@t3tools/contracts/forkCalendar";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ChevronLeftIcon, ChevronRightIcon, Undo2Icon } from "lucide-react";
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
-import { formatDayAwareTimestamp, resolveHour12 } from "../../timestampFormat";
+import { resolveHour12 } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { InboxCalendarWeek } from "./InboxCalendarWeek";
 
@@ -62,12 +64,12 @@ export function InboxCalendar(props: {
   times: ForkRequestTimes;
   nowMs: number;
   disabled: boolean;
-  lead: ForkItemLead;
-  onWrite: (windows: ForkWindows, labels: readonly string[]) => void;
+  /** Left out on the composer, which has the button beside the calendar and its own frame. */
+  offer?: ReactNode;
 }) {
   const gt = useGT();
+  const isLow = props.offer === undefined;
   const words = useCalendarWords();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { calendar, times, nowMs, disabled } = props;
   const { windows } = times;
   const card = useRef<HTMLElement>(null);
@@ -134,7 +136,10 @@ export function InboxCalendar(props: {
       ref={card}
       tabIndex={-1}
       aria-label={gt`Times to offer`}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs outline-none"
+      className={cn(
+        "flex min-h-0 flex-1 flex-col overflow-hidden outline-none",
+        !isLow && "rounded-2xl border bg-card shadow-xs",
+      )}
       onKeyDown={(event) => {
         const modifier = event.metaKey || event.ctrlKey;
         if (!modifier || event.shiftKey || event.altKey || event.key.toLowerCase() !== "z") return;
@@ -143,7 +148,12 @@ export function InboxCalendar(props: {
         undo();
       }}
     >
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 ps-3 pe-2.5">
+      <div
+        className={cn(
+          "flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 ps-3 pe-2.5",
+          isLow ? "min-h-8 pb-1" : "min-h-12 py-2",
+        )}
+      >
         {today >= 0 && (
           <Button
             size="xs"
@@ -174,12 +184,17 @@ export function InboxCalendar(props: {
             <ChevronRightIcon className="rtl:-scale-x-100" />
           </Button>
         </span>
-        <h3 className="text-base font-medium tracking-tight whitespace-nowrap tabular-nums">
+        <h3
+          className={cn(
+            "font-medium tracking-tight whitespace-nowrap tabular-nums",
+            isLow ? "text-sm" : "text-base",
+          )}
+        >
           {forkDaysLabel(days, words)}
         </h3>
         {isForkCalendarOld(calendar, nowMs) && (
           <span className="text-xs text-muted-foreground">
-            {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
+            {gt`As of ${{ time: forkReadLabel(calendar, nowMs, words) }}`}
           </span>
         )}
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
@@ -215,20 +230,6 @@ export function InboxCalendar(props: {
               {elsewhere.way === "on" && <ChevronRightIcon className="rtl:-scale-x-100" />}
             </Button>
           )}
-          <ItemActionHint lead={props.lead} />
-          <Button
-            size="sm"
-            variant={props.lead === "quiet" ? "outline" : "default"}
-            disabled={disabled || props.lead === "off" || windows.length === 0}
-            onClick={() =>
-              props.onWrite(
-                windows,
-                forkOfferedLabels({ timeZone: calendar.timeZone, windows }, words),
-              )
-            }
-          >
-            {words.m(forkDraftMessageLabel)}
-          </Button>
         </div>
       </div>
       <InboxCalendarWeek
@@ -237,11 +238,17 @@ export function InboxCalendar(props: {
         windows={windows}
         now={now}
         words={words}
+        isLow={isLow}
         disabled={disabled}
         focused={focused}
         onChange={change}
         onKey={onKey}
       />
+      {props.offer && (
+        <div className="flex items-center justify-end gap-2 border-t px-3 py-2.5">
+          {props.offer}
+        </div>
+      )}
       <span id="inbox-calendar-keys" className="sr-only">
         {gt`Arrow keys move it. Shift with up or down changes its end. Delete removes it.`}
       </span>
@@ -249,5 +256,31 @@ export function InboxCalendar(props: {
         {said}
       </span>
     </section>
+  );
+}
+
+/** Hands the times to the bot, which writes the message. It sends nothing. */
+export function OfferTimes(props: {
+  calendar: ForkCalendar;
+  windows: ForkWindows;
+  disabled: boolean;
+  lead: ForkItemLead;
+  onWrite: (windows: ForkWindows, labels: readonly string[]) => void;
+}) {
+  const words = useCalendarWords();
+  const { calendar, windows, lead } = props;
+  return (
+    <>
+      <ItemActionHint lead={lead} />
+      <ItemActionButton
+        lead={lead}
+        disabled={props.disabled || windows.length === 0}
+        onPress={() =>
+          props.onWrite(windows, forkOfferedLabels({ timeZone: calendar.timeZone, windows }, words))
+        }
+      >
+        {words.m(forkDraftMessageLabel)}
+      </ItemActionButton>
+    </>
   );
 }

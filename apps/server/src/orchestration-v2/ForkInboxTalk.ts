@@ -18,11 +18,14 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
+import { FORK_PRESSED_HEADING } from "@t3tools/contracts/forkInvite";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
+import { clashOrder, wordsOnClash } from "./ForkInboxClash.ts";
+import { inviteOrder, pressedOnInvite, wordsOnInvite } from "./ForkInboxInvite.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type {
   ProjectionRecordField,
@@ -154,7 +157,16 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   ];
   const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
   if (send.undo) return words;
-  if (item.type !== "comma_draft") return words + changedTimes(item.questions[0], send.times);
+  if (item.type !== "comma_draft") {
+    const question = open ? item.questions[0] : undefined;
+    const isOld = seen < revision;
+    return (
+      words +
+      changedTimes(item.questions[0], send.times) +
+      (question?.forkInvite ? wordsOnInvite(question.forkInvite, isOld) : "") +
+      (question?.forkClash ? wordsOnClash(question.forkClash, question.options, isOld) : "")
+    );
+  }
   // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.
   const edited = send.draftText ?? (item.kept === "edited" ? item.text : undefined);
   return edited === undefined
@@ -194,6 +206,21 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
     };
   }
   const open = isOpen(item);
+  yield* pressedOnInvite(item, send.pick, DateTime.toEpochMillis(now));
+  const order =
+    send.pick === undefined
+      ? undefined
+      : pressOrder(item, send.pick, send.text.trim().slice(send.pick.length).trim());
+  if (send.pick !== undefined) {
+    if (!order || !open)
+      return yield* Effect.fail("This was answered or withdrawn meanwhile. Nothing was sent.");
+    if (send.revision !== talkRevision(item))
+      return yield* Effect.fail("This changed. Look at it as it is now, then answer.");
+    if (item.forkTalk?.waitingSince)
+      return yield* Effect.fail("Its bot already has your answer to this.");
+    if (!send.text.trim().startsWith(send.pick))
+      return yield* Effect.fail("A pressed answer starts with what was pressed.");
+  }
   const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
   const shown =
     item.type === "comma_draft" && send.draft && isShownDraft(item, send.draft)
@@ -207,9 +234,31 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
         now,
       ),
     ],
-    text: messageText(item, send, open),
+    text: order === undefined ? messageText(item, send, open) : pressedText(item, send.text, order),
   };
 });
+
+/** What a pressed answer allows, for an item that stays open until its bot says what came of it. */
+function pressOrder(item: TalkItem, pick: string, words?: string) {
+  const question = item.type === "user_input_request" ? item.questions[0] : undefined;
+  if (!question?.options.some(({ label }) => label === pick)) return undefined;
+  const { forkInvite: invite, forkClash: clash } = question;
+  return invite
+    ? inviteOrder(invite, pick, { words, open: true })
+    : clash && clashOrder(clash, pick, words);
+}
+
+/** A press reads as one, and typed words never look like it. */
+function pressedText(item: TalkItem, text: string, order: string) {
+  const label = [
+    "Inbox reply",
+    talkTitle(item).replace(/\s+/g, " "),
+    `v${talkRevision(item)}`,
+    talkKey(item),
+    "pressed",
+  ];
+  return `[${label.join(" · ")}]\n${text.trim()}${FORK_PRESSED_HEADING}${order}`;
+}
 
 export const onlyFromUser = (
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
@@ -243,6 +292,7 @@ export const askedTalk = Effect.fn("ForkInboxTalk.asked")(function* (
         id: command.messageId,
         from: "user",
         text: send.text.trim(),
+        ...(send.pick === undefined ? {} : { pick: send.pick }),
         // Typed, not arrived: how old a go-ahead is decides whether it may still send a draft.
         at: DateTime.formatIso(DateTime.subtract(now, { milliseconds: send.typedMsAgo ?? 0 })),
         revision: Math.min(send.revision ?? revision, revision),
@@ -329,8 +379,11 @@ export const answerDraftTalk = Effect.fn("ForkInboxTalk.answerDraft")(function* 
 });
 
 /** What the user wrote that its bot has not dealt with, for a bot that lost the message itself. */
-export const unansweredWords = (item: TalkItem) =>
-  item.forkTalk?.awaiting ? lastFromUser(item.forkTalk)?.text.slice(0, 1_200) : undefined;
+export function unansweredWords(item: TalkItem) {
+  const last = item.forkTalk?.awaiting ? lastFromUser(item.forkTalk) : undefined;
+  const order = last?.pick === undefined ? undefined : pressOrder(item, last.pick);
+  return order ?? last?.text.slice(0, 1_200);
+}
 
 /** The words of the user that a settlement reads, or why there are none to read. */
 export const settlingWords = (item: TalkItem) => lastFromUser(item.forkTalk);
@@ -340,14 +393,15 @@ export const settlingWords = (item: TalkItem) => lastFromUser(item.forkTalk);
  * that is only updated keeps what is on it, since Comma knows nothing of it.
  */
 function draftTalk(
-  command: Pick<DraftItem, "conversationId" | "draftStatus">,
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkReplaces"> {
+): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkFollows" | "forkReplaces"> {
   if (existing) {
     if (existing.type !== "comma_draft") return {};
-    const { forkTalk, forkQuestion, forkSettledAs, forkReplaces } = existing;
+    const { forkTalk, forkQuestion, forkSettledAs, forkFollows, forkReplaces } = existing;
     return {
+      ...(forkFollows ? { forkFollows } : {}),
       ...(forkReplaces ? { forkReplaces } : {}),
       ...(forkTalk ? { forkTalk } : {}),
       ...(forkQuestion && command.draftStatus === "open" ? { forkQuestion } : {}),
@@ -368,9 +422,14 @@ function draftTalk(
   )
     return {};
   const forkReplaces = [...(previous.forkReplaces ?? []), previous.id];
-  if (!previous.forkTalk) return { forkReplaces };
+  // Its bot names the request once. Another draft to the same person can be about anything, so only
+  // one that is written on words about this one still carries the request out.
+  const goesOn = previous.forkTalk?.waitingSince !== undefined;
+  const follows = command.forkFollows ?? (goesOn ? previous.forkFollows : undefined);
+  const kept = { forkReplaces, ...(follows ? { forkFollows: follows } : {}) };
+  if (!previous.forkTalk) return kept;
   return {
-    forkReplaces,
+    ...kept,
     forkTalk: {
       ...forkInboxHandled(previous.forkTalk, "changed"),
       drafts: [
@@ -418,7 +477,7 @@ export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
     forkTalk: {
       ...talk,
       // A draft counts its own versions, and all of this was said before the first.
-      messages: talk.messages.map((message) => ({ ...message, revision: 1 })),
+      messages: talk.messages.map(({ pick: _pick, ...message }) => ({ ...message, revision: 1 })),
       news: "changed",
     },
   };

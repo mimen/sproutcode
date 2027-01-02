@@ -1,5 +1,6 @@
 import { asksWords, lacksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
 import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
+import { forkAccepts } from "@t3tools/client-runtime/state/fork-invite";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
@@ -40,9 +41,10 @@ export function useInboxAnswer(input: {
   const { environmentId, threadId } = threadRef;
   const gt = useGT();
   // The pull request's card has the button that ships it.
-  const asked = item.questions.map((raw) =>
-    splitForkShips({ ...raw, multiSelect: raw.multiSelect ?? false }),
-  );
+  const asked = item.questions.map((raw) => {
+    const question = { ...raw, multiSelect: raw.multiSelect ?? false };
+    return { ...splitForkShips(question), accepts: forkAccepts(question) };
+  });
   const request: ThreadPendingUserInput = {
     requestId: item.requestId,
     createdAt: input.createdAt,
@@ -103,6 +105,8 @@ export function useInboxAnswer(input: {
       }),
     lead,
     ships: single ? asked[0]!.ships : [],
+    /** The answers that are buttons on an invite's day as well. */
+    accepts: single ? asked[0]!.accepts : [],
     single,
     draftKey,
     drafts,

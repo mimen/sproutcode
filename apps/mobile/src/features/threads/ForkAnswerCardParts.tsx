@@ -1,10 +1,11 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -20,8 +21,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useBarOverlap } from "../../components/ui/useBarInset";
-import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
+import { useControlTheme } from "../../components/ui/useControlTheme";
+import {
+  ANSWER_CARD_HEAD,
+  answerCardMaxHeight,
+  answerContextRoom,
+  offsetToSee,
+  offsetToShow,
+} from "./forkAnswerCardLayout";
 import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
+import { ForkTextFade } from "./ForkTextFade";
 
 /** Fork: the card on the composer, for a thread's request and for a task. */
 
@@ -30,8 +39,11 @@ export function useAnswerCardHeight(input: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** How much of the page stays in sight above it. */
+  readonly keep?: number | undefined;
   /** The composer's row is away, which leaves its room to the card. */
   readonly isRowFolded?: boolean;
+  readonly share?: number | undefined;
 }) {
   const { rowHeight, isRowFolded = false } = input;
   const insets = useSafeAreaInsets();
@@ -40,7 +52,14 @@ export function useAnswerCardHeight(input: {
   const top = Platform.OS === "android" ? insets.top + 56 : bar;
   const { height: windowHeight } = useWindowDimensions();
   const keyboard = useReanimatedKeyboardAnimation();
-  const limit = { windowHeight, top, bottom: input.bottomInset, filesHeight: input.filesHeight };
+  const limit = {
+    windowHeight,
+    top,
+    bottom: input.bottomInset,
+    filesHeight: input.filesHeight,
+    ...(input.keep === undefined ? {} : { keep: input.keep }),
+    ...(input.share === undefined ? {} : { share: input.share }),
+  };
   const style = useAnimatedStyle(() => ({
     maxHeight: answerCardMaxHeight({
       ...limit,
@@ -170,8 +189,14 @@ export function AnswerCardBody(props: {
   readonly disabled: boolean;
   /** The keyboard is up, so what was read makes room for what is written. */
   readonly isTyping: boolean;
+  /** Said over the answers, and with them scrolled. */
+  readonly lead?: ReactNode;
+  /** The answers come first, and what they rest on after them. */
+  readonly isAboutLast?: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
+  /** How tall it would be with all there is to it. */
+  readonly onHeight?: ((height: number) => void) | undefined;
   /** Puts the keyboard away. */
   readonly onRead: () => void;
   readonly onSelect: (value: string) => void;
@@ -188,21 +213,55 @@ export function AnswerCardBody(props: {
   /** The option the ones after it stand apart from. */
   readonly lastOutcome?: string | undefined;
 }) {
-  const { question, isTyping, about } = props;
+  const { question, isTyping, about, isAboutLast = false } = props;
+  const { fontScale } = useWindowDimensions();
+  const { colors } = useControlTheme();
+  /** Of what it rests on. Nothing covers the end once it is reached. */
+  const [isAtEnd, setAtEnd] = useState(false);
+  const scroller = useRef<ScrollViewInstance>(null);
+  /** The answers in the card, the picked one among them, and how much of them is in sight. */
+  const [list, setList] = useState({ below: 0, top: 0 });
+  const [rows, setRows] = useState<Record<string, { top: number; height: number }>>({});
+  const [view, setView] = useState({ height: 0, content: 0 });
+  const pickedRow = rows[props.picked[0] ?? ""];
+  const pickedAt = pickedRow && { ...pickedRow, top: list.below + list.top + pickedRow.top };
+  const toPicked = pickedAt ? offsetToShow(pickedAt, view) : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and where the picked one is comes from native layout
+  useEffect(() => {
+    if (isTyping) scroller.current?.scrollTo({ y: toPicked, animated: false });
+  }, [isTyping, toPicked]);
+  const offset = useRef(0);
+  const showPicked = useEffectEvent(() => {
+    if (isTyping || !pickedAt || view.height === 0) return;
+    const to = offsetToSee(pickedAt, view, offset.current);
+    if (Math.abs(to - offset.current) > 1) scroller.current?.scrollTo({ y: to, animated: true });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a pick adds its tag under the answers, and the room that is left is known only once that is laid out
+  useEffect(() => {
+    showPicked();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each pick and each size, never against the user's own scrolling
+  }, [props.picked[0], pickedAt?.top, pickedAt?.height, view.height]);
   const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
   const measure = (part: keyof typeof heights, height: number) =>
     setHeights((known) =>
       Math.abs(known[part] - height) < 1 ? known : { ...known, [part]: height },
     );
   const hasAbout = about !== undefined && !isTyping;
-  const room = hasAbout
-    ? answerContextRoom({
-        maxHeight: props.maxHeight,
-        around: ANSWER_CARD_HEAD + heights.above + heights.below,
-        context: heights.context,
-      })
-    : null;
+  const room =
+    hasAbout && !isAboutLast
+      ? answerContextRoom({
+          maxHeight: props.maxHeight,
+          around: ANSWER_CARD_HEAD + heights.above + heights.below,
+          context: heights.context,
+        })
+      : null;
   const isCut = room !== null && heights.context > room + 1;
+  const whole = heights.above + (about === undefined ? 0 : heights.context) + heights.below;
+  const tell = useEffectEvent((height: number) => {
+    if (!isTyping) props.onHeight?.(height);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- how tall the answers are is known only once they are laid out, and what is over them gets the rest
+  useEffect(() => tell(whole), [whole]);
   const heading = props.heading ? (
     <AppText
       textRole="footnote"
@@ -214,11 +273,20 @@ export function AnswerCardBody(props: {
   ) : null;
   return (
     <ScrollView
+      ref={scroller}
       className="shrink"
       style={{ flexGrow: 0 }}
       alwaysBounceVertical={false}
       scrollEnabled={room === null}
       keyboardShouldPersistTaps="always"
+      scrollEventThrottle={32}
+      onScroll={({ nativeEvent }) => {
+        offset.current = nativeEvent.contentOffset.y;
+      }}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setView((known) => ({ ...known, height: layout.height }))
+      }
+      onContentSizeChange={(_width, content) => setView((known) => ({ ...known, content }))}
     >
       <Pressable
         accessible={false}
@@ -226,6 +294,7 @@ export function AnswerCardBody(props: {
         onLayout={({ nativeEvent }) => measure("above", nativeEvent.layout.height)}
       >
         {props.notice}
+        {isTyping ? null : props.lead}
         {props.named ? null : (
           <AppText
             selectable={!isTyping}
@@ -237,17 +306,18 @@ export function AnswerCardBody(props: {
         )}
         {isTyping ? heading : null}
       </Pressable>
-      {hasAbout ? (
+      {hasAbout && !isAboutLast ? (
         <View>
           <ScrollView
             nestedScrollEnabled
             alwaysBounceVertical={false}
             scrollEnabled={isCut}
             style={room === null ? undefined : { maxHeight: room }}
-            // Room for the fade under the last line, which is pale otherwise even at the end.
-            contentContainerStyle={{ paddingBottom: isCut ? FADE_HEIGHT : 0 }}
+            scrollEventThrottle={32}
+            onScroll={({ nativeEvent }) => {
+              if (room !== null) setAtEnd(heights.context - room - nativeEvent.contentOffset.y < 4);
+            }}
           >
-            {/* Measured without that room, which would keep it cut once it fits. */}
             <View
               className="gap-3 px-4 pb-1 pt-2"
               onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
@@ -255,26 +325,43 @@ export function AnswerCardBody(props: {
               {about}
             </View>
           </ScrollView>
-          {isCut ? (
-            <View
-              pointerEvents="none"
-              style={{ height: FADE_HEIGHT }}
-              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
+          {isCut && !isAtEnd ? (
+            <ForkTextFade
+              testID="fork-answer-more"
+              color={colors["--color-composer-panel"]}
+              // All of a cut line, also of a large one.
+              height={Math.max(FADE_HEIGHT, 30 * fontScale)}
             />
           ) : null}
         </View>
       ) : null}
-      <View onLayout={({ nativeEvent }) => measure("below", nativeEvent.layout.height)}>
+      <View
+        onLayout={({ nativeEvent: { layout } }) => {
+          measure("below", layout.height);
+          setList((known) => (known.below === layout.y ? known : { ...known, below: layout.y }));
+        }}
+      >
         {isTyping ? null : props.action}
         {isTyping ? null : heading}
         {props.error ? <AnswerCardError>{props.error}</AnswerCardError> : null}
-        <View className={props.named ? "px-2 pb-1" : "px-2 pb-1 pt-1.5"}>
+        <View
+          className={props.named ? "px-2 pb-1" : "px-2 pb-1 pt-1.5"}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setList((known) => (known.top === layout.y ? known : { ...known, top: layout.y }))
+          }
+        >
           <QuestionOptions
             question={question}
             // The words beside a choice do not take its place, as they do in a provider's form.
             draft={{ selectedOptionValues: [...props.picked] }}
             disabled={props.disabled}
-            brief={isTyping}
+            onPlace={(value, place) =>
+              setRows((known) =>
+                known[value]?.top === place.top && known[value].height === place.height
+                  ? known
+                  : { ...known, [value]: place },
+              )
+            }
             tinted
             lineAfter={props.lastOutcome}
             onSelect={props.onSelect}
@@ -283,6 +370,14 @@ export function AnswerCardBody(props: {
         </View>
         {props.sends ? <AnswerCardNote>{props.sends}</AnswerCardNote> : null}
       </View>
+      {hasAbout && isAboutLast ? (
+        <View
+          className="gap-3 px-4 pb-3 pt-1"
+          onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
+        >
+          {about}
+        </View>
+      ) : null}
       <View className="h-px bg-border" />
     </ScrollView>
   );

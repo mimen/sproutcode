@@ -1,3 +1,4 @@
+import { secretCardTitle } from "@t3tools/contracts/forkAccessCard";
 import { TurnItemId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkAccessCard } from "@t3tools/contracts/forkAccessCard";
 import * as DateTime from "effect/DateTime";
@@ -89,4 +90,12 @@ it("a card nobody planned for is a name and a way to open it", () => {
     forkChoices: { "Ask me on": "iPhone" },
     answer: { type: "act", act: "press" },
   });
+});
+
+it("names a card with several fields by what they are for", () => {
+  const field = (name: string) => ({ name, label: name });
+  const of = (...names: string[]) =>
+    secretCardTitle({ label: "Hall calendar", fields: names.map(field) });
+  expect(of("email", "password")).toBe("Sign in to Hall calendar");
+  expect(of("number", "expiry")).toBe("Details for Hall calendar");
 });

@@ -28,6 +28,7 @@ import {
   takesForkFeedback,
 } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
+import { forkInvitePressed, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
   buildPendingUserInputAnswers,
@@ -95,9 +96,11 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { pickForkShowingThread } from "./ForkShowInThread";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
-import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
+import { InboxCalendar, OfferTimes, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxClash } from "./InboxClash";
+import { InboxInvite, InviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
@@ -113,6 +116,7 @@ import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { setInboxUpdateDone } from "./inboxUpdateDone";
 import { ShipAction } from "./ItemAction";
+import { InboxDraftDays, useRepeatsDays } from "./InboxDraftDays";
 import { ItemThumb } from "./ItemThumb";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
@@ -530,6 +534,7 @@ function QuestionItem(
 ) {
   const { entry, item, detail, bots, actions, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
   const threadRef = inboxThreadRef(entry);
   const bot = bots.name(forkInboxBotKey(entry));
   const { requestId } = item;
@@ -553,6 +558,14 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
+  const { accepts } = question;
+  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
+  const clash = single?.forkClash;
+  const isWaiting = exchange.workingSince !== null;
+  const progress = forkInviteProgress(
+    { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
+    m,
+  );
   // A card has the picture beside it.
   const { text, picture } = onReplyBox
     ? { text: context, picture: null }
@@ -581,6 +594,7 @@ function QuestionItem(
               {gt`${{ count: calendar.minutes }} min`}
             </span>
           )}
+          {invite && <InviteFacts invite={invite} nowMs={nowMs} />}
           <InboxItemFacts facts={facts} nowMs={nowMs} />
         </>
       }
@@ -589,16 +603,23 @@ function QuestionItem(
         calendar && (
           <InboxCalendar
             // Another version starts from its own times, on its own days.
-            key={single?.id}
+            key={`times:${single?.id}`}
             calendar={calendar}
             times={times}
             nowMs={nowMs}
             disabled={!answerable}
-            lead={question.lead}
-            onWrite={(windows, labels) => {
-              actions.offerTimes(entry, item, windows, labels);
-              props.onClosed(entry);
-            }}
+            offer={
+              <OfferTimes
+                calendar={calendar}
+                windows={times.windows}
+                disabled={!answerable}
+                lead={question.lead}
+                onWrite={(windows, labels) => {
+                  actions.offerTimes(entry, item, windows, labels);
+                  props.onClosed(entry);
+                }}
+              />
+            }
           />
         )
       }
@@ -664,7 +685,7 @@ function QuestionItem(
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
       <InboxMedia
-        key={single?.id}
+        key={`media:${single?.id}`}
         media={facts?.media}
         environmentId={entry.environmentId}
         threadRef={threadRef}
@@ -684,6 +705,29 @@ function QuestionItem(
           )
         }
       />
+      {clash && (
+        <InboxClash
+          key={`clash:${single?.id}`}
+          clash={clash}
+          // While its bot has it, the answer that was given.
+          pick={question.picked[0] ?? (isWaiting ? forkInvitePressed(item.forkTalk) : undefined)}
+          progress={progress}
+          nowMs={nowMs}
+        />
+      )}
+      {invite && (
+        <InboxInvite
+          key={`invite:${single?.id}`}
+          invite={invite}
+          nowMs={nowMs}
+          disabled={!answerable}
+          lead={question.lead}
+          progress={progress}
+          isWaiting={isWaiting}
+          accepts={accepts}
+          onAccept={question.onAccept}
+        />
+      )}
       <ItemError entry={entry} />
       {!calendar && !onReplyBox && (
         <div
@@ -880,6 +924,7 @@ function OtherItem(
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
   const draft = item?.type === "comma_draft" ? item : null;
+  const repeatsDays = useRepeatsDays(detail?.days, draft?.forkContext);
   const open = draft === null || draft.draftStatus === "open";
   const secret = item?.type === "secret_request" && item.secretStatus === "pending" ? item : null;
   const subject = open ? (draft ?? secret) : null;
@@ -964,7 +1009,8 @@ function OtherItem(
       {asks?.forkContext ? (
         <InboxProse text={asks.forkContext} threadRef={threadRef} />
       ) : (
-        draft?.forkContext && <InboxProse text={draft.forkContext} threadRef={threadRef} />
+        draft?.forkContext &&
+        !repeatsDays && <InboxProse text={draft.forkContext} threadRef={threadRef} />
       )}
       <ItemError entry={entry} />
       {draft && asks ? (
@@ -979,17 +1025,20 @@ function OtherItem(
           }}
         />
       ) : draft ? (
-        <CommaDraftCard
-          environmentId={entry.environmentId}
-          item={draft}
-          held={working}
-          unconfirmed={unconfirmed}
-          lead={forkItemLead({ isPicked: false, holdsUnsent })}
-          onSend={(action) => {
-            actions.sendDraft(entry, draft, action);
-            props.onClosed(entry);
-          }}
-        />
+        <>
+          {detail?.days && <InboxDraftDays days={detail.days} nowMs={props.nowMs} />}
+          <CommaDraftCard
+            environmentId={entry.environmentId}
+            item={draft}
+            held={working}
+            unconfirmed={unconfirmed}
+            lead={forkItemLead({ isPicked: false, holdsUnsent })}
+            onSend={(action) => {
+              actions.sendDraft(entry, draft, action);
+              props.onClosed(entry);
+            }}
+          />
+        </>
       ) : item?.type === "secret_request" ? (
         <ForkCredentialCard environmentId={entry.environmentId} item={item} held={holdsUnsent} />
       ) : (
@@ -1105,29 +1154,35 @@ function SettledAs(props: {
   const gt = useGT();
   const [undoing, setUndoing] = useState(false);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  // A press was no reading of theirs, and what it did in the calendar an Undo here does not take back.
+  const pressed = forkInvitePressed(item.forkTalk) !== undefined;
   return (
     <div className="flex items-start gap-2 border-b px-4 py-3 text-sm">
       <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success-foreground" />
       <span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
-        <span className="text-muted-foreground">{gt({
-          context: "followed by how the bot understood the user",
-        })`Settled as`}</span>
+        {!pressed && (
+          <span className="text-muted-foreground">{gt({
+            context: "followed by how the bot understood the user",
+          })`Settled as`}</span>
+        )}
         <span dir="auto" className="min-w-0 font-medium wrap-anywhere">
           {item.forkSettledAs}
         </span>
       </span>
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={!canOperate || undoing}
-        onClick={() => {
-          setUndoing(true);
-          void props.actions.undoSettled(entry, item).finally(() => setUndoing(false));
-        }}
-      >
-        <Undo2Icon />
-        {gt`Undo`}
-      </Button>
+      {!pressed && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={!canOperate || undoing}
+          onClick={() => {
+            setUndoing(true);
+            void props.actions.undoSettled(entry, item).finally(() => setUndoing(false));
+          }}
+        >
+          <Undo2Icon />
+          {gt`Undo`}
+        </Button>
+      )}
     </div>
   );
 }

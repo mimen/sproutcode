@@ -21,6 +21,7 @@ import IconMessage from "@tabler/icons-react-native/IconMessage";
 import IconNews from "@tabler/icons-react-native/IconNews";
 import IconPalette from "@tabler/icons-react-native/IconPalette";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
+import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
 import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled";
@@ -65,6 +66,7 @@ export const FORK_INBOX_SYMBOLS = {
   paperplane: IconSend,
   person: IconUser,
   phone: IconPhone,
+  repeat: IconRepeat,
   shield: IconShield,
   square: IconSquare,
   "text.bubble.fill": IconMessage,

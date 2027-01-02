@@ -23,6 +23,8 @@ import {
   forkTimeLabel,
   forkWeekdayLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkMoved } from "@t3tools/client-runtime/state/fork-clash";
+import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
   type ForkCalendarEvent,
@@ -45,11 +47,11 @@ import {
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { InboxCalendarFree, InboxCalendarGone, InboxCalendarTime } from "./InboxCalendarTime";
+import { InboxCalendarPicked } from "./InboxCalendarPicked";
 
 const GUTTER = 52;
 /** Pixels an hour takes. A half-hour tile still fits its time. */
 export const HOUR = 38;
-const HEIGHT = 24 * HOUR;
 const LINE = "border-foreground/9 dark:border-white/11";
 /** What a click on a free spot adds. */
 const CLICK_MINUTES = 60;
@@ -62,6 +64,12 @@ const FILLED =
 const OPEN =
   "bg-card text-(color:--fill) shadow-[inset_0_0_0_1px_var(--fill)] dark:text-(color:--fill-dark) dark:shadow-[inset_0_0_0_1px_var(--fill-dark)]";
 const look = (event: ForkCalendarEvent) => (event.answered === false ? OPEN : FILLED);
+/** Where an event was, and where a picked answer puts it. */
+const LEFT =
+  "border border-dashed border-(color:--fill) bg-transparent text-muted-foreground line-through shadow-none dark:border-(color:--fill-dark) dark:bg-transparent dark:text-muted-foreground dark:shadow-none";
+const PUT = "ring-2 ring-primary ring-offset-1 ring-offset-card";
+const mark = (event: ForkCalendarEvent, moved: ForkMoved | undefined) =>
+  moved?.from.has(event) ? LEFT : moved?.to.has(event) ? PUT : undefined;
 function paint(event: ForkCalendarEvent) {
   const [light, dark] = [forkEventPaint(event.color, false), forkEventPaint(event.color, true)];
   return {
@@ -82,11 +90,17 @@ function Named(props: { name: string; children: ReactElement }) {
   );
 }
 
-function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWords }) {
-  const { placed, words } = props;
+function CalendarEvent(props: {
+  placed: ForkPlacedEvent;
+  words: ForkCalendarWords;
+  moved: ForkMoved | undefined;
+  hourHeight: number;
+}) {
+  const gt = useGT();
+  const { placed, words, moved, hourHeight } = props;
   const { event, from, to, lane, lanes } = placed;
   const beside = lanes > 1;
-  const height = Math.max(13, ((to - from) / 60) * HOUR - 2);
+  const height = Math.max(13, ((to - from) / 60) * hourHeight - 2);
   const lines = Math.max(1, Math.floor((height - 1) / 14));
   const block = (
     <div
@@ -95,12 +109,14 @@ function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWord
       className={cn(
         "absolute z-[5] overflow-hidden rounded-md text-2xs leading-3.5 tracking-tight hyphens-auto wrap-break-word",
         look(event),
-        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter" : "px-1.5",
+        mark(event, moved),
+        // So narrow that a hyphen takes the place of half the word.
+        beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter hyphens-manual" : "px-1.5",
         height < 16 && "text-3xs leading-3.25",
         height < 24 ? "flex items-center" : height >= 34 && "py-0.75",
       )}
       style={{
-        top: (from / 60) * HOUR + 1,
+        top: (from / 60) * hourHeight + 1,
         height,
         insetInlineStart: `calc(${(lane / lanes) * 100}% + 1px)`,
         width: `calc(${100 / lanes}% - ${lane === lanes - 1 ? 9 : 2}px)`,
@@ -126,7 +142,20 @@ function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWord
       )}
     </div>
   );
-  return <Named name={`${event.title}, ${forkRangeLabel(placed, words)}`}>{block}</Named>;
+  const name = `${event.title}, ${forkRangeLabel(placed, words)}`;
+  return (
+    <Named
+      name={
+        moved?.from.has(event)
+          ? gt`${{ event: name }}, before`
+          : moved?.to.has(event)
+            ? gt`${{ event: name }}, after`
+            : name
+      }
+    >
+      {block}
+    </Named>
+  );
 }
 
 function AllDayEvent({ placed }: { placed: ForkAllDay }) {
@@ -166,6 +195,16 @@ export function InboxCalendarWeek(props: {
   calendar: ForkCalendar;
   days: readonly string[];
   windows: ForkWindows;
+  /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
+  hours?: ForkHours;
+  /** What a picked answer would move, to draw where it was and where it goes. */
+  moved?: ForkMoved;
+  /** Less than usual where there is little room. Only for days nobody draws on. */
+  hourHeight?: number;
+  /** The times are only to look at. */
+  isFixed?: boolean;
+  /** The names of the days on one line. */
+  isLow?: boolean;
   now: { readonly day: string; readonly minutes: number };
   words: ForkCalendarWords;
   disabled: boolean;
@@ -183,7 +222,7 @@ export function InboxCalendarWeek(props: {
 }) {
   const Time = props.one?.Time ?? InboxCalendarTime;
   const gt = useGT();
-  const { calendar, days, windows, now, words, disabled } = props;
+  const { calendar, days, windows, now, words, disabled, hourHeight = HOUR, isLow } = props;
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -191,13 +230,15 @@ export function InboxCalendarWeek(props: {
   const toMorning = useEffectEvent(() => {
     const element = scroller.current;
     if (element)
-      element.scrollTop = forkFirstHour(days, windows, element.clientHeight / HOUR) * HOUR;
+      element.scrollTop =
+        (props.hours?.from ?? forkFirstHour(days, windows, element.clientHeight / HOUR)) *
+        hourHeight;
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls to the morning, or to the first time offered, when other days come up, and never under a change to a time
   useLayoutEffect(() => {
     toMorning();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each page of days
-  }, [first, last]);
+  }, [first, last, props.hours?.from, hourHeight]);
 
   const live = drag?.moved ? drag : null;
   const shown = live
@@ -295,7 +336,10 @@ export function InboxCalendarWeek(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="relative flex shrink-0" style={{ paddingInlineStart: GUTTER }}>
+      <div
+        className={cn("relative flex shrink-0", props.hours && days.length === 1 && "hidden")}
+        style={{ paddingInlineStart: GUTTER }}
+      >
         {zone && (
           <span
             className="absolute start-0 bottom-1 truncate text-end text-3xs leading-4 text-muted-foreground"
@@ -308,7 +352,10 @@ export function InboxCalendarWeek(props: {
           <div
             key={day}
             aria-current={day === now.day ? "date" : undefined}
-            className="flex min-w-0 flex-1 flex-col items-center pt-1.5 pb-1"
+            className={cn(
+              "flex min-w-0 flex-1 items-center",
+              isLow ? "h-7 justify-center gap-1" : "flex-col pt-1.5 pb-1",
+            )}
           >
             <span
               className={cn(
@@ -322,7 +369,8 @@ export function InboxCalendarWeek(props: {
             </span>
             <span
               className={cn(
-                "flex h-8 min-w-8 items-center justify-center text-lg leading-none font-medium tracking-tight tabular-nums",
+                "flex items-center justify-center leading-none font-medium tracking-tight tabular-nums",
+                isLow ? "h-5 min-w-5 px-1 text-sm" : "h-8 min-w-8 text-lg",
                 day === now.day
                   ? "rounded-full bg-primary text-primary-foreground"
                   : (isForkWeekend(day) || day < now.day) && "text-muted-foreground",
@@ -367,20 +415,24 @@ export function InboxCalendarWeek(props: {
       </div>
       <div
         ref={scroller}
-        className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-width:none]"
+        className={cn(
+          "relative min-h-0 overflow-y-auto [scrollbar-width:none]",
+          props.hours ? "shrink-0" : "flex-1",
+        )}
+        style={props.hours && { height: props.hours.count * hourHeight }}
       >
-        <div className="relative" style={{ height: HEIGHT }}>
+        <div className="relative" style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
             <div key={hour}>
               <span
                 className="absolute start-0 -translate-y-1/2 text-end text-2xs leading-4 whitespace-nowrap text-muted-foreground tabular-nums"
-                style={{ top: hour * HOUR, width: GUTTER - 10 }}
+                style={{ top: hour * hourHeight, width: GUTTER - 10 }}
               >
                 {forkTimeLabel(hour * 60, words)}
               </span>
               <span
                 className={cn("absolute end-0 border-t", LINE)}
-                style={{ top: hour * HOUR, insetInlineStart: GUTTER - 6 }}
+                style={{ top: hour * hourHeight, insetInlineStart: GUTTER - 6 }}
               />
             </div>
           ))}
@@ -420,7 +472,7 @@ export function InboxCalendarWeek(props: {
                         <InboxCalendarFree
                           key={window.start}
                           window={window}
-                          hour={HOUR}
+                          hour={hourHeight}
                           words={words}
                         />
                       ),
@@ -431,7 +483,7 @@ export function InboxCalendarWeek(props: {
                       <InboxCalendarGone
                         key={window.start}
                         window={window}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                       />
                     ))}
@@ -440,6 +492,15 @@ export function InboxCalendarWeek(props: {
                       <CalendarEvent
                         key={`${placed.event.start}${placed.event.title}${placed.lane}`}
                         placed={placed}
+                        words={words}
+                        moved={props.moved}
+                        hourHeight={hourHeight}
+                      />
+                    ) : props.isFixed ? (
+                      <InboxCalendarPicked
+                        key={placed.window.start}
+                        placed={placed}
+                        hour={hourHeight}
                         words={words}
                       />
                     ) : (
@@ -452,7 +513,7 @@ export function InboxCalendarWeek(props: {
                         }
                         placed={placed}
                         calendar={calendar}
-                        hour={HOUR}
+                        hour={hourHeight}
                         words={words}
                         best={best === placed.window}
                         active={placed.window === live?.next}
@@ -472,7 +533,7 @@ export function InboxCalendarWeek(props: {
                   {day === now.day && (
                     <span
                       className="pointer-events-none absolute inset-x-0 z-20 h-0.5 -translate-y-1/2 bg-destructive"
-                      style={{ top: (now.minutes / 60) * HOUR }}
+                      style={{ top: (now.minutes / 60) * hourHeight }}
                     >
                       <span className="absolute -start-1.5 top-1/2 size-3 -translate-y-1/2 rounded-full bg-destructive" />
                     </span>

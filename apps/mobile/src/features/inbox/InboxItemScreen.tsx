@@ -29,6 +29,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkInvitePressed, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import {
@@ -67,6 +68,7 @@ import {
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useArrangedInbox } from "../../state/fork-inbox-view";
+import { forkRepeatsDays } from "@t3tools/client-runtime/state/fork-draft-days";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
 import { sendFromReplyBox } from "../../state/fork-reply-box";
@@ -81,7 +83,8 @@ import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useComposerDraft } from "../../state/use-composer-drafts";
 import { InboxShipAction } from "./InboxItemAction";
-import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
+import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "./InboxCalendar";
+import { InboxMessageDays } from "./InboxMessageDays";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
@@ -91,6 +94,8 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
+import { InboxClash } from "./InboxClash";
+import { InboxInvite, InboxInviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxUpdateItem, useInboxReading } from "./InboxUpdateItem";
@@ -552,6 +557,7 @@ function QuestionItem(
 ) {
   const { entry, item, detail, bots, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
   const bot = bots.name(forkInboxBotKey(entry));
@@ -574,6 +580,13 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
+  const { accepts } = question;
+  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
+  const isWaiting = question.exchange.workingSince !== null;
+  const progress = forkInviteProgress(
+    { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
+    m,
+  );
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
   // Another version of the request has other times, and none of them is open.
   const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
@@ -626,6 +639,7 @@ function QuestionItem(
                 </AppText>
               </View>
             ) : null}
+            {invite ? <InboxInviteFacts invite={invite} /> : null}
             <InboxFactLine
               dated
               due={single?.forkReportDue}
@@ -697,12 +711,12 @@ function QuestionItem(
         <View className="mb-3.5 overflow-hidden rounded-2xl">{markdown(picture)}</View>
       ) : null}
       <InboxMedia
-        key={single?.id}
+        key={`media:${single?.id}`}
         media={facts?.media}
         threadRef={threadRef}
         className="mb-3.5"
         // Where there is Ship, the answers fold instead.
-        staysClear={attached !== null && question.ships.length === 0}
+        staysClear={attached !== null && question.ships.length === 0 && !invite}
       />
       <ForkPullRequestCard
         threadRef={threadRef}
@@ -720,11 +734,34 @@ function QuestionItem(
           ) : null
         }
       />
+      {single?.forkClash ? (
+        <InboxClash
+          key={`clash:${single.id}`}
+          clash={single.forkClash}
+          // While its bot has it, the answer that was given.
+          pick={question.picked[0] ?? (isWaiting ? forkInvitePressed(item.forkTalk) : undefined)}
+          progress={progress}
+          nowMs={nowMs}
+        />
+      ) : null}
+      {invite ? (
+        <InboxInvite
+          key={`invite:${single?.id}`}
+          invite={invite}
+          nowMs={nowMs}
+          disabled={!answerable}
+          lead={question.lead}
+          progress={progress}
+          isWaiting={isWaiting}
+          accepts={accepts}
+          onAccept={question.onAccept}
+        />
+      ) : null}
       <InboxItemError entry={entry} />
       {calendar ? (
         <InboxCalendar
           // Another version starts from its own times, on its own days.
-          key={single?.id}
+          key={`times:${single?.id}`}
           calendar={calendar}
           times={times}
           nowMs={nowMs}
@@ -858,6 +895,12 @@ function OtherItem(
   );
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
   const context = asks?.forkContext ?? draft?.forkContext;
+  const words = useCalendarWords();
+  const days = draft ? detail?.days : undefined;
+  const repeatsDays =
+    days !== undefined &&
+    context !== undefined &&
+    forkRepeatsDays(days, context, gt`The times you picked`, words);
   return (
     <Framed
       {...props}
@@ -878,7 +921,7 @@ function OtherItem(
       )}
     >
       {props.notice}
-      {context?.trim() ? (
+      {context?.trim() && !repeatsDays ? (
         <Brief
           text={context}
           environmentId={environmentId}
@@ -898,20 +941,22 @@ function OtherItem(
           }}
         />
       ) : draft ? (
-        <CommaDraftCard
-          threadId={draft.threadId}
-          environmentId={environmentId}
-          projectedItem={projected(draft)}
-          page={{
-            held: talk.working,
-            lead,
-            onRelease: isUnconfirmed ? () => inboxSession.release(version) : undefined,
-            onSend: (action) => {
-              inboxActions.sendDraft(entry, draft, action);
-              props.onClosed();
-            },
-          }}
-        />
+        <InboxMessageDays key={draft.id} days={days} nowMs={nowMs}>
+          <CommaDraftCard
+            threadId={draft.threadId}
+            environmentId={environmentId}
+            projectedItem={projected(draft)}
+            page={{
+              held: talk.working,
+              lead,
+              onRelease: isUnconfirmed ? () => inboxSession.release(version) : undefined,
+              onSend: (action) => {
+                inboxActions.sendDraft(entry, draft, action);
+                props.onClosed();
+              },
+            }}
+          />
+        </InboxMessageDays>
       ) : secret ? (
         <ForkAccessCard
           threadId={secret.threadId}

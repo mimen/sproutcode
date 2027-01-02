@@ -31,6 +31,13 @@ export function setAnswering(threadKey: string, next: Answering) {
     });
 }
 
+const QUIET_MS = 2_000;
+let lastKeyAt = Number.NEGATIVE_INFINITY;
+/** A key in the reply box, also one that left it empty. */
+export const noteReplyKey = () => void (lastKeyAt = performance.now());
+/** So soon after one, the next is on its way, and nothing may open under it. */
+export const typedJustNow = () => performance.now() - lastKeyAt < QUIET_MS;
+
 /** The question what is typed goes to. None while it is folded away. */
 export function readAttached({ environmentId, threadId }: ScopedThreadRef) {
   const { request, isShelved } = readAnswering(scopedThreadKey(environmentId, threadId));

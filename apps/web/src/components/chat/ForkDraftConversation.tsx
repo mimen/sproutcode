@@ -236,15 +236,18 @@ export function ConversationMessages(props: {
 export function ForkDraftConversation({
   environmentId,
   item,
+  isFolded = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly item: CommaDraftItem;
+  /** Starts as its last message, where there is no room for more. */
+  readonly isFolded?: boolean | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(`${useNowMinute()}Z`);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const [open, setOpen] = useState(item.platform !== "gmail");
+  const [open, setOpen] = useState(!isFolded && item.platform !== "gmail");
   const { allowed, history, busy, failed, watch, list, onScroll, reload, loadEarlier, showNewest } =
     useCommaConversation(environmentId, item, open);
   if (!allowed) return null;

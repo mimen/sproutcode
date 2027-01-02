@@ -494,6 +494,10 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
       more: 0,
     }),
   );
+  const answered: unknown[] = [];
+  using _secrets = answerRpc(WS_METHODS.secretsAnswerRequest, (input) =>
+    Effect.sync(() => void answered.push(input)),
+  );
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -509,8 +513,12 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   // Four of the five: the last belongs to another thread.
   await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(4);
 
-  // The first question opened by itself, and no click counts until it has been seen.
-  await expect.element(openRequest("Fee")).toBeVisible();
+  // What the agent needs access for opened by itself, before any question, and no click counts until
+  // it has been seen. Its field has the cursor, which an empty reply box would have otherwise.
+  const login = page.getByRole("region", { name: "Venue login" });
+  await expect.element(login).toBeVisible();
+  const field = login.getByPlaceholder("Type or paste");
+  await expect.element(field).toHaveFocus();
   await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
@@ -522,16 +530,19 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   }
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
   await expect.element(openRequest("Fee")).toBeVisible();
-  // A secure card is answered where it is, so its line has to lead there.
+  // A secure card is one line in the chat too, and opens with the cursor in its own field.
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("The fee is fine");
   await userEvent.click(box.getByRole("button", { name: /Enter Venue login/ }));
-  await expect.element(page.getByText("Answer it in the chat")).toBeVisible();
-  await vi.waitFor(() => {
-    const card = document.querySelector('form[data-v2-item-type="secret_request"]');
-    const { top, bottom } = card!.getBoundingClientRect();
-    const composer = page.getByRole("button", { name: "Submit message" }).element();
-    expect(top).toBeGreaterThan(0);
-    expect(bottom).toBeLessThan(composer.closest("form")!.getBoundingClientRect().top);
-  });
+  await expect.element(field).toHaveFocus();
+  expect(document.querySelectorAll('form[data-v2-item-type="secret_request"]')).toHaveLength(0);
+  // Enter sends what is in the field, and nothing of the composer around it.
+  const before = sent().length;
+  await userEvent.keyboard("made-up-value{Enter}");
+  await vi.waitFor(() => expect(answered).toHaveLength(1));
+  expect(JSON.stringify(answered)).toContain("made-up-value");
+  expect(sent()).toHaveLength(before);
+  expect(JSON.stringify({ ...localStorage })).not.toContain("made-up-value");
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
 
   await page.viewport(900, 900);
@@ -1414,4 +1425,40 @@ it("a thread's card ships by its own button, and never with words still in the c
   await expect
     .poll(sent)
     .toMatchObject([{ type: "runtime-request.respond", answers: { [question.id]: "Ship today" } }]);
+});
+
+it("a task is done by its own button, and never with words still in the composer", async () => {
+  const name = "thread-task";
+  const { asks, thread } = threadAskingAbout(name, ["Keys"]);
+  const { item } = asks[0]!;
+  const facts = [{ label: "Phone", value: "+1 555 010 7788" }];
+  const question = {
+    ...item.questions[0]!,
+    options: [],
+    forkTask: true,
+    forkContext: "Dana has the keys.\n\n- **Phone:** +1 555 010 7788",
+    forkFacts: { title: "Call Dana", facts },
+  };
+  const task = { ...item, questions: [question] };
+  const items = thread.items.map((one) => (one === item ? task : one));
+  await page.viewport(1440, 900);
+  using _environment = installFakeEnvironment([{ ...thread, items } as typeof thread], {
+    acceptCommands: true,
+  });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const done = page.getByRole("button", { name: "Mark done" });
+  await expect.element(page.getByRole("heading", { name: "Call Dana" })).toBeVisible();
+  // The facts are also in the text, for apps that show only that.
+  expect(page.getByText("+1 555 010 7788").elements()).toHaveLength(1);
+
+  await settled();
+  await userEvent.click(editor);
+  await userEvent.keyboard("Who is Dana?");
+  await expect.element(done).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.element(done).toBeEnabled();
+  expect(sent()).toEqual([]);
+  await userEvent.click(done);
+  inboxSession.flush();
+  await vi.waitFor(() => expect(sent()).toMatchObject([{ requestId: item.requestId }]));
 });

@@ -182,6 +182,18 @@ function InboxLine(
           ...(isRated ? { reason: rated.reason, bot: rated.bot } : {}),
         })
       : null;
+  // The next item is already on screen, so it says which one Undo brings back.
+  const { type, name: event = "", part } = pending?.did ?? {};
+  const named =
+    type === "done"
+      ? gt`Done: ${{ task: event }}`
+      : type === undefined
+        ? null
+        : part === "all"
+          ? gt`Accepted all of “${{ event }}”`
+          : part
+            ? gt`Accepted ${{ date: part }} of “${{ event }}”`
+            : gt`Accepted “${{ event }}”`;
   const thread = shown?.thread;
   const line = (
     <View
@@ -196,7 +208,7 @@ function InboxLine(
       {apart ? null : props.above}
       {pending ? (
         <Toast
-          message={pending.held ? gt`Waiting to send` : (outcome ?? done!)}
+          message={pending.held ? gt`Waiting to send` : (named ?? outcome ?? done!)}
           singleLine={outcome === null}
           action={{
             label: gt`Undo`,

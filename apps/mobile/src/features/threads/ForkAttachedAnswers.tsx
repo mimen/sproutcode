@@ -63,6 +63,8 @@ export function ForkAttachedAnswers(
     readonly onClear: (value: string) => void;
     readonly rowHeight: SharedValue<number | null>;
     readonly hasFiles: boolean;
+    /** How much of the page stays in sight above the answers. */
+    readonly keep?: number | undefined;
   },
 ) {
   const gt = useGT();
@@ -77,6 +79,7 @@ export function ForkAttachedAnswers(
     onClear,
     rowHeight,
     hasFiles,
+    keep,
     ...body
   } = props;
   const isTyping = useKeyboardState((keyboard) => keyboard.isVisible);
@@ -84,6 +87,7 @@ export function ForkAttachedAnswers(
     rowHeight,
     filesHeight: hasFiles && isTyping ? FILES_HEIGHT : 0,
     bottomInset: useComposerBottomInset(),
+    keep,
   });
   const fold = isFolded ? gt`Show answers` : gt`Hide answers`;
   const toggle = () => onFold(!isFolded);

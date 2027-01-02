@@ -1,9 +1,15 @@
 import { useNavigation } from "@react-navigation/native";
 import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
+import {
+  asksForAccess,
+  forkItemTopic,
+  forkShipRepeats,
+} from "@t3tools/client-runtime/state/fork-item";
+import { forkRepeatsDays } from "@t3tools/client-runtime/state/fork-draft-days";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
+import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
@@ -20,10 +26,13 @@ import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
+import { useCalendarWords } from "../inbox/InboxCalendar";
+import { TaskFacts } from "../inbox/InboxTaskCard";
+import { InboxItemAction } from "../inbox/InboxItemAction";
 import { useInboxPictures } from "../inbox/InboxQuestionCard";
 import { useInboxEntryMenu } from "../inbox/useInboxEntryMenu";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
-import { ANSWER_CARD_HEAD } from "./forkAnswerCardLayout";
+import { ANSWER_CARD_HEAD, DAYS_SHARE } from "./forkAnswerCardLayout";
 import {
   AnswerCardBody,
   AnswerCardControl,
@@ -31,6 +40,8 @@ import {
   useAnswerCardHeight,
   usePullAway,
 } from "./ForkAnswerCardParts";
+import { ForkAccessBody } from "./ForkAccessBody";
+import { type AnswersUnderDays, ForkDaysBody } from "./ForkDaysBody";
 import { ForkDraftBody } from "./ForkDraftBody";
 import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
@@ -58,13 +69,28 @@ export function ForkAnswerCard(props: {
   readonly onShowReply: () => void;
 }) {
   const { questions } = props;
+  const gt = useGT();
+  const nowMs = useNowMinuteMs();
   const { request, current, isShelved } = questions;
-  const { style, resting, now } = useAnswerCardHeight(props);
+  const { style, resting, now } = useAnswerCardHeight({
+    ...props,
+    share:
+      request?.questions[0]?.forkFacts?.category === "date" || props.answer.days
+        ? DAYS_SHARE
+        : undefined,
+  });
   const pull = usePullAway(props.isRowFolded, questions.blur);
   const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);
   const item = request && questions.itemOf(request);
   /** One its agent still asks about is answered as a question first. */
   const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
+  const words = useCalendarWords();
+  const repeatsDays =
+    props.answer.days !== undefined &&
+    draft?.forkContext !== undefined &&
+    forkRepeatsDays(props.answer.days, draft.forkContext, gt`The times you picked`, words);
+  const secret = current?.secret ?? null;
+  const question = request && (!current || current.onComposer) ? request.questions[0]! : null;
   if (!current && !request) return null;
   return (
     <Animated.View testID="fork-answer-card" style={style} {...pull}>
@@ -75,7 +101,32 @@ export function ForkAnswerCard(props: {
       ) : (
         <Head questions={questions} answer={props.answer} />
       )}
-      {isShelved ? null : draft ? (
+      {isShelved ? null : secret || asksForAccess(question) ? (
+        <ForkAccessBody
+          key={secret?.id ?? question!.id}
+          questions={questions}
+          answer={props.answer}
+          secret={secret}
+          isTyping={props.isTyping}
+          maxHeight={now - ANSWER_CARD_HEAD}
+          onWriting={props.onWriting}
+        />
+      ) : question?.forkFacts?.category === "date" ? (
+        <ForkDaysBody
+          key={question.id}
+          questions={questions}
+          answer={props.answer}
+          request={request!}
+          isTyping={props.isTyping}
+          resting={resting}
+          now={now}
+          onWriting={props.onWriting}
+        >
+          {(around) => (
+            <Body {...props} request={request!} around={around} maxHeight={around.maxHeight} />
+          )}
+        </ForkDaysBody>
+      ) : draft ? (
         <ForkDraftBody
           key={draft.id}
           environmentId={questions.ref!.environmentId}
@@ -91,10 +142,11 @@ export function ForkAnswerCard(props: {
           onDiscard={props.answer.discardDraft}
           onWriting={props.onWriting}
           onShowReply={props.onShowReply}
+          days={props.answer.days && { of: props.answer.days, nowMs }}
           about={
             <View className="gap-2 px-4">
               <ForkRequestTalk questions={questions} request={request!} />
-              {draft.forkContext ? (
+              {draft.forkContext && !repeatsDays ? (
                 <QuestionMarkdown
                   value={draft.forkContext}
                   {...questions.ref!}
@@ -120,7 +172,11 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
   const kinds = useInboxKinds();
   const { current, request, isShelved } = questions;
   const category = current?.entry.category ?? "decision";
+  const asked = request?.questions[0];
+  const isNamedByTitle =
+    asked?.forkTask === true || (asked?.forkFacts?.category === "date" && !isShelved);
   const topic =
+    (isNamedByTitle && current?.entry.title) ||
     current?.topic ||
     (request && forkItemTopic(request)) ||
     (!request && current?.entry.title) ||
@@ -287,7 +343,7 @@ function More(props: {
   );
 }
 
-/** One whose buttons are somewhere else. */
+/** One that could not be read here. */
 function Elsewhere({ questions }: { questions: ForkQuestions }) {
   const gt = useGT();
   const navigation = useNavigation();
@@ -295,19 +351,13 @@ function Elsewhere({ questions }: { questions: ForkQuestions }) {
   if (!current) return null;
   return (
     <View className="flex-row items-center px-4 pb-2">
-      {current.itemId ? (
-        <AppText textRole="footnote" className="text-foreground-muted">
-          {gt`Answer it in the chat`}
-        </AppText>
-      ) : (
-        <Button
-          size="compact"
-          label={gt`Open in Inbox`}
-          onPress={() =>
-            navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(current.entry) })
-          }
-        />
-      )}
+      <Button
+        size="compact"
+        label={gt`Open in Inbox`}
+        onPress={() =>
+          navigation.navigate("ForkInboxItem", { item: forkInboxEntryId(current.entry) })
+        }
+      />
     </View>
   );
 }
@@ -350,6 +400,8 @@ function Body(props: {
   readonly isTyping: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
+  /** What stands over the answers of a request about the user's days. */
+  readonly around?: AnswersUnderDays;
 }) {
   const gt = useGT();
   const { questions, answer, request, isTyping } = props;
@@ -370,6 +422,11 @@ function Body(props: {
   });
   const item = questions.itemOf(request);
   const ships = questions.shipsOf(request);
+  // Older apps read the facts in the text. Under a task they have rows of their own.
+  const context =
+    question.forkContext && question.forkTask
+      ? withoutForkFacts(question.forkContext, question.forkFacts?.facts)
+      : question.forkContext;
   const choice = answer.picked
     .map(
       (value) =>
@@ -389,16 +446,21 @@ function Body(props: {
       <AnswerCardBody
         question={question}
         named={
-          ships.length > 0 &&
-          forkShipRepeats(
-            question,
-            `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
-          )
+          props.around?.isNamed === true ||
+          (question.forkTask === true && question.question === questions.current?.entry.title) ||
+          (ships.length > 0 &&
+            forkShipRepeats(
+              question,
+              `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
+            ))
         }
         picked={answer.picked}
         disabled={disabled}
         isTyping={isTyping}
         maxHeight={props.maxHeight - (answer.tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
+        onHeight={props.around?.onHeight}
+        lead={props.around?.lead}
+        isAboutLast={props.around !== undefined}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
@@ -412,9 +474,8 @@ function Body(props: {
         about={
           <>
             <ForkRequestTalk questions={questions} request={request} />
-            {question.forkContext ? (
-              <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
-            ) : null}
+            {context ? <QuestionMarkdown value={context} {...place} scale={0.94} /> : null}
+            {question.forkTask ? <TaskFacts facts={question.forkFacts?.facts} /> : null}
             {item.type === "user_input_request" ? (
               <ForkPullRequestCard threadRef={ref} item={item} />
             ) : null}
@@ -424,7 +485,19 @@ function Body(props: {
           </>
         }
         action={
-          ships.length > 0 ? (
+          props.around?.action ? (
+            props.around.action
+          ) : question.forkTask ? (
+            <View className="px-4 pb-2 pt-2">
+              <InboxItemAction
+                lead={answer.lead}
+                icon="checkmark"
+                label={gt`Mark done`}
+                disabled={disabled}
+                onPress={() => void answer.submit(true)}
+              />
+            </View>
+          ) : ships.length > 0 ? (
             <View className="px-4 pb-1 pt-2">
               <InboxShipAction
                 ships={ships}

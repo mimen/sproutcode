@@ -21017,6 +21017,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // fork: inbox. The item and the message about it change in one commit.
         const { talk, changes } = yield* Fork.messageChanges(command, thread, projectionStore).pipe(
           mapDispatchError(command),
+          Effect.mapError(Fork.refusalIn),
         );
         for (const event of changes) yield* emit(events, command)(event);
         const guestSend =

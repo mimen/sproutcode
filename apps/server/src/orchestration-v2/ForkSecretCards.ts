@@ -67,21 +67,6 @@ export const standingSecretCard = (sql: SqlClient.SqlClient) => sql`(
     AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs asked
       WHERE asked.run_id = card.run_id AND asked.status = 'rolled_back'))`;
 
-/** How the Inbox lists a card. Its own name is only who it is for. */
-export const secretCardTitle = (card: {
-  readonly label: string;
-  readonly access: number;
-  readonly enter: string | null;
-  readonly valueLabel: string | null;
-}) =>
-  card.enter === "none"
-    ? `Access to ${card.label}`
-    : card.enter === "code"
-      ? `Code for ${card.label}`
-      : card.access && card.valueLabel
-        ? `${card.valueLabel} for ${card.label}`
-        : `Enter ${card.label}`;
-
 const updated = (item: SecretCard, now: DateTime.Utc): NewEvent => ({
   type: "turn-item.updated",
   threadId: item.threadId,

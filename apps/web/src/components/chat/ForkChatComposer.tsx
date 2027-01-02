@@ -6,7 +6,7 @@ import { ForkAnswerPanel } from "./ForkAnswerPanel";
 import { clearsPick, ComposerPick, useThreadPick } from "./ForkPickTags";
 import { ForkRequestsButton } from "./ForkRequestsButton";
 import { useForkThreadName } from "./ForkShownFrom";
-import type { useForkQuestions } from "./useForkQuestions";
+import type { ForkQuestions, useForkQuestions } from "./useForkQuestions";
 
 const NO_APPROVALS: ComponentProps<typeof ChatComposer>["pendingApprovals"] = [];
 const isEditor = (target: EventTarget) =>
@@ -21,7 +21,7 @@ export function ForkChatComposer({
   ComponentProps<typeof ChatComposer>,
   "forkReply" | "forkReplyBar" | "forkReplyPlaceholder" | "forkInboxMenu"
 > & {
-  readonly forkQuestions: ReturnType<typeof useForkQuestions>;
+  readonly forkQuestions: ReturnType<typeof useForkQuestions> & Pick<ForkQuestions, "onAnswer">;
   readonly isServerThread: boolean;
 }) {
   const gt = useGT();

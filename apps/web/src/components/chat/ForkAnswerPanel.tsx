@@ -7,18 +7,28 @@ import {
 } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxMedia } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
+import { useRepeatsDays } from "../inbox/InboxDraftDays";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
-import { ShipAction } from "../inbox/ItemAction";
+import { ItemActionButton, ItemActionHint, ShipAction } from "../inbox/ItemAction";
+import { TaskFacts } from "../inbox/InboxTaskCard";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
@@ -27,6 +37,14 @@ import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
+import { ForkAccessCard } from "./ForkAccessCard";
+import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
+import { takeFocusForAccess } from "./forkAccessFocus";
+import { KeepFromComposer } from "./ForkAccessForm";
+import { AccessOnComposer } from "./ForkAccessSurface";
+import { ForkDraftBesideDays } from "./ForkDraftBesideDays";
+import { ForkCalendarAnswer } from "./ForkCalendarAnswer";
+import { useForkCardRoom } from "./forkCardRoom";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkPriorDrafts } from "./ForkPriorDrafts";
 import { ForkRequestExchange } from "./ForkRequestExchange";
@@ -35,7 +53,7 @@ import { ForkShownFrom } from "./ForkShownFrom";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
-type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
+type Questions = Omit<ForkQuestions, "onDismiss">;
 
 /** The request the composer has open, on top of it: all there is to it, and the way around. */
 export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
@@ -47,15 +65,38 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
   const questions = other ? { ...here, cwd } : here;
   const undo = <ForkAnswerUndo />;
   // One that closed elsewhere stays while the composer holds words for it.
-  if (isBlocked || (!current && !request)) return <Bar>{undo}</Bar>;
+  const secret = current?.secret;
+  // A password half typed stays, whatever else comes up.
+  if ((isBlocked && !secret) || (!current && !request)) return <Bar>{undo}</Bar>;
   return (
     <Bar>
       <Header questions={questions} />
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer && isMessage(itemOf(request)) ? (
+          {secret ? (
+            <ThreadAccess key={secret.id} canOperate={questions.canOperate}>
+              <ForkAccessCard
+                environmentId={current.entry.environmentId}
+                item={secret}
+                visibility="local"
+              />
+            </ThreadAccess>
+          ) : request && current?.onComposer && asksForAccess(request.questions[0]!) ? (
+            <ThreadAccess key={request.questions[0]!.id} canOperate={questions.canOperate}>
+              <ThreadSignIn questions={questions} request={request} />
+            </ThreadAccess>
+          ) : request && current?.onComposer && isMessage(itemOf(request)) ? (
             <ThreadDraft key={request.requestId} questions={questions} request={request} />
+          ) : request && current?.onComposer && isAboutDays(request, questions) ? (
+            <ThreadDays key={request.requestId} questions={questions} request={request} />
+          ) : request && current?.onComposer && request.questions[0]!.forkTask ? (
+            <ThreadTask
+              key={request.questions[0]!.id}
+              questions={questions}
+              request={request}
+              title={current.entry.title}
+            />
           ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
@@ -76,6 +117,111 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
     </Bar>
   );
 }
+
+/** What the user gives access with. Nothing typed in it ever reaches the reply box or its draft. */
+function ThreadAccess({ canOperate, children }: { canOperate: boolean; children: ReactNode }) {
+  const [content, setContent] = useState<HTMLElement | null>(null);
+  const view = useOwnerWindow();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the card can open by itself over a reply box that has the cursor, and its field takes none before the user's rights are known
+  useEffect(() => {
+    if (canOperate) return takeFocusForAccess(view.document);
+  }, [canOperate, view]);
+  return (
+    <ComposerBanner.Scroll
+      data-fork-card-scroll
+      className="max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]"
+      style={useForkCardRoom(content, true)}
+    >
+      <KeepFromComposer ref={setContent}>
+        <AccessOnComposer value>{children}</AccessOnComposer>
+      </KeepFromComposer>
+    </ComposerBanner.Scroll>
+  );
+}
+
+/** A sign-in to a provider, or a command the agent prepared for one. */
+function ThreadSignIn({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
+  return (
+    <>
+      <div className="px-4 pb-3 empty:hidden">
+        <About questions={questions} request={request} />
+      </div>
+      <ForkAccessQuestion
+        threadRef={threadRef}
+        request={request}
+        disabled={!questions.canOperate || questions.answers.isLeaving(request)}
+        place={{
+          titled: true,
+          onDecline: request.dismissible ? () => questions.dismiss(request.requestId) : undefined,
+          onDone: () =>
+            questions.onAnswer(request, {
+              requestId: request.requestId,
+              questionId: request.questions[0]!.id,
+              done: true,
+            }),
+        }}
+      />
+    </>
+  );
+}
+
+/** Something only the user can do: what they need for it, and the button for when it is done. */
+function ThreadTask({
+  questions,
+  request,
+  title,
+}: {
+  questions: Questions;
+  request: PendingUserInput;
+  title: string;
+}) {
+  const gt = useGT();
+  const question = request.questions[0]!;
+  const lead = forkItemLead(useHolds(questions, request));
+  const facts = question.forkFacts?.facts;
+  return (
+    <>
+      <ForkAnswerQuestion
+        questions={questions}
+        request={request}
+        isNamed={question.question === title}
+        about={
+          <>
+            <About questions={questions} request={request} />
+            {facts && (
+              <dl className="flex flex-col gap-3 pt-3 empty:hidden">
+                <TaskFacts facts={facts} />
+              </dl>
+            )}
+          </>
+        }
+      />
+      <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm">
+        <ItemActionHint lead={lead} />
+        <ItemActionButton
+          lead={lead}
+          disabled={
+            !questions.canOperate ||
+            questions.conflict !== null ||
+            questions.answers.isLeaving(request)
+          }
+          onPress={() => questions.finishTask(request, questions.onAnswer)}
+        >
+          {gt`Mark done`}
+          <CheckIcon aria-hidden />
+        </ItemActionButton>
+      </div>
+    </>
+  );
+}
+
+/** It is about the user's days, which only the opened request has. A thread names its kind. */
+const isAboutDays = (request: PendingUserInput, { answers }: Questions) => {
+  if (request.questions[0]?.forkFacts?.category !== "date") return false;
+  const opened = answers.openedOf(request)?.questions[0];
+  return !opened || !!(opened.forkCalendar || opened.forkInvite || opened.forkClash);
+};
 
 /** A draft that can go out. One its agent still asks about is answered as a question first. */
 const isMessage = (item: ReturnType<Questions["answers"]["itemOf"]>) =>
@@ -116,7 +262,10 @@ function Header({ questions }: { questions: Questions }) {
       );
     });
   const topic =
-    (isDraft ? current?.entry.title : current?.topic) ||
+    (isDraft ||
+    (request && (request.questions[0]?.forkTask || (!isShelved && isAboutDays(request, questions))))
+      ? current?.entry.title
+      : current?.topic) ||
     (request && forkItemTopic(request)) ||
     kinds(category);
   const owner = current?.entry.answeredIn
@@ -175,18 +324,7 @@ function Header({ questions }: { questions: Questions }) {
         )}
       >
         {listed && <DraftAppIcon item={listed} />}
-        {current?.itemId ? (
-          <button
-            type="button"
-            aria-label={gt`Show ${{ topic }} in the chat`}
-            onClick={() => questions.onOpen(current)}
-            className="flex min-w-0 items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {heading}
-          </button>
-        ) : (
-          heading
-        )}
+        {heading}
       </h3>
       {listed && <DraftTo item={listed} showAddress={!!ambiguous} />}
       {owner && <ForkShownFrom threadRef={owner} />}
@@ -312,8 +450,11 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
   const item = questions.answers.itemOf(request);
   const holdsUnsent = useHolds(questions, request).holdsUnsent;
   const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
+  const days = questions.answers.daysOf(request);
+  const context = item.type === "comma_draft" ? item.forkContext : undefined;
+  const repeatsDays = useRepeatsDays(days, context);
   if (item.type !== "comma_draft") return null;
-  return (
+  const draw = (over: ReactNode, isNarrow: boolean) => (
     <CommaDraftCard
       environmentId={threadRef.environmentId}
       item={item}
@@ -323,21 +464,51 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
       onSend={(action) => questions.sendDraft(request, action)}
       onComposer={{
         above: (
-          <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
-            <ForkRequestExchange questions={questions} request={request} />
-            {item.forkContext && (
-              <ChatMarkdown
-                text={item.forkContext}
-                cwd={questions.cwd}
-                threadRef={threadRef}
-                lineBreaks
-                className="text-sm text-foreground/85 tabular-nums"
-              />
-            )}
-          </div>
+          <>
+            {over}
+            <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
+              <ForkRequestExchange questions={questions} request={request} />
+              {item.forkContext && !repeatsDays && (
+                <ChatMarkdown
+                  text={item.forkContext}
+                  cwd={questions.cwd}
+                  threadRef={threadRef}
+                  lineBreaks
+                  className="text-sm text-foreground/85 tabular-nums"
+                />
+              )}
+            </div>
+          </>
         ),
+        isFolded: isNarrow,
         onDiscard: () => questions.dismiss(request.requestId),
       }}
+    />
+  );
+  return days ? <ForkDraftBesideDays days={days} renderDraft={draw} /> : draw(null, false);
+}
+
+/** Times to offer, an invite or a clash, with the same days, answers and button as on its page. */
+function ThreadDays({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const holds = useHolds(questions, request);
+  const entry = questions.answers.entryOf(request);
+  if (!entry) return null;
+  return (
+    <ForkCalendarAnswer
+      {...holds}
+      questions={questions}
+      request={request}
+      entry={entry}
+      about={<About questions={questions} request={request} />}
+      renderAnswers={(question) => (
+        <div className="-ms-5.5 -me-4 pt-1">
+          <ForkAnswerQuestion
+            onPage
+            questions={questions}
+            request={{ ...request, questions: [question] }}
+          />
+        </div>
+      )}
     />
   );
 }
@@ -348,7 +519,13 @@ function About({ questions, request }: { questions: Questions; request: PendingU
   const ships = questions.shipsOf(request);
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
-  const context = request.questions[0]!.forkContext;
+  const question = request.questions[0]!;
+  // Older apps read the facts in the text. Under a task they have rows of their own.
+  const hasRows = question.forkTask && !asksForAccess(question);
+  const context =
+    question.forkContext && hasRows
+      ? withoutForkFacts(question.forkContext, question.forkFacts?.facts)
+      : question.forkContext;
   return (
     <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
       <ForkRequestExchange questions={questions} request={request} />
@@ -388,8 +565,10 @@ function useHolds({ threadRef, supportsAttachments }: Questions, request: Pendin
     activePendingUserInput: request,
     supportsQuestionAttachments: supportsAttachments,
   }).activePendingDraftAnswers[question.id];
+  const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   return {
-    isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
+    picked: picked[0],
+    isPicked: picked.length > 0,
     holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
   };
 }
@@ -505,22 +684,18 @@ export function ForkAnswerQuestion({
   );
 }
 
-/** One whose content and buttons are somewhere else. */
+/** One that could not be read here. */
 function Elsewhere({ item }: { item: ForkRequestItem }) {
   const gt = useGT();
   return (
     <div className="flex items-center gap-2 px-4 pb-1.5 text-xs text-muted-foreground">
-      {item.itemId ? (
-        gt`Answer it in the chat`
-      ) : (
-        <Button
-          size="xs"
-          variant="outline"
-          render={<Link to="/bots/questions" search={{ item: forkInboxEntryId(item.entry) }} />}
-        >
-          {gt`Open in Inbox`}
-        </Button>
-      )}
+      <Button
+        size="xs"
+        variant="outline"
+        render={<Link to="/bots/questions" search={{ item: forkInboxEntryId(item.entry) }} />}
+      >
+        {gt`Open in Inbox`}
+      </Button>
     </div>
   );
 }
