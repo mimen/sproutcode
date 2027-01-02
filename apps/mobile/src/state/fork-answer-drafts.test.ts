@@ -15,15 +15,14 @@ const question = {
   options: [{ label: "Harbour", description: "By the water" }],
 };
 
-it("sends the first words with the outcome picked on a task, and in place of a question's pick", () => {
-  const draft = (key: string, isTask: boolean) => {
-    pickBesideWords(key, question, "Harbour");
-    setUserInputDraftCustomAnswer(key, question, "By noon", isTask);
-    return appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[key]?.q;
+it("keeps what is picked beside the words, and in a provider's own form lets them take its place", () => {
+  const draft = (requestId: string) => {
+    pickBesideWords(requestId, question, "Harbour");
+    setUserInputDraftCustomAnswer(requestId, question, "By noon", requestId);
+    return appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[requestId]?.q;
   };
-  expect(draft("task", true)).toEqual({
-    customAnswer: "By noon",
-    selectedOptionValues: ["Harbour"],
-  });
-  expect(draft("question", false)).toEqual({ customAnswer: "By noon" });
+  const both = { customAnswer: "By noon", selectedOptionValues: ["Harbour"] };
+  expect(draft("fork:task:one")).toEqual(both);
+  expect(draft("fork:inbox:one")).toEqual(both);
+  expect(draft("call-one")).toEqual({ customAnswer: "By noon" });
 });
