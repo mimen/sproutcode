@@ -99,14 +99,15 @@ function UseRow(props: { readonly use: ForkRuleUse; readonly by: string; readonl
         if (!environmentId) return;
         close();
         const target = { environmentId, threadId: use.threadId };
-        requestThreadMessageJump(scopedThreadKey(target), use.messageId);
+        // Without one, only an update told of it.
+        if (use.messageId) requestThreadMessageJump(scopedThreadKey(target), use.messageId);
         openThread(target);
       }}
       className="min-h-11 flex-row items-center gap-3 py-1.5 active:opacity-60"
     >
       <View className="min-w-0 flex-1">
         <AppText numberOfLines={2} className="text-sm text-foreground">
-          {use.about?.label ?? gt`Something it did`}
+          {use.about?.label ?? use.passage}
         </AppText>
         <AppText numberOfLines={1} className="text-2xs text-foreground-muted">
           {time ? `${time} · ${by}` : by}
