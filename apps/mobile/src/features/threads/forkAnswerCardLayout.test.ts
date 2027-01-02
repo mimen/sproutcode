@@ -5,6 +5,7 @@ import {
   answerCardStartsFolded,
   answerContextRoom,
   answersCoverAction,
+  daysOverAnswers,
   draftCardRoom,
   wholeLines,
   wholeRows,
@@ -77,6 +78,17 @@ it("gives a short card to the message, then to what was said last, and to the no
   // Without a conversation the note stays as long as it fits, and a short message leaves it room.
   expect(room(120 + full + 90, { newest: 0 }).showsNote).toBe(true);
   expect(room(120 + 59 + 220, { field: 59 })).toMatchObject({ showsNote: true, conversation: 130 });
+});
+
+it("gives the days what the answers leave, and no days where two answers would not be in sight", () => {
+  const over = (body: number, more: object = {}) =>
+    daysOverAnswers({ body, least: 240, answers: 250, fontScale: 1, ...more });
+  // As on an iPhone 16 and an SE.
+  expect(over(460, { answers: 180 })).toEqual({ days: 280, isBrief: false });
+  expect(over(460)).toEqual({ days: 240, isBrief: false });
+  expect(over(376)).toEqual({ days: 240, isBrief: true });
+  expect(over(340)).toEqual({ days: null, isBrief: true });
+  expect(over(460, { fontScale: 1.94 })).toEqual({ days: null, isBrief: true });
 });
 
 it("scrolls the context alone, or everything when the options leave it no room", () => {

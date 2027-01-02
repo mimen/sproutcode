@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -175,6 +176,12 @@ export function AnswerCardBody(props: {
   readonly disabled: boolean;
   /** The keyboard is up, so what was read makes room for what is written. */
   readonly isTyping: boolean;
+  /** Said over the answers, and with them scrolled. */
+  readonly lead?: ReactNode;
+  /** The answers come first, and what they rest on after them. */
+  readonly isAboutLast?: boolean;
+  /** An answer is only its name, where there is no room for more. */
+  readonly isBrief?: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
   /** How tall it would be with all there is to it. */
@@ -195,20 +202,26 @@ export function AnswerCardBody(props: {
   /** The option the ones after it stand apart from. */
   readonly lastOutcome?: string | undefined;
 }) {
-  const { question, isTyping, about } = props;
+  const { question, isTyping, about, isAboutLast = false } = props;
+  const scroller = useRef<ScrollViewInstance>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and they start at a whole one again
+  useEffect(() => {
+    if (isTyping) scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [isTyping]);
   const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
   const measure = (part: keyof typeof heights, height: number) =>
     setHeights((known) =>
       Math.abs(known[part] - height) < 1 ? known : { ...known, [part]: height },
     );
   const hasAbout = about !== undefined && !isTyping;
-  const room = hasAbout
-    ? answerContextRoom({
-        maxHeight: props.maxHeight,
-        around: ANSWER_CARD_HEAD + heights.above + heights.below,
-        context: heights.context,
-      })
-    : null;
+  const room =
+    hasAbout && !isAboutLast
+      ? answerContextRoom({
+          maxHeight: props.maxHeight,
+          around: ANSWER_CARD_HEAD + heights.above + heights.below,
+          context: heights.context,
+        })
+      : null;
   const isCut = room !== null && heights.context > room + 1;
   const whole = heights.above + (about === undefined ? 0 : heights.context) + heights.below;
   const tell = useEffectEvent((height: number) => {
@@ -227,6 +240,7 @@ export function AnswerCardBody(props: {
   ) : null;
   return (
     <ScrollView
+      ref={scroller}
       className="shrink"
       style={{ flexGrow: 0 }}
       alwaysBounceVertical={false}
@@ -239,6 +253,7 @@ export function AnswerCardBody(props: {
         onLayout={({ nativeEvent }) => measure("above", nativeEvent.layout.height)}
       >
         {props.notice}
+        {isTyping ? null : props.lead}
         {props.named ? null : (
           <AppText
             selectable={!isTyping}
@@ -250,7 +265,7 @@ export function AnswerCardBody(props: {
         )}
         {isTyping ? heading : null}
       </Pressable>
-      {hasAbout ? (
+      {hasAbout && !isAboutLast ? (
         <View>
           <ScrollView
             nestedScrollEnabled
@@ -280,7 +295,7 @@ export function AnswerCardBody(props: {
             // The words beside a choice do not take its place, as they do in a provider's form.
             draft={{ selectedOptionValues: [...props.picked] }}
             disabled={props.disabled}
-            brief={isTyping}
+            brief={isTyping || props.isBrief === true}
             tinted
             lineAfter={props.lastOutcome}
             onSelect={props.onSelect}
@@ -289,6 +304,14 @@ export function AnswerCardBody(props: {
         </View>
         {props.sends ? <AnswerCardNote>{props.sends}</AnswerCardNote> : null}
       </View>
+      {hasAbout && isAboutLast ? (
+        <View
+          className="gap-3 px-4 pb-3 pt-1"
+          onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
+        >
+          {about}
+        </View>
+      ) : null}
       <View className="h-px bg-border" />
     </ScrollView>
   );

@@ -93,6 +93,7 @@ import { prepareAnswer, uploadedFiles } from "./fork-answer-files";
 import {
   closeQuestion,
   isQuestionClosed,
+  typedJustNow,
   loadClosedQuestions,
   readAnswering,
   setAnswering,
@@ -537,6 +538,7 @@ export function useForkQuestions(
       read().key !== null ||
       isBlocked ||
       holdsMessage(ref) ||
+      typedJustNow() ||
       appAtomRegistry.get(questionReplies.typingAtom(threadKey)) ||
       appAtomRegistry.get(typingCardAtom(threadKey)) !== null;
     if (!first || isBusy) return;

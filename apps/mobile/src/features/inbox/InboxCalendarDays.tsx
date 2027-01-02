@@ -665,6 +665,8 @@ export function InboxCalendarDays(props: {
         </View>
       </View>
       <ScrollView
+        // Hours of another height start it anew, or it would stay where the old ones put it.
+        key={props.hours ? hourHeight : "day"}
         nestedScrollEnabled
         directionalLockEnabled
         showsVerticalScrollIndicator={false}

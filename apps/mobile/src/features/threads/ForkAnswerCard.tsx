@@ -35,7 +35,7 @@ import {
   usePullAway,
 } from "./ForkAnswerCardParts";
 import { ForkAccessBody } from "./ForkAccessBody";
-import { ForkClashBody } from "./ForkClashBody";
+import { type AnswersUnderDays, ForkClashBody } from "./ForkClashBody";
 import { ForkDraftBody } from "./ForkDraftBody";
 import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
@@ -101,9 +101,7 @@ export function ForkAnswerCard(props: {
           isTyping={props.isTyping}
           maxHeight={resting}
         >
-          {(maxHeight, onHeight) => (
-            <Body {...props} request={request!} maxHeight={maxHeight} onHeight={onHeight} />
-          )}
+          {(around) => <Body {...props} request={request!} around={around} {...around} />}
         </ForkClashBody>
       ) : draft ? (
         <ForkDraftBody
@@ -383,8 +381,8 @@ function Body(props: {
   readonly isTyping: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
-  /** How tall it would be with all there is to it. */
-  readonly onHeight?: (height: number) => void;
+  /** What stands over the answers of a request about the user's days. */
+  readonly around?: AnswersUnderDays;
 }) {
   const gt = useGT();
   const { questions, answer, request, isTyping } = props;
@@ -424,17 +422,22 @@ function Body(props: {
       <AnswerCardBody
         question={question}
         named={
-          ships.length > 0 &&
-          forkShipRepeats(
-            question,
-            `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
-          )
+          props.around?.isBrief === true && props.around.lead !== undefined
+            ? true
+            : ships.length > 0 &&
+              forkShipRepeats(
+                question,
+                `${questions.current?.topic ?? ""} ${questions.entryOf(request).title}`,
+              )
         }
         picked={answer.picked}
         disabled={disabled}
         isTyping={isTyping}
         maxHeight={props.maxHeight - (answer.tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
-        onHeight={props.onHeight}
+        onHeight={props.around?.onHeight}
+        lead={props.around?.lead}
+        isAboutLast={props.around !== undefined}
+        isBrief={props.around?.isBrief}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
@@ -447,6 +450,11 @@ function Body(props: {
         notice={<Notice questions={questions} />}
         about={
           <>
+            {props.around?.lead ? (
+              <AppText textRole="body" className="font-t3-medium">
+                {question.question}
+              </AppText>
+            ) : null}
             <ForkRequestTalk questions={questions} request={request} />
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />

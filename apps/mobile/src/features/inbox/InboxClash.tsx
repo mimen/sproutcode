@@ -53,6 +53,37 @@ export function ClashDays(props: {
   );
 }
 
+/** What the picked answer moves, in words. Alone where the text is too large for a day beside it. */
+export function ClashSays(props: {
+  readonly clash: ForkClash;
+  readonly pick: string | undefined;
+  readonly isSmall?: boolean;
+}) {
+  const { lines, warning, note } = forkClashSays(props.clash, props.pick, useCalendarWords(), true);
+  return (
+    <View accessibilityLiveRegion="polite">
+      {lines.map((line) => (
+        <AppText
+          key={line}
+          textRole={props.isSmall ? "footnote" : "body"}
+          className="font-t3-medium tabular-nums"
+        >
+          {line}
+        </AppText>
+      ))}
+      {warning ? (
+        <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
+          {warning}
+        </AppText>
+      ) : note && !props.isSmall ? (
+        <AppText textRole="footnote" className="text-foreground-muted">
+          {note}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * The days of events that are in each other's way. The answers are on the reply box, and picking one
  * shows here what it would move. While they are open the day takes the room they leave, so that
@@ -115,7 +146,6 @@ function Days(props: {
   const { clash, pick, nowMs, hourHeight, isFlat } = props;
   const words = useCalendarWords();
   const { calendar, days, hours, moved } = forkClashCalendar(clash, pick, HOURS);
-  const { lines, warning, note } = forkClashSays(clash, pick, words, true);
   return (
     <InboxDayCard
       isFlat={isFlat === true}
@@ -127,24 +157,7 @@ function Days(props: {
       moved={moved}
       nowMs={nowMs}
       words={words}
-      lead={
-        <View accessibilityLiveRegion="polite">
-          {lines.map((line) => (
-            <AppText key={line} textRole="body" className="font-t3-medium tabular-nums">
-              {line}
-            </AppText>
-          ))}
-          {warning ? (
-            <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
-              {warning}
-            </AppText>
-          ) : note ? (
-            <AppText textRole="footnote" className="text-foreground-muted">
-              {note}
-            </AppText>
-          ) : null}
-        </View>
-      }
+      lead={<ClashSays clash={clash} pick={pick} />}
     />
   );
 }

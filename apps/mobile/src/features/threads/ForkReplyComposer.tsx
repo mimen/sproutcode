@@ -22,6 +22,7 @@ import {
   createPastedTextComposerAttachment,
 } from "../../lib/composerImages";
 import { loadResizeImageAttachments } from "../../state/preferences";
+import { noteReplyKey } from "../../state/fork-answering-state";
 import { questionReplies } from "../../state/fork-question-replies";
 import {
   pickQuestionAttachments,
@@ -141,6 +142,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
           {...own}
           onSettleThread={settles ? () => void settleThread(props.selectedThread) : undefined}
           onChangeDraftMessage={(text) => {
+            noteReplyKey();
             if (ref) questionReplies.noteMessageTyping(ref, true);
             props.onChangeDraftMessage(text);
           }}
