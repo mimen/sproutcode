@@ -85,6 +85,8 @@ export function InboxCalendar(props: {
   readonly selected: ForkTimeWindow | null;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
   readonly onWrite: (windows: ForkWindows, labels: readonly string[]) => void;
+  /** What the composer has for all of it, whose panel is the card. */
+  readonly room?: number;
 }) {
   const gt = useGT();
   const words = useCalendarWords();
@@ -106,7 +108,12 @@ export function InboxCalendar(props: {
   // An open time has its own sheet, which takes the place of the button and the reply box.
   const isOff = props.lead === "off";
   const foot = selected ? 0 : isOff ? FOOT + HINT : FOOT;
-  const height = Math.max(LEAST, window.height - barInset - box.top - covered - GAP - HEAD - foot);
+  const { room } = props;
+  const height =
+    room === undefined
+      ? Math.max(LEAST, window.height - barInset - box.top - covered - GAP - HEAD - foot)
+      : Math.max(0, room - HEAD - foot);
+  const border = room === undefined ? 2 : 0;
 
   const open = (index: number) => {
     setShownDay(pages[index]![0]!);
@@ -121,10 +128,10 @@ export function InboxCalendar(props: {
 
   return (
     <View
-      className={QUESTION_CARD}
+      className={room === undefined ? QUESTION_CARD : undefined}
       onLayout={({ nativeEvent: { layout } }) => {
         // The border is inside the measured width.
-        const next = { width: Math.floor(layout.width) - 2, top: layout.y };
+        const next = { width: Math.floor(layout.width) - border, top: layout.y };
         if (next.width === box.width && next.top === box.top) return;
         // Where the pager starts. Moving it later is a scroll, never a new start.
         const start = forkPageOf(forkCalendarPages(calendar, sizeOf(next.width)), shownDay);
@@ -281,6 +288,8 @@ export function InboxTimeSheet(props: {
   readonly disabled: boolean;
   readonly onSelect: (window: ForkTimeWindow | null) => void;
   readonly onHeight: (height: number) => void;
+  /** At the foot of the card on the composer. */
+  readonly isFlat?: boolean;
 }) {
   const gt = useGT();
   const words = useCalendarWords();
@@ -331,8 +340,11 @@ export function InboxTimeSheet(props: {
   );
   return (
     <View
-      className="gap-3.5 rounded-t-[32px] border-t border-border bg-screen px-4 pt-4 shadow-lg"
-      style={{ paddingBottom: Math.max(insets.bottom, 16) + 4 }}
+      className={cn(
+        "gap-3.5 border-t border-border px-4",
+        props.isFlat ? "py-3" : "rounded-t-[32px] bg-screen pt-4 shadow-lg",
+      )}
+      style={props.isFlat ? undefined : { paddingBottom: Math.max(insets.bottom, 16) + 4 }}
       onLayout={({ nativeEvent }) => props.onHeight(nativeEvent.layout.height)}
     >
       <View className="flex-row items-center gap-3">

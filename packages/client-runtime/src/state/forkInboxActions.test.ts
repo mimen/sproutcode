@@ -815,6 +815,39 @@ it("never puts back what was sent while reads of the list are behind, or fail", 
   expect(seen.splice(0)).toEqual(["with the agent", "open"]);
 });
 
+it("names what was accepted, and for a series which dates, and nothing that did not accept", () => {
+  const invited = (options: readonly string[], accepts: readonly string[]) =>
+    ({
+      type: "user_input_request",
+      requestId: RuntimeRequestId.make("q"),
+      questions: [
+        {
+          id: "q",
+          forkRevision: 1,
+          header: "Invite",
+          question: "Will you be there?",
+          options: options.map((label) => ({ label, description: "" })),
+          forkInvite: { event: { title: "Book club", start: "2040-01-14T18:00" } },
+          ...(accepts.length ? { forkFacts: { accepts } } : {}),
+        },
+      ],
+    }) as never;
+  const did = (pick: string | undefined, accepts: readonly string[]) => {
+    const { actions, state } = lagging([entry]);
+    const text = pick ?? "Sure";
+    const item = invited([...accepts, "Decline"], accepts);
+    actions.say(entry, item, text, { text, attachments: [] }, undefined, undefined, pick);
+    return state().pending[0]?.did;
+  };
+  const series = ["Accept all", "Accept Jan 14"];
+  expect(did("Accept", ["Accept"])).toEqual({ type: "accepted", name: "Book club" });
+  expect(did("Accept all", series)).toMatchObject({ name: "Book club", part: "all" });
+  expect(did("Accept Jan 14", series)).toMatchObject({ name: "Book club", part: "Jan 14" });
+  expect(did("Decline", series)).toBeUndefined();
+  expect(did(undefined, series)).toBeUndefined();
+  expect(did(undefined, [])).toBeUndefined();
+});
+
 it("undoes a reply before it leaves, and brings back one that was refused with its words", async () => {
   const { actions, session, sent, results, state, where, notify } = lagging([entry]);
   const say = () => actions.say(entry, talked, "Tomorrow", { text: "Tomorrow", attachments: [] });

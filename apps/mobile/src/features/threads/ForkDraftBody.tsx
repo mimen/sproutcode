@@ -3,19 +3,11 @@
 import { shouldSkipCommaConversation } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkDraftDays } from "@t3tools/contracts/forkDraftDays";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import { msg, T, useGT, useMessages } from "gt-react-native";
+import { type ComponentRef, type ReactNode, type RefObject, useState } from "react";
 import {
-  type ComponentRef,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
-import {
-  type GestureResponderEvent,
   Keyboard,
   type LayoutChangeEvent,
   Pressable,
@@ -23,7 +15,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText, AppTextInput } from "../../components/ui/AppText";
@@ -33,75 +24,22 @@ import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
 import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
+import { ForkDraftDaysLine } from "./ForkDraftDaysLine";
+import { draftDaysKeep } from "../inbox/InboxDraftDays";
 import { draftCardRoom } from "./forkAnswerCardLayout";
 import { ForkTextFade } from "./ForkTextFade";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
+import { keepsDrag, useCardWriting } from "./useCardWriting";
 
 const LINE = 24;
 /** The field's `pt-2.5` and `pb-1`. */
 const FIELD_PADDING = 14;
 const PROBED = 10;
+/** The days of a message as one line, with its borders. */
+const DAYS_LINE = 46;
 const TEXT = "px-3 pb-1 pt-2.5";
 /** The field's outline, and the room under it. */
 const FIELD_FRAME = 12;
-
-let isInField = false;
-/** Puts the keyboard away if it is up for a field of a draft, and not for any other. */
-export const leaveDraftField = () => {
-  if (isInField) Keyboard.dismiss();
-};
-/** A drag that starts here scrolls or selects, so the card does not take it. */
-const keepsDrag = (event: GestureResponderEvent) => event.stopPropagation();
-
-/**
- * Whether the user writes in one of the draft's fields. The reply box is away for that long. With a
- * hardware keyboard nothing takes its room, so it stays.
- */
-function useWriting(onWriting: ((isWriting: boolean) => void) | undefined) {
-  const hasKeyboard = useKeyboardState((state) => state.isVisible);
-  const [field, setField] = useState<string | null>(null);
-  const [isLate, setLate] = useState(false);
-  const [rests, setRests] = useState(0);
-  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const isWriting = field !== null && (hasKeyboard || !isLate);
-  const tell = useEffectEvent((next: boolean) => onWriting?.(next));
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a keyboard that is not on screen soon after the focus is not coming
-  useEffect(() => {
-    if (field === null) return;
-    const timer = setTimeout(() => setLate(true), 700);
-    return () => clearTimeout(timer);
-  }, [field]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a field that goes with its card never reports a blur
-  useEffect(() => () => void (isInField = false), []);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a field that goes with its card never reports a blur
-  useEffect(() => {
-    if (!isWriting) return;
-    tell(true);
-    return () => {
-      setRests((count) => count + 1);
-      tell(false);
-    };
-  }, [isWriting]);
-  return {
-    isWriting,
-    /** How often the user stopped writing. */
-    rests,
-    /** For a field with this name. Going from one to the next is one stretch of writing. */
-    watch: (name: string) => ({
-      onFocus: () => {
-        isInField = true;
-        clearTimeout(leaving.current);
-        setLate(false);
-        setField(name);
-      },
-      onBlur: () => {
-        isInField = false;
-        clearTimeout(leaving.current);
-        leaving.current = setTimeout(() => setField((now) => (now === name ? null : now)), 50);
-      },
-    }),
-  };
-}
 
 /** What a page does for a field on it, since it scrolls and has a reply box of its own. */
 interface DraftPageField {
@@ -118,6 +56,8 @@ export function ForkDraftBody(props: {
   readonly disabled: boolean;
   readonly lead: ForkItemLead;
   readonly error: string | null;
+  /** The days it is about, which a thread never carries. */
+  readonly days?: { readonly of: ForkDraftDays; readonly nowMs: number } | undefined;
   /** What was said about it, and why it is written. It makes room for what is written. */
   readonly about?: ReactNode;
   /** What the card has for it now. Null on a page, which scrolls. */
@@ -137,7 +77,7 @@ export function ForkDraftBody(props: {
   const m = useMessages();
   const { colors } = useControlTheme();
   const draft = useOpenDraft(props);
-  const { isWriting, rests, watch: watchField } = useWriting(props.onWriting);
+  const { isWriting, rests, watch: watchField } = useCardWriting(props.onWriting);
   const { fontScale } = useWindowDimensions();
   const [sizes, setSizes] = useState({
     /** Lines as the field draws them. One alone is rounded, which several in a field would miss. */
@@ -148,9 +88,11 @@ export function ForkDraftBody(props: {
     notices: 0,
     note: 0,
     newest: 0,
+    days: 0,
     /** All of the message, also what is out of sight. */
     content: 0,
   });
+  const [areDaysOpen, setDaysOpen] = useState(false);
   const keep = (part: keyof typeof sizes, height: number) =>
     setSizes((now) => (Math.abs(now[part] - height) < 0.5 ? now : { ...now, [part]: height }));
   const measure =
@@ -168,7 +110,12 @@ export function ForkDraftBody(props: {
       ? null
       : draftCardRoom({
           card: maxHeight,
-          fixed: sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME,
+          fixed:
+            sizes.header +
+            sizes.notices +
+            sizes.buttons +
+            FIELD_FRAME +
+            (props.days ? sizes.days : 0),
           line,
           padding: FIELD_PADDING,
           // An email is read on its own, so it gets more of the screen than a reply to a chat.
@@ -177,6 +124,13 @@ export function ForkDraftBody(props: {
           newest: sizes.newest,
           note: hasNote ? sizes.note : 0,
         });
+  const daysKeep = props.days ? draftDaysKeep(props.days.of) : 0;
+  /** With the days open at least two lines of the message stay, or they stay one line. */
+  const hasDaysRoom =
+    maxHeight === null ||
+    maxHeight -
+      (sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME + DAYS_LINE + daysKeep) >=
+      Math.min(sizes.content, 2 * line + FIELD_PADDING);
   const showsNote = room === null || room.showsNote;
   /** One reading of the message: what it says, in a field that starts at the top. */
   const reading = `${rests} ${fontScale}\n${draft.text}`;
@@ -330,6 +284,18 @@ export function ForkDraftBody(props: {
           </View>
         ) : null}
       </ScrollView>
+      {props.days ? (
+        <View onLayout={measure("days")}>
+          <ForkDraftDaysLine
+            days={props.days.of}
+            nowMs={props.days.nowMs}
+            // Words this large leave the message no room beside them.
+            room={isWriting || isLarge || !hasDaysRoom ? null : daysKeep}
+            isOpen={areDaysOpen}
+            onOpen={setDaysOpen}
+          />
+        </View>
+      ) : null}
       {draft.failed || shouldSkipCommaConversation(item) ? null : (
         <View className="shrink" onTouchStart={keepsDrag}>
           <CommaConversation

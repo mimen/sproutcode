@@ -218,9 +218,10 @@ vi.mock("../features/threads/ForkQuestionCard", () => ({
   QuestionMarkdown: ({ value }: { value: string }) => value,
 }));
 vi.mock("../features/threads/forkQuestionPlaces", () => ({
-  useForkQuestionPlaces: () => ({
-    passages: { requestByRow: new Map(), rowByRequest: new Map(), explained: new Set() },
-    measure: () => undefined,
+  useForkFeedPassages: () => ({
+    requestByRow: new Map(),
+    rowByRequest: new Map(),
+    explained: new Set(),
   }),
 }));
 vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));

@@ -284,6 +284,7 @@
     "./state/fork-task-answer": "./src/state/forkTaskAnswer.ts",
     "./state/fork-shown-requests": "./src/state/forkShownRequests.ts",
     "./state/fork-draft-people": "./src/state/forkDraftPeople.ts",
+    "./state/fork-draft-days": "./src/state/forkDraftDays.ts",
     "./state/fork-draft-edits": "./src/state/forkDraftEdits.ts",
     "./state/fork-inbox-text": "./src/state/forkInboxText.ts",
     "./state/fork-inbox-stream": "./src/state/forkInboxStream.ts",

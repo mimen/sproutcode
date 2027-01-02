@@ -22,6 +22,7 @@ import {
   createPastedTextComposerAttachment,
 } from "../../lib/composerImages";
 import { loadResizeImageAttachments } from "../../state/preferences";
+import { noteReplyKey } from "../../state/fork-answering-state";
 import { questionReplies } from "../../state/fork-question-replies";
 import {
   pickQuestionAttachments,
@@ -35,7 +36,7 @@ import {
 } from "../../state/use-composer-drafts";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkAnswerCard, ForkRequestsButton } from "./ForkAnswerCard";
-import { leaveDraftField } from "./ForkDraftBody";
+import { leaveCardField } from "./useCardWriting";
 import { ForkRequestsSheet } from "./ForkRequestsSheet";
 import { useThreadListActions } from "../home/useThreadListActions";
 import { ThreadComposer, type ThreadComposerProps } from "./ThreadComposer";
@@ -80,7 +81,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
       // `Keyboard.dismiss` does not reach the native editor.
       blur: () => {
         editorRef?.current?.blur();
-        leaveDraftField();
+        leaveCardField();
       },
     });
     return () => setComposer?.(null);
@@ -95,7 +96,8 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
       setFocused(focused);
       onEditorFocusChange?.(focused);
     },
-    ...(questions?.ref && !questions.isBlocked
+    // A password half typed stays, whatever else comes up.
+    ...(questions?.ref && (!questions.isBlocked || questions.current?.secret)
       ? {
           forkAsks: {
             card:
@@ -140,6 +142,7 @@ export function ForkReplyComposer({ questions, canRunThreadCommand, ...props }: 
           {...own}
           onSettleThread={settles ? () => void settleThread(props.selectedThread) : undefined}
           onChangeDraftMessage={(text) => {
+            noteReplyKey();
             if (ref) questionReplies.noteMessageTyping(ref, true);
             props.onChangeDraftMessage(text);
           }}

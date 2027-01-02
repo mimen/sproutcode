@@ -4,6 +4,8 @@
 const MAX_HEIGHT = 600;
 /** What is left of the screen keeps some of the chat in view, on a small phone and with large text. */
 const MAX_SHARE = 0.7;
+/** A day with its answers is worth a little more of it. */
+export const DAYS_SHARE = 0.75;
 /** Its name and the way around, which never leave. */
 export const ANSWER_CARD_HEAD = 46;
 const ROW_HEIGHT = 44;
@@ -26,11 +28,13 @@ export function answerCardMaxHeight(input: {
   readonly filesHeight: number;
   /** What the answers are about and change as they are picked. They scroll before they cover it. */
   readonly keep?: number;
+  /** The most of the screen, where that is not the usual. */
+  readonly share?: number;
 }): number {
   "worklet";
   const free =
     input.windowHeight - Math.max(0, input.keyboardHeight) - input.top - input.bottom - GAP;
-  const whole = Math.min(MAX_HEIGHT, input.windowHeight * MAX_SHARE, free);
+  const whole = Math.min(MAX_HEIGHT, input.windowHeight * (input.share ?? MAX_SHARE), free);
   const around = (input.rowHeight ?? ROW_HEIGHT) + input.filesHeight;
   const most = Math.max(ANSWER_CARD_HEAD, Math.floor(whole - around));
   return input.keep === undefined
@@ -85,6 +89,52 @@ export function draftCardRoom(input: {
   const left = Math.max(0, room - Math.min(input.field, fieldMax));
   const showsNote = input.note > 0 && input.newest + input.note <= left;
   return { fieldMax, showsNote, conversation: left - (showsNote ? input.note : 0) };
+}
+
+/** The question and its first answers, which are in sight before anything scrolls. */
+const FIRST_ANSWERS = 118;
+
+/**
+ * How tall the days over the answers are: what the answers leave, and at least as much as shows
+ * what it is about. Where even that is too much they give way down to `fewest`. Null where that
+ * leaves too few of the answers, or the text is too large for both.
+ */
+export function daysOverAnswers(input: {
+  /** What the card has for both. */
+  readonly body: number;
+  readonly least: number;
+  readonly fewest?: number;
+  /** The answers with all there is to them. */
+  readonly answers: number;
+  readonly fontScale: number;
+}): number | null {
+  const { least, fewest = least } = input;
+  const most = input.body - FIRST_ANSWERS * input.fontScale;
+  if (input.fontScale > 1.4 || most < fewest) return null;
+  return most < least ? most : Math.max(least, input.body - input.answers);
+}
+
+/** Where the answers scroll to once one is picked: as far as makes it whole, from where they are. */
+export function offsetToSee(
+  row: { readonly top: number; readonly height: number },
+  view: { readonly height: number; readonly content: number },
+  offset: number,
+): number {
+  const atTop = row.top;
+  const atEnd = row.top + row.height - view.height;
+  // One that is taller than the view stays where it was tapped, as long as it fills the view.
+  const to = Math.max(Math.min(atTop, atEnd), Math.min(offset, Math.max(atTop, atEnd)));
+  if (to === offset) return offset;
+  return Math.max(0, Math.min(to, view.content - view.height));
+}
+
+/** How far the answers scroll so that the picked one is whole. Not at all while it already is. */
+export function offsetToShow(
+  row: { readonly top: number; readonly height: number },
+  view: { readonly height: number; readonly content: number },
+): number {
+  if (row.top + row.height <= view.height) return 0;
+  return Math.max(0, Math.min(row.top, view.content - view.height));
 }
 
 const OPTION = 48;

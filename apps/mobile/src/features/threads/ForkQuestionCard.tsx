@@ -4,9 +4,7 @@ import {
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
-  forkInboxLabel,
   snoozedQuestionUntil,
-  takesReply,
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
@@ -28,20 +26,15 @@ import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { ForkQuestionsContext } from "../../state/fork-questions-context";
-import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
+import { type ForkQuestions } from "../../state/use-fork-questions";
 import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
 import { questionAttachmentDraftPrefix } from "../../state/question-attachments";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
-import { InboxShipAction } from "../inbox/InboxItemAction";
 import { InboxKindIcon } from "../inbox/InboxFacts";
-import { InboxMedia } from "../inbox/InboxMedia";
-import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
-import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkQuestionLead, forkQuestionLead } from "./ForkDecisionLink";
-import { QUESTION_CARD, reportQuestionCard } from "./forkQuestionPlaces";
-import { ForkRequestActions, ForkSnoozedMenu } from "./ForkQuestionLater";
-import { ForkRequestTalk } from "./ForkRequestTalk";
+import { QUESTION_CARD } from "./forkQuestionPlaces";
+import { ForkSnoozedMenu } from "./ForkQuestionLater";
 import { QuestionText } from "./PendingUserInputCard";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
@@ -53,13 +46,9 @@ type Row = {
 /** An async question where it was asked. Open, it is a live card. Closed or snoozed, one line. */
 export function ForkQuestionRow({
   row,
-  explained,
-  workspaceRoot,
   children,
 }: {
   readonly row: Row;
-  readonly explained: ReadonlySet<RuntimeRequestId>;
-  readonly workspaceRoot: string | null;
   readonly children: ReactNode;
 }) {
   const projected =
@@ -73,26 +62,14 @@ export function ForkQuestionRow({
     !isForkQuestionItem(item)
   )
     return children;
-  return (
-    <OwnQuestion
-      item={item}
-      explained={explained.has(item.requestId)}
-      workspaceRoot={workspaceRoot}
-    >
-      {children}
-    </OwnQuestion>
-  );
+  return <OwnQuestion item={item}>{children}</OwnQuestion>;
 }
 
 function OwnQuestion({
   item,
-  explained,
-  workspaceRoot,
   children,
 }: {
   readonly item: QuestionItem;
-  readonly explained: boolean;
-  readonly workspaceRoot: string | null;
   readonly children: ReactNode;
 }) {
   const questions = use(ForkQuestionsContext);
@@ -126,16 +103,8 @@ function OwnQuestion({
         <Wake questions={questions} request={request} />
       </View>
     );
-  return (
-    <QuestionCard
-      key={request.requestId}
-      questions={questions}
-      request={request}
-      item={item}
-      explained={explained}
-      workspaceRoot={workspaceRoot}
-    />
-  );
+  // The composer shows it whole.
+  return children;
 }
 
 function Wake({
@@ -147,187 +116,6 @@ function Wake({
 }) {
   const wake = questions.wakeActions.filter(({ id }) => id === request.requestId);
   return <ForkSnoozedMenu wakeActions={wake} />;
-}
-
-function QuestionCard({
-  questions,
-  request,
-  item,
-  explained,
-  workspaceRoot,
-}: {
-  readonly questions: ForkQuestions;
-  readonly request: ThreadPendingUserInput;
-  readonly item: QuestionItem;
-  readonly explained: boolean;
-  readonly workspaceRoot: string | null;
-}) {
-  const threadRef = questions.ref!;
-  const { environmentId, threadId } = threadRef;
-  const question = request.questions[0]!;
-  const ships = questions.shipsOf(request);
-  const answer = useForkQuestionAnswer(questions, request);
-  const attached = questions.attached?.requestId === request.requestId;
-  /** With its agent, or on the way there. */
-  const sending = questions.isDone(request.requestId);
-  const stopped = request.responseCapability === "not_resumable";
-  const disabled = !questions.canOperate || sending || stopped || answer.snoozing;
-  const ready = !disabled && answer.ready && !(attached && questions.conflict !== null);
-  const topic = forkInboxLabel(request);
-  const context = question.forkContext;
-  const signIn = question.forkSignInInstanceId;
-  const text = answer.draft?.customAnswer?.trim() ?? "";
-  const files = answer.draft?.attachmentCount ?? 0;
-  const markdown = (value: string) => (
-    <QuestionMarkdown
-      value={value}
-      environmentId={environmentId}
-      threadId={threadId}
-      workspaceRoot={workspaceRoot}
-    />
-  );
-  const problem =
-    answer.error && !sending ? (
-      <AppText
-        accessibilityLiveRegion="polite"
-        textRole="footnote"
-        className="text-danger-foreground"
-      >
-        {answer.error}
-      </AppText>
-    ) : null;
-  return (
-    <View className="gap-2 pb-5">
-      {context && !explained ? (
-        <View className="gap-1.5 pt-1">
-          {topic && topic !== question.question ? (
-            <AppText textRole="body" className="font-t3-bold text-foreground">
-              {topic}
-            </AppText>
-          ) : null}
-          {markdown(context)}
-        </View>
-      ) : null}
-      <ForkRequestTalk questions={questions} request={request} />
-      <InboxMedia key={question.id} media={question.forkFacts?.media} threadRef={threadRef} />
-      <ForkPullRequestCard
-        threadRef={threadRef}
-        item={item}
-        action={
-          ships.length > 0 ? (
-            <InboxShipAction
-              ships={ships}
-              lead={answer.lead}
-              disabled={disabled}
-              onShip={answer.ship}
-            />
-          ) : null
-        }
-      />
-      {asksForAccess(question) ? (
-        <View
-          onLayout={({ nativeEvent: { layout } }) =>
-            reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
-          }
-        >
-          <ForkAccessQuestion
-            threadRef={threadRef}
-            requestId={request.requestId}
-            question={question}
-            place={{
-              disabled,
-              start: answer.snooze ? (
-                <ForkRequestActions
-                  key={question.forkRevision}
-                  onLater={answer.snooze}
-                  onDismiss={undefined}
-                  disabled={disabled}
-                />
-              ) : null,
-              onDecline: request.dismissible ? answer.dismiss : undefined,
-              onDone: question.forkTask ? () => answer.submit(true) : undefined,
-            }}
-          />
-          {problem}
-        </View>
-      ) : (
-        <Pressable
-          accessible={false}
-          disabled={attached || disabled}
-          onPress={() => questions.onReply(request, false)}
-          onLayout={({ nativeEvent: { layout } }) =>
-            reportQuestionCard(request.requestId, { y: layout.y, height: layout.height })
-          }
-          className={QUESTION_CARD}
-        >
-          <QuestionBody
-            question={question}
-            draft={answer.draft}
-            disabled={disabled}
-            stopped={stopped}
-            onSelect={answer.select}
-            renderPreview={(value) => <View className="pb-2 pl-8">{markdown(value)}</View>}
-            trailing={
-              answer.snooze ? (
-                <View className="-mr-3 -mt-2">
-                  <ForkRequestActions
-                    key={question.forkRevision}
-                    onLater={answer.snooze}
-                    onDismiss={request.dismissible ? answer.dismiss : undefined}
-                    disabled={disabled}
-                  />
-                </View>
-              ) : null
-            }
-          />
-          <View className="gap-2 px-4 pb-2">
-            {problem}
-            {context && explained ? <QuestionContext>{markdown(context)}</QuestionContext> : null}
-            {(question.forkRevision ?? 0) > 1 && !(attached && questions.conflict) ? (
-              <ForkPriorAnswers
-                disabled={disabled}
-                environmentId={environmentId}
-                threadId={threadId}
-                request={request}
-              />
-            ) : null}
-          </View>
-          {signIn ? null : (
-            <View className="min-h-[60px] flex-row items-center gap-2 border-t border-border bg-subtle px-2 py-2">
-              {takesReply(request) ? (
-                <ReplyButton
-                  topic={topic ?? ""}
-                  attached={attached}
-                  disabled={disabled}
-                  onPress={() => questions.onReply(request, true)}
-                />
-              ) : null}
-              <UnsentAnswer
-                text={attached || sending ? "" : text}
-                files={attached || sending ? 0 : files}
-              />
-              {question.forkTask ? (
-                <View className="w-44">
-                  <TaskActions
-                    hasReply={!!text || files > 0}
-                    disabled={disabled || answer.draft?.attachmentsBlocked === true}
-                    sendTask={answer.submit}
-                  />
-                </View>
-              ) : (
-                <AnswerButton
-                  sending={sending}
-                  answered={answer.ready}
-                  ready={ready}
-                  onPress={() => answer.submit()}
-                />
-              )}
-            </View>
-          )}
-        </Pressable>
-      )}
-    </View>
-  );
 }
 
 /** What the question rests on, folded away where the page around it already tells it. */
@@ -511,36 +299,44 @@ export function QuestionBody(props: {
 export const useBodyLine = () =>
   useScaledTextRole("body").lineHeight * useWindowDimensions().fontScale;
 
-/** What can be picked. A row tells only its name while there is no room for more. */
+/** What can be picked. */
 export function QuestionOptions(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
   readonly draft: PendingUserInputDraftAnswer | undefined;
   readonly disabled: boolean;
   readonly onSelect: (value: string) => void;
   readonly renderPreview: (markdown: string, value: string) => ReactNode;
-  readonly brief?: boolean;
   /** The picked one has a ground of its own, where no card is around them. */
   readonly tinted?: boolean;
   /** The option with a line under it, for those after it that stand apart. */
   readonly lineAfter?: string | undefined;
+  /** Where each one is, among them. */
+  readonly onPlace?: (
+    value: string,
+    place: { readonly top: number; readonly height: number },
+  ) => void;
 }) {
   const gt = useGT();
   const line = useBodyLine();
-  const { question, draft, disabled, brief, tinted } = props;
+  const { question, draft, disabled, tinted } = props;
   if (question.forkSignInInstanceId) return null;
   return question.options.map((option) => {
     const value = option.value ?? option.label.trim();
     const selected = isPendingUserInputOptionSelected(question, draft, value);
     const { label, description, recommended } = recommendedOption(option);
     return (
-      <View key={value}>
+      <View
+        key={value}
+        onLayout={({ nativeEvent: { layout } }) =>
+          props.onPlace?.(value, { top: layout.y, height: layout.height })
+        }
+      >
         <Pressable
           accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
           accessibilityState={{ checked: selected, disabled }}
           disabled={disabled}
           className={cn(
-            "flex-row gap-3 py-2 active:opacity-60",
-            brief ? "min-h-[44px] items-center" : "min-h-[48px] items-start",
+            "min-h-[48px] flex-row items-start gap-3 py-2 active:opacity-60",
             tinted && "rounded-[13px] px-2",
             tinted && selected && "bg-primary/10",
             disabled && "opacity-45",
@@ -552,7 +348,7 @@ export function QuestionOptions(props: {
               className={cn(
                 "size-5 items-center justify-center border",
                 question.multiSelect ? "rounded-md" : "rounded-full",
-                selected ? "border-primary bg-primary" : "border-input-border",
+                selected ? "border-primary bg-primary" : "border-foreground/45",
               )}
             >
               {selected ? (
@@ -566,12 +362,8 @@ export function QuestionOptions(props: {
             </View>
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
-            <View className={cn("flex-row items-center gap-x-2", !brief && "flex-wrap")}>
-              <AppText
-                textRole="body"
-                className="shrink text-foreground"
-                {...(brief ? { numberOfLines: 1 } : {})}
-              >
+            <View className="flex-row flex-wrap items-center gap-x-2">
+              <AppText textRole="body" className="shrink text-foreground">
                 {label}
               </AppText>
               {question.forkFacts?.words?.includes(value) ? (
@@ -587,14 +379,14 @@ export function QuestionOptions(props: {
                 </View>
               ) : null}
             </View>
-            {description && !brief ? (
+            {description ? (
               <AppText textRole="footnote" className="text-foreground-secondary">
                 {description}
               </AppText>
             ) : null}
           </View>
         </Pressable>
-        {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+        {option.preview ? props.renderPreview(option.preview, value) : null}
         {value === props.lineAfter ? <View className="mx-2 my-1 h-px bg-border" /> : null}
       </View>
     );
@@ -674,64 +466,5 @@ export function ForkQuestionMark({
       // The question's own row ends in the gap that separates it from what follows.
       style={{ left: -11, bottom: passages.rowByRequest.get(requestId) === rowId ? 20 : 0 }}
     />
-  );
-}
-
-function TaskActions({
-  hasReply,
-  disabled,
-  sendTask,
-}: {
-  readonly hasReply: boolean;
-  readonly disabled: boolean;
-  readonly sendTask: (done: boolean) => unknown;
-}) {
-  const gt = useGT();
-  return !hasReply ? (
-    <Button
-      fullWidth
-      label={gt`Done`}
-      tone="primary"
-      disabled={disabled}
-      onPress={() => void sendTask(true)}
-    />
-  ) : (
-    <View
-      className="flex-row overflow-hidden rounded-full bg-primary"
-      style={{ opacity: disabled ? 0.5 : 1 }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`Reply`}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        className="min-h-12 flex-1 items-center justify-center px-4 active:bg-primary-foreground/15"
-        onPress={() => void sendTask(false)}
-      >
-        <AppText className="text-center font-t3-medium text-base text-primary-foreground">{gt`Reply`}</AppText>
-      </Pressable>
-      <View className="h-6 w-px self-center bg-primary-foreground/30" />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={gt`Reply & mark done`}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        className="min-h-12 w-20 flex-row items-center justify-center gap-1 active:bg-primary-foreground/15"
-        onPress={() => void sendTask(true)}
-      >
-        <SymbolView
-          name="plus"
-          size={13}
-          weight="medium"
-          tintColorClassName="accent-primary-foreground"
-        />
-        <SymbolView
-          name="checkmark"
-          size={17}
-          weight="semibold"
-          tintColorClassName="accent-primary-foreground"
-        />
-      </Pressable>
-    </View>
   );
 }

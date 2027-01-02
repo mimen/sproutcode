@@ -63,10 +63,10 @@ export function useInboxQuestion(input: {
   });
   const { single, answers, answerable, blocked, typed, outcomeKey } = answer;
   const outcome = useAtomValue(inboxOutcomesAtom, (outcomes) => outcomes[outcomeKey] ?? "");
-  const send = (values: ProviderUserInputAnswers) => {
+  const send = (values: ProviderUserInputAnswers, isDone = false) => {
     const prepared = answer.prepare(values);
     if (!prepared) return;
-    inboxActions.answer(entry, item.requestId, prepared);
+    inboxActions.answer(entry, item.requestId, prepared, prepared.answers, isDone);
     onClosed();
   };
   /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
@@ -87,9 +87,10 @@ export function useInboxQuestion(input: {
   const finish = (done: boolean) => {
     if (!single || !answerable || blocked) return;
     const words = [outcome.trim(), typed].filter(Boolean).join("\n\n");
-    send({
-      [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done),
-    });
+    send(
+      { [single.id]: forkTaskAnswer(words || (done ? "" : gt`Handing this back to you.`), done) },
+      done,
+    );
   };
   /** Approves the version there is now, as its option says. Nothing typed goes along. */
   const ship = (label: string) => {
