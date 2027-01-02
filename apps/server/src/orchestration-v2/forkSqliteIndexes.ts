@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 
 import { moveForkItems } from "../forkItems/moveForkItems.ts";
+import { ensureForkRules } from "../forkRules/forkRulesTable.ts";
 import { ensureForkTasks } from "../forkTasks/forkTasksTable.ts";
 import { ensureForkItemFeedback, takeForkRatings } from "./forkItemFeedbackTable.ts";
 import { ensureForkUpdateContents } from "./forkUpdateContentsTable.ts";
@@ -17,6 +18,7 @@ export const ensureForkProjectionIndexes = Effect.fn("ForkSqliteIndexes.ensure")
   yield* ensureForkUpdateContents(sql);
   yield* ensureForkTasks(sql);
   yield* ensureForkItemFeedback(sql);
+  yield* ensureForkRules(sql);
   // After an update a command can run beside the older server, which goes on writing where it knows.
   if (!isCli) {
     yield* moveForkItems(sql);

@@ -11,6 +11,7 @@ import type * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import { resolveMessageSender } from "./auth/messageSender.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import { makeForkRules } from "./forkRules/ForkRules.ts";
 import * as ForkTaskPlanner from "./forkTasks/ForkTaskPlanner.ts";
 import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkBotQuestions from "./orchestration-v2/ForkBotQuestions.ts";
@@ -64,6 +65,7 @@ export const makeHandlers = Effect.fn("ws.forkHandlers")(function* (
   const commaDrafts = yield* CommaDrafts.CommaDrafts;
   const tasks = yield* ForkTasks.ForkTasks;
   const planner = yield* ForkTaskPlanner.ForkTaskPlanner;
+  const rules = yield* makeForkRules;
   const sessions = yield* SessionStore.SessionStore;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const providerAuth = yield* ProviderAuthService.ProviderAuthService;
@@ -92,6 +94,9 @@ export const makeHandlers = Effect.fn("ws.forkHandlers")(function* (
       [WS_METHODS.subscribeForkTaskPlan]: () => planner.plans,
       [WS_METHODS.subscribeForkTaskWeek]: () => planner.weeks,
       [WS_METHODS.forkTaskPlan]: planner.plan,
+      [WS_METHODS.forkRulesList]: () => rules.list,
+      [WS_METHODS.forkRuleRead]: rules.read,
+      [WS_METHODS.forkRuleStop]: rules.stop,
     },
   };
 });

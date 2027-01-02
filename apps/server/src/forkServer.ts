@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 
 import * as CommaDrafts from "./forkCommaDrafts/CommaDrafts.ts";
+import * as ForkRuleReactor from "./forkRules/ForkRuleReactor.ts";
 import * as ForkTaskPlanner from "./forkTasks/ForkTaskPlanner.ts";
 import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
@@ -101,6 +102,7 @@ const jobs = Layer.mergeAll(
   started(ForkTitleDriftReactor.ForkTitleDriftReactor).pipe(
     Layer.provide(ForkTitleDriftReactor.layer),
   ),
+  started(ForkRuleReactor.ForkRuleReactor).pipe(Layer.provide(ForkRuleReactor.layer)),
   started(CommaDrafts.CommaDrafts),
   started(ForkTasks.ForkTasks),
   started(ForkTaskPlanner.ForkTaskPlanner),

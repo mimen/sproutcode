@@ -18,6 +18,7 @@ import {
   forkUpdateId,
   forkUpdateKey,
 } from "@t3tools/contracts/forkUpdates";
+import { splitForkRules } from "@t3tools/shared/forkRuleLinks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { removeAttachmentFiles, resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ForkBots from "./ForkBots.ts";
+import { recordForkRuleUpdates } from "../forkRules/forkRuleUses.ts";
 import {
   decodeForkUpdateContent,
   forkUpdateFiles,
@@ -59,7 +61,16 @@ const bare = ({
   media: _media,
   review,
   ...sent
-}: ForkBotUpdateInput) => ({ ...sent, ...(review ? { review: true as const } : {}) });
+}: ForkBotUpdateInput) => {
+  const { text, rules } = splitForkRules(sent.text);
+  return {
+    ...sent,
+    // A headline that is nothing but the link keeps its name.
+    text: text || rules.map(({ name }) => name).join(", "),
+    ...(rules.length ? { rules } : {}),
+    ...(review ? { review: true as const } : {}),
+  };
+};
 
 export class ForkUpdateContents extends Context.Reference<{
   readonly prepare: (
@@ -309,6 +320,15 @@ const make = Effect.gen(function* () {
         ),
       ),
     ).pipe(
+      Effect.tap(() =>
+        bots.rules
+          ? recordForkRuleUpdates(sql, threadId, updates, bots.rules).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("rules: uses in an update not kept", { threadId, cause }),
+              ),
+            )
+          : Effect.void,
+      ),
       Effect.map((made) => ({
         updates: made.map(({ update }) => update),
         notes: made.flatMap(({ notes }) => notes),

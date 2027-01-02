@@ -32,6 +32,14 @@ import {
   ForkTaskPlanResult,
   ForkTaskWeek,
 } from "./forkTaskPlan.ts";
+import {
+  ForkRuleDetail,
+  ForkRuleError,
+  ForkRuleReadInput,
+  ForkRuleRow,
+  ForkRulesList,
+  ForkRuleStopInput,
+} from "./forkRules.ts";
 import { ForkTask, ForkTaskActInput, ForkTaskError, ForkTasksSnapshot } from "./forkTasks.ts";
 
 export const METHODS = {
@@ -51,6 +59,9 @@ export const METHODS = {
   subscribeForkTaskPlan: "fork.tasks.plan.subscribe",
   subscribeForkTaskWeek: "fork.tasks.week.subscribe",
   forkTaskPlan: "fork.tasks.plan",
+  forkRulesList: "fork.rules.list",
+  forkRuleRead: "fork.rules.read",
+  forkRuleStop: "fork.rules.stop",
 } as const;
 
 const WsForkBotsListRpc = Rpc.make(METHODS.forkBotsList, {
@@ -145,6 +156,23 @@ const WsForkTaskPlanRpc = Rpc.make(METHODS.forkTaskPlan, {
   error: planError,
 });
 
+const ruleError = Schema.Union([ForkRuleError, EnvironmentAuthorizationError]);
+const WsForkRulesListRpc = Rpc.make(METHODS.forkRulesList, {
+  payload: Schema.Struct({}),
+  success: ForkRulesList,
+  error: ruleError,
+});
+const WsForkRuleReadRpc = Rpc.make(METHODS.forkRuleRead, {
+  payload: ForkRuleReadInput,
+  success: ForkRuleDetail,
+  error: ruleError,
+});
+const WsForkRuleStopRpc = Rpc.make(METHODS.forkRuleStop, {
+  payload: ForkRuleStopInput,
+  success: ForkRuleRow,
+  error: ruleError,
+});
+
 export const RPCS = [
   WsForkBotsListRpc,
   WsForkBotQueueRpc,
@@ -161,4 +189,7 @@ export const RPCS = [
   WsSubscribeForkTaskPlanRpc,
   WsSubscribeForkTaskWeekRpc,
   WsForkTaskPlanRpc,
+  WsForkRulesListRpc,
+  WsForkRuleReadRpc,
+  WsForkRuleStopRpc,
 ] as const;

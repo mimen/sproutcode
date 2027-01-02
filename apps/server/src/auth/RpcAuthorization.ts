@@ -277,6 +277,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
   [WS_METHODS.deviceEasAccount]: AuthSettingsWriteScope,
   [WS_METHODS.deviceSimlockIdentity]: AuthSettingsWriteScope,
+  [WS_METHODS.forkRulesList]: AuthOrchestrationReadScope, // fork: rules
+  [WS_METHODS.forkRuleRead]: AuthOrchestrationReadScope, // fork: rules
+  [WS_METHODS.forkRuleStop]: AuthOrchestrationOperateScope, // fork: rules
   [WS_METHODS.deviceList]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceOpen]: AuthOrchestrationOperateScope,
   [WS_METHODS.deviceClose]: AuthOrchestrationOperateScope,

@@ -21,6 +21,10 @@ const TYPED_REPLY = /^\[Inbox reply · [^\n]* · (?:still open|update)\](?:\n|$)
 /** By its shape, not its words, so a transcript from before the rules changed loses them too. */
 const TYPED_REPLY_RULES = /\n\n\[T3 Code: how to handle this\]\n- [^\n]*(?:\n- [^\n]*)*/g;
 
+/** Tells an agent something beside a message. Like the rules below, a transcript loses it again. */
+export const withForkHandling = (prompt: string, line: string) =>
+  `${prompt}\n\n${TYPED_REPLY_HEADING}\n- ${line}`;
+
 /**
  * Adds the rules to what a provider is sent of such a message. Nothing stores them: the message in
  * the thread and the Inbox stays the user's words, which are all that counts as theirs.
