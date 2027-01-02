@@ -47,10 +47,16 @@ it("finds the place again by the words beside the rule", () => {
     [
       `- **Lamps:** merged [#61](${PULL}/61) after a check, [Small repairs](rule:r1)`,
       `Merged [#62](${PULL}/62). [Small repairs](rule:r1) The page opens again.`,
+      "The map was old. I drew a new one and wrote a note. [Small repairs](rule:r1)",
       "[Albums](rule:r3)",
     ].join("\n"),
   ).map(({ passage }) => passage);
-  expect(passages).toEqual(["after a check,", "The page opens again.", "Albums"]);
+  expect(passages).toEqual([
+    "after a check,",
+    "The page opens again.",
+    "I drew a new one and wrote a note.",
+    "Albums",
+  ]);
 });
 
 it("names on a fold only the rules the open replies do not", () => {
