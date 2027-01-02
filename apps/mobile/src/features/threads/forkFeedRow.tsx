@@ -1,8 +1,10 @@
 import { forkInboxReplyParts } from "@t3tools/client-runtime/work-log/fork-agent-messages";
 import type { ThreadFeedMessage } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, use } from "react";
 
+import { ForkQuestionsContext } from "../../state/fork-questions-context";
 import { CommaDraftCard } from "./CommaDraftCard";
+import { ForkDraftLine } from "./ForkDraftLine";
 import { ForkAgentMessageRow, ForkInboxReplyRow, ForkStretchLine } from "./ForkAgentRows";
 import type { ForkAgentRow, ForkStretchRow } from "./forkAgentFeedRows";
 import { ForkQuestionMark, ForkQuestionRow } from "./ForkQuestionCard";
@@ -69,6 +71,24 @@ function agentRow<Info extends { readonly item: FeedRow }, Props extends FeedPro
   );
 }
 
+/** An open draft is on the composer, so here it is a line. One that is over keeps its own row. */
+function DraftRow(props: ComponentProps<typeof CommaDraftCard>) {
+  const questions = use(ForkQuestionsContext);
+  const { item, visibility, sourceThreadId } = props.projectedItem;
+  const isOpen =
+    item.type === "comma_draft" &&
+    item.draftStatus === "open" &&
+    item.forkSettledAs === undefined &&
+    visibility === "local" &&
+    sourceThreadId === props.threadId &&
+    item.threadId === props.threadId;
+  return isOpen && questions?.ref ? (
+    <ForkDraftLine item={item} questions={questions} />
+  ) : (
+    <CommaDraftCard {...props} />
+  );
+}
+
 /**
  * fork: inbox, comma-drafts, agent-messages. Draws a feed row with its question's mark and card, a
  * draft's card, or what agents sent each other.
@@ -93,7 +113,7 @@ export const renderForkFeedRow =
           workspaceRoot={props.workspaceRoot ?? null}
         >
           {only?.item.type === "comma_draft" ? (
-            <CommaDraftCard
+            <DraftRow
               threadId={props.threadId}
               environmentId={props.environmentId}
               projectedItem={only}

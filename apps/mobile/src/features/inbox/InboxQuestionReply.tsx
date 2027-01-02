@@ -40,7 +40,7 @@ export function InboxQuestionReply(props: {
   const rowHeight = useSharedValue<number | null>(null);
   const isTyping = useKeyboardState((keyboard) => keyboard.isVisible);
   const isShip = question.ships.length > 0;
-  const hasAction = isShip || question.accept !== null;
+  const hasAction = isShip || question.accepts.length > 0;
   const { isFolded, onFold, onHeight } = useAnswerFold({
     hasAction,
     room: props.room,
@@ -70,9 +70,7 @@ export function InboxQuestionReply(props: {
           topic={
             isShip
               ? gt`Instead of shipping`
-              : question.accept
-                ? gt`Instead of accepting`
-                : forkItemTopic(question.request) || kinds(entry.category ?? "decision")
+              : forkItemTopic(question.request) || kinds(entry.category ?? "decision")
           }
           isFolded={isFolded}
           onFold={onFold}

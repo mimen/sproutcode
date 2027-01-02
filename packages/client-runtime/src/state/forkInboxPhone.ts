@@ -2,6 +2,7 @@
 
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -10,6 +11,8 @@ import type { M } from "gt-i18n";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { commaDraftEdits, formatEmailAddressList } from "./forkBots.ts";
+import type { createForkDraftEdits } from "./forkDraftEdits.ts";
+import type { ForkInboxTalkItem } from "./forkInboxExchange.ts";
 import { countInboxByThread } from "./forkBotsSection.ts";
 import { forkInboxBriefingId } from "./forkInboxBriefings.ts";
 import {
@@ -54,9 +57,13 @@ import {
   type ForkInboxSavedSubmission,
   type ForkInboxSessionState,
 } from "./forkInboxSession.ts";
-import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import type { ForkInboxDraftItem } from "./forkInboxText.ts";
 import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
-import { forkThreadAnswers, forkThreadEntry, forkThreadQuestionItem } from "./forkThreadAnswers.ts";
+import {
+  forkThreadAnswers,
+  forkThreadQuestionItem,
+  forkThreadRequestEntry,
+} from "./forkThreadAnswers.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { EnvironmentConnectionSummary } from "./presentation.ts";
 import {
@@ -67,6 +74,8 @@ import type { ThreadPendingUserInput } from "./threadRequests.ts";
 import { snoozeWakeLabel } from "./threadSettled.ts";
 
 /** Fork: what the Inbox of both phone apps does the same, whatever draws it. */
+
+type ForkDraftEditStore = ReturnType<typeof createForkDraftEdits>;
 
 /** How long a send waits for the reply box to be saved. It takes milliseconds. */
 const SAVE_DRAFTS_LIMIT_MS = 500;
@@ -97,8 +106,10 @@ export function createForkInboxPhone(input: {
   readonly write: (saved: string) => Promise<void>;
   /** Writes what the reply boxes hold now, which an app otherwise does a moment after each change. */
   readonly saveDrafts?: () => Promise<void>;
+  /** What the user changed in message drafts. Without it a draft's card keeps that by itself. */
+  readonly draftEdits?: ForkDraftEditStore;
 }) {
-  const { registry, list, machinesAtom } = input;
+  const { registry, list, machinesAtom, draftEdits } = input;
   /** The last thing the Inbox has to say that is not about an undo, until it was shown. */
   const noticeAtom = Atom.make<ForkInboxNotice | null>(null).pipe(Atom.keepAlive);
   const client: ForkInboxClient = {
@@ -109,7 +120,14 @@ export function createForkInboxPhone(input: {
     },
     refresh: (environmentId) => list.refresh(registry, environmentId),
     readItem: (entry) => list.readItem(registry, entry),
-    readDraftEdit: (environmentId, item) => registry.get(commaDraftEdits(environmentId, item)),
+    readDraftEdit: (environmentId, item) =>
+      draftEdits
+        ? draftEdits.readForInbox(environmentId, item)
+        : registry.get(commaDraftEdits(environmentId, item)),
+    onSent: (job, closes) => {
+      draftEdits?.settle(job);
+      input.commands.onSent?.(job, closes);
+    },
     notify: (notice) => registry.set(noticeAtom, notice),
     holds: true,
   };
@@ -135,6 +153,7 @@ export function createForkInboxPhone(input: {
       },
       replay: (job, submission, sendBy) => replayForkInboxJob(client, job, submission, sendBy),
       sends: forkInboxSends(client, (job) => {
+        if (draftEdits) return draftEdits.giveBack(job);
         if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;
         const { action, expected, written } = job;
         const edits = commaDraftEdits(job.environmentId, {
@@ -190,8 +209,14 @@ export function createForkInboxPhone(input: {
     const id = forkInboxEntryId({ ...ref, key: requestId });
     return registry.get(list.inboxAtom).entries.find((entry) => forkInboxEntryId(entry) === id);
   };
-  const entryInThread = (ref: ScopedThreadRef, request: ThreadPendingUserInput) => {
-    const entry = forkThreadEntry(ref, request, listedInThread(ref, request.requestId));
+  const entryInThread = (
+    ref: ScopedThreadRef,
+    request: ThreadPendingUserInput,
+    item?: ForkInboxTalkItem,
+  ) => {
+    const draft = item?.type === "comma_draft" ? item : undefined;
+    const listed = listedInThread(ref, request.requestId);
+    const entry = forkThreadRequestEntry(ref, request, draft, listed);
     inThread.add(forkInboxVersionId(entry));
     return entry;
   };
@@ -199,24 +224,38 @@ export function createForkInboxPhone(input: {
     session,
     actions,
     /** What was done here with a thread's questions, for the state its screen drew. */
-    answersInThread: (state: ForkInboxSessionState, ref: ScopedThreadRef) =>
-      forkThreadAnswers(state, ref, (requestId) => listedInThread(ref, requestId)),
+    answersInThread: (
+      state: ForkInboxSessionState,
+      ref: ScopedThreadRef,
+      draftOf?: (requestId: RuntimeRequestId) => ForkInboxDraftItem | undefined,
+    ) => forkThreadAnswers(state, ref, (requestId) => listedInThread(ref, requestId), draftOf),
     /** Answers a question where it was asked. It leaves as an answer on its Inbox page does. */
     answerInThread: (
       ref: ScopedThreadRef,
       request: ThreadPendingUserInput,
       prepared: ForkInboxPreparedAnswer,
     ) => actions.answer(entryInThread(ref, request), request.requestId, prepared),
-    dismissInThread: (ref: ScopedThreadRef, request: ThreadPendingUserInput) =>
-      actions.dismiss(entryInThread(ref, request), forkThreadQuestionItem(ref, request)),
+    dismissInThread: (
+      ref: ScopedThreadRef,
+      request: ThreadPendingUserInput,
+      item: ForkInboxTalkItem = forkThreadQuestionItem(ref, request),
+    ) => actions.dismiss(entryInThread(ref, request, item), item),
+    /** Sends a message from its thread, as its Inbox page does. */
+    sendDraftInThread: (
+      ref: ScopedThreadRef,
+      request: ThreadPendingUserInput,
+      item: ForkInboxDraftItem,
+      action: ForkCommaDraftAction,
+    ) => actions.sendDraft(entryInThread(ref, request, item), item, action),
     /** Sends the user's words about it to its agent, which leaves it open. */
     sayInThread: (
       ref: ScopedThreadRef,
       request: ThreadPendingUserInput,
-      item: ForkInboxQuestionItem,
+      item: ForkInboxTalkItem,
       prepared: ForkInboxPreparedReply,
       box?: ForkInboxReplyBox,
-    ) => actions.say(entryInThread(ref, request), item, prepared.text, prepared, undefined, box),
+    ) =>
+      actions.say(entryInThread(ref, request, item), item, prepared.text, prepared, undefined, box),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */

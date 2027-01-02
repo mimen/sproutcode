@@ -63,6 +63,17 @@ export const forkThreadDraftEntry = (
   version: String(item.draftUpdatedAt),
 });
 
+/** What a thread asks, a question or a draft, as its Inbox entry. */
+export const forkThreadRequestEntry = (
+  ref: ScopedThreadRef,
+  request: ThreadPendingUserInput,
+  draft: ForkInboxDraftItem | undefined,
+  listed: Partial<ForkInboxEntry> | null | undefined,
+) =>
+  draft
+    ? forkThreadDraftEntry(ref, draft, request.createdAt, listed)
+    : forkThreadEntry(ref, request, listed);
+
 /** The question as a turn item. An old one can be open while its page of history is not loaded. */
 export const forkThreadQuestionItem = (
   { threadId }: ScopedThreadRef,
@@ -76,6 +87,31 @@ export const forkThreadQuestionItem = (
     status: "waiting",
     questions: request.questions,
   }) as unknown as ForkInboxQuestionItem;
+
+/**
+ * Whether a request is still the version on screen, which is asked right before an answer leaves. A
+ * draft's question is on the draft alone, and no request of the thread knows it.
+ */
+export function isForkRequestCurrent(
+  request: ThreadPendingUserInput,
+  pending: readonly ThreadPendingUserInput[] | undefined,
+  drafts: readonly ForkInboxDraftItem[],
+): boolean {
+  const question = request.questions[0];
+  const draft = drafts.find(({ id }) => String(id) === request.requestId);
+  if (draft)
+    return (
+      draft.draftStatus === "open" &&
+      draft.forkSettledAs === undefined &&
+      draft.forkQuestion?.forkRevision === question?.forkRevision
+    );
+  if (!question?.forkRevision) return true;
+  const current = pending?.find(({ requestId }) => requestId === request.requestId)?.questions[0];
+  return (
+    current?.forkRevision === question.forkRevision &&
+    current.forkSnoozedUntil === question.forkSnoozedUntil
+  );
+}
 
 /** From the press until the agent is done. The thread can show it arrived before the list does. */
 export function isForkQuestionWithAgent(
@@ -121,10 +157,14 @@ export function forkThreadAnswers(
   ref: ScopedThreadRef,
   /** The question as the list last read has it. */
   listedOf: (requestId: RuntimeRequestId) => Partial<ForkInboxEntry> | null | undefined,
+  /** The message draft a request stands for, which has versions of its own. */
+  draftOf: (requestId: RuntimeRequestId) => ForkInboxDraftItem | undefined = () => undefined,
 ) {
   const idOf = (requestId: string) => `${forkInboxEntryId({ ...ref, key: requestId })}\n`;
   const versionOf = (request: ThreadPendingUserInput) =>
-    forkInboxVersionId(forkThreadEntry(ref, request, listedOf(request.requestId)));
+    forkInboxVersionId(
+      forkThreadRequestEntry(ref, request, draftOf(request.requestId), listedOf(request.requestId)),
+    );
   return {
     versionOf,
     /** Answered or dismissed, whichever version it was. */

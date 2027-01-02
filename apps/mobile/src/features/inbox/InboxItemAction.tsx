@@ -55,19 +55,32 @@ export function InboxItemAction(props: {
   readonly icon: AppSymbolName;
   readonly disabled: boolean;
   readonly onPress: () => void;
+  /** Beside it, and never filled. */
+  readonly second?: { readonly label: string; readonly onPress: () => void };
   readonly more?: readonly {
     readonly label: string;
     readonly description?: string | undefined;
     readonly onPress: () => void;
   }[];
 }) {
-  const { lead, more = [] } = props;
+  const { lead, second, more = [] } = props;
   const gt = useGT();
   const disabled = props.disabled || lead === "off";
   const isQuiet = lead === "quiet";
   return (
     <View className="gap-1.5">
       <View className="flex-row gap-2">
+        {second ? (
+          <View className="min-w-0 flex-1">
+            <Button
+              fullWidth
+              tone="secondary"
+              label={second.label}
+              disabled={disabled}
+              onPress={second.onPress}
+            />
+          </View>
+        ) : null}
         <View className="min-w-0 flex-1">
           <Button
             fullWidth

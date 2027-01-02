@@ -9,7 +9,7 @@ import {
   isForkAllDay,
 } from "@t3tools/contracts/forkCalendar";
 import type { ForkInboxTalk } from "@t3tools/contracts/forkInboxTalk";
-import { type ForkInvite, forkAcceptLabel } from "@t3tools/contracts/forkInvite";
+import type { ForkInvite } from "@t3tools/contracts/forkInvite";
 import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -27,22 +27,11 @@ import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
 type Question = ThreadPendingUserInput["questions"][number];
 
-/** The answer with a button of its own, apart from the others, which go out from the reply box. */
-export function splitForkAccept(question: Question): {
-  readonly accept: Question["options"][number] | null;
-  readonly question: Question;
-} {
-  const label = question.forkFacts?.accepts;
-  const accept = question.options.find((option) => option.label === label) ?? null;
-  return accept === null || !question.forkInvite
-    ? { accept: null, question }
-    : {
-        accept,
-        question: {
-          ...question,
-          options: question.options.filter((option) => option !== accept),
-        },
-      };
+/** The answers that are buttons on the day as well. For a series the second is this one date. */
+export function forkAccepts(question: Question): readonly string[] {
+  const { forkInvite, forkFacts, options } = question;
+  const labels = options.map(({ label }) => label);
+  return (forkInvite && forkFacts?.accepts?.filter((label) => labels.includes(label))) ?? [];
 }
 
 /** More than this and a phone's columns get too narrow. The event still says until when. */
@@ -111,6 +100,38 @@ export function forkHoursAround(
   return inDay(all.from - (count - span) / 2, count);
 }
 
+/** Air over and under what stands at the edge, which also keeps the hour beside it readable. */
+const EDGE = 0.25;
+
+/**
+ * The same hours without an event cut through at either end: with all of it where it fits into
+ * `most`, and otherwise without it, as long as what has to be seen stays.
+ */
+export function forkWholeHours(
+  hours: ForkHours,
+  beside: readonly Block[],
+  seen: readonly Block[],
+  most: number,
+): ForkHours {
+  const need = {
+    from: Math.min(...seen.map((one) => one.from)),
+    to: Math.max(...seen.map((one) => one.to)),
+  };
+  let { from } = hours;
+  let to = from + hours.count;
+  const over = beside.filter((one) => one.from < from && one.to > from);
+  if (over.length > 0) {
+    const start = Math.min(...over.map((one) => one.from)) - EDGE;
+    from = to - start <= most ? start : Math.min(need.from, Math.max(...over.map((one) => one.to)));
+  }
+  const under = beside.filter((one) => one.from < to && one.to > to - EDGE);
+  if (under.length > 0) {
+    const end = Math.max(...under.map((one) => one.to)) + EDGE;
+    to = end - from <= most ? end : Math.max(need.to, Math.min(...under.map((one) => one.from)));
+  }
+  return { from: Math.max(0, from), count: Math.min(24, to) - Math.max(0, from) };
+}
+
 /**
  * The hours to open an invite's day on: all of it and all it overlaps, with a little air. `least`
  * and `most` are the hours that fit. Where the overlap is longer than that, the invite goes first.
@@ -123,13 +144,18 @@ export function forkInviteHours(
   const { event, others, from: day } = invite;
   const [start, end] = edges(event) as [string, string];
   const onDay = (one: ForkCalendarEvent) => forkHoursOf(one, day);
-  const beside = others
-    .filter((other) => !isForkAllDay(other) && other.start < end && start < other.end)
-    .map(onDay);
+  const timed = others.filter((other) => !isForkAllDay(other));
+  const overlaps = (other: ForkCalendarEvent) => other.start < end && start < other.end;
+  const beside = timed.filter(overlaps).map(onDay);
   const own = isForkAllDay(event) ? [] : [onDay(event)];
   const first = own.length ? own : beside;
   if (day !== invite.to && first.length > 0) return inDay(around(first).from, least);
-  return forkHoursAround([...own, ...beside], first, { least, most });
+  const seen = [...own, ...beside];
+  const hours = forkHoursAround(seen, first, { least, most });
+  if (seen.length === 0) return hours;
+  const rest = timed.filter((other) => !overlaps(other)).map(onDay);
+  // What is not in the way may take half an hour more to be whole. Past that it is left out.
+  return forkWholeHours(hours, rest, seen, Math.min(most, hours.count + 0.5));
 }
 
 /** Wall times of one zone. A whole day runs from midnight to midnight. */
@@ -181,11 +207,18 @@ export const forkInviteDays = (days: readonly string[], words: ForkCalendarWords
   days.length === 1 ? forkLongDay(days[0]!, words.locale) : forkDaysLabel(days, words);
 
 const firstName = (by: string) => by.split(" ")[0]!;
-/** Who sees it, in words the user reads before pressing. */
-export const forkInviteTells = ({ by, repeats }: ForkInvite, m: M) =>
-  repeats
-    ? m(msg`Answers every date. ${{ name: firstName(by) }} sees your yes.`)
-    : m(msg`${{ name: firstName(by) }} sees your yes.`);
+/** What the buttons do and who sees it, in words the user reads before pressing. */
+export function forkInviteTells(
+  { by, repeats }: ForkInvite,
+  accepts: readonly string[],
+  m: M,
+): string {
+  const name = firstName(by);
+  if (accepts.length > 1) return m(msg`Every date, or only this one. ${{ name }} sees your yes.`);
+  return repeats
+    ? m(msg`Answers every date. ${{ name }} sees your yes.`)
+    : m(msg`${{ name }} sees your yes.`);
+}
 
 /** What was pressed, where the last thing the user did was a press. */
 export const forkInvitePressed = (talk: ForkInboxTalk | undefined) => talk?.messages.at(-1)?.pick;
@@ -194,17 +227,19 @@ export const forkInvitePressed = (talk: ForkInboxTalk | undefined) => talk?.mess
 export function forkInviteProgress(
   input: {
     readonly talk: ForkInboxTalk | undefined;
-    readonly invite: Pick<ForkInvite, "repeats"> | undefined;
+    /** What accepts it, or nothing where this is no invite. */
+    readonly accepts: readonly string[];
     /** The version on screen. An answer to an older one says nothing about it. */
     readonly revision: number | undefined;
     readonly bot: string;
   },
   m: M,
 ): string | null {
-  const { talk, invite, bot, revision } = input;
+  const { talk, accepts, bot, revision } = input;
   const pressed = forkInvitePressed(talk);
-  if (pressed === undefined || !invite) return null;
-  const accepted = pressed === forkAcceptLabel(invite);
+  if (pressed === undefined || accepts.length === 0) return null;
+  // With two of them it has to say which one it was.
+  const accepted = accepts.length === 1 && pressed === accepts[0];
   if (talk?.waitingSince)
     return accepted
       ? m(msg`Accepted. ${{ bot }} is answering the invite`)

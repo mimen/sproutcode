@@ -113,6 +113,7 @@ vi.mock("@t3tools/client-runtime/state/context-window", async (importOriginal) =
 }));
 vi.mock("./fork-inbox", () => ({ refreshForkWaiting: vi.fn() })); // fork: inbox
 vi.mock("../lib/clock", () => ({ useNowMinuteMs: () => 0, useNowAfter: () => 0 }));
+vi.mock("../lib/useSettledMinute", () => ({ useSettledMinute: () => 0, useSnoozeNowMs: () => 0 })); // fork: inbox
 vi.mock("../lib/attachmentUpload", async () => {
   const { Effect } = await import("effect");
   return {

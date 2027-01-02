@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -12,6 +13,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { Menu } from "../../components/ui/Menu";
+import { useNowMinuteMs } from "../../lib/clock";
+import { cn } from "../../lib/cn";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
@@ -26,7 +29,11 @@ import {
   AnswerCardControl,
   AnswerCardTopic,
   useAnswerCardHeight,
+  usePullAway,
 } from "./ForkAnswerCardParts";
+import { ForkDraftBody } from "./ForkDraftBody";
+import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
+import type { CommaDraftItem } from "./useOpenDraft";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
@@ -45,15 +52,60 @@ export function ForkAnswerCard(props: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** The user writes in a field of the card, and the composer's row is away. */
+  readonly isRowFolded: boolean;
+  readonly onWriting: (isWriting: boolean) => void;
+  readonly onShowReply: () => void;
 }) {
   const { questions } = props;
   const { request, current, isShelved } = questions;
-  const { style, resting } = useAnswerCardHeight(props);
+  const { style, resting, now } = useAnswerCardHeight(props);
+  const pull = usePullAway(props.isRowFolded, questions.blur);
+  const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);
+  const item = request && questions.itemOf(request);
+  /** One its agent still asks about is answered as a question first. */
+  const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
   if (!current && !request) return null;
   return (
-    <Animated.View testID="fork-answer-card" style={style}>
-      <Head questions={questions} answer={props.answer} />
-      {isShelved ? null : request && (!current || current.onComposer) ? (
+    <Animated.View testID="fork-answer-card" style={style} {...pull}>
+      {draft && !isShelved ? (
+        <View onLayout={({ nativeEvent }) => setHeadHeight(nativeEvent.layout.height)}>
+          <DraftHead questions={questions} answer={props.answer} item={draft} />
+        </View>
+      ) : (
+        <Head questions={questions} answer={props.answer} />
+      )}
+      {isShelved ? null : draft ? (
+        <ForkDraftBody
+          key={draft.id}
+          environmentId={questions.ref!.environmentId}
+          item={draft}
+          disabled={
+            !questions.canOperate || questions.conflict !== null || questions.isDone(draft.id)
+          }
+          lead={props.answer.lead}
+          error={props.answer.error}
+          maxHeight={now - headHeight}
+          onRelease={props.answer.onRelease}
+          onSend={props.answer.sendDraft}
+          onDiscard={props.answer.discardDraft}
+          onWriting={props.onWriting}
+          onShowReply={props.onShowReply}
+          about={
+            <View className="gap-2 px-4">
+              <ForkRequestTalk questions={questions} request={request!} />
+              {draft.forkContext ? (
+                <QuestionMarkdown
+                  value={draft.forkContext}
+                  {...questions.ref!}
+                  workspaceRoot={props.workspaceRoot}
+                  scale={0.94}
+                />
+              ) : null}
+            </View>
+          }
+        />
+      ) : request && (!current || current.onComposer) ? (
         <Body key={request.questions[0]!.id} {...props} request={request} maxHeight={resting} />
       ) : (
         <Elsewhere questions={questions} />
@@ -66,14 +118,13 @@ export function ForkAnswerCard(props: {
 function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer }) {
   const gt = useGT();
   const kinds = useInboxKinds();
-  const { current, request, items, isShelved } = questions;
+  const { current, request, isShelved } = questions;
   const category = current?.entry.category ?? "decision";
   const topic =
     current?.topic ||
     (request && forkItemTopic(request)) ||
     (!request && current?.entry.title) ||
     kinds(category);
-  const at = items.findIndex(({ key }) => key === current?.key) + 1;
   const name = (
     <AnswerCardTopic
       icon={<InboxKindIcon of={current?.entry ?? { category }} size={16} />}
@@ -101,8 +152,45 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
           {name}
         </View>
       )}
+      <Controls questions={questions} answer={answer} />
+    </View>
+  );
+}
+
+/** A draft's name is who it goes to. Beside other requests or with large text the buttons go under it. */
+function DraftHead(props: { questions: ForkQuestions; answer: Answer; item: CommaDraftItem }) {
+  const gt = useGT();
+  const { fontScale } = useWindowDimensions();
+  const { questions, item } = props;
+  const hasTwoRows = questions.items.length > 1 || fontScale > 1.4;
+  return (
+    <View className={cn("pl-4 pr-1 pt-0.5", !hasTwoRows && "flex-row items-start")}>
+      <View accessibilityRole="header" className={cn("flex-row", !hasTwoRows && "min-w-0 flex-1")}>
+        {isEditableEmailDraft(item) ? (
+          <View className="flex-row items-center gap-2">
+            <DraftAppIcon item={item} />
+            <AppText className="font-t3-medium text-foreground">{gt`Gmail`}</AppText>
+          </View>
+        ) : (
+          <DraftTo item={item} />
+        )}
+      </View>
+      <View className="flex-row items-center justify-end">
+        <Controls questions={questions} answer={props.answer} />
+      </View>
+    </View>
+  );
+}
+
+/** Its other actions, the ones beside it, and the two ways to put it away. */
+function Controls({ questions, answer }: { questions: ForkQuestions; answer: Answer }) {
+  const gt = useGT();
+  const { current, request, items, isShelved } = questions;
+  const at = items.findIndex(({ key }) => key === current?.key) + 1;
+  return (
+    <>
       {current && request && current.onComposer && !isShelved && questions.canOperate ? (
-        <More questions={questions} entry={current.entry} answer={answer} request={request} />
+        <More entry={current.entry} answer={answer} request={request} />
       ) : null}
       {items.length > 1 ? (
         <>
@@ -144,24 +232,23 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
         width={40}
         onPress={questions.leave}
       />
-    </View>
+    </>
   );
 }
 
 /** What can be done with it besides answering it. */
 function More(props: {
-  readonly questions: ForkQuestions;
   readonly entry: NonNullable<ForkQuestions["current"]>["entry"];
   readonly answer: Answer;
   readonly request: ThreadPendingUserInput;
 }) {
   const gt = useGT();
-  const { questions, answer } = props;
+  const { answer } = props;
   const [isCustom, setCustom] = useState(false);
   const menu = useInboxEntryMenu({
     entry: props.entry,
     bots: useInboxBots(),
-    nowMs: questions.nowMs,
+    nowMs: useNowMinuteMs(),
     onShowInChat: () => {},
     onCustomSnooze: () => setCustom(true),
     onClosed: () => {},
@@ -328,7 +415,9 @@ function Body(props: {
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
             ) : null}
-            <ForkPullRequestCard threadRef={ref} item={item} />
+            {item.type === "user_input_request" ? (
+              <ForkPullRequestCard threadRef={ref} item={item} />
+            ) : null}
             {(question.forkRevision ?? 0) > 1 && !questions.conflict ? (
               <ForkPriorAnswers disabled={disabled} {...ref} request={request} />
             ) : null}

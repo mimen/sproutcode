@@ -188,9 +188,15 @@ export function useEnvironmentServerConfig(
 
 /** Whether the environment turned its preview tunnel off; false until its config loads. */
 export function useEnvironmentPreviewTunnelOff(environmentId: EnvironmentId | null): boolean {
-  const config = useEnvironmentServerConfig(environmentId);
-  return config !== null && !allowsPreviewTunnel(config);
+  // fork: inbox. Only the answer is followed: the thread's list renders with it, and the config is new at every provider check.
+  return useAtomValue(
+    environmentId === null
+      ? EMPTY_SERVER_CONFIG_ATOM
+      : serverEnvironment.configValueAtom(environmentId),
+    isTunnelOff,
+  );
 }
+const isTunnelOff = (to: ServerConfig | null) => to !== null && !allowsPreviewTunnel(to); // fork: inbox
 
 export function useServerConfigs(): ReadonlyMap<EnvironmentId, ServerConfig> {
   return useAtomValue(environmentServerConfigsAtom);

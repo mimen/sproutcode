@@ -23,6 +23,7 @@ import { CheckIcon, ClockIcon, MapPinIcon, RepeatIcon, UserIcon } from "lucide-r
 import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useCalendarWords } from "./InboxCalendar";
@@ -31,7 +32,10 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
-const ROOM = { least: 6.5, most: 9 };
+const ROOM = { least: 5, most: 9 };
+/** A low window, or a list and a sidebar beside a narrow page. The answers then cover more of it. */
+const SHORT = "(max-height: 859px), (min-width: 768px) and (max-width: 1199px)";
+export const useIsInviteShort = () => useMediaQuery(SHORT);
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -64,6 +68,8 @@ export function InboxDayCard(props: {
   title: string;
   /** Takes the title's place. That then stands beside it, unless the days below name themselves. */
   lead?: ReactNode;
+  /** Under the title, where nothing covers it. */
+  note?: ReactNode;
   calendar: ForkCalendar;
   days: readonly string[];
   hours: ForkHours;
@@ -82,7 +88,9 @@ export function InboxDayCard(props: {
       aria-label={props.label}
       className="flex min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs"
     >
-      <div className="flex min-h-11 items-center gap-2 px-4 py-2">
+      <div
+        className={cn("flex min-h-11 items-center gap-x-2 px-4 py-2", props.note && "flex-wrap")}
+      >
         {lead}
         {(!lead || days.length === 1) && (
           <h3
@@ -102,6 +110,7 @@ export function InboxDayCard(props: {
             {gt`As of ${{ time: formatDayAwareTimestamp(calendar.readAt, timestampFormat) }}`}
           </span>
         )}
+        {props.note}
       </div>
       <div className="flex flex-col border-t">
         <InboxCalendarWeek
@@ -128,8 +137,8 @@ export function InboxDayCard(props: {
 }
 
 /**
- * The day of an invite with the invite in it, and the button that accepts it. The press goes to the
- * scheduler, which answers in the user's calendar. T3 changes nothing there itself.
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler,
+ * which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: {
   invite: ForkInvite;
@@ -140,9 +149,9 @@ export function InboxInvite(props: {
   progress: string | null;
   /** The scheduler has it now, so there is nothing to press. */
   isWaiting: boolean;
-  /** The button's own word. */
-  label: string;
-  onAccept: () => void;
+  /** The answers that accept it. The first is the one most people want. */
+  accepts: readonly string[];
+  onAccept: (label: string) => void;
 }) {
   const { invite, nowMs, progress, isWaiting } = props;
   const gt = useGT();
@@ -150,6 +159,12 @@ export function InboxInvite(props: {
   const { calendar, days } = forkInviteCalendar(invite);
   const over = forkInviteOver(invite);
   const isPast = isForkInviteOver(invite, nowMs);
+  const isShort = useIsInviteShort();
+  const clash = over.length > 0 && !isPast && (
+    <span dir="auto" className="text-sm text-warning-foreground wrap-anywhere">
+      {gt`At the same time as ${{ events: over.join(", ") }}`}
+    </span>
+  );
   return (
     <InboxDayCard
       label={gt`Invite`}
@@ -157,33 +172,39 @@ export function InboxInvite(props: {
       calendar={calendar}
       days={days}
       hours={forkInviteHours(invite, ROOM)}
+      // The foot can be behind the answers there, and this has to be seen.
+      note={isShort && clash}
       nowMs={nowMs}
       words={words}
     >
       <div className="me-auto flex min-w-48 flex-1 flex-col gap-0.5">
         <span className="font-medium tabular-nums">{forkInviteWhen(invite, words)}</span>
-        {over.length > 0 && !isPast && (
-          <span dir="auto" className="text-warning-foreground wrap-anywhere">
-            {gt`At the same time as ${{ events: over.join(", ") }}`}
-          </span>
-        )}
+        {!isShort && clash}
         {progress ? (
           <span role="status" className={isWaiting ? "text-muted-foreground" : undefined}>
             {progress}
           </span>
         ) : (
           <span className="text-muted-foreground">
-            {isPast ? gt`This is already over` : forkInviteTells(invite, words.m)}
+            {isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, words.m)}
           </span>
         )}
       </div>
       {!isWaiting && !isPast && (
         <>
           <ItemActionHint lead={props.lead} />
-          <ItemActionButton lead={props.lead} disabled={props.disabled} onPress={props.onAccept}>
-            {props.label}
-            <CheckIcon aria-hidden />
-          </ItemActionButton>
+          {props.accepts.toReversed().map((label) => (
+            <ItemActionButton
+              key={label}
+              lead={props.lead}
+              isSecond={label !== props.accepts[0]}
+              disabled={props.disabled}
+              onPress={() => props.onAccept(label)}
+            >
+              {label}
+              {label === props.accepts[0] && <CheckIcon aria-hidden />}
+            </ItemActionButton>
+          ))}
         </>
       )}
     </InboxDayCard>

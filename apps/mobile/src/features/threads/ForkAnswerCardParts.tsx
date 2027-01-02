@@ -1,7 +1,14 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { type ReactNode, useState } from "react";
-import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import { type ReactNode, useRef, useState } from "react";
+import {
+  type GestureResponderEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import {
   runOnJS,
   type SharedValue,
@@ -25,8 +32,10 @@ export function useAnswerCardHeight(input: {
   readonly bottomInset: number;
   /** How much of the page stays in sight above it. */
   readonly keep?: number | undefined;
+  /** The composer's row is away, which leaves its room to the card. */
+  readonly isRowFolded?: boolean;
 }) {
-  const { rowHeight } = input;
+  const { rowHeight, isRowFolded = false } = input;
   const insets = useSafeAreaInsets();
   const bar = useBarOverlap();
   // Android's screen starts under its bar, which the window's height does not know.
@@ -44,19 +53,40 @@ export function useAnswerCardHeight(input: {
     maxHeight: answerCardMaxHeight({
       ...limit,
       keyboardHeight: -keyboard.height.get(),
-      rowHeight: rowHeight?.get() ?? null,
+      rowHeight: isRowFolded ? 0 : (rowHeight?.get() ?? null),
     }),
   }));
-  const [resting, setResting] = useState(() =>
-    answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: null }),
-  );
+  const [row, setRow] = useState<number | null>(null);
   useAnimatedReaction(
-    () => answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: rowHeight?.get() ?? null }),
+    () => rowHeight?.get() ?? null,
     (next, previous) => {
-      if (next !== previous) runOnJS(setResting)(next);
+      if (next !== previous) runOnJS(setRow)(next);
     },
   );
-  return { style, resting };
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  return {
+    style,
+    resting: answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: row }),
+    /** With the keyboard as it is, once it stands still. */
+    now: answerCardMaxHeight({ ...limit, keyboardHeight, rowHeight: isRowFolded ? 0 : row }),
+  };
+}
+
+/** A pull down on the card puts the keyboard away, as it does on the chat behind it. */
+export function usePullAway(isOn: boolean, away: () => void) {
+  const start = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  return {
+    onTouchStart: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+      start.current = isOn ? { x: pageX, y: pageY } : null;
+    },
+    onTouchMove: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+      if (!start.current) return;
+      const down = pageY - start.current.y;
+      if (down < 24 || down < 1.5 * Math.abs(pageX - start.current.x)) return;
+      start.current = null;
+      away();
+    },
+  };
 }
 
 export function AnswerCardControl(props: {
@@ -135,6 +165,9 @@ export const AnswerCardError = ({ children }: { readonly children: string }) => 
     {children}
   </AppText>
 );
+
+/** Over the end of what scrolls, where there is more of it. */
+const FADE_HEIGHT = 32;
 
 /** One question, what it rests on, its options, and what of it goes out. */
 export function AnswerCardBody(props: {
@@ -219,15 +252,22 @@ export function AnswerCardBody(props: {
             alwaysBounceVertical={false}
             scrollEnabled={isCut}
             style={room === null ? undefined : { maxHeight: room }}
-            contentContainerClassName="gap-3 px-4 pb-1 pt-2"
-            onContentSizeChange={(_width, height) => measure("context", height)}
+            // Room for the fade under the last line, which is pale otherwise even at the end.
+            contentContainerStyle={{ paddingBottom: isCut ? FADE_HEIGHT : 0 }}
           >
-            {about}
+            {/* Measured without that room, which would keep it cut once it fits. */}
+            <View
+              className="gap-3 px-4 pb-1 pt-2"
+              onLayout={({ nativeEvent }) => measure("context", nativeEvent.layout.height)}
+            >
+              {about}
+            </View>
           </ScrollView>
           {isCut ? (
             <View
               pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-composer-panel to-composer-panel/0"
+              style={{ height: FADE_HEIGHT }}
+              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
             />
           ) : null}
         </View>

@@ -1,10 +1,15 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkInboxPullRequestRef } from "@t3tools/contracts/forkInboxFacts";
 import type { ForkInboxHistoryRow, ForkInboxRow } from "@t3tools/contracts/forkInboxList";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { readAskedAbout, readFollowedBy } from "../orchestration-v2/forkFollowedRequests.ts";
+import type { FollowedRequest } from "../orchestration-v2/ForkInboxFollowers.ts";
 import { makeForkInboxIndex } from "../orchestration-v2/ForkInboxIndex.ts";
 
 type OpenRequest = ForkInboxRow & { readonly thread: string };
@@ -208,8 +213,18 @@ export class ForkOpenRequests extends Context.Reference<{
     readonly threadId: ThreadId;
     readonly questions: ReadonlyArray<ForkCrossThreadQuestionInput>;
   }) => Effect.Effect<ReadonlyArray<ForkCrossThreadMatch>>;
+  /** Open requests of any thread that name one of these pull requests. None when it cannot tell. */
+  readonly askedAbout: (
+    pullRequests: ReadonlyArray<ForkInboxPullRequestRef>,
+  ) => Effect.Effect<ReadonlyArray<FollowedRequest>>;
+  readonly followedBy: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<FollowedRequest>>;
 }>("t3/mcp/ForkOpenRequests", {
-  defaultValue: () => ({ list: Effect.succeed([]), related: () => Effect.succeed([]) }),
+  defaultValue: () => ({
+    list: Effect.succeed([]),
+    related: () => Effect.succeed([]),
+    askedAbout: () => Effect.succeed([]),
+    followedBy: () => Effect.succeed([]),
+  }),
 }) {}
 
 export const layer = Layer.effect(
@@ -234,8 +249,19 @@ export const layer = Layer.effect(
       return rows.map((row) => ({ ...row, thread: titles.get(row.threadId) ?? "" }));
     }).pipe(Effect.mapError(() => ({ message: "Could not read the Inbox." })));
 
+    const orNone = Effect.catchCause((cause: Cause.Cause<unknown>) =>
+      Effect.logWarning("inbox: could not read who waits for what", { cause }).pipe(
+        Effect.as<ReadonlyArray<FollowedRequest>>([]),
+      ),
+    );
     return ForkOpenRequests.of({
       list: listOpen,
+      askedAbout: Effect.fn("ForkOpenRequests.askedAbout")(function* (pullRequests) {
+        return yield* readAskedAbout(sql, pullRequests).pipe(NodeSqliteClient.readOnly, orNone);
+      }),
+      followedBy: Effect.fn("ForkOpenRequests.followedBy")(function* (threadId) {
+        return yield* readFollowedBy(sql, threadId).pipe(NodeSqliteClient.readOnly, orNone);
+      }),
       related: Effect.fn("ForkOpenRequests.related")(
         function* (input) {
           const [{ rows: openRows }, { rows: historyRows }] = yield* Effect.all([

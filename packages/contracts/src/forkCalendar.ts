@@ -44,9 +44,9 @@ export const ForkCalendarInput = Schema.Struct({
     ).check(Schema.isMaxLength(FORK_OFFERS_MAX)),
   ),
   /**
-   * An invite to answer: `id` of its event, `from`, and `place`, `people` and `repeats` where it has
-   * them. Every agent carries this field and only the scheduler uses it, so the server checks the
-   * names and says which ones it takes.
+   * An invite to answer: `id` of its event, `from`, and `place`, `people`, `repeats` and `series`
+   * where it has them. Every agent carries this field and only the scheduler uses it, so the server
+   * checks the names and says which ones it takes.
    */
   invite: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /**

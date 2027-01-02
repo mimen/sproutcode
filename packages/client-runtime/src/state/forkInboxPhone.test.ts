@@ -8,7 +8,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { forkInboxReturned } from "./forkInboxAtoms.ts";
 import { commaDraftEdit, commaDraftEdits, commaDraftFields } from "./forkBots.ts";
+import { createForkDraftEdits, forkDraftSource } from "./forkDraftEdits.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
+import { forkItemRequest } from "./forkShownRequests.ts";
+import { isForkRequestCurrent } from "./forkThreadAnswers.ts";
 import { forkInboxEntryId } from "./forkInboxList.ts";
 import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
@@ -37,6 +40,9 @@ function device(
     readonly saveDrafts?: () => Promise<void>;
     readonly undoesReplies?: boolean;
     readonly updates?: readonly object[];
+    readonly draftEdits?: (
+      registry: AtomRegistry.AtomRegistry,
+    ) => ReturnType<typeof createForkDraftEdits>;
   } = {},
 ) {
   let disk: string | null = null;
@@ -74,6 +80,7 @@ function device(
         respond: command("respond"),
         dismiss: command("dismiss"),
         startTurn: command("startTurn"),
+        actOnDraft: command("actOnDraft"),
         readThread: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
         newId: (() => {
           let ids = 0;
@@ -82,6 +89,7 @@ function device(
         messages: mSource,
         undoesReplies: options.undoesReplies,
       } as never,
+      ...(options.draftEdits ? { draftEdits: options.draftEdits(registry) } : {}),
       read: async () => disk,
       write: async (saved) => {
         if (isRunning) disk = saved;
@@ -103,7 +111,7 @@ function device(
       phone,
       registry,
       state,
-      answers: () => phone.answersInThread(state(), ref),
+      answers: (draftOf?: () => never) => phone.answersInThread(state(), ref, draftOf),
       connect: () => registry.set(machinesAtom, [{ environmentId, connectionState: "connected" }]),
       /** It ends at once, without a word to the app. */
       kill: () => {
@@ -252,6 +260,84 @@ it("goes back to a draft with the edit still in it when its send is undone", asy
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toEqual([]);
   expect(commaDraftFields(item, registry.get(edits)).text).toBe(text);
+});
+
+it("sends a draft from its thread once, and an undo brings it back with the edit", async () => {
+  const draftEdits = { current: null as ReturnType<typeof createForkDraftEdits> | null };
+  const { start, sent } = device([], {
+    draftEdits: (registry) =>
+      (draftEdits.current = createForkDraftEdits({ registry, write: () => {} })),
+  });
+  const { phone, answers } = await start();
+  const item = {
+    ...ref,
+    type: "comma_draft",
+    id: "draft",
+    draftId: "d",
+    draftUpdatedAt: 7,
+    platform: "imessage",
+    recipientName: "Erin Vale",
+    text: "March 20 is open.",
+  } as never;
+  const asked = forkItemRequest(item, "2027-01-01T12:00:00.000Z");
+  const source = forkDraftSource(environmentId, item);
+  const text = "March 20 is open. Any time is fine.";
+  draftEdits.current!.edit(source, { text });
+  const send = () =>
+    phone.sendDraftInThread(ref, asked, item, { type: "send", text, seenMovedAt: null });
+  const ofDraft = () => answers(() => item);
+  send();
+  expect(ofDraft().isDone("draft")).toBe(true);
+  phone.undo();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toEqual([]);
+  expect(ofDraft().returnedOf([asked])).toBe("draft");
+  expect(draftEdits.current!.read(source).text).toBe(text);
+
+  send();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toMatchObject([{ name: "actOnDraft", input: { action: { text } } }]);
+  expect(draftEdits.current!.read(source).isEdited).toBe(false);
+});
+
+it("takes the answer to a question on a draft, which no request of the thread knows", async () => {
+  const draft = (forkRevision: number, more: object = {}) =>
+    ({
+      ...ref,
+      type: "comma_draft",
+      id: `comma-draft:${forkRevision}`,
+      draftId: "d",
+      draftUpdatedAt: 7,
+      draftStatus: "open",
+      platform: "imessage",
+      recipientName: "Sam Okafor",
+      text: "The sound check is at four.",
+      forkQuestion: {
+        id: "time",
+        header: "Time",
+        question: "At four or at five?",
+        options: [{ label: "At five", description: "" }],
+        forkRevision,
+      },
+      ...more,
+    }) as never;
+  const item = draft(1);
+  const asked = forkItemRequest(item, "2027-01-01T12:00:00.000Z");
+  expect(isForkRequestCurrent(asked, [], [item])).toBe(true);
+  // Sent, or asked anew while the old question was on screen.
+  expect(isForkRequestCurrent(asked, [], [draft(1, { draftStatus: "sent" })])).toBe(false);
+  expect(isForkRequestCurrent(asked, [], [draft(2, { id: asked.requestId })])).toBe(false);
+
+  const { start, sent } = device();
+  const { phone } = await start();
+  phone.sayInThread(ref, asked, item, { text: "At five", attachments: [] });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toMatchObject([
+    {
+      name: "startTurn",
+      input: { forkInboxTalk: { requestId: asked.requestId, text: "At five" } },
+    },
+  ]);
 });
 
 it("saves the emptied box before the words in it leave, so an app closed then starts without them", async () => {
