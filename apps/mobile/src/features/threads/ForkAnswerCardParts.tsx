@@ -21,7 +21,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useBarOverlap } from "../../components/ui/useBarInset";
-import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
+import {
+  ANSWER_CARD_HEAD,
+  answerCardMaxHeight,
+  answerContextRoom,
+  offsetToShow,
+} from "./forkAnswerCardLayout";
 import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
 
 /** Fork: the card on the composer, for a thread's request and for a task. */
@@ -206,10 +211,18 @@ export function AnswerCardBody(props: {
 }) {
   const { question, isTyping, about, isAboutLast = false } = props;
   const scroller = useRef<ScrollViewInstance>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and they start at a whole one again
+  /** The answers in the card, the picked one among them, and how much of them is in sight. */
+  const [list, setList] = useState({ below: 0, top: 0 });
+  const [rows, setRows] = useState<Record<string, { top: number; height: number }>>({});
+  const [view, setView] = useState({ height: 0, content: 0 });
+  const pickedRow = rows[props.picked[0] ?? ""];
+  const toPicked = pickedRow
+    ? offsetToShow({ ...pickedRow, top: list.below + list.top + pickedRow.top }, view)
+    : 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and where the picked one is comes from native layout
   useEffect(() => {
-    if (isTyping) scroller.current?.scrollTo({ y: 0, animated: false });
-  }, [isTyping]);
+    if (isTyping) scroller.current?.scrollTo({ y: toPicked, animated: false });
+  }, [isTyping, toPicked]);
   const [heights, setHeights] = useState({ above: 0, context: 0, below: 0 });
   const measure = (part: keyof typeof heights, height: number) =>
     setHeights((known) =>
@@ -248,6 +261,10 @@ export function AnswerCardBody(props: {
       alwaysBounceVertical={false}
       scrollEnabled={room === null}
       keyboardShouldPersistTaps="always"
+      onLayout={({ nativeEvent: { layout } }) =>
+        setView((known) => ({ ...known, height: layout.height }))
+      }
+      onContentSizeChange={(_width, content) => setView((known) => ({ ...known, content }))}
     >
       <Pressable
         accessible={false}
@@ -287,17 +304,34 @@ export function AnswerCardBody(props: {
           ) : null}
         </View>
       ) : null}
-      <View onLayout={({ nativeEvent }) => measure("below", nativeEvent.layout.height)}>
+      <View
+        onLayout={({ nativeEvent: { layout } }) => {
+          measure("below", layout.height);
+          setList((known) => (known.below === layout.y ? known : { ...known, below: layout.y }));
+        }}
+      >
         {isTyping ? null : props.action}
         {isTyping ? null : heading}
         {props.error ? <AnswerCardError>{props.error}</AnswerCardError> : null}
-        <View className={props.named ? "px-2 pb-1" : "px-2 pb-1 pt-1.5"}>
+        <View
+          className={props.named ? "px-2 pb-1" : "px-2 pb-1 pt-1.5"}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setList((known) => (known.top === layout.y ? known : { ...known, top: layout.y }))
+          }
+        >
           <QuestionOptions
             question={question}
             // The words beside a choice do not take its place, as they do in a provider's form.
             draft={{ selectedOptionValues: [...props.picked] }}
             disabled={props.disabled}
-            brief={isTyping || props.isBrief === true}
+            brief={props.isBrief === true && !isTyping}
+            onPlace={(value, place) =>
+              setRows((known) =>
+                known[value]?.top === place.top && known[value].height === place.height
+                  ? known
+                  : { ...known, [value]: place },
+              )
+            }
             tinted
             lineAfter={props.lastOutcome}
             onSelect={props.onSelect}

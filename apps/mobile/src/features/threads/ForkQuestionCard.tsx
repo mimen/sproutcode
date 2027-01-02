@@ -524,6 +524,11 @@ export function QuestionOptions(props: {
   readonly tinted?: boolean;
   /** The option with a line under it, for those after it that stand apart. */
   readonly lineAfter?: string | undefined;
+  /** Where each one is, among them. */
+  readonly onPlace?: (
+    value: string,
+    place: { readonly top: number; readonly height: number },
+  ) => void;
 }) {
   const gt = useGT();
   const line = useBodyLine();
@@ -534,7 +539,12 @@ export function QuestionOptions(props: {
     const selected = isPendingUserInputOptionSelected(question, draft, value);
     const { label, description, recommended } = recommendedOption(option);
     return (
-      <View key={value}>
+      <View
+        key={value}
+        onLayout={({ nativeEvent: { layout } }) =>
+          props.onPlace?.(value, { top: layout.y, height: layout.height })
+        }
+      >
         <Pressable
           accessibilityRole={question.multiSelect ? "checkbox" : "radio"}
           accessibilityState={{ checked: selected, disabled }}
@@ -553,7 +563,7 @@ export function QuestionOptions(props: {
               className={cn(
                 "size-5 items-center justify-center border",
                 question.multiSelect ? "rounded-md" : "rounded-full",
-                selected ? "border-primary bg-primary" : "border-input-border",
+                selected ? "border-primary bg-primary" : "border-foreground/45",
               )}
             >
               {selected ? (

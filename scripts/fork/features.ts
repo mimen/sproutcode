@@ -245,6 +245,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       "apps/mobile/src/features/inbox/InboxToast.test.tsx",
       "apps/mobile/src/lib/useSettledMinute.test.tsx",
       "apps/mobile/src/reactCompilerCoverage.test.ts",
+      "apps/mobile/src/features/inbox/InboxCalendarDays.test.tsx",
       "apps/mobile/src/features/inbox/inboxStageHeight.test.ts",
       "apps/mobile/src/features/inbox/splitForkInboxLink.test.ts",
       `${runtime}/state/forkInboxSwipe.test.ts`,
