@@ -3,6 +3,8 @@ import {
   ForkCommaDraftDelivery,
   type ForkCommaDraftStatus,
   forkCommaDraftState,
+  ForkCommaDraftLastMessage,
+  ForkCommaDraftMoved,
 } from "@t3tools/contracts/forkCommaDrafts";
 import {
   forkBriefingNames,
@@ -84,6 +86,10 @@ const decodeQuestion = Schema.decodeUnknownOption(
 );
 const decodeLanding = Schema.decodeUnknownOption(Schema.fromJsonString(ForkInboxLanding));
 const decodeOffered = Schema.decodeUnknownOption(Schema.fromJsonString(ForkOffered));
+const decodeMoved = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftMoved));
+const decodeLastMessage = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ForkCommaDraftLastMessage),
+);
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(ForkCommaDraftDelivery));
 const decodeItem = Schema.decodeUnknownEffect(Schema.fromJsonString(OrchestrationV2TurnItemJson));
 const decodeStrings = Schema.decodeUnknownOption(
@@ -161,6 +167,10 @@ interface DraftRow {
   readonly recipientAddress: string | null;
   readonly subject: string | null;
   readonly title: string | null;
+  readonly gist: string | null;
+  readonly topic: string | null;
+  readonly last: string | null;
+  readonly moved: string | null;
   readonly text: string | null;
   readonly version: number | null;
 }
@@ -197,6 +207,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     json_extract(i.payload_json, '$.recipientAddress') AS "recipientAddress",
     json_extract(i.payload_json, '$.subject') AS subject,
     json_extract(i.payload_json, '$.forkTitle') AS title,
+    json_extract(i.payload_json, '$.forkGist') AS gist,
+    json_extract(i.payload_json, '$.forkTopic') AS topic,
+    json_extract(i.payload_json, '$.forkLastMessage') AS last,
+    json_extract(i.payload_json, '$.moved') AS moved,
     substr(json_extract(i.payload_json, '$.text'), 1, 200) AS text,
     json_extract(i.payload_json, '$.draftUpdatedAt') AS version`;
 
@@ -217,6 +231,19 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     category: "message",
     via: draft.platform,
   });
+  /** What a list says of a message, and who wrote last: Comma's word, then what came after the draft. */
+  const describeMessage = (draft: DraftRow) => {
+    const person = draft.recipientName?.trim() || draft.recipientAddress?.trim();
+    const last =
+      Option.getOrUndefined(decodeMoved(draft.moved ?? "null")) ??
+      Option.getOrUndefined(decodeLastMessage(draft.last ?? "null"));
+    return {
+      ...(person ? { person } : {}),
+      ...(draft.gist ? { gist: draft.gist } : {}),
+      ...(draft.topic ? { topic: draft.topic } : {}),
+      ...(last ? { lastMessage: { by: last.by, ...(last.at ? { at: last.at } : {}) } } : {}),
+    };
+  };
   const describeQuestion = (row: QuestionRow, question: OrchestrationV2UserInputQuestion) => {
     const title = inboxQuestionTitle(question);
     return {
@@ -404,6 +431,7 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       const asks = Option.getOrUndefined(decodeQuestion(draft.question ?? "null"));
       rows.push({
         ...describeDraft(draft),
+        ...describeMessage(draft),
         // Its bot has to know something first, so it is a question until that is answered.
         ...(asks
           ? {

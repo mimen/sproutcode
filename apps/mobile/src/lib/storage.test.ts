@@ -82,6 +82,7 @@ vi.mock("expo-sqlite", () => ({
   openDatabaseAsync: vi.fn(() => Promise.resolve(mocks.database)),
 }));
 
+import { forkInboxGroupedBy, forkInboxOrder } from "../persistence/forkPreferences"; // fork: inbox
 import * as MobileDatabase from "../persistence/mobile-database";
 import * as MobilePreferences from "../persistence/mobile-preferences";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
@@ -289,5 +290,35 @@ describe("mobile connection storage", () => {
       expect(yield* loadPreferences).toEqual({ baseFontSize: 21 });
       expect(JSON.parse(mocks.getPreferencesJson() ?? "")).toEqual({ baseFontSize: 21 });
     }).pipe(Effect.provide(PreferencesLayer)),
+  );
+});
+
+// fork: inbox
+describe("how the Inbox is arranged", () => {
+  beforeEach(mocks.clear);
+
+  it.effect("keeps a grouping of messages over a restart, and out of every other place", () =>
+    Effect.gen(function* () {
+      // Each read is a start of the app: nothing but the file is left.
+      const group = (place: "drafts" | "imessage" | "money") =>
+        loadPreferences.pipe(
+          Effect.map((saved) => forkInboxOrder(saved, place).group),
+          Effect.provide(PreferencesLayer, { local: true }),
+        );
+      const pick = (...[next, place]: Parameters<typeof forkInboxGroupedBy>) =>
+        savePreferencesPatch(forkInboxGroupedBy(next, place)).pipe(
+          Effect.provide(PreferencesLayer, { local: true }),
+        );
+      yield* pick("none", "drafts");
+      yield* pick("turn", "drafts");
+      expect(yield* group("drafts")).toBe("turn");
+      expect(yield* group("money")).toBe("none");
+      yield* pick("topic", "imessage");
+      yield* pick("bot", "money");
+      expect(yield* group("drafts")).toBe("topic");
+      expect(yield* group("money")).toBe("bot");
+      yield* pick("none", "drafts");
+      expect(yield* group("imessage")).toBe("none");
+    }),
   );
 });

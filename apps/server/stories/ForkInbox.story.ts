@@ -1037,7 +1037,7 @@ it.effect(
         assert.equal(promoted?.forkSnoozedUntil, until);
       }),
       Story.when(reply()),
-      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      Story.rejected("OrchestratorCommandRejectedError", /changed|closed/i),
       Story.projection(threadId, (p) =>
         assert.equal(p.messages.filter((m) => m.text === taskReply).length, 1),
       ),

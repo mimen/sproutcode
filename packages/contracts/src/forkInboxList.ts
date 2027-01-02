@@ -45,6 +45,15 @@ export const ForkInboxRow = Schema.Struct({
   reported: Schema.optional(Schema.Literal(true)),
   due: Schema.optional(ForkBotItemDue),
   waiting: ForkInboxFactFields.waiting,
+  /** What they want and what a draft says, in a line, and the matter it belongs to. From its bot. */
+  gist: Schema.optional(TrimmedNonEmptyString),
+  topic: Schema.optional(TrimmedNonEmptyString),
+  /** Who a draft goes to. */
+  person: Schema.optional(TrimmedNonEmptyString),
+  /** Who wrote last in its conversation: `me`, `them`, or `nobody` yet. Absent when T3 can't know. */
+  lastMessage: Schema.optional(
+    Schema.Struct({ by: TrimmedNonEmptyString, at: Schema.optional(Schema.Number) }),
+  ),
   quick: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
   snoozedUntil: Schema.optional(IsoDateTime),

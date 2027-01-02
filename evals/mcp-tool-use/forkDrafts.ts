@@ -17,12 +17,15 @@ export function withWrittenDraft(
   if (!isRecord(mock) || !isRecord(input)) return mock;
   if (name === "t3_comma_draft" && mock.$error === undefined) {
     const { text, context } = input;
-    const { requestId } = mock;
+    const { requestId, recipients, ...answer } = mock;
     written.set(sample, {
       text,
       ...(context === undefined ? {} : { context }),
       ...(requestId === undefined ? {} : { requestId }),
     });
+    // Several drafts in one sample: each is answered for the conversation it was written to.
+    if (isRecord(recipients) && typeof input.to === "string" && recipients[input.to] !== undefined)
+      return { ...answer, conversationId: input.to, recipient: recipients[input.to] };
     return mock;
   }
   const draft = written.get(sample);

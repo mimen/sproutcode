@@ -21,6 +21,7 @@ import {
   matchesForkInboxSearch,
   withClosedForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { forkInboxMessageGroupLabel } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { forkInboxBriefingDate } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import {
   FORK_GOOD_TO_KNOW,
@@ -124,6 +125,30 @@ export function InboxLine(props: {
   );
 }
 
+/** What matters most of an open request: that it did not go out, who has it, or when it is due. */
+export function InboxEntryState(props: {
+  entry: ForkInboxEntry;
+  nowMs: number;
+  working?: boolean | undefined;
+}) {
+  const { entry, nowMs } = props;
+  const gt = useGT();
+  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
+  return returned ? (
+    <span className="text-destructive-foreground">
+      {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
+    </span>
+  ) : props.working || entry.talk?.waitingSince ? (
+    <Spinner size="sm" tone="muted" />
+  ) : entry.talk?.news ? (
+    <InboxNews news={entry.talk.news} />
+  ) : entry.due ? (
+    <InboxDue due={entry.due} nowMs={nowMs} />
+  ) : entry.waiting ? (
+    <InboxWaiting waiting={entry.waiting} />
+  ) : null;
+}
+
 export function InboxEntryLine(props: {
   entry: ForkInboxEntry;
   bots: Bots;
@@ -140,10 +165,8 @@ export function InboxEntryLine(props: {
     | undefined;
 }) {
   const { entry, nowMs } = props;
-  const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const returned = useAtomValue(inboxSession.stateAtom, (state) => forkInboxReturned(state, entry));
   return (
     <InboxLine
       icon={<InboxKindIcon of={entry} />}
@@ -160,19 +183,9 @@ export function InboxEntryLine(props: {
       end={
         props.closed ? (
           <CircleCheckIcon className="size-3.5 text-success-foreground" />
-        ) : returned ? (
-          <span className="text-destructive-foreground">
-            {returned === "unsent" ? gt`Not sent` : gt`Not confirmed`}
-          </span>
-        ) : props.working || entry.talk?.waitingSince ? (
-          <Spinner size="sm" tone="muted" />
-        ) : entry.talk?.news ? (
-          <InboxNews news={entry.talk.news} />
-        ) : entry.due ? (
-          <InboxDue due={entry.due} nowMs={nowMs} />
-        ) : entry.waiting ? (
-          <InboxWaiting waiting={entry.waiting} />
-        ) : null
+        ) : (
+          <InboxEntryState entry={entry} nowMs={nowMs} working={props.working} />
+        )
       }
       below={entry.quick && !props.closed ? <InboxQuick /> : null}
       onClick={() => props.onSelect(entry)}
@@ -366,6 +379,7 @@ export function InboxList(props: {
   const { inbox, bots, places, search, grouping, sort } = props;
   const { nowMs } = inbox;
   const gt = useGT();
+  const m = useMessages();
   const kinds = useInboxKinds();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [resting, setResting] = useState(false);
@@ -417,6 +431,8 @@ export function InboxList(props: {
     if (grouping === "kind") return kinds(key);
     if (grouping === "bot") return bots.name(key);
     if (grouping === "project") return places.label({ level: "project", key });
+    if (grouping === "turn" || grouping === "topic")
+      return forkInboxMessageGroupLabel(key, grouping, m);
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
   const groupIcon = (key: string) => {

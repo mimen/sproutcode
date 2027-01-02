@@ -45,6 +45,7 @@ export const METHODS = {
   forkInboxBriefings: "fork.inbox.briefings",
   forkCommaDraftHistory: "fork.commaDrafts.history",
   forkCommaDraftAct: "fork.commaDrafts.act",
+  forkCommaDraftLastMessages: "fork.commaDrafts.lastMessages",
   subscribeForkTasks: "fork.tasks.subscribe",
   forkTaskAct: "fork.tasks.act",
   subscribeForkTaskPlan: "fork.tasks.plan.subscribe",
@@ -95,6 +96,12 @@ const WsForkCommaDraftHistoryRpc = Rpc.make(METHODS.forkCommaDraftHistory, {
   payload: ForkCommaDraftHistoryInput,
   success: ForkCommaDraftHistoryResult,
   error: Schema.Union([ForkCommaDraftError, EnvironmentAuthorizationError]),
+});
+
+/** Whose turn it is is on screen. What changed arrives with the list. */
+const WsForkCommaDraftLastMessagesRpc = Rpc.make(METHODS.forkCommaDraftLastMessages, {
+  payload: Schema.Struct({}),
+  error: EnvironmentAuthorizationError,
 });
 
 const WsForkCommaDraftActRpc = Rpc.make(METHODS.forkCommaDraftAct, {
@@ -148,6 +155,7 @@ export const RPCS = [
   WsForkInboxBriefingsRpc,
   WsForkCommaDraftHistoryRpc,
   WsForkCommaDraftActRpc,
+  WsForkCommaDraftLastMessagesRpc,
   WsSubscribeForkTasksRpc,
   WsForkTaskActRpc,
   WsSubscribeForkTaskPlanRpc,

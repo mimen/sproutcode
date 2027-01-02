@@ -18,6 +18,11 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react-native";
 
+import {
+  forkInboxGroupedBy,
+  forkInboxOrder,
+  type ForkPreferences,
+} from "../persistence/forkPreferences";
 import { appAtomRegistry } from "./atom-registry";
 import { useProjects, useThreadShells } from "./entities";
 import {
@@ -46,24 +51,24 @@ export const inboxPlaceSheetAtom = Atom.make(false).pipe(Atom.keepAlive);
 const orderAtom = Atom.make((get) => {
   const preferences = get(mobilePreferencesAtom);
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : {};
-  return { group: saved.forkInboxGroup ?? "priority", sort: saved.forkInboxSort ?? "due" };
+  return forkInboxOrder(saved, get(inboxPlaceAtom));
 });
 export const useInboxOrder = () => useAtomValue(orderAtom);
 
-const save = (order: {
-  readonly forkInboxGroup?: ForkInboxGroupBy;
-  readonly forkInboxSort?: ForkInboxSort;
-}) => void runAtomCommand(appAtomRegistry, saveMobilePreferences, order);
+const save = (order: ForkPreferences) =>
+  void runAtomCommand(appAtomRegistry, saveMobilePreferences, order);
 export const inboxView = {
   place: (place: ForkInboxPlace) => appAtomRegistry.set(inboxPlaceAtom, place),
   toggle: (filter: ForkInboxFilter) =>
     appAtomRegistry.update(inboxFiltersAtom, (filters) => toggleForkInboxFilter(filters, filter)),
-  group: (forkInboxGroup: ForkInboxGroupBy) => save({ forkInboxGroup }),
+  group: (next: ForkInboxGroupBy) =>
+    save(forkInboxGroupedBy(next, appAtomRegistry.get(inboxPlaceAtom))),
   sort: (forkInboxSort: ForkInboxSort) => save({ forkInboxSort }),
   unfilter: () => appAtomRegistry.set(inboxFiltersAtom, []),
   clear: () => {
     appAtomRegistry.set(inboxFiltersAtom, []);
-    save({ forkInboxGroup: "priority", forkInboxSort: "due" });
+    inboxView.group("priority");
+    save({ forkInboxSort: "due" });
   },
 };
 

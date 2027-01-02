@@ -46,6 +46,13 @@ export const ForkCommaDraftMoved = Schema.Struct({
 });
 export type ForkCommaDraftMoved = typeof ForkCommaDraftMoved.Type;
 
+/** Who wrote last in the conversation when T3 asked Comma, before `moved`. `nobody` has no time. */
+export const ForkCommaDraftLastMessage = Schema.Struct({
+  by: Schema.Literals(["me", "them", "nobody"]),
+  at: Schema.optional(Schema.Number),
+});
+export type ForkCommaDraftLastMessage = typeof ForkCommaDraftLastMessage.Type;
+
 /** The typed message an agent sent the draft on. Written before the send, so it never counts twice. */
 export const ForkCommaDraftGoAhead = Schema.Struct({
   messageId: MessageId,
@@ -67,6 +74,11 @@ export const ForkCommaDraftFields = {
   forkContext: Schema.optional(Schema.String),
   /** What the message is for, as the Inbox lists it. Never sent. */
   forkTitle: Schema.optional(Schema.String),
+  /** What they want and what the draft says, in a line. From its bot, and never sent. */
+  forkGist: Schema.optional(Schema.String),
+  /** The event or matter it belongs to, shared with other messages. From its bot, and never sent. */
+  forkTopic: Schema.optional(Schema.String),
+  forkLastMessage: Schema.optional(ForkCommaDraftLastMessage),
   /** The answered Inbox request it carries out, whose place it takes. */
   forkFollows: Schema.optional(RuntimeRequestId),
   subject: Schema.optional(Schema.String),
