@@ -113,6 +113,7 @@ import { ShipAction } from "./ItemAction";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
 import { useInboxQuestion } from "./useInboxQuestion";
+import { useUnconfirmedSend } from "./useUnconfirmedSend";
 import { useInboxSeen } from "./useInboxSeen";
 import { useThreadCwd } from "./useThreadCwd";
 
@@ -893,6 +894,7 @@ function OtherItem(
 ) {
   const { entry, item, bots, actions, detail } = props;
   const gt = useGT();
+  const kinds = useInboxKinds();
   const threadRef = inboxThreadRef(entry);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
   const bot = bots.name(forkInboxBotKey(entry));
@@ -905,9 +907,11 @@ function OtherItem(
   const exchange = useInboxExchange(entry, draft);
   const working = exchange.workingSince !== null;
   const asks = open && !working ? draft?.forkQuestion : undefined;
+  const unconfirmed = useUnconfirmedSend(entry);
   return (
     <InboxFrame
       entry={entry}
+      kind={draft && !asks ? kinds(entry.category ?? "message") : undefined}
       bots={bots}
       onBack={props.onBack}
       facts={<InboxItemFacts facts={entry} nowMs={props.nowMs} />}
@@ -939,6 +943,7 @@ function OtherItem(
             onTakeBack={
               draft && entry.startedThreadId ? () => void actions.takeBack(entry) : undefined
             }
+            askedIn={draft?.id}
             onThread={
               (draft && entry.startedThreadId) || isForkInboxThreadSource(entry.botId)
                 ? undefined
@@ -996,6 +1001,7 @@ function OtherItem(
           environmentId={entry.environmentId}
           item={draft}
           held={working}
+          unconfirmed={unconfirmed}
           lead={forkItemLead({ isPicked: false, holdsUnsent })}
           onSend={(action) => {
             actions.sendDraft(entry, draft, action);

@@ -254,6 +254,25 @@ export function carryReply(
   );
 }
 
+/** Moves what was typed about a draft to the one that took its place. */
+export function moveReplyToDraft(
+  threadRef: ScopedThreadRef,
+  from: PendingUserInput,
+  to: PendingUserInput,
+): void {
+  const { environmentId, threadId } = threadRef;
+  const [asked, now] = [from.questions[0]!, to.questions[0]!];
+  if (requestHoldsText(threadRef, to)) return;
+  const key = userInputDraftKey(environmentId, threadId, from.requestId);
+  const words = usePendingUserInputAnswers.getState()[key]?.[asked.id]?.customAnswer;
+  if (words) writeReply(threadRef, to.requestId, now, words);
+  moveDraftAttachments(
+    questionAttachmentDraftId(environmentId, threadId, from.requestId, asked.id),
+    questionAttachmentDraftId(environmentId, threadId, to.requestId, now.id),
+  );
+  discardReply(threadRef, from.requestId);
+}
+
 /** What answering reads, pointed at one request: the attached question's, or a card's own. */
 export function scopeToRequest<
   Scope extends { readonly environmentId: string; readonly activeThreadId: string | null },

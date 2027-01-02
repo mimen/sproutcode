@@ -6,15 +6,12 @@ import {
   type ComponentProps,
   type ComponentType,
   createContext,
-  type CSSProperties,
   type ReactNode,
   use,
-  useLayoutEffect,
   useState,
 } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { markdownFieldsDirection, markdownProseDirection } from "~/textDirection";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
@@ -23,6 +20,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
+import { useForkCardRoom } from "./forkCardRoom";
 import { ForkDecisionOption, ForkRequestContext, ForkRequestHeader } from "./ForkDecisionPrompt";
 
 // Upstream's question panel draws these pieces under its own names. Each one looks here for the
@@ -245,9 +243,6 @@ function ForkQuestionScrollGroup(props: ComponentProps<typeof ComposerBanner.Scr
   );
 }
 
-/** What stays free above the card, so that its header is never cut off. */
-const GAP_ABOVE = 24;
-
 /**
  * The question, what it is about and its options in one scroll, between a header and a reply box that
  * stay. On the composer it is as tall as the chat leaves it: a long reply, a terminal or a low window
@@ -262,19 +257,8 @@ function BareScroll({
 }: Pick<ForkQuestion, "about" | "onPage" | "scrolled" | "setScrolled"> & {
   readonly children: ReactNode;
 }) {
-  const [room, setRoom] = useState<number | null>(null);
   const isOnComposer = Boolean(about);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the room above the composer is known only to the laid-out DOM
-  useLayoutEffect(() => {
-    const area = scrolled?.closest<HTMLElement>("[data-fork-card-scroll]");
-    const overlay = area?.closest<HTMLElement>("[data-chat-composer-overlay]");
-    const chat = overlay?.parentElement;
-    if (!isOnComposer || !area || !overlay || !chat) return;
-    const measure = () =>
-      setRoom(chat.clientHeight - (overlay.offsetHeight - area.offsetHeight) - GAP_ABOVE);
-    measure();
-    return observeResize([chat, overlay], measure);
-  }, [scrolled, isOnComposer]);
+  const room = useForkCardRoom(scrolled, isOnComposer);
   const content = (
     // Upstream holds the question to a height of its own, which nothing here needs. What is brought
     // into view stays clear of the faded edges.
@@ -293,11 +277,7 @@ function BareScroll({
         "flex flex-col",
         isOnComposer && "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]",
       )}
-      style={
-        room === null
-          ? undefined
-          : ({ "--fork-card-room": `${Math.max(room, 0)}px` } as CSSProperties)
-      }
+      style={room}
     >
       {content}
     </ComposerBanner.Scroll>

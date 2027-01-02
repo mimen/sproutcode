@@ -369,7 +369,7 @@ it("an answer is a line where it was given, from the press on, and Undo takes it
   await settled();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(openRequest("Fee")).toBeVisible();
-  expect(line()).toBeNull();
+  await vi.waitFor(() => expect(line()?.textContent).toContain("Not answered yet"));
 
   await settled();
   await userEvent.click(send);
@@ -439,8 +439,8 @@ it("typed words leave a request open with its agent, whose rewrite brings it bac
   const { messageId } = sent()[0] as unknown as { messageId: string };
   const mine = { ...said, id: messageId, from: "user", text: "Is the roof covered" };
   answered([mine], { waitingSince: said.at });
-  // It is with the agent, so nobody is asked anything and the chat says nothing of it.
-  expect(passage("Venue")).toBe("");
+  // It is with the agent, so nobody is asked anything, and its line says so.
+  await vi.waitFor(() => expect(passage("Venue")).toContain("With the agent"));
   await expect
     .element(page.getByRole("button", { name: /^Open the first/ }))
     .not.toBeInTheDocument();
@@ -514,9 +514,12 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
-  // The card has the whole question, and the chat none of it.
+  // The card has the whole question, and the chat a line for each.
   await expect.element(page.getByText(/^Venue context\./)).toBeVisible();
-  expect([passage("Fee"), passage("Venue")]).toEqual(["", ""]);
+  for (const topic of ["Fee", "Venue"]) {
+    expect(passage(topic)).toContain("Not answered yet");
+    expect(passage(topic)).not.toContain("context.");
+  }
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
   await expect.element(openRequest("Fee")).toBeVisible();
   // A secure card is answered where it is, so its line has to lead there.
@@ -730,7 +733,7 @@ it.each(["is opened", "comes after an answer"] as const)(
   },
 );
 
-it("a question that is over is one line with what it last asked, and an open one is not in the chat", async () => {
+it("a question that is over is one line with what it last asked, and so is an open one", async () => {
   await page.viewport(1440, 900);
   const name = "folded-contexts";
   const { asks, thread } = threadAskingAbout(name, ["Fee", "Venue", "Crew"]);
@@ -797,10 +800,11 @@ it("a question that is over is one line with what it last asked, and an open one
   const line = (of: Element) => of.querySelector<HTMLElement>("button[aria-expanded]")!;
   await vi.waitFor(() => expect(passage("Fee")).not.toBeNull());
   expect(line(passage("Fee")).textContent).toBe("FeeFifteen");
-  expect(passage("Fee").offsetHeight).toBeLessThan(40);
-  expect(passage("Venue")).toBeNull();
+  expect(passage("Fee").offsetHeight).toBeLessThan(50);
+  expect(passage("Venue").textContent).toContain("Not answered yet");
+  expect(passage("Venue").offsetHeight).toBeLessThan(50);
   expect(line(passage("Crew")).textContent).toBe("Crew?Withdrawn");
-  expect(passage("Crew").offsetHeight).toBeLessThan(40);
+  expect(passage("Crew").offsetHeight).toBeLessThan(50);
   await settled();
   await userEvent.click(line(passage("Crew")));
   await expect.element(page.getByText("The crew is complete.")).toBeVisible();
@@ -816,7 +820,7 @@ it("a question that is over is one line with what it last asked, and an open one
   expect(revealFolded(match!.range, container)).toBe(false);
 });
 
-it("a message draft saves edits, gives the agent's words back, and shows where it went", async () => {
+it("a message draft gives the agent's words back, and its line shows where it went", async () => {
   await page.viewport(1280, 900);
   const name = "message-draft";
   const history = threadWithHistory(name, 1);
@@ -861,15 +865,8 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   );
   const acts: ForkCommaDraftActInput[] = [];
   using _act = answerRpc(WS_METHODS.forkCommaDraftAct, (payload) => {
-    const input = payload as ForkCommaDraftActInput;
-    acts.push(input);
-    if (input.action.type !== "save") return Effect.succeed({ outcome: "sent" });
-    const draftUpdatedAt = acts.length + 1;
-    updateFakeThread(withDraft({ text: input.action.text, draftUpdatedAt, kept: "edited" }));
-    return Effect.succeed({
-      outcome: "saved",
-      savedVersion: { draftId: draft.draftId, draftUpdatedAt },
-    });
+    acts.push(payload as ForkCommaDraftActInput);
+    return Effect.succeed({ outcome: "sent" });
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -885,31 +882,24 @@ it("a message draft saves edits, gives the agent's words back, and shows where i
   const message = page.getByLabelText("Message to Elena Ruiz");
   const undo = page.getByRole("button", { name: "Undo edits" });
   await expect.element(undo).not.toBeInTheDocument();
-  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
-  expect(logos()).toBe(1);
   await message.fill("Here is the new plan.");
-  await userEvent.click(page.getByTestId("composer-editor"));
-  await vi.waitFor(() => expect(acts).toHaveLength(1));
-
-  // Comma has the user's words by now, and Undo still knows the agent's.
+  await settled();
   await userEvent.click(undo);
-  await vi.waitFor(() =>
-    expect(acts).toMatchObject([
-      { expected: { draftUpdatedAt: 1 }, action: { type: "save", text: "Here is the new plan." } },
-      { expected: { draftUpdatedAt: 2 }, action: { type: "save", text: "Here is the plan." } },
-    ]),
-  );
   await expect.element(message).toHaveValue("Here is the plan.");
   await expect.element(undo).not.toBeInTheDocument();
+  expect(acts).toEqual([]);
 
   await userEvent.click(message);
   await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  await inboxSession.flush();
   await vi.waitFor(() =>
-    expect(acts[2]).toMatchObject({ expected: { draftUpdatedAt: 3 }, action: { type: "send" } }),
+    expect(acts).toMatchObject([{ expected: { draftUpdatedAt: 1 }, action: { type: "send" } }]),
   );
+  const logos = () => page.getByRole("img", { name: "Gmail" }).all().length;
   updateFakeThread(
     withDraft({ draftStatus: "sent", draftDelivery: { state: "sent", at: 3_000, attempt: 1 } }),
   );
+  await settled();
   await userEvent.click(page.getByRole("button", { name: "View message" }));
   await expect.element(page.getByText("I need it by 2.")).toBeVisible();
   await expect.element(page.getByText("Here is the plan.")).toBeVisible();
@@ -1018,11 +1008,16 @@ it("an editable email draft lets the user edit To, Cc, Subject and Body, validat
   // Switch recipient to Dave, open Cc, edit Subject, and send.
   await toField.fill("Dave <dave@agency.example>");
   await expect.element(sendBtn).toHaveTextContent("Send to Dave");
+  // It opened by itself, so the first moment takes no press.
+  await settled();
   await userEvent.click(page.getByRole("button", { name: "+ Cc" }));
   const ccField = page.getByLabelText("Cc");
   await ccField.fill("team@afternoonumbrellafriends.com");
   await subjectField.fill("The Trip — Umbrella Weekend 2027");
   await userEvent.click(sendBtn);
+  await expect.element(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
+  expect(acts).toEqual([]);
+  await inboxSession.flush();
 
   await vi.waitFor(() =>
     expect(acts.at(-1)).toMatchObject({
@@ -1035,6 +1030,8 @@ it("an editable email draft lets the user edit To, Cc, Subject and Body, validat
       },
     }),
   );
+  // The next test presses at once.
+  await settled();
 });
 
 it("the second click of a double click on an answer never sends the draft that opens next", async () => {
