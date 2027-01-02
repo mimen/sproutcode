@@ -41,7 +41,7 @@ import {
   forkWallMinutes,
 } from "@t3tools/contracts/forkCalendar";
 import { useGT } from "gt-react-native";
-import { type ReactNode, useState, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
@@ -377,12 +377,46 @@ interface Drag {
   readonly next: ForkTimeWindow;
 }
 
+/**
+ * All hours of the days, opened at some of them. Where only a few hours are shown, they are drawn in
+ * their place: iOS uses a scroll view again for another calendar, and it can stand where that one
+ * left it. The events are out of sight there, and a full day looks free.
+ */
+function DayHours(props: {
+  readonly opensAt: number;
+  readonly isFixed: boolean;
+  readonly canScroll: boolean;
+  readonly children: ReactNode;
+}) {
+  const { opensAt } = props;
+  const scroller = useRef<ScrollViewInstance>(null);
+  if (props.isFixed)
+    return (
+      <View className="flex-1 overflow-hidden">
+        <View style={{ marginTop: -opensAt }}>{props.children}</View>
+      </View>
+    );
+  return (
+    <ScrollView
+      ref={scroller}
+      nestedScrollEnabled
+      directionalLockEnabled
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={props.canScroll}
+      contentOffset={{ x: 0, y: opensAt }}
+      onContentSizeChange={() => scroller.current?.scrollTo({ y: opensAt, animated: false })}
+    >
+      {props.children}
+    </ScrollView>
+  );
+}
+
 /** Some days with everything on them, scrolled by hour. The page beside them is another of these. */
 export function InboxCalendarDays(props: {
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
   readonly windows: ForkWindows;
-  /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
+  /** Shows these hours alone, as tall as they are. A single day then has its name over the calendar. */
   readonly hours?: ForkHours;
   /** Less than usual where the days have to fit a small place. Only for days nobody draws on. */
   readonly hourHeight?: number;
@@ -445,11 +479,6 @@ export function InboxCalendarDays(props: {
   const [firstHour] = useState(() =>
     props.hours ? props.hours.from : forkFirstHour(days, windows, (height - above) / HOUR),
   );
-
-  const scroller = useRef<ScrollViewInstance>(null);
-  const opensAt = (props.hours?.from ?? firstHour) * hourHeight;
-  /** iOS can drop the offset it starts with. The day then stood at midnight, and looked empty. */
-  const toOpening = () => scroller.current?.scrollTo({ y: opensAt, animated: false });
 
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
   const columnAt = (x: number) => Math.min(days.length - 1, Math.max(0, Math.floor(x / column)));
@@ -669,18 +698,10 @@ export function InboxCalendarDays(props: {
           ))}
         </View>
       </View>
-      <ScrollView
-        // Hours of another height start it anew, or it would stay where the old ones put it.
-        key={props.hours ? hourHeight : "day"}
-        nestedScrollEnabled
-        directionalLockEnabled
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={drag === null}
-        ref={scroller}
-        contentOffset={{ x: 0, y: opensAt }}
-        onContentSizeChange={toOpening}
-        // A full calendar keeps its place when its height changes. These few hours have only one.
-        {...(props.hours ? { onLayout: toOpening } : {})}
+      <DayHours
+        opensAt={(props.hours?.from ?? firstHour) * hourHeight}
+        isFixed={props.hours !== undefined}
+        canScroll={drag === null}
       >
         <View style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
@@ -813,7 +834,7 @@ export function InboxCalendarDays(props: {
             </View>
           </GestureDetector>
         </View>
-      </ScrollView>
+      </DayHours>
     </View>
   );
 }
