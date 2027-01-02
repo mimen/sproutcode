@@ -30,6 +30,15 @@ it("has one answer that pays, last where the money goes somewhere new", () => {
   expect(offered("Pay half now ($837.50)")).toBeUndefined();
 });
 
+it("takes the address out of the way to pay", () => {
+  const read = (method: string, to?: string) => readForkInboxPayment({ ...given, method, to });
+  expect(read("PayPal to rae@finley.example")).toMatchObject({
+    method: "PayPal",
+    to: "rae@finley.example",
+  });
+  expect(read("Zelle ((619) 555-0144)", "Rae")).toMatchObject({ method: "Zelle", to: "Rae" });
+});
+
 it("keeps account numbers and addresses out of what the list shows", () => {
   for (const change of [
     { method: "Zelle 6195550144" },

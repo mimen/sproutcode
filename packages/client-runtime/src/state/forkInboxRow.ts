@@ -90,7 +90,7 @@ function checksNote(checks: ForkInboxEntry["checks"], m: M): Note | undefined {
 }
 
 /** "+$200.00", or "6 hours" in its bot's own words. */
-export function forkInboxAmountLabel(amount: string, locale: string | undefined) {
+function forkInboxAmountLabel(amount: string, locale: string | undefined) {
   const parts = forkAmountParts(amount);
   if (!parts) return amount;
   const { sign, value, unit, isMoney } = parts;

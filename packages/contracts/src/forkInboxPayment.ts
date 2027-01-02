@@ -32,14 +32,15 @@ export const ForkInboxPaymentInputField = Schema.optional(
   }),
 ).annotate({
   description:
-    "For category payment. amount 462.50, currency USD, payeeNote unless known. T3 adds the answer that pays. options: the others.",
+    "For category payment, also a refund, transfer or deposit. amount 462.50, currency USD, payeeNote unless known. T3 adds the answer that pays. options: the others.",
 });
 /** A revision takes the same fields. */
 export const ForkInboxPaymentRevisionField = Schema.optional(
   Schema.Record(Schema.String, Schema.String),
 );
 export const ForkInboxAmountField = Schema.optional(Schema.String).annotate({
-  description: "For category money, its one figure: 850.00 USD, +200 USD or 6 hours.",
+  description:
+    "Only where no money moves: the one figure a category money question is about, as 850.00 USD, +200 USD or 6 hours.",
 });
 
 const decodePayment = Schema.decodeUnknownOption(ForkTaskPayment);
@@ -56,9 +57,13 @@ export function readForkInboxPayment(
       .map(([name, value]) => [name, value?.trim()])
       .filter(([, value]) => value),
   );
+  // "PayPal to ada@example.com" names two things, and only the first is how it is paid.
+  const [, way, where] =
+    /^([^@\d(:,]+?)\s*(?:[(:,]|\bto\b)\s*(\S*[@\d].*?)\)?$/i.exec(stated.method ?? "") ?? [];
   const payment = Option.getOrUndefined(
     decodePayment({
       ...stated,
+      ...(way ? { method: way, to: stated.to ?? where } : {}),
       ...(stated.amount ? { amount: stated.amount.replace(/^\$|,(?=\d{3}\b)/g, "") } : {}),
       ...(stated.currency ? { currency: stated.currency.toUpperCase() } : {}),
     }),
@@ -84,17 +89,14 @@ export function readForkInboxPayment(
 }
 
 /** "$462.50", and "$1,250" without empty cents. In English, as the bot reads it. */
-export const forkPaymentFigure = ({
-  amount,
-  currency,
-}: Pick<ForkTaskPayment, "amount" | "currency">) =>
+const forkPaymentFigure = ({ amount, currency }: Pick<ForkTaskPayment, "amount" | "currency">) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
     ...(Number.isInteger(Number(amount)) ? { maximumFractionDigits: 0 } : {}),
   }).format(Number(amount));
 
-export const forkPayLabel = (payment: Pick<ForkTaskPayment, "amount" | "currency">) =>
+const forkPayLabel = (payment: Pick<ForkTaskPayment, "amount" | "currency">) =>
   `Pay ${forkPaymentFigure(payment)} now`;
 
 interface PayOption {
