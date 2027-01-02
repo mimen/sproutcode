@@ -18,6 +18,7 @@ import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import IconServerOff from "@tabler/icons-react-native/IconServerOff";
 import { useAtomValue } from "@effect/atom-react";
 import { forkInboxPlaceLabels } from "@t3tools/client-runtime/state/fork-inbox-folders";
+import { forkInboxMessageGroupLabel } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
@@ -62,6 +63,7 @@ import {
 } from "./InboxRow";
 import { InboxFilterSheet } from "./InboxFilterSheet";
 import { InboxFilterIcon, InboxListChips, InboxListTools } from "./InboxListTools";
+import { useInboxLastMessages } from "./useInboxLastMessages";
 import { InboxPlaceSheet } from "./InboxPlaceSheet";
 import { InboxListToast } from "./InboxToast";
 import { InboxRowsSwipe, InboxUpdateRow } from "./InboxUpdateRow";
@@ -141,6 +143,7 @@ function InboxListAt(props: InboxListProps) {
     new Set(place === "updates" ? ["quiet", "more", "reports"] : []),
   );
   const { group } = arranged;
+  useInboxLastMessages(group === "turn", here.open);
   const reports = inbox.briefings.filter(
     (briefing) =>
       search === "" ||
@@ -179,6 +182,7 @@ function InboxListAt(props: InboxListProps) {
     if (group === "kind") return kinds(key);
     if (group === "bot") return bots.name(key);
     if (group === "project") return places.label({ level: "project", key });
+    if (group === "turn" || group === "topic") return forkInboxMessageGroupLabel(key, group, m);
     return key === "today" ? gt`Today` : key === "week" ? gt`This week` : gt`Whenever`;
   };
 

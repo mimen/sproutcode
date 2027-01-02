@@ -14,6 +14,7 @@ import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-li
 import { useGT, useMessages } from "gt-react";
 import {
   ArrowDownWideNarrowIcon,
+  Columns3Icon,
   ListFilterIcon,
   LayoutListIcon,
   SearchIcon,
@@ -42,6 +43,7 @@ import { InboxFilterIcon, InboxFilterPicker } from "./InboxFilter";
 import { InboxPlaceIcon } from "./InboxPlaceIcon";
 import { inboxCommandOf, inboxShortcut } from "./inboxShortcuts";
 
+export type InboxView = "list" | "columns";
 type Choices<T extends string> = readonly (readonly [T, string])[];
 
 function ChoiceMenu<T extends string>(props: {
@@ -124,6 +126,11 @@ export function InboxListTop(props: {
   onClear: () => void;
   grouping: ForkInboxGroupBy;
   onGrouping: (grouping: ForkInboxGroupBy) => void;
+  /** Messages can also stand side by side, and be grouped by whose turn it is. */
+  messages: boolean;
+  /** Null where there is no room for columns. */
+  view: InboxView | null;
+  onView: (view: InboxView) => void;
   sort: ForkInboxSort;
   onSort: (sort: ForkInboxSort) => void;
   search: string;
@@ -157,12 +164,26 @@ export function InboxListTop(props: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onKeyDown]);
   const [searching, setSearching] = useState(props.search !== "");
-  const groupings: Choices<ForkInboxGroupBy> = [
-    ["priority", gt`Due date`],
-    ["kind", gt`Kind`],
-    ["bot", gt`Bot or thread`],
-    ["project", gt`Project`],
-    ["none", gt`No groups`],
+  const columns = props.view === "columns";
+  const forMessages: Choices<ForkInboxGroupBy> = [
+    ["turn", gt`Whose turn it is`],
+    ["topic", gt`What it's about`],
+  ];
+  const groupings: Choices<ForkInboxGroupBy> = columns
+    ? forMessages
+    : [
+        ["priority", gt`Due date`],
+        ["kind", gt`Kind`],
+        ["bot", gt`Bot or thread`],
+        ["project", gt`Project`],
+        ...(props.messages ? forMessages : []),
+        ["none", gt`No groups`],
+      ];
+  /** What the chip's cross goes back to. */
+  const resting: ForkInboxGroupBy = columns ? "turn" : "priority";
+  const views: Choices<InboxView> = [
+    ["list", gt`List`],
+    ["columns", gt`Columns`],
   ];
   const sorts: Choices<ForkInboxSort> = [
     ["due", gt`Due date`],
@@ -173,8 +194,9 @@ export function InboxListTop(props: {
     filter: gt({ context: "verb, narrow the inbox" })`Filter`,
     group: gt({ context: "verb, arrange the list under headings" })`Group`,
     sort: gt({ context: "verb, order the list" })`Sort`,
+    view: gt({ context: "how the list is laid out" })`View`,
   };
-  const grouped = !history && grouping !== "priority";
+  const grouped = !history && grouping !== resting;
   const sorted = !history && sort !== "due";
   const set = filters.length + Number(grouped) + Number(sorted);
   const closeSearch = () => {
@@ -246,6 +268,17 @@ export function InboxListTop(props: {
           <ArrowDownWideNarrowIcon />
           <span className={word}>{names.sort}</span>
         </ChoiceMenu>
+        {props.view && !history && (
+          <ChoiceMenu
+            trigger={<Button size="sm" variant="ghost-muted" title={names.view} />}
+            choices={views}
+            value={props.view}
+            onChange={props.onView}
+          >
+            <Columns3Icon />
+            <span className={word}>{names.view}</span>
+          </ChoiceMenu>
+        )}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {searching && (
             <Input
@@ -305,7 +338,7 @@ export function InboxListTop(props: {
             );
           })}
           {grouped && (
-            <Chip arranges label={names.group} onRemove={() => props.onGrouping("priority")}>
+            <Chip arranges label={names.group} onRemove={() => props.onGrouping(resting)}>
               <ChoiceMenu
                 trigger={<button type="button" className={CHIP_NAME} />}
                 choices={groupings}

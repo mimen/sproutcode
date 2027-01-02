@@ -11,6 +11,10 @@ import * as CommaDrafts from "../../../forkCommaDrafts/CommaDrafts.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
+/** What a list says of a draft before it is opened. A topic is shared by messages to several people. */
+const gist = Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(120)));
+const topic = Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(40)));
+
 export const CommaDraftInput = Schema.Struct({
   to: TrimmedNonEmptyString.annotate({
     description:
@@ -27,6 +31,12 @@ export const CommaDraftInput = Schema.Struct({
         'How the Inbox lists it: the act and what it is about, like "Tell Maya who to find Friday". Never sent.',
     }),
   ),
+  gist: gist.annotate({
+    description: "One line: what they want and what yours says. Never its text.",
+  }),
+  topic: topic.annotate({
+    description: 'The event or matter it belongs to, like "Spring fair". Reuse one in use.',
+  }),
   requestId: Schema.optional(RuntimeRequestId).annotate({
     description: "The answered request this carries out. The draft takes its place in the Inbox.",
   }),
@@ -102,6 +112,8 @@ export const GmailDraftInput = Schema.Struct({
   attachments: CommaDraftInput.fields.attachments,
   context: CommaDraftInput.fields.context,
   title: CommaDraftInput.fields.title,
+  gist: gist.annotate({ description: "See t3_comma_draft" }),
+  topic,
   requestId: CommaDraftInput.fields.requestId,
   wakeOnSend: CommaDraftInput.fields.wakeOnSend,
 });

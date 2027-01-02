@@ -10,6 +10,7 @@ import {
   forkInboxPlaceCount,
   forkInboxPlaceLabels,
 } from "@t3tools/client-runtime/state/fork-inbox-folders";
+import { isForkInboxMessagePlace } from "@t3tools/client-runtime/state/fork-inbox-messages";
 import { forkInboxKeyThread } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
@@ -41,12 +42,19 @@ type Choices<T extends string> = readonly (readonly [T, string])[];
 /** What the list can be arranged by, in the web's words. */
 function useChoices() {
   const gt = useGT();
+  const messages = isForkInboxMessagePlace(useAtomValue(inboxPlaceAtom));
   return {
     groups: [
       ["priority", gt`Due date`],
       ["kind", gt`Kind`],
       ["bot", gt`Bot or thread`],
       ["project", gt`Project`],
+      ...(messages
+        ? ([
+            ["turn", gt`Whose turn it is`],
+            ["topic", gt`What it's about`],
+          ] as const)
+        : []),
       ["none", gt`No groups`],
     ] satisfies Choices<ForkInboxGroupBy>,
     sorts: [

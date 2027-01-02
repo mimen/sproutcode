@@ -2,6 +2,7 @@
 // card may change by itself is in one place.
 import {
   ForkCommaDraftDelivery,
+  type ForkCommaDraftLastMessage,
   type ForkCommaDraftMoved,
 } from "@t3tools/contracts/forkCommaDrafts";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -53,6 +54,23 @@ export const statusRequest = (item: CommaDraftItem) => ({
   clientKey: commaClientKey(item),
   baseline: baselineOf(item),
 });
+
+/** Who wrote last is asked once. What is written after the draft is on the card as `moved`. */
+export const asksLastMessage = (item: CommaDraftItem) =>
+  item.draftStatus === "open" && item.forkLastMessage === undefined;
+export const lastMessageKey = (item: CommaDraftItem) => `last:${item.id}`;
+/** From the start of the conversation, so Comma answers with the newest message of each side. */
+export const lastMessageRequest = (item: CommaDraftItem) => ({
+  ...statusRequest(item),
+  key: lastMessageKey(item),
+  baseline: { messageId: null, at: null },
+});
+export function lastMessageOf(
+  status: Pick<CommaDraftStatus, "mine" | "theirs">,
+): ForkCommaDraftLastMessage {
+  const last = movedOf(status);
+  return last ? { by: last.by, at: last.at } : { by: "nobody" };
+}
 
 export function movedOf({
   mine,
