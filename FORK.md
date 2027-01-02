@@ -388,7 +388,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/desktop/gnome-extension/captureService.js` | branding: name the authorized app in capture errors |
 | `apps/desktop/gnome-extension/captureService.test.js` | branding: check the capture refusal identifies the fork |
 | `apps/desktop/gnome-extension/metadata.json` | branding: give the GNOME extension a matching display name |
-| `apps/desktop/package.json` | branding: name the desktop app in package metadata |
+| `apps/desktop/package.json` | branding: name the desktop app in package metadata; playwright-1.66: align `playwright-core` to `1.66.1` with the fleet browser cache |
 | `apps/desktop/resources/installer.nsh` | branding: recognize both app names during a Windows upgrade |
 | `apps/desktop/scripts/dev-app-cleanup.ts` | branding: recognize the development app during cleanup |
 | `apps/desktop/scripts/dev-electron.mjs` | branding: brand the macOS development bundle |
@@ -534,5 +534,12 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/mobile/src/components/ui/SecretTextInput.tsx` | access-card: a shown value hides when the app leaves the screen |
 | `apps/mobile/src/components/ui/SecretTextInput.android.tsx` | access-card: a shown value hides when the app leaves the screen |
 | `apps/mobile-nitro/src/ui/SecureTextField.tsx` | access-card: a shown value hides when the app leaves the screen, and a wider eye |
+| `pnpm-workspace.yaml` | playwright-1.66: bump `playwright-core` and its `patchedDependencies` entry to `1.66.1` |
+| `pnpm-lock.yaml` | playwright-1.66: lockfile resolution for `playwright` and `playwright-core` `1.66.1` |
+| `apps/web/package.json` | playwright-1.66: bump `playwright` to `1.66.1` |
+| `apps/server/package.json` | playwright-1.66: bump `playwright-core` to `1.66.1` |
+| `scripts/package.json` | playwright-1.66: bump `playwright-core` to `1.66.1` |
+| `apps/server/src/preview/ServerBrowserContexts.test.ts` | playwright-1.66: assert Playwright's default `--disable-features` flag generically (`Translate` was removed in 1.66) |
+| `patches/playwright-core@1.64.1.patch` | playwright-1.66: replaced by `patches/playwright-core@1.66.1.patch` |
 
 <!-- prettier-ignore-end -->
