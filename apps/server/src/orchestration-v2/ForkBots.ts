@@ -23,9 +23,10 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-import { expandHomePath } from "../os-jank.ts";
+import { forkRulesText } from "../forkRules/forkRulesFile.ts";
+import { makeForkRulesReader } from "../forkRules/readForkRules.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
-import * as ServerSettings from "../serverSettings.ts";
+import { makeForkBotsDirectory } from "./forkBotsDirectory.ts";
 import { loadForkBotTyped } from "./ForkBotTyped.ts";
 import { makeForkInboxIndex } from "./ForkInboxIndex.ts";
 import type { ForkInboxRow, ForkInboxReadError } from "@t3tools/contracts/forkInboxList";
@@ -776,6 +777,8 @@ export interface ForkBotsShape {
   readonly readCharter: Effect.Effect<string | undefined>;
   /** The names under `reports` in the bot file. */
   readonly readReports: (botId: string) => Effect.Effect<readonly string[]>;
+  /** The rules for this bot, as they hold on this machine, from `_fleet/rules.toml`. */
+  readonly readRules?: (botId: string) => Effect.Effect<string | undefined>;
   readonly todaySources?: Effect.Effect<
     {
       readonly rows: readonly ForkInboxRow[];
@@ -803,25 +806,12 @@ export class ForkBots extends Context.Reference<ForkBotsShape>("t3/orchestration
 const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const sql = Option.getOrUndefined(yield* Effect.serviceOption(SqlClient.SqlClient));
   const mcpSessions = Option.getOrUndefined(
     yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions),
   );
 
-  const directory = serverSettings.getSettings.pipe(
-    Effect.flatMap((settings) =>
-      settings.forkBotsDirectory === ""
-        ? Effect.succeed(null)
-        : expandHomePath(settings.forkBotsDirectory).pipe(
-            Effect.map((dir) => path.resolve(dir)),
-            Effect.provideService(Path.Path, path),
-          ),
-    ),
-    Effect.catch((cause) =>
-      Effect.logWarning("bots: settings read failed", { cause }).pipe(Effect.as(null)),
-    ),
-  );
+  const directory = yield* makeForkBotsDirectory;
 
   const loadThreadToBotId =
     sql === undefined
@@ -951,6 +941,16 @@ const make = Effect.gen(function* () {
   const readReports: ForkBotsShape["readReports"] = (botId) =>
     readBotFile(botId).pipe(Effect.map((file) => file?.parsed.reports ?? []));
 
+  const rules = yield* makeForkRulesReader(sql);
+  const readRules: NonNullable<ForkBotsShape["readRules"]> = (botId) =>
+    rules.pipe(
+      Effect.map((file) => forkRulesText(file.rules, botId)),
+      Effect.catchCause((cause) =>
+        // A rule the user stopped must not come back because a read failed.
+        Effect.logWarning("bots: rules unreadable", { botId, cause }).pipe(Effect.as(undefined)),
+      ),
+    );
+
   const readCharter: ForkBotsShape["readCharter"] = Effect.gen(function* () {
     const dir = yield* directory;
     if (dir === null) return undefined;
@@ -967,6 +967,7 @@ const make = Effect.gen(function* () {
     readBrief,
     readCharter,
     readReports,
+    readRules,
     ...(sql
       ? {
           todaySources: Effect.gen(function* () {
@@ -1013,6 +1014,7 @@ export const forkBotInstructions = Effect.fn("ForkBots.instructions")(function* 
   if (brief === undefined) return undefined;
   const charter = yield* bots.readCharter;
   const reports = yield* bots.readReports(botId);
+  const rules = yield* bots.readRules?.(botId) ?? Effect.undefined;
   const intro = [
     "This thread holds a standing bot. End every run with `t3_bot_status`: your open asks for the user and a one-line status.",
     ...(reports.length ? [`Reports the user signed up for: ${reports.join(", ")}.`] : []),
@@ -1022,7 +1024,7 @@ export const forkBotInstructions = Effect.fn("ForkBots.instructions")(function* 
     charter === undefined
       ? `${header}Its brief, from ${botId}.md:\n\n${brief}`
       : `${header}Every bot works under the fleet charter, from ${FORK_BOT_CHARTER_PATH}:\n\n${charter}\n\nThis bot's brief, from ${botId}.md:\n\n${brief}`;
-  return `<bot id="${botId}">\n${body}\n</bot>`;
+  return `<bot id="${botId}">\n${body}${rules ? `\n\n${rules}` : ""}\n</bot>`;
 });
 
 export function forkCodexShortcut(text: string) {

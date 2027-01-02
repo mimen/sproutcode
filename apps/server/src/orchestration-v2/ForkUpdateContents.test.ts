@@ -78,7 +78,7 @@ it.effect("saves the body before the report, and opens as a headline when it is 
     const { sql, contents, save } = yield* setUp;
     const { updates, notes } = yield* contents.prepare(threadId, [
       {
-        text: "Maya said yes to February 13",
+        text: "Maya said yes to February 13 [Held dates](rule:r4)",
         url: "https://example.com/hold",
         body: "Her manager accepted this morning.",
         story: "maya",
@@ -103,7 +103,12 @@ it.effect("saves the body before the report, and opens as a headline when it is 
     yield* contents.receive(threadId, packed);
     const index = yield* makeForkInboxIndex;
     const [row] = (yield* index.list()).updates;
-    assert.deepInclude(row, { story: "maya", detail: "payment" });
+    assert.deepInclude(row, {
+      text: "Maya said yes to February 13",
+      rules: [{ id: "r4", name: "Held dates" }],
+      story: "maya",
+      detail: "payment",
+    });
     const open = Effect.map(index.item({ threadId, key: "update:maya" }), ({ item, update }) => {
       assert.isNull(item);
       return update;

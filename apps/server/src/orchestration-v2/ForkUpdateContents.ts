@@ -18,6 +18,7 @@ import {
   forkUpdateId,
   forkUpdateKey,
 } from "@t3tools/contracts/forkUpdates";
+import { splitForkRules } from "@t3tools/shared/forkRuleLinks";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -59,7 +60,16 @@ const bare = ({
   media: _media,
   review,
   ...sent
-}: ForkBotUpdateInput) => ({ ...sent, ...(review ? { review: true as const } : {}) });
+}: ForkBotUpdateInput) => {
+  const { text, rules } = splitForkRules(sent.text);
+  return {
+    ...sent,
+    // A headline that is nothing but the link keeps its name.
+    text: text || rules.map(({ name }) => name).join(", "),
+    ...(rules.length ? { rules } : {}),
+    ...(review ? { review: true as const } : {}),
+  };
+};
 
 export class ForkUpdateContents extends Context.Reference<{
   readonly prepare: (

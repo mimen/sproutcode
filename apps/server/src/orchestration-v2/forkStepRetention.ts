@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 
+import { purgeForkRuleUses } from "../forkRules/forkRulesTable.ts";
 import { purgeForkUpdates } from "../forkItems/forkUpdateItems.ts";
 import { ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION } from "./ProjectionStore.ts";
 import { expireToolItemOutput } from "./toolItemStorage.ts";
@@ -43,6 +44,7 @@ export const forkPurgeThread = Effect.fnUntraced(function* (
 ) {
   yield* forkDeleteExpiredOutputMarks(sql, outputMark, stillDeleted);
   yield* purgeForkUpdates(sql, threadId, stillDeleted);
+  yield* purgeForkRuleUses(sql, threadId, stillDeleted);
 });
 
 /**

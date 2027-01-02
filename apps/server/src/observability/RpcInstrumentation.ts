@@ -299,6 +299,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.deviceTestHost]: "device",
   [WS_METHODS.deviceEasAccount]: "device",
   [WS_METHODS.deviceSimlockIdentity]: "device",
+  [WS_METHODS.forkRulesList]: "server", // fork: rules
+  [WS_METHODS.forkRuleRead]: "server", // fork: rules
+  [WS_METHODS.forkRuleStop]: "server", // fork: rules
   [WS_METHODS.deviceList]: "device",
   [WS_METHODS.deviceOpen]: "device",
   [WS_METHODS.deviceClose]: "device",

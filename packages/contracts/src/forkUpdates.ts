@@ -66,6 +66,11 @@ export const ForkBotUpdateInput = Schema.Struct({
 export type ForkBotUpdateInput = typeof ForkBotUpdateInput.Type;
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
 
+/** The rules its headline named, which shows as plain words wherever it stands. */
+const NamedRules = Schema.Array(
+  Schema.Struct({ id: TrimmedNonEmptyString, name: TrimmedNonEmptyString }),
+);
+
 /** A checked update as the report takes it, once its content is saved. */
 export const ForkBotUpdateSent = Schema.Struct({
   text: text(160),
@@ -74,6 +79,7 @@ export const ForkBotUpdateSent = Schema.Struct({
   story: ForkBotUpdateInput.fields.story,
   request: ForkBotUpdateInput.fields.request,
   review: Schema.optional(Schema.Literal(true)),
+  rules: Schema.optional(NamedRules),
   id: Schema.optional(TrimmedNonEmptyString),
   detail: Schema.optional(TrimmedNonEmptyString),
   content: Schema.optional(Schema.Literal(true)),
@@ -118,6 +124,7 @@ const RowFields = {
   kinds: Schema.optional(Schema.Array(Schema.String)),
   story: Schema.optional(TrimmedNonEmptyString),
   request: Schema.optional(TrimmedNonEmptyString),
+  rules: Schema.optional(NamedRules),
   /** The type of its detail, or `media`. */
   detail: Schema.optional(TrimmedNonEmptyString),
   /**
