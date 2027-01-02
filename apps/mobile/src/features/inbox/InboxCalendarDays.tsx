@@ -59,6 +59,8 @@ const TAP_MINUTES = 60;
 const HOLD_MS = 280;
 /** The least a tile can be tall and still name its time. */
 export const TILE = 16;
+/** The names of the days on one line. */
+export const LOW_HEAD = 30;
 /** Text on the grid keeps its size: it has to fit the hour it is in. The sheet has the large one. */
 const FIXED = { allowFontScaling: false } as const;
 
@@ -121,7 +123,14 @@ function CalendarEvent(props: {
   const name = `${event.title}, ${forkRangeLabel(props.placed, props.words)}`;
   const left = moved?.from.has(event) === true;
   const put = moved?.to.has(event) === true;
-  return (
+  const place = {
+    top: topOf(from, hourHeight) + 1,
+    height,
+    left: `${(lane / lanes) * 100}%` as const,
+    width: `${100 / lanes - 3}%` as const,
+    marginLeft: 1,
+  };
+  const block = (
     <View
       accessible
       accessibilityLabel={
@@ -130,17 +139,11 @@ function CalendarEvent(props: {
       className={cn(
         "absolute overflow-hidden rounded-md",
         event.answered === false && "bg-card",
-        // Around where a picked answer puts it, in the one color no event has.
-        put && "border-2 border-primary",
         lanes > 1 ? "px-0.5" : "px-1.5",
         height < 28 ? "justify-center" : "pt-0.5",
       )}
       style={{
-        top: topOf(from, hourHeight) + 1,
-        height,
-        left: `${(lane / lanes) * 100}%`,
-        width: `${100 / lanes - 3}%`,
-        marginLeft: 1,
+        ...place,
         ...(left
           ? { borderWidth: 1, borderStyle: "dashed", borderColor: forkEventFill(box) }
           : box),
@@ -153,6 +156,24 @@ function CalendarEvent(props: {
         lines={Math.max(1, Math.min(5, Math.floor((height - 2) / 14)))}
       />
     </View>
+  );
+  if (!put) return block;
+  // Around it and not on it: the name needs all the room there is.
+  return (
+    <>
+      {block}
+      <View
+        pointerEvents="none"
+        className="absolute rounded-lg border-2 border-primary"
+        style={{
+          ...place,
+          top: place.top - 2,
+          height: height + 4,
+          marginLeft: -1,
+          paddingRight: 4,
+        }}
+      />
+    </>
   );
 }
 
@@ -413,7 +434,10 @@ export function InboxCalendarDays(props: {
   const allDay = forkAllDay(days, calendar.events);
   const rows = Math.max(0, ...allDay.map(({ row }) => row + 1));
   const isNamed = props.hours !== undefined && days.length === 1;
-  const above = (isNamed ? 4 : 62) + rows * 23;
+  // Beside the hours that matter, the days' names take one line.
+  const isLow = props.hours !== undefined && !isNamed;
+  const headHeight = isNamed ? 0 : isLow ? LOW_HEAD : 58;
+  const above = headHeight + 4 + rows * 23;
   const { hourHeight = HOUR } = props;
   const height = props.hours ? above + props.hours.count * hourHeight : (props.height ?? 0);
   const zone = forkForeignZone(calendar.timeZone, days[0]!, words.locale);
@@ -563,7 +587,7 @@ export function InboxCalendarDays(props: {
     <View style={{ width: props.width, height }}>
       <View
         className={cn("flex-row", isNamed && "hidden")}
-        style={{ height: 58, paddingLeft: GUTTER }}
+        style={{ height: headHeight, paddingLeft: GUTTER }}
       >
         {zone ? (
           <AppText
@@ -594,7 +618,7 @@ export function InboxCalendarDays(props: {
                 const free = forkFreeWindow(calendar, windows, [day], now);
                 if (free) commit(null, free);
               }}
-              className="flex-1 items-center"
+              className={cn("flex-1 items-center", isLow && "flex-row justify-center gap-1 pb-1")}
             >
               <AppText
                 {...FIXED}
@@ -607,14 +631,16 @@ export function InboxCalendarDays(props: {
               </AppText>
               <View
                 className={cn(
-                  "size-[36px] items-center justify-center rounded-full",
+                  "items-center justify-center rounded-full",
+                  isLow ? "h-6 min-w-6 px-1" : "size-[36px]",
                   today && "bg-primary",
                 )}
               >
                 <AppText
                   {...FIXED}
                   className={cn(
-                    "font-t3-medium text-[20px] leading-6 tabular-nums",
+                    "font-t3-medium tabular-nums",
+                    isLow ? "text-sm" : "text-[20px] leading-6",
                     today
                       ? "text-primary-foreground"
                       : (isForkWeekend(day) || day < now.day) && "text-foreground-muted",

@@ -8,6 +8,8 @@ const MAX_SHARE = 0.7;
 export const ANSWER_CARD_HEAD = 46;
 const ROW_HEIGHT = 44;
 const GAP = 24;
+/** Its name, two answers to scroll through, and the tag of the one that is picked. */
+const LEAST_ANSWERS = 210;
 /** Less of the context than this is not worth a place of its own. */
 const MIN_CONTEXT = 96;
 
@@ -22,15 +24,18 @@ export function answerCardMaxHeight(input: {
   readonly rowHeight: number | null;
   /** Files above the text. */
   readonly filesHeight: number;
+  /** What the answers are about and change as they are picked. They scroll before they cover it. */
+  readonly keep?: number;
 }): number {
   "worklet";
   const free =
     input.windowHeight - Math.max(0, input.keyboardHeight) - input.top - input.bottom - GAP;
   const whole = Math.min(MAX_HEIGHT, input.windowHeight * MAX_SHARE, free);
-  return Math.max(
-    ANSWER_CARD_HEAD,
-    Math.floor(whole - (input.rowHeight ?? ROW_HEIGHT) - input.filesHeight),
-  );
+  const around = (input.rowHeight ?? ROW_HEIGHT) + input.filesHeight;
+  const most = Math.max(ANSWER_CARD_HEAD, Math.floor(whole - around));
+  return input.keep === undefined
+    ? most
+    : Math.min(most, Math.max(LEAST_ANSWERS, Math.floor(free - input.keep - around)));
 }
 
 const OPTION = 48;

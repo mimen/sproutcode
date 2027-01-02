@@ -57,6 +57,9 @@ it("shows a picked answer, and says so while nothing has moved", () => {
     warning: null,
     note: "Nothing has moved yet",
   });
+  expect(forkClashSays(clash(), "Move the call", words, true).lines).toEqual([
+    "Printer call moves to Wed 10 AM",
+  ]);
   // The way out can be another clash.
   expect(forkClashSays(clash(), "Move the review", words).warning).toBe(
     "At the same time as Deliveries",

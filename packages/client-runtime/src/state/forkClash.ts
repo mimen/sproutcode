@@ -18,6 +18,7 @@ import {
   forkLongDay,
   forkRangeLabel,
   forkTimeLabel,
+  forkWeekdayLabel,
   forkWindowRange,
 } from "./forkCalendarText.ts";
 import { type ForkHours, forkHoursAround, forkHoursOf } from "./forkInvite.ts";
@@ -130,6 +131,8 @@ export function forkClashSays(
   clash: ForkClash,
   pick: string | undefined,
   words: ForkCalendarWords,
+  /** "Fri 10 AM", for a phone, where one line has to do. The days below have their dates. */
+  isShort = false,
 ): {
   readonly lines: readonly string[];
   readonly warning: string | null;
@@ -174,7 +177,11 @@ export function forkClashSays(
       const day = forkWallDay(to.start);
       return day === forkWallDay(start)
         ? m(msg`${{ event: title }} moves to ${{ time }}`)
-        : m(msg`${{ event: title }} moves to ${{ day: forkLongDay(day, locale) }}, ${{ time }}`);
+        : isShort
+          ? m(
+              msg`${{ event: title }} moves to ${{ day: forkWeekdayLabel(day, locale) }} ${{ time }}`,
+            )
+          : m(msg`${{ event: title }} moves to ${{ day: forkLongDay(day, locale) }}, ${{ time }}`);
     }),
     warning: over.length > 0 ? m(msg`At the same time as ${{ events: names(over) }}`) : null,
     note: m(msg("Nothing has moved yet")),

@@ -11,6 +11,7 @@ import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { AnswerPreview } from "../threads/ForkAnswerCard";
 import { ForkAttachedAnswers, useAnswerFold } from "../threads/ForkAttachedAnswers";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
+import { inboxClashKeeps } from "./InboxClash";
 import { InboxKindIcon, useInboxKinds } from "./InboxFacts";
 import type { useInboxPictures } from "./InboxQuestionCard";
 import { InboxReplyBox } from "./InboxReplyBox";
@@ -99,6 +100,7 @@ export function InboxQuestionReply(props: {
           onClear={select}
           rowHeight={rowHeight}
           hasFiles={question.files > 0}
+          keep={asked.forkClash ? inboxClashKeeps(asked.forkClash) : undefined}
         />
       }
     />
