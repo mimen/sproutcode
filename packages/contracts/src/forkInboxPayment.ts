@@ -104,8 +104,11 @@ export function forkPayOptions(
   };
   /** The bot's own words for the same yes. */
   const isYes = ({ label }: PayOption) =>
-    /^(?:yes\b\W*)?(?:pay(?: (?:it|this|them))?(?: now)?)?\W*$/i.test(
-      label.replace(FIGURE, "").replace(payment.payee, "").replace(/\s+/g, " ").trim(),
+    /^(?:yes\b\W*)?(?:pay(?: (?:it|this|them))?(?: (?:by|with|via))?(?: now)?)?\W*$/i.test(
+      [FIGURE, payment.payee, payment.method]
+        .reduce<string>((words, known) => words.replace(known, ""), label)
+        .replace(/\s+/g, " ")
+        .trim(),
     );
   const others = given.filter((option) => option.label !== pays.label && !isYes(option));
   if (payment.payeeDetails !== "changed")

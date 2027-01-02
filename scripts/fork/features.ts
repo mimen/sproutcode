@@ -155,6 +155,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     ],
   },
   {
+    id: "inbox-rows",
+    does: "Each queue's rows show what matters for its kind, and a payment a bot makes after a yes names the saved payee and amount.",
+    labels: [],
+    tests: [
+      `${runtime}/state/forkInboxRow.test.ts`,
+      "apps/server/stories/ForkInboxPayment.story.ts",
+      `${v2}/ForkInboxIndex.test.ts`,
+      "packages/contracts/src/forkInboxPayment.test.ts",
+    ],
+  },
+  {
     id: "inbox-messages",
     does: "Messages to send stand in columns by whose turn it is or what they are about, as Comma and their bots say.",
     labels: ["inbox"],
