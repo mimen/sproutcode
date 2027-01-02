@@ -392,6 +392,9 @@ import {
   useEnvironmentPreviewTunnelOff,
   useQuietThreadShellSelector,
 } from "../../state/entities";
+import { RuleChips } from "../rules/RuleChips"; // fork: rules
+import { RuleSheet } from "../rules/RuleSheet"; // fork: rules
+import { RuleReply } from "../rules/RuleReply"; // fork: rules
 import { useLiveThreadLinkLabels } from "./useLiveThreadLinkLabels";
 import { useThreadChipIcons } from "./useThreadChipIcons";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -2256,7 +2259,8 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
     >
       {renderedText.trim().length > 0 ? (
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-          <AssistantMarkdownContent
+          <RuleReply // fork: rules
+            of={AssistantMarkdownContent}
             markdown={shownMarkdown}
             environmentId={props.environmentId}
             citationSource={{ threadId: props.threadId, messageId: message.id }}
@@ -2464,6 +2468,7 @@ function renderBaseFeedEntry(
             iconColor={iconSubtleColor}
           />
         )}
+        <RuleChips {...props} rules={entry.forkRules} /> {/* fork: rules */}
         {agentsLink ? (
           <Pressable
             accessibilityRole="button"
@@ -5574,6 +5579,7 @@ export const ThreadFeed = memo(function ThreadFeed(given: ThreadFeedProps) {
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View ref={viewportRef} className="flex-1" onLayout={handleViewportLayout}>
+        <RuleSheet place={String(props.threadId)} /> {/* fork: rules */}
         {/* In a split, rows only re-wrap in the render that hands the list its new width. A native
             column resize would re-wrap them first, and the list would place the taller or shorter
             rows at their old offsets until their measurements came back. */}

@@ -40,6 +40,8 @@ import { useEnvironmentScope } from "../../state/session";
 import { sendFromReplyBox } from "../../state/fork-reply-box";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
 import { QuestionMarkdown } from "../threads/ForkQuestionCard";
+import { RuleChips } from "../rules/RuleChips";
+import { RuleSheet } from "../rules/RuleSheet";
 import { useInboxMoment } from "./InboxFacts";
 import { InboxItemError } from "./InboxItemParts";
 import { InboxMedia } from "./InboxMedia";
@@ -310,6 +312,15 @@ function OpenUpdate(props: {
     >
       <View className="gap-4 px-1">
         <InboxItemError entry={{ ...item, key: update.id }} />
+        {update.rules && (
+          <View className="flex-row">
+            <RuleChips
+              {...threadRef}
+              rules={update.rules.map(({ id: ruleId, name }) => ({ ruleId, name }))}
+            />
+            <RuleSheet place={String(threadId)} />
+          </View>
+        )}
         {content?.body ? markdown(content.body) : null}
         {content?.detail ? (
           <InboxUpdateDetail

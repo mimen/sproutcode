@@ -3,6 +3,8 @@ import type { ThreadPendingApproval, ThreadPendingUserInput } from "../state/thr
 import { getProjectionArrayReplacementIndex } from "../state/orchestrationV2Projection.ts";
 import type { CutOffRun, ThreadHistoryRow } from "../state/threadHistoryMerge.ts";
 import { linkRequestTargetName } from "../linkRequest.ts";
+import type { ForkFoldedRule } from "@t3tools/shared/forkRuleLinks"; // fork: rules
+import { forkFeedFoldRules } from "./forkFeedFoldRules.ts"; // fork: rules
 import {
   selectRetainedTurnFoldAssistantIds,
   selectSupersededTurnFoldUpdateIds,
@@ -336,6 +338,7 @@ type ThreadFeedEntryContent =
       readonly runId: RunId;
       readonly label: string;
       readonly expanded: boolean;
+      readonly forkRules?: ReadonlyArray<ForkFoldedRule>; // fork: rules
     }
   | {
       readonly type: "thinking";
@@ -1471,6 +1474,7 @@ interface ThreadFeedRunFold {
   readonly hiddenEntryIds: ReadonlySet<string>;
   readonly historyEndOrdinal: number | undefined;
   readonly label: string;
+  readonly forkRules?: ReadonlyArray<ForkFoldedRule>; // fork: rules
 }
 
 export function failedFeedRunIds(
@@ -2045,6 +2049,7 @@ function deriveThreadFeedRunFolds(
           segment.entries.flatMap((entry) => (hiddenEntryIds.has(entry.id) ? [entry.id] : [])),
         ),
         label: segment.label,
+        ...forkFeedFoldRules(segment.entries, hiddenEntryIds), // fork: rules
       });
     }
   }
@@ -2857,6 +2862,7 @@ export function deriveThreadFeedPresentation(
         row.agents?.active !== agents?.counts.active ||
         row.agents?.total !== agents?.counts.total ||
         row.expanded !== expanded ||
+        (!expanded && JSON.stringify(row.forkRules) !== JSON.stringify(fold.forkRules)) || // fork: rules
         row.deferredWorkItemIds?.join("|") !== fold.deferredWorkItemIds?.join("|")
       ) {
         row = {
@@ -2869,6 +2875,7 @@ export function deriveThreadFeedPresentation(
           label: fold.label,
           ...(agents && { agents: agents.counts }),
           expanded,
+          ...(!expanded && fold.forkRules && { forkRules: fold.forkRules }), // fork: rules
         };
         runFoldRowsCache.set(entry, row);
       }

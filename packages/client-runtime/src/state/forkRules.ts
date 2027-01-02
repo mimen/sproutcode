@@ -45,6 +45,12 @@ export function createForkRuleAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentR
   };
 }
 
+/** No color of the app stands for a rule, so these are its own: for what is written, and behind it. */
+export const FORK_RULE_COLORS = {
+  light: { ink: "#684393", tint: "#895ACB", fill: 0.1, edge: 0.36, stopped: "#66666E" },
+  dark: { ink: "#D6BAFA", tint: "#B48BEF", fill: 0.14, edge: 0.4, stopped: "#A1A1AA" },
+} as const;
+
 /** `plain`: no such rule, or a server that knows of none, so its name is only text. */
 export type ForkRuleLook = "active" | "stopped" | "plain";
 export function forkRuleLook(

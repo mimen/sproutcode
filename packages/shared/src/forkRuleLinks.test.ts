@@ -1,6 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import { foldedForkRules, forkRuleMentions, parseForkRuleHref } from "./forkRuleLinks.ts";
+import {
+  foldedForkRules,
+  forkRuleMentions,
+  markForkRuleLinks,
+  parseForkRuleHref,
+  parseMarkedForkRule,
+} from "./forkRuleLinks.ts";
 
 const PULL = "https://github.com/acme/lanterns/pull";
 const told = (markdown: string) =>
@@ -63,4 +69,19 @@ it("names on a fold only the rules the open replies do not", () => {
     { ruleId: "r1", name: "Small repairs", count: 2, messageId: "b" },
   ]);
   expect(foldedForkRules(hidden, [{ text: `${lamp(61)} [Albums](rule:r3)` }])).toEqual([]);
+});
+
+it("marks each rule with how it stands, and leaves a name where there is none", () => {
+  const look = (id: string) =>
+    id === "r1" ? ("active" as const) : id === "r2" ? ("stopped" as const) : ("plain" as const);
+  const marked = markForkRuleLinks(
+    "[Small repairs](rule:r1), [Lost parcels](rule:r2), [Gone](rule:r9), `[Code](rule:r1)`",
+    look,
+    "Stopped",
+  );
+  expect(marked).toBe(
+    "[Small repairs](t3-rule:r1), [Lost parcels · Stopped](t3-rule:r2#stopped), Gone, `[Code](rule:r1)`",
+  );
+  expect(parseMarkedForkRule("t3-rule:r2#stopped")).toEqual({ ruleId: "r2", stopped: true });
+  expect(parseMarkedForkRule("rule:r2")).toBeNull();
 });

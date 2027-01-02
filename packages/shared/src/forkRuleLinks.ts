@@ -11,7 +11,7 @@ const LANDING =
 
 export const parseForkRuleHref = (href: string): string | null => HREF.exec(href)?.[1] ?? null;
 /** Cheap enough for a whole message, before anything is parsed. */
-const hasForkRuleLinks = (markdown: string) => markdown.includes("](rule:r");
+export const hasForkRuleLinks = (markdown: string) => markdown.includes("](rule:r");
 
 export interface ForkRuleMention {
   readonly ruleId: string;
@@ -105,4 +105,36 @@ export function foldedForkRules(
   for (const { text } of shown)
     for (const { ruleId } of forkRuleMentions(text)) found.delete(ruleId);
   return [...found.values()].map(({ rule }) => rule);
+}
+
+const MARKED = /^t3-rule:(r[1-9]\d{0,4})(#stopped)?$/;
+export function parseMarkedForkRule(href: string) {
+  const match = MARKED.exec(href);
+  return match ? { ruleId: match[1]!, stopped: match[2] !== undefined } : null;
+}
+
+/**
+ * For an app that can only tell a link from its address: each rule gets an address that says how it
+ * stands, and one there is no rule for becomes plain text.
+ */
+export function markForkRuleLinks(
+  markdown: string,
+  look: (ruleId: string) => "active" | "stopped" | "plain",
+  stoppedLabel: string,
+) {
+  const text = blankMarkdownCode(markdown);
+  let marked = "";
+  let from = 0;
+  for (const { 0: link, 1: name = "", 2: ruleId = "", index } of text.matchAll(LINK)) {
+    const now = look(ruleId);
+    marked += markdown.slice(from, index);
+    marked +=
+      now === "plain"
+        ? name
+        : now === "stopped"
+          ? `[${name} · ${stoppedLabel}](t3-rule:${ruleId}#stopped)`
+          : `[${name}](t3-rule:${ruleId})`;
+    from = index + link.length;
+  }
+  return marked + markdown.slice(from);
 }

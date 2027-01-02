@@ -1,3 +1,4 @@
+import { forkPillShape, forkPillText } from "../features/rules/rulePill"; // fork: rules
 import { useAtomValue } from "@effect/atom-react";
 import { appLinkIcon } from "@t3tools/client-runtime/app-links";
 import { assetEnvironment } from "../state/assets";
@@ -231,12 +232,14 @@ export function useEnrichedLinkVariants(
                       borderRadius: 6,
                       paddingHorizontal: 5,
                       paddingVertical: 2,
+                      ...forkPillShape(link), // fork: rules
                     },
                   }),
               fontFamily: chipForeground ? fontFamilies.medium : textStyle.fontFamily,
               color: chipForeground ?? link.color ?? textStyle.fileTextColor,
               underline: false,
               backgroundColor: "transparent",
+              ...forkPillText(link, fontFamilies.medium), // fork: rules
             },
           ];
         }),

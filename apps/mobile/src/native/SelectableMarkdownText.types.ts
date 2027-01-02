@@ -71,6 +71,8 @@ export interface MarkdownLinkCustomization {
   readonly label?: string;
   readonly icon?: import("react-native").ImageSourcePropType;
   readonly chip?: { readonly accent?: string; readonly tintsIcon: boolean };
+  /** fork: rules. A pill with a look of its own. */
+  readonly forkPill?: { readonly edge: string; readonly fill: string };
 }
 
 export interface SelectableMarkdownTextProps {
