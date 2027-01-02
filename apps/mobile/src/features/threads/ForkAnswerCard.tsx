@@ -28,6 +28,7 @@ import {
   AnswerCardControl,
   AnswerCardTopic,
   useAnswerCardHeight,
+  usePullAway,
 } from "./ForkAnswerCardParts";
 import { ForkDraftBody } from "./ForkDraftBody";
 import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
@@ -58,13 +59,14 @@ export function ForkAnswerCard(props: {
   const { questions } = props;
   const { request, current, isShelved } = questions;
   const { style, resting, now } = useAnswerCardHeight(props);
+  const pull = usePullAway(props.isRowFolded, questions.blur);
   const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);
   const item = request && questions.itemOf(request);
   /** One its agent still asks about is answered as a question first. */
   const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
   if (!current && !request) return null;
   return (
-    <Animated.View testID="fork-answer-card" style={style}>
+    <Animated.View testID="fork-answer-card" style={style} {...pull}>
       {draft && !isShelved ? (
         <View onLayout={({ nativeEvent }) => setHeadHeight(nativeEvent.layout.height)}>
           <DraftHead questions={questions} answer={props.answer} item={draft} />

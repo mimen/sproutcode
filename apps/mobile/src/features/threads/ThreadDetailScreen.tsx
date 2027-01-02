@@ -1758,6 +1758,7 @@ function ThreadDetailBody(
 
   const collapseComposer = () => {
     composerEditorRef.current?.blur();
+    props.forkQuestions?.blur(); // fork: inbox
   };
 
   const canCiteInThread =

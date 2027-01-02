@@ -1,6 +1,13 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { type ReactNode, useState } from "react";
-import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { type ReactNode, useRef, useState } from "react";
+import {
+  type GestureResponderEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import {
   runOnJS,
@@ -54,6 +61,23 @@ export function useAnswerCardHeight(input: {
     resting: answerCardMaxHeight({ ...limit, keyboardHeight: 0, rowHeight: row }),
     /** With the keyboard as it is, once it stands still. */
     now: answerCardMaxHeight({ ...limit, keyboardHeight, rowHeight: isRowFolded ? 0 : row }),
+  };
+}
+
+/** A pull down on the card puts the keyboard away, as it does on the chat behind it. */
+export function usePullAway(isOn: boolean, away: () => void) {
+  const start = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  return {
+    onTouchStart: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+      start.current = isOn ? { x: pageX, y: pageY } : null;
+    },
+    onTouchMove: ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+      if (!start.current) return;
+      const down = pageY - start.current.y;
+      if (down < 24 || down < 1.5 * Math.abs(pageX - start.current.x)) return;
+      start.current = null;
+      away();
+    },
   };
 }
 
