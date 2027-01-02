@@ -10,6 +10,7 @@ interface Kept {
   readonly version: number;
   readonly content: string;
   readonly result: string | null;
+  readonly tellAt: string | null;
 }
 const isEnded = (state: string) => state !== "preparing" && state !== "ready";
 
@@ -26,13 +27,13 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
   const before = new Map(
     (yield* sql<Kept>`
       SELECT task_id AS "id", thread_id AS "threadId", state, version, content_json AS "content",
-        result_json AS "result"
+        result_json AS "result", tell_at AS "tellAt"
       FROM fork_tasks`).map((row) => [row.id, row]),
   );
   const items = new Map(
     (yield* sql<Kept>`
       SELECT item_id AS "id", thread_id AS "threadId", state, version, content_json AS "content",
-        result_json AS "result"
+        result_json AS "result", tell_at AS "tellAt"
       FROM fork_items WHERE type = 'task' AND state NOT IN ('paid', 'refused')`).map((row) => [
       row.id,
       row,
@@ -57,8 +58,9 @@ export const moveForkTasks = Effect.fn("ForkTasksMove.move")(function* (
   for (const old of before.values()) {
     const item = items.get(old.id);
     if (!item) {
-      // One that ended and went with its thread must not come back.
-      if (mark && deleted.has(old.threadId)) stale.push(old.id);
+      // One that ended and went with its thread must not come back. Nobody has the others yet.
+      if (mark && deleted.has(old.threadId) && isEnded(old.state) && !old.tellAt)
+        stale.push(old.id);
       else added.push(old.id);
     } else if (old.version > item.version) {
       const [byBot] = yield* sql`
