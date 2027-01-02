@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { ensureForkProjectionIndexes } from "../orchestration-v2/forkSqliteIndexes.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 // After an update, the server and a `t3` command can open a database from before both at once.
@@ -48,4 +49,13 @@ it.live("opens twice at once where columns are still to be added", () =>
       }
     }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// query_only refuses BEGIN IMMEDIATE, which every command would otherwise take on the live database.
+it.effect("takes no write lock where nothing is missing", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`PRAGMA query_only = ON`;
+    yield* ensureForkProjectionIndexes(sql);
+  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );
