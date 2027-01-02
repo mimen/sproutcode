@@ -254,6 +254,18 @@ export function pickChoice(
   };
 }
 
+/**
+ * What of a draft to show as picked. A choice stays picked beside the words it goes out with, where
+ * a provider's form lets the words take its place.
+ */
+export const shownChoice = (
+  question: ThreadPendingUserInput["questions"][number],
+  draft: PendingUserInputDraftAnswer | undefined,
+): PendingUserInputDraftAnswer | undefined =>
+  sendsChoice(question)
+    ? { selectedOptionValues: normalizeSelectedOptionValues(question, draft?.selectedOptionValues) }
+    : draft;
+
 /** The draft without the single choice, when `value` is what it holds, or null for a new pick. */
 export function letGoOfChoice(
   question: ChoiceQuestion,

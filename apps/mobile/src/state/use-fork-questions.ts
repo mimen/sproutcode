@@ -110,7 +110,7 @@ import {
 import { useQueuedRunEdit } from "./queued-run-edit";
 import { readEnvironmentScope, useEnvironmentScope } from "./session";
 import { environmentThreadDetails } from "./threads";
-import { clearComposerDraft } from "./use-composer-drafts";
+import { sendFromReplyBox } from "./fork-reply-box";
 import {
   returnUnsentAnswersToThreadDraft,
   useThreadRequestsForInbox,
@@ -708,9 +708,9 @@ export function useForkQuestionAnswer(
         const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
         const attachments = uploadedFiles(key, ref.environmentId);
         if (attachments === null || !state.canSubmit()) return attachments === null && notReady();
-        sayInThread(ref, request, questions.itemOf(request), { text: words, attachments });
-        // The agent has the words now, so the box is empty for the next ones.
-        clearComposerDraft(key);
+        sendFromReplyBox(key, (box) =>
+          sayInThread(ref, request, questions.itemOf(request), { text: words, attachments }, box),
+        );
         sentAt = performance.now();
         return true;
       }

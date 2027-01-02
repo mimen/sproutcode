@@ -10,6 +10,7 @@ import { forkInboxReturned } from "./forkInboxAtoms.ts";
 import { commaDraftEdit, commaDraftEdits, commaDraftFields } from "./forkBots.ts";
 import { createForkInboxPhone } from "./forkInboxPhone.ts";
 import { forkInboxEntryId } from "./forkInboxList.ts";
+import { forkInboxUpdateTalkId } from "./forkInboxUpdates.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
 
 const environmentId = EnvironmentId.make("environment-a");
@@ -30,8 +31,19 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
 /** One phone, whose app can be closed by the system and started again. */
-function device(entries: readonly object[] = []) {
+function device(
+  entries: readonly object[] = [],
+  options: {
+    readonly saveDrafts?: () => Promise<void>;
+    readonly undoesReplies?: boolean;
+    readonly updates?: readonly object[];
+  } = {},
+) {
   let disk: string | null = null;
+  /** The reply box, as it is on screen and as it was last saved. */
+  const box = { text: "", saved: "" };
+  /** What an app closed right as the server got something would find in the box. */
+  const leftInBox: string[] = [];
   const sent: { readonly name: string; readonly input: unknown }[] = [];
   const refusals: string[] = [];
   const start = async (connected = true) => {
@@ -42,6 +54,7 @@ function device(entries: readonly object[] = []) {
     let isRunning = true;
     const command = (name: string) => async (value: { readonly input: unknown }) => {
       sent.push({ name, input: value.input });
+      leftInBox.push(box.saved);
       const refusal = refusals.shift();
       return refusal
         ? AsyncResult.failure(Cause.fail(new Error(refusal)))
@@ -50,7 +63,9 @@ function device(entries: readonly object[] = []) {
     const phone = createForkInboxPhone({
       registry,
       list: {
-        inboxAtom: Atom.make({ entries, updates: [], briefings: [] }).pipe(Atom.keepAlive),
+        inboxAtom: Atom.make({ entries, updates: options.updates ?? [], briefings: [] }).pipe(
+          Atom.keepAlive,
+        ),
         refresh: async () => true,
         readItem: async () => null,
       } as never,
@@ -65,11 +80,17 @@ function device(entries: readonly object[] = []) {
           return () => `id-${++ids}`;
         })(),
         messages: mSource,
+        undoesReplies: options.undoesReplies,
       } as never,
       read: async () => disk,
       write: async (saved) => {
         if (isRunning) disk = saved;
       },
+      saveDrafts:
+        options.saveDrafts ??
+        (async () => {
+          if (isRunning) box.saved = box.text;
+        }),
     });
     let onState = (_state: string) => {};
     const stop = phone.install((listener) => {
@@ -84,6 +105,12 @@ function device(entries: readonly object[] = []) {
       state,
       answers: () => phone.answersInThread(state(), ref),
       connect: () => registry.set(machinesAtom, [{ environmentId, connectionState: "connected" }]),
+      /** It ends at once, without a word to the app. */
+      kill: () => {
+        isRunning = false;
+        phone.session.undoLatest();
+        stop();
+      },
       /** The system closes it from the background. */
       quit: async () => {
         onState("background");
@@ -93,7 +120,7 @@ function device(entries: readonly object[] = []) {
       },
     };
   };
-  return { start, sent, refusals };
+  return { start, sent, refusals, box, leftInBox };
 }
 
 it("keeps a refused reply when the app quits, and sends it again only when asked", async () => {
@@ -225,4 +252,133 @@ it("goes back to a draft with the edit still in it when its send is undone", asy
   await vi.advanceTimersByTimeAsync(60_000);
   expect(sent).toEqual([]);
   expect(commaDraftFields(item, registry.get(edits)).text).toBe(text);
+});
+
+it("saves the emptied box before the words in it leave, so an app closed then starts without them", async () => {
+  const { start, sent, box, leftInBox } = device();
+  const { phone } = await start();
+  Object.assign(box, { text: "How heavy is it?", saved: "How heavy is it?" });
+  const entry = { ...ref, key: "draft", version: "1", title: "Thank Ana" };
+  const files = { text: box.text, attachments: [] };
+  phone.actions.say(
+    entry,
+    { type: "comma_draft", id: "draft", text: "Hi" } as never,
+    box.text,
+    files,
+  );
+  box.text = "";
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent.map(({ name }) => name)).toEqual(["startTurn"]);
+  expect(leftInBox).toEqual([""]);
+});
+
+it.each([
+  ["fails", () => Promise.reject(new Error("The disk is full."))],
+  ["never ends", () => new Promise<void>(() => {})],
+])("sends words, and the next ones, when saving the box %s", async (_how, saveDrafts) => {
+  const { start, sent } = device([], { saveDrafts });
+  const { phone } = await start();
+  const say = (text: string) =>
+    phone.actions.say(
+      { ...ref, key: "draft", version: "1", title: "Thank Ana" },
+      { type: "comma_draft", id: "draft", text: "Hi" } as never,
+      text,
+      { text, attachments: [] },
+    );
+  say("How heavy is it?");
+  await vi.advanceTimersByTimeAsync(2_000);
+  say("And how long?");
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(sent.map(({ name }) => name)).toEqual(["startTurn", "startTurn"]);
+});
+
+const WORDS = "send it";
+const thanks = { ...ref, key: "draft", version: "1", title: "Thank Ana" };
+const arrived = { ...ref, id: "u", botId: "stall", text: "Forty lanterns arrived" };
+/** The box words are typed in, which lets go of them on Send. */
+const typedIn = () => {
+  const box = { text: WORDS, files: "here" };
+  const held = {
+    onUndo: () => void (box.text = WORDS),
+    onSent: () => void (box.files = "gone"),
+  };
+  return { box, held };
+};
+type Phone = Awaited<ReturnType<ReturnType<typeof device>["start"]>>["phone"];
+const files = { text: WORDS, attachments: [] };
+const sayOn = {
+  draft: ({ actions }: Phone, held: ReturnType<typeof typedIn>["held"]) =>
+    actions.say(
+      thanks,
+      { type: "comma_draft", id: "draft", text: "Hi" } as never,
+      WORDS,
+      files,
+      undefined,
+      held,
+    ),
+  update: ({ actions }: Phone, held: ReturnType<typeof typedIn>["held"]) =>
+    actions.ask(arrived as never, WORDS, files, undefined, held),
+};
+
+it.each([
+  ["draft", forkInboxEntryId(thanks as never)],
+  ["update", forkInboxUpdateTalkId(arrived as never)],
+] as const)(
+  "takes back words on a %s before they leave, and sends them once",
+  async (what, page) => {
+    const { start, sent } = device([thanks], { undoesReplies: true, updates: [arrived] });
+    const { phone } = await start();
+    const { box, held } = typedIn();
+    const press = () => {
+      sayOn[what](phone, held);
+      box.text = "";
+    };
+    press();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The page to open again, with the words back in its box.
+    expect(phone.undo()).toBe(page);
+    expect(box).toEqual({ text: WORDS, files: "here" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toEqual([]);
+
+    press();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(box.files).toBe("here");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(1);
+    expect(box).toEqual({ text: "", files: "gone" });
+    expect(phone.undo()).toBeNull();
+  },
+);
+
+it("sends words once when the app is killed before they left", async () => {
+  const { start, sent, box } = device([thanks], { undoesReplies: true });
+  const first = await start();
+  Object.assign(box, { text: WORDS, saved: WORDS });
+  sayOn.draft(first.phone, typedIn().held);
+  box.text = "";
+  await vi.advanceTimersByTimeAsync(1_000);
+  first.kill();
+  // Stored to be sent, so they are not in the box as well.
+  expect(box.saved).toBe("");
+  await start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent).toHaveLength(1);
+});
+
+it("says how long ago words were typed, whenever they leave", async () => {
+  const { start, sent } = device([thanks], { undoesReplies: true });
+  const age = () =>
+    (sent.at(-1)!.input as { forkInboxTalk: { typedMsAgo: number } }).forkInboxTalk.typedMsAgo;
+  const online = await start();
+  sayOn.draft(online.phone, typedIn().held);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(age()).toBe(6_000);
+  const offline = await start(false);
+  sayOn.draft(offline.phone, typedIn().held);
+  await vi.advanceTimersByTimeAsync(20 * 60_000);
+  offline.connect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toHaveLength(2);
+  expect(age()).toBe(20 * 60_000);
 });

@@ -114,7 +114,8 @@ export function useInboxAnswer(input: {
     typed: draft?.customAnswer?.trim() ?? "",
     files: draft?.attachmentCount ?? 0,
     select: (question: ThreadPendingUserInput["questions"][number], value: string) => {
-      if (item.requestId.startsWith("fork:")) return pickBesideWords(outcomeKey, question, value);
+      // The words stay and go out with it, as on the card in a thread.
+      if (draftKey) return pickBesideWords(outcomeKey, question, value);
       if (letGoOfPick(outcomeKey, question, value)) return;
       state.onSelectUserInputOption(item.requestId, question, value);
       if (draftKey) setComposerDraftText(draftKey, "");

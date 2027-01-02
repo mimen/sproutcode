@@ -27,7 +27,9 @@ import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import { useBarOverlap } from "../../components/ui/useBarInset";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { PageScroller } from "../../state/fork-card-typing";
+import { inboxNoticeAtom, inboxSession } from "../../state/fork-inbox-list";
 import { InboxPageHeader, type InboxPageSource, usePageColumnWidth } from "./InboxPageHeader";
 import { InboxSwipeArea, InboxSwipedPage } from "./InboxSwipe";
 import { inboxSettlingAtom } from "./useInboxStep";
@@ -95,7 +97,8 @@ export function InboxPageFrame({
   readonly tray?: ReactNode;
   /** Stays above the reply box while the page scrolls under it. */
   readonly pinned?: ReactNode;
-  readonly renderFloating?: ((bottom: number) => ReactNode) | undefined;
+  /** `bottom` is the place of the line with Undo, `foot` is right above the reply box. */
+  readonly renderFloating?: ((bottom: number, foot: number) => ReactNode) | undefined;
   readonly scrollRef?: RefObject<ScrollViewInstance | null>;
   readonly onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
@@ -146,6 +149,17 @@ export function InboxPageFrame({
   });
   const trayStyle = useAnimatedStyle(() => ({ opacity: 1 - keyboard.progress.get() }));
   const { source } = props;
+  // It opened under the Undo of the last item. That line keeps to the top, with room made for it,
+  // however tall this item turns out: it must not move while a finger is on its way.
+  const [underLine] = useState(
+    () =>
+      source !== undefined &&
+      (appAtomRegistry.get(inboxSession.stateAtom).pending.length > 0 ||
+        appAtomRegistry.get(inboxNoticeAtom) !== null),
+  );
+  const foot = covered + 12;
+  // A short item ends where the line would lie, so there it takes the free room at the top.
+  const onTop = underLine || (!props.loading && free > UNDO_ROOM);
   const renderHeader = () =>
     source ? <InboxPageHeader source={source} columnWidth={columnWidth} /> : null;
   const ownRef = useRef<ScrollViewInstance>(null);
@@ -226,7 +240,7 @@ export function InboxPageFrame({
                 maxWidth: WIDEST,
                 alignSelf: "center",
                 paddingHorizontal: 16,
-                paddingTop: bar,
+                paddingTop: underLine ? bar + UNDO_ROOM : bar,
                 paddingBottom: covered,
               }}
             >
@@ -309,10 +323,7 @@ export function InboxPageFrame({
             </View>
           </KeyboardStickyView>
         </InboxSwipedPage>
-        {/* A short item ends where this would lie, so there it takes the free room at the top. */}
-        {props.renderFloating?.(
-          !props.loading && free > UNDO_ROOM ? room - UNDO_ROOM : covered + 12,
-        )}
+        {props.renderFloating?.(onTop ? room - UNDO_ROOM : foot, foot)}
       </ScreenContent>
     </>
   );
