@@ -57,7 +57,8 @@ export function ForkAnswerCard(props: {
 }) {
   const { questions } = props;
   const { request, current, isShelved } = questions;
-  const { style, resting } = useAnswerCardHeight(props);
+  const { style, resting, now } = useAnswerCardHeight(props);
+  const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);
   const item = request && questions.itemOf(request);
   /** One its agent still asks about is answered as a question first. */
   const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
@@ -65,7 +66,9 @@ export function ForkAnswerCard(props: {
   return (
     <Animated.View testID="fork-answer-card" style={style}>
       {draft && !isShelved ? (
-        <DraftHead questions={questions} answer={props.answer} item={draft} />
+        <View onLayout={({ nativeEvent }) => setHeadHeight(nativeEvent.layout.height)}>
+          <DraftHead questions={questions} answer={props.answer} item={draft} />
+        </View>
       ) : (
         <Head questions={questions} answer={props.answer} />
       )}
@@ -79,7 +82,7 @@ export function ForkAnswerCard(props: {
           }
           lead={props.answer.lead}
           error={props.answer.error}
-          maxHeight={resting}
+          maxHeight={now - headHeight}
           onRelease={props.answer.onRelease}
           onSend={props.answer.sendDraft}
           onDiscard={props.answer.discardDraft}

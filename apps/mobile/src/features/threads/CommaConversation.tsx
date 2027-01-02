@@ -4,8 +4,8 @@ import { forkInboxStamp } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ForkCommaDraftMessage } from "@t3tools/contracts/forkCommaDrafts";
 import { useIsFocused } from "@react-navigation/native";
 import { part, plural, useGT, useLocale, useMessages } from "gt-react-native";
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useEffectEvent, useState } from "react";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -21,15 +21,20 @@ import { useCommaConversation, type ConversationProps } from "./useCommaConversa
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 
 const MAX_HEIGHT = 240;
-/** Under the newest message, and the button over the oldest. */
+/** Under the newest message. */
 const FOOT = 8;
-const OLDER = 44;
+/** Less than this of a long message is not worth showing. */
+const LEAST_OF_LONG = 120;
 
 /** What was said before, flat above the draft's field. It gives way to what is written. */
 export function CommaConversation(
   props: ConversationProps & {
     /** On the card of a page, which has another color than the composer. */
     readonly isOnPage: boolean;
+    /** What the card has left for it. A page scrolls, and sets no limit. */
+    readonly room?: number;
+    /** The least room it is worth showing in. */
+    readonly onNeeds?: (height: number) => void;
   },
 ) {
   const gt = useGT();
@@ -37,7 +42,7 @@ export function CommaConversation(
   const sidebar = usePaneRole() === "sidebar";
   const active = useAppActive();
   const [open, setOpen] = useState(props.item.platform !== "gmail");
-  const [room, setRoom] = useState<number | null>(null);
+  const headerHeight = Math.max(44, 24 * useWindowDimensions().fontScale + 12);
   const [heights, setHeights] = useState<Readonly<Record<string, number>>>({});
   const [place, setPlace] = useState<"newest" | "between" | "oldest">("newest");
   const history = useCommaConversation(
@@ -48,16 +53,28 @@ export function CommaConversation(
   );
   const { messages, loading, failed, hasOlder } = history;
   const latest = messages.find(({ isFromMe }) => !isFromMe) ?? messages[0];
-  if (!history.allowed || (!latest && !loading && !failed && !hasOlder)) return null;
+  const hasHeader = !open || props.item.platform === "gmail";
+  const header = (hasHeader ? headerHeight : 0) + (open && failed ? headerHeight : 0);
   const rows = messages.map(({ id }) => heights[id] ?? 0);
   const isMeasured = rows.every((height) => height > 0);
-  const all = FOOT + (hasOlder ? OLDER : 0) + rows.reduce((sum, height) => sum + height, 0);
-  // It opens on whole messages. One that is taller than the room is cut, and fades out.
-  const whole = isMeasured && room !== null ? wholeRows(rows, room - FOOT) : null;
-  const isCut = whole === null ? all > (room ?? all) && place !== "oldest" : place === "between";
+  const [newest = 0] = rows;
+  /** One message that is taller than all of this shows its end, and fades out. */
+  const isLong = newest > MAX_HEIGHT - FOOT;
+  const room = Math.min(MAX_HEIGHT, (props.room ?? Infinity) - header);
+  const whole = isMeasured ? wholeRows(rows, room - FOOT) : null;
+  const shown = whole !== null ? whole + FOOT : isLong && room >= LEAST_OF_LONG ? room : 0;
+  const isCut = whole === null ? place !== "oldest" : place === "between";
+  const isAbsent = !history.allowed || (!latest && !loading && !failed && !hasOlder);
+  const needs = isAbsent
+    ? 0
+    : header + (open && latest ? (isLong ? LEAST_OF_LONG : newest + FOOT) : 0);
+  const tell = useEffectEvent((next: number) => props.onNeeds?.(next));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- how tall a message is, is known only once it is laid out, and the card shares its room by that
+  useEffect(() => tell(needs), [needs]);
+  if (isAbsent || (props.room !== undefined && header > props.room)) return null;
   return (
     <View className="shrink">
-      {open && props.item.platform !== "gmail" ? null : (
+      {!hasHeader ? null : (
         <Pressable
           accessibilityRole="button"
           accessibilityHint={gt`Conversation`}
@@ -115,74 +132,64 @@ export function CommaConversation(
       ) : null}
       {open && latest ? (
         // Upside down, so it starts at the newest message and older ones join at the far end.
-        <View
-          className="shrink justify-end"
-          style={isMeasured ? { height: Math.min(all, MAX_HEIGHT) } : undefined}
-          onLayout={({ nativeEvent: { layout } }) => setRoom(layout.height)}
-        >
-          <View className="shrink" style={whole === null ? undefined : { height: whole + FOOT }}>
-            <ScrollView
-              key={history.revision}
-              nestedScrollEnabled
-              keyboardShouldPersistTaps="handled"
-              contentInsetAdjustmentBehavior="never"
-              style={{
-                maxHeight: whole === null ? MAX_HEIGHT : whole + FOOT,
-                flexShrink: 1,
-                flexGrow: 0,
-                transform: [{ scaleY: -1 }],
-              }}
-              contentContainerStyle={{ paddingHorizontal: 12, paddingTop: FOOT }}
-              scrollEventThrottle={64}
-              onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-                const left = contentSize.height - layoutMeasurement.height - contentOffset.y;
-                setPlace(contentOffset.y < 2 ? "newest" : left < 2 ? "oldest" : "between");
-                history.onScroll(
-                  contentOffset.y,
-                  contentSize.height - layoutMeasurement.height - contentOffset.y < 60,
-                );
-              }}
-            >
-              {messages.map((message) => (
-                <View
-                  key={message.id}
-                  style={{ transform: [{ scaleY: -1 }] }}
-                  onLayout={({ nativeEvent: { layout } }) => {
-                    const { height } = layout;
-                    setHeights((now) =>
-                      now[message.id] === height ? now : { ...now, [message.id]: height },
-                    );
-                  }}
-                >
-                  <Message message={message} isBubble={props.item.platform === "imessage"} />
-                </View>
-              ))}
-              {hasOlder ? (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={loading}
-                  onPress={history.loadOlder}
-                  style={{ transform: [{ scaleY: -1 }] }}
-                  className="min-h-[44px] items-center justify-center active:opacity-60"
-                >
-                  <Text className="text-sm text-foreground-muted">
-                    {loading ? gt`Loading…` : gt`Older messages`}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </ScrollView>
-            {isCut ? (
+        <View className="shrink overflow-hidden" style={{ height: shown }}>
+          <ScrollView
+            key={history.revision}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            contentInsetAdjustmentBehavior="never"
+            style={{
+              flex: 1,
+              transform: [{ scaleY: -1 }],
+            }}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingTop: FOOT }}
+            scrollEventThrottle={64}
+            onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+              const left = contentSize.height - layoutMeasurement.height - contentOffset.y;
+              setPlace(contentOffset.y < 2 ? "newest" : left < 2 ? "oldest" : "between");
+              history.onScroll(
+                contentOffset.y,
+                contentSize.height - layoutMeasurement.height - contentOffset.y < 60,
+              );
+            }}
+          >
+            {messages.map((message) => (
               <View
-                pointerEvents="none"
-                className={cn(
-                  "absolute inset-x-0 top-0 h-9 bg-linear-to-b",
-                  props.isOnPage
-                    ? "from-card to-card/0"
-                    : "from-composer-panel to-composer-panel/0",
-                )}
-              />
+                key={message.id}
+                style={{ transform: [{ scaleY: -1 }] }}
+                onLayout={({ nativeEvent: { layout } }) => {
+                  const { height } = layout;
+                  setHeights((now) =>
+                    now[message.id] === height ? now : { ...now, [message.id]: height },
+                  );
+                }}
+              >
+                <Message message={message} isBubble={props.item.platform === "imessage"} />
+              </View>
+            ))}
+            {hasOlder ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={loading}
+                onPress={history.loadOlder}
+                style={{ transform: [{ scaleY: -1 }] }}
+                className="min-h-[44px] items-center justify-center active:opacity-60"
+              >
+                <Text className="text-sm text-foreground-muted">
+                  {loading ? gt`Loading…` : gt`Older messages`}
+                </Text>
+              </Pressable>
             ) : null}
-          </View>
+          </ScrollView>
+          {isCut ? (
+            <View
+              pointerEvents="none"
+              className={cn(
+                "absolute inset-x-0 top-0 h-9 bg-linear-to-b",
+                props.isOnPage ? "from-card to-card/0" : "from-composer-panel to-composer-panel/0",
+              )}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

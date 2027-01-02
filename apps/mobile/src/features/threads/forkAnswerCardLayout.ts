@@ -57,6 +57,31 @@ export const wholeLines = (input: {
       input.padding,
   );
 
+/**
+ * Who gets the room on a draft's card when there is little: first whole lines of the message, then
+ * what was said last, if all of it fits, and the note about it only after both. The chat above has
+ * the note too.
+ */
+export function draftCardRoom(input: {
+  /** The card, and what always stays of it: who it goes to, an email's fields, notices, buttons. */
+  readonly card: number;
+  readonly fixed: number;
+  readonly line: number;
+  readonly padding: number;
+  readonly most: number;
+  /** How tall the field is now. It is shorter than it may be around a short message. */
+  readonly field: number;
+  /** The least of the conversation that makes sense, and the note. Zero where there is none. */
+  readonly newest: number;
+  readonly note: number;
+}) {
+  const room = input.card - input.fixed;
+  const fieldMax = wholeLines({ ...input, room });
+  const left = Math.max(0, room - Math.min(input.field, fieldMax));
+  const showsNote = input.note > 0 && input.newest + input.note <= left;
+  return { fieldMax, showsNote, conversation: left - (showsNote ? input.note : 0) };
+}
+
 const OPTION = 48;
 /** Its foot, the composer's row and what is under that. */
 const REST = 110;
