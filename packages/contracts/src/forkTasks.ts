@@ -280,6 +280,8 @@ export const ForkTask = Schema.Struct({
   snoozedUntil: Schema.optional(IsoDateTime),
   /** They wrote to its bot without finishing it. Gone once the bot gives it again. */
   waitingSince: Schema.optional(IsoDateTime),
+  /** What the user did could not be told to its bot yet. T3 keeps trying. */
+  untold: Schema.optional(Schema.Boolean),
 });
 export type ForkTask = typeof ForkTask.Type;
 

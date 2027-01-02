@@ -3,6 +3,7 @@ import {
   forkTaskAmountLabel,
   forkTaskDue,
   forkTaskEndedLabel,
+  forkTaskWaitingLabel,
   forkTaskMinutesLabel,
   forkTaskPaymentLine,
 } from "@t3tools/client-runtime/state/fork-task-text";
@@ -104,11 +105,7 @@ export function useForkTaskFacts({ task, bots, nowMs }: About) {
   const dueOf = useForkTaskDue(nowMs);
   const due = task.deadline && dueOf(task.deadline.date);
   const preparing = task.state === "preparing";
-  const standing = preparing
-    ? gt`Still being prepared`
-    : task.waitingSince
-      ? gt`Waiting on its bot`
-      : null;
+  const standing = preparing ? gt`Still being prepared` : forkTaskWaitingLabel(task, m);
   const bot = bots.name(forkInboxBotKey(task));
   const locale = useLocale();
   const minutes = task.payment
