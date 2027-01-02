@@ -176,6 +176,8 @@ function InboxLine(
     update?.kinds?.length && (kind === "lower" || kind === "less" || kind === "more")
       ? forkUpdateOutcome(kind, update, { m })
       : null;
+  // The next item is already on screen, so it says which one Undo brings back.
+  const accepted = pending?.accepted ? gt`Accepted “${{ event: pending.accepted }}”` : null;
   const thread = shown?.thread;
   const line = (
     <View
@@ -190,7 +192,7 @@ function InboxLine(
       {apart ? null : props.above}
       {pending ? (
         <Toast
-          message={pending.held ? gt`Waiting to send` : (outcome ?? done!)}
+          message={pending.held ? gt`Waiting to send` : (accepted ?? outcome ?? done!)}
           singleLine={outcome === null}
           action={{
             label: gt`Undo`,

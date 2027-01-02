@@ -15,8 +15,13 @@ vi.mock("react-native", () => ({
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
 vi.mock("../../components/ui/Toast", () => ({
   Toast: (props: {
+    readonly message: string;
     readonly action?: { readonly label: string; readonly onPress: () => void };
-  }) => <button onClick={props.action?.onPress}>{props.action?.label}</button>,
+  }) => (
+    <button onClick={props.action?.onPress} data-message={props.message}>
+      {props.action?.label}
+    </button>
+  ),
 }));
 vi.mock("../../state/atom-registry", async () => {
   const AtomRegistry = await import("effect/reactivity/AtomRegistry");
@@ -26,7 +31,11 @@ vi.mock("../../state/fork-inbox-list", () => ({
   inboxAtoms: { inboxAtom: Atom.make({ updates: [] }) },
   inboxNoticeAtom: Atom.make(null),
   inboxReadingAtom: Atom.make(null),
-  inboxSession: { stateAtom: Atom.make({ pending: [{ id: "1", kind: "reply", closes: [] }] }) },
+  inboxSession: {
+    stateAtom: Atom.make({
+      pending: [{ id: "1", kind: "reply", closes: [], accepted: "Sound check" }],
+    }),
+  },
   undoInboxAnswer: undo,
 }));
 vi.mock("./useInboxNavigation", () => ({
@@ -56,6 +65,8 @@ it("keeps one Undo while the page under it loads, is drawn anew and gives way to
   show("loading", 640);
   const pressed = at.querySelector("button")!;
   expect(pressed.textContent).toBe("Undo");
+  // The next item is on screen by then, so it names the one it brings back.
+  expect(pressed.dataset.message).toBe("Accepted “Sound check”");
   // A finger that went down before the item had loaded comes up after it.
   show("loaded", 640);
   show("next", 120);

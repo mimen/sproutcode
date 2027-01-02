@@ -93,7 +93,7 @@ export function draftCardRoom(input: {
 
 /** Less than this under the days, and the answers are only their names. */
 const ANSWERS_IN_FULL = 170;
-/** The question and two answers by name, which are in sight before anything scrolls. */
+/** The question or a heading, and two answers by name, which are in sight before anything scrolls. */
 const TWO_ANSWERS = 118;
 
 /**
@@ -107,11 +107,9 @@ export function daysOverAnswers(input: {
   /** The answers with all there is to them. */
   readonly answers: number;
   readonly fontScale: number;
-  /** What two of them take, where that is not the usual. */
-  readonly answersLeast?: number | undefined;
 }): { readonly days: number | null; readonly isBrief: boolean } {
   const left = input.body - input.least;
-  if (input.fontScale > 1.4 || left < (input.answersLeast ?? TWO_ANSWERS) * input.fontScale)
+  if (input.fontScale > 1.4 || left < TWO_ANSWERS * input.fontScale)
     return { days: null, isBrief: true };
   return {
     days: Math.max(input.least, input.body - input.answers),

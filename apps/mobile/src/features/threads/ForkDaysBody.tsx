@@ -106,8 +106,6 @@ function OverAnswers(props: Input) {
     least: clash ? clashKeepsOnComposer(clash) : invite ? inviteKeeps(invite) : LOADING,
     answers,
     fontScale,
-    // The question of an invite is its name, and its two answers are short.
-    answersLeast: invite ? 92 : undefined,
   });
   const isAboutDays = clash !== undefined || invite !== undefined;
   const days = !props.isTyping && (!item || isAboutDays) ? room.days : null;
@@ -150,8 +148,8 @@ function OverAnswers(props: Input) {
         maxHeight: props.resting - pinned,
         onHeight: setAnswers,
         isBrief: isAboutDays && room.isBrief,
-        ...(accept && !room.isBrief ? { heading: gt`Instead of accepting` } : {}),
-        isNamed: accept !== null,
+        ...(accept ? { heading: gt`Instead of accepting` } : {}),
+        isNamed: accepts !== undefined,
         ...(isLow
           ? {
               lead: (

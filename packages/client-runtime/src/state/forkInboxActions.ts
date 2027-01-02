@@ -525,6 +525,7 @@ export function createForkInboxActions(
     options: {
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
+      readonly accepted?: string | undefined;
       readonly onLeave?: (() => void) | undefined;
       readonly onUndo?: (() => void) | undefined;
       /** The same words without what is still being prepared. */
@@ -551,6 +552,7 @@ export function createForkInboxActions(
       staysOpen: options.staysOpen,
       message: options.message,
       undoTo: options.undoTo,
+      accepted: options.accepted,
       onLeave: options.onLeave,
       onUndo: options.onUndo,
       submitted: options.submitted,
@@ -615,7 +617,15 @@ export function createForkInboxActions(
     ready: Ready<ForkInboxJob>,
     options?: Pick<
       NonNullable<Parameters<typeof submit>[3]>,
-      "staysOpen" | "onSent" | "message" | "submitted" | "undoTo" | "onLeave" | "onUndo" | "words"
+      | "staysOpen"
+      | "onSent"
+      | "message"
+      | "submitted"
+      | "undoTo"
+      | "onLeave"
+      | "onUndo"
+      | "words"
+      | "accepted"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -899,6 +909,11 @@ export function createForkInboxActions(
         ...(pick === undefined ? {} : { pick }),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
+      const asked = item.type === "user_input_request" ? item.questions[0] : undefined;
+      const invite = asked?.forkInvite && {
+        label: asked.forkFacts?.accepts,
+        name: asked.forkInvite.event.title,
+      };
       const jobOf = (prepared: ForkInboxPreparedReply) => {
         const job = message(
           entry,
@@ -922,6 +937,7 @@ export function createForkInboxActions(
         },
         onLeave,
         ...box,
+        ...(invite && pick === invite.label ? { accepted: invite.name } : {}),
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.

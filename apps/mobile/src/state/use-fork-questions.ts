@@ -749,12 +749,13 @@ export function useForkQuestionAnswer(
   // Only this read says whether the server is too old to take words that leave a question open.
   const detail = useForkInboxItem(entry).data;
   const answersWords = detail?.item != null && detail.talks !== true;
+  const opened =
+    detail?.item?.type === "user_input_request" && detail.item.requestId === request?.requestId
+      ? detail.item
+      : null;
   return {
     /** The request with its days, which a thread never carries. Null until it is read. */
-    opened:
-      detail?.item?.type === "user_input_request" && detail.item.requestId === request?.requestId
-        ? detail.item
-        : null,
+    opened,
     draft,
     picked,
     hasWords,
@@ -795,7 +796,9 @@ export function useForkQuestionAnswer(
       if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
         return;
       const said = { text: label, attachments: [] };
-      sayInThread(questions.ref, request, questions.itemOf(request), said, undefined, label);
+      // Only the one that was read names the event, for the line with Undo.
+      const item = opened ?? questions.itemOf(request);
+      sayInThread(questions.ref, request, item, said, undefined, label);
       sentAt = performance.now();
     },
     /** Hands the picked times to the bot, which writes the message. */

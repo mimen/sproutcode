@@ -44,6 +44,8 @@ export interface ForkInboxPending {
   readonly closes: readonly string[];
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
+  /** The invite it says yes to, by the event's own name. */
+  readonly accepted?: string | undefined;
   /** The undo window is over, and it waits for its machine to come back. */
   readonly held?: true;
 }
@@ -88,6 +90,8 @@ export interface ForkInboxSubmission<Job> {
   readonly undoTo?: string | undefined;
   readonly kind: ForkInboxSubmissionKind;
   readonly label: string;
+  /** The invite it says yes to, by the event's own name. */
+  readonly accepted?: string | undefined;
   /** What it closes, by version. It leaves the list now and comes back if this does not go through. */
   readonly closes: readonly string[];
   /** The entry stays open on the server, as a draft does while its bot reads a reply. */
@@ -264,6 +268,7 @@ export function createForkInboxSession<Job = never>(options: {
                 kind: submission.kind,
                 label: submission.label,
                 closes: submission.closes,
+                ...(submission.accepted === undefined ? {} : { accepted: submission.accepted }),
                 ...(phase === "held" ? { held: true as const } : {}),
               },
             ],
