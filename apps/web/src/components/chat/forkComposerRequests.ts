@@ -1,12 +1,12 @@
 import type { PendingUserInput } from "../../session-logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
-/** A task or a sign-in, which still has its own card in the chat. Any other request is on the composer. */
+/** A task, which still has its own card in the chat. Any other request is on the composer. */
 export const isOnCard = ({
   forkTask,
-  forkSignInInstanceId,
-}: Pick<PendingUserInput["questions"][number], "forkTask" | "forkSignInInstanceId">) =>
-  forkTask === true || forkSignInInstanceId !== undefined;
+  forkPreparedAction,
+}: Pick<PendingUserInput["questions"][number], "forkTask" | "forkPreparedAction">) =>
+  forkTask === true && forkPreparedAction === undefined;
 
 /**
  * The chat without the places where the requests that are over were asked. They are dropped from the

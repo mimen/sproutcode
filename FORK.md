@@ -92,7 +92,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ShellStream.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
 | `packages/provider-core/src/server/mcpSession.ts` | inbox: register questions directly for Codex |
-| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow` |
+| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow`, and its fields `AccessForm`, which also works inside the composer |
 | `apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions |
 | `apps/mobile-nitro/src/state/threadRequests.ts` | inbox: select asynchronous questions, scope answer drafts to the active request, and keep unsent replies to a closed question |

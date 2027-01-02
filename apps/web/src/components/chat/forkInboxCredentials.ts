@@ -12,6 +12,14 @@ export function forkCredentialKey(ref: ForkCredentialRef) {
 
 export type ForkDraftItem = Extract<OrchestrationV2TurnItem, { type: "comma_draft" }>;
 
+/** Secure cards that are over, by id, while the Inbox's list still has them. */
+export const selectForkClosedSecrets = (projection: ThreadStructure | null) =>
+  (projection?.visibleTurnItems ?? [])
+    .flatMap(({ item }) =>
+      item.type === "secret_request" && item.secretStatus !== "pending" ? [item.id] : [],
+    )
+    .join("\n");
+
 export function selectForkPendingCards(projection: ThreadStructure | null) {
   const cards: (SecretRequestItem | ForkDraftItem)[] = [];
   if (!projection) return cards;

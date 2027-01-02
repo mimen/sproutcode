@@ -19,7 +19,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import { useForkCardHeight } from "./forkCardRoom";
 import type { ForkQuestions } from "./useForkQuestions";
 
-type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
+type Questions = Omit<ForkQuestions, "onDismiss">;
 
 /** From here the day stands beside what it is about. Below, it stays on top while that scrolls. */
 const BESIDE = 580;

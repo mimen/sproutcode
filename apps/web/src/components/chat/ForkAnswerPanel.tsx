@@ -10,7 +10,7 @@ import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list"
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
@@ -27,7 +27,12 @@ import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
+import { ForkAccessCard } from "./ForkAccessCard";
+import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
+import { KeepFromComposer } from "./ForkAccessForm";
+import { AccessOnComposer } from "./ForkAccessSurface";
 import { ForkCalendarAnswer } from "./ForkCalendarAnswer";
+import { useForkCardRoom } from "./forkCardRoom";
 import { useForkInputColor } from "./forkInputColor";
 import { ForkPriorDrafts } from "./ForkPriorDrafts";
 import { ForkRequestExchange } from "./ForkRequestExchange";
@@ -36,7 +41,7 @@ import { ForkShownFrom } from "./ForkShownFrom";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
-type Questions = Omit<ForkQuestions, "onAnswer" | "onDismiss">;
+type Questions = Omit<ForkQuestions, "onDismiss">;
 
 /** The request the composer has open, on top of it: all there is to it, and the way around. */
 export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
@@ -48,14 +53,28 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
   const questions = other ? { ...here, cwd } : here;
   const undo = <ForkAnswerUndo />;
   // One that closed elsewhere stays while the composer holds words for it.
-  if (isBlocked || (!current && !request)) return <Bar>{undo}</Bar>;
+  const secret = current?.secret;
+  // A password half typed stays, whatever else comes up.
+  if ((isBlocked && !secret) || (!current && !request)) return <Bar>{undo}</Bar>;
   return (
     <Bar>
       <Header questions={questions} />
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer && isMessage(itemOf(request)) ? (
+          {secret ? (
+            <ThreadAccess key={secret.id}>
+              <ForkAccessCard
+                environmentId={current.entry.environmentId}
+                item={secret}
+                visibility="local"
+              />
+            </ThreadAccess>
+          ) : request && current?.onComposer && asksForAccess(request.questions[0]!) ? (
+            <ThreadAccess key={request.questions[0]!.id}>
+              <ThreadSignIn questions={questions} request={request} />
+            </ThreadAccess>
+          ) : request && current?.onComposer && isMessage(itemOf(request)) ? (
             <ThreadDraft key={request.requestId} questions={questions} request={request} />
           ) : request && current?.onComposer && isAboutDays(request, questions) ? (
             <ThreadDays key={request.requestId} questions={questions} request={request} />
@@ -77,6 +96,49 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
       )}
       {undo}
     </Bar>
+  );
+}
+
+/** What the user gives access with. Nothing typed in it ever reaches the reply box or its draft. */
+function ThreadAccess({ children }: { children: ReactNode }) {
+  const [content, setContent] = useState<HTMLElement | null>(null);
+  return (
+    <ComposerBanner.Scroll
+      data-fork-card-scroll
+      className="max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]"
+      style={useForkCardRoom(content, true)}
+    >
+      <KeepFromComposer ref={setContent}>
+        <AccessOnComposer value>{children}</AccessOnComposer>
+      </KeepFromComposer>
+    </ComposerBanner.Scroll>
+  );
+}
+
+/** A sign-in to a provider, or a command the agent prepared for one. */
+function ThreadSignIn({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
+  return (
+    <>
+      <div className="px-4 pb-3 empty:hidden">
+        <About questions={questions} request={request} />
+      </div>
+      <ForkAccessQuestion
+        threadRef={threadRef}
+        request={request}
+        disabled={!questions.canOperate || questions.answers.isLeaving(request)}
+        place={{
+          titled: true,
+          onDecline: request.dismissible ? () => questions.dismiss(request.requestId) : undefined,
+          onDone: () =>
+            questions.onAnswer(request, {
+              requestId: request.requestId,
+              questionId: request.questions[0]!.id,
+              done: true,
+            }),
+        }}
+      />
+    </>
   );
 }
 

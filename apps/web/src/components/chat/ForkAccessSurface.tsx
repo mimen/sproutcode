@@ -15,7 +15,7 @@ import {
   ServerIcon,
   SquareTerminalIcon,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, createContext, type ReactNode, use } from "react";
 
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { cn } from "../../lib/utils";
@@ -70,6 +70,9 @@ export function AccessLogo({
 export const ACCESS_LINE = "border-t border-foreground/6 dark:border-white/8";
 export const ACCESS_LABEL = "w-24 shrink-0 text-sm text-muted-foreground wrap-anywhere";
 
+/** On the composer the panel around it is the card, and has its name. */
+export const AccessOnComposer = createContext(false);
+
 export function AccessFrame(props: {
   readonly icon: ReactNode;
   readonly name: string;
@@ -91,19 +94,23 @@ export function AccessFrame(props: {
   /** On a page, as wide as the other cards there and with their edge. */
   readonly page?: boolean | undefined;
 }) {
+  const isOnComposer = use(AccessOnComposer);
   return (
     <section
       data-access-card=""
       aria-label={props.name}
-      className={cn("@container/access min-w-0", !props.page && "max-w-[36rem]")}
+      className={cn("@container/access min-w-0", !props.page && !isOnComposer && "max-w-[36rem]")}
     >
       <div
-        className={cn(
-          props.page ? "rounded-2xl border bg-card shadow-xs" : DRAFT_SHEET,
-          "overflow-clip",
-        )}
+        className={
+          isOnComposer
+            ? undefined
+            : cn(props.page ? "rounded-2xl border bg-card shadow-xs" : DRAFT_SHEET, "overflow-clip")
+        }
       >
-        <header className="flex items-center gap-3.5 px-4 py-3.5">
+        <header
+          className={cn("flex items-center gap-3.5 px-4", isOnComposer ? "pt-1 pb-3" : "py-3.5")}
+        >
           {props.icon}
           <div className="min-w-0 flex-1">
             <p dir="auto" className="truncate text-base leading-6 font-medium">
@@ -164,7 +171,12 @@ export function AccessFrame(props: {
           {props.end}
         </footer>
       </div>
-      {props.beneath}
+      {/* It tucks under the edge of a card, which there is none of on the composer. */}
+      {isOnComposer && props.beneath ? (
+        <div className="pt-3 pb-3">{props.beneath}</div>
+      ) : (
+        props.beneath
+      )}
     </section>
   );
 }

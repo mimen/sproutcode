@@ -151,15 +151,15 @@ it("keeps a question closed until it asks something else", () => {
   expect(withClosedAnswering(many, "new")).toEqual([...many.slice(1), "new"]);
 });
 
-it("puts away the open question and all the card steps to, but none with a card of its own", () => {
+it("puts away the open question and all the card steps to, each once", () => {
   const thread = { environmentId: EnvironmentId.make("home"), threadId: ThreadId.make("t") };
-  const asks = (key: string, more: object = {}) => ({
+  const asks = (key: string) => ({
     requestId: RuntimeRequestId.make(key),
-    questions: [{ id: key, question: `${key}?`, options: [], ...more }] as never,
+    questions: [{ id: key, question: `${key}?`, options: [] }] as never,
   });
-  const [a, b, task] = [asks("a"), asks("b"), asks("task", { forkTask: true })];
+  const [a, b] = [asks("a"), asks("b")];
   const ids = [answeringId(thread, a!), answeringId(thread, b!)];
-  expect(putAwayIds(thread, a!, [a!, task!, b!])).toEqual(ids);
+  expect(putAwayIds(thread, a!, [a!, b!])).toEqual(ids);
   // Nothing open, or one that closed while it held words.
   expect(putAwayIds(thread, null, [a!, b!])).toEqual(ids);
   expect(putAwayIds(thread, a!, [b!])).toEqual(ids);

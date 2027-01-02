@@ -29,6 +29,8 @@ import {
   isForkAnsweredHere,
   isForkShownOpen,
 } from "@t3tools/client-runtime/state/fork-shown-requests";
+import { forkThreadSecretEntry } from "@t3tools/client-runtime/state/fork-thread-answers";
+import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
@@ -67,7 +69,12 @@ import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
 import { isOnCard } from "./forkComposerRequests";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
-import { type ForkDraftItem, selectForkPendingCards } from "./forkInboxCredentials";
+import { asksForAccess } from "./ForkAccessQuestion";
+import {
+  type ForkDraftItem,
+  selectForkClosedSecrets,
+  selectForkPendingCards,
+} from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
   drawReportedItem,
@@ -101,6 +108,8 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
   readonly topic: string;
   /** What the agent did with the user's words, until the user looks. */
   readonly news: string | undefined;
+  /** A secure card, which is drawn on the composer and keeps what is typed to itself. */
+  readonly secret: SecretRequestItem | null;
   /** Where it is in the chat. Null for one the composer shows, which is not there. */
   readonly itemId: string | null;
 }
@@ -118,7 +127,7 @@ const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
 const openedNews = new Set<string>();
 
 /** What an entry whose question is not read yet is answered on, by its category. */
-const CARD_KINDS: ReadonlySet<string> = new Set(["task", "access"]);
+const CARD_KINDS: ReadonlySet<string> = new Set(["task"]);
 
 export function useForkQuestions(
   input: {
@@ -173,6 +182,11 @@ export function useForkQuestions(
     (card): card is ForkDraftItem =>
       card.type === "comma_draft" && card.forkSettledAs === undefined,
   );
+  const secrets = cards.filter((card) => card.type === "secret_request");
+  const closedSecrets = useThreadStructureValue(
+    loaded ? threadRef : null,
+    selectForkClosedSecrets,
+  ).split("\n");
   const requested = [
     ...asked,
     ...drafts.map((draft) =>
@@ -201,6 +215,7 @@ export function useForkQuestions(
     inline.some((request) => request.requestId === key && answers.isLeaving(request));
   const isOver = (key: string) =>
     isDone(key) ||
+    closedSecrets.includes(key) ||
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
   const awake = inline.filter(
@@ -229,21 +244,42 @@ export function useForkQuestions(
           : answers.entryOf(request);
       return entry ? [entry] : [];
     }),
+    ...secrets.flatMap((item) =>
+      !threadRef || listed.has(item.id) || Date.parse(item.forkSnoozedUntil ?? "") > nowMs
+        ? []
+        : [
+            forkThreadSecretEntry(
+              threadRef,
+              item,
+              DateTime.formatIso(item.startedAt ?? item.updatedAt),
+              readForkInboxRow({ ...threadRef, key: item.id }),
+            ),
+          ],
+    ),
   ].map((entry): ForkRequestItem => {
     const request = awake.find(({ requestId }) => requestId === entry.key) ?? null;
     const card = cards.find(({ id }) => id === entry.key);
     const question = request?.questions[0];
+    const secret = card?.type === "secret_request" ? card : null;
     return {
       key: entry.key,
       entry,
       request,
+      secret,
       onComposer: question
         ? !isOnCard(question)
-        : (isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
-          !CARD_KINDS.has(entry.category),
+        : secret !== null ||
+          ((isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
+            !CARD_KINDS.has(entry.category)),
       topic: request ? forkItemTopic(request) : "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
-      itemId: question ? (isOnCard(question) ? `item:${entry.key}` : null) : (card?.id ?? null),
+      itemId: question
+        ? isOnCard(question)
+          ? `item:${entry.key}`
+          : null
+        : secret
+          ? null
+          : (card?.id ?? null),
     };
   });
 
@@ -383,6 +419,12 @@ export function useForkQuestions(
 
   const focus = () => input.composerRef.current?.focusAtEnd();
   const open = (item: ForkRequestItem) => {
+    if (isAccess(item)) {
+      // What is typed next can be a password, so the reply box never gets the cursor here.
+      flushSync(() => set(openAnswering(read(), item)));
+      show(item.key);
+      return focusAccessField(view.document);
+    }
     set(openAnswering(read(), item));
     show(item.key);
     if (!isBlocked) focus();
@@ -395,6 +437,7 @@ export function useForkQuestions(
   /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
     if (threadRef) putAwayIds(threadRef, read().request, awake).forEach(closeQuestion);
+    for (const { secret } of items) if (secret) closeQuestion(secretId(secret));
   };
 
   /** Another page leads to a request by its place in the chat, where an open one is not. */
@@ -402,8 +445,10 @@ export function useForkQuestions(
   const sought =
     threadKey !== null && place && scopedThreadKey(place.threadRef) === threadKey
       ? items.find(
-          ({ key, request, itemId }) =>
-            request && !itemId && (place.itemId === key || place.itemId === `item:${key}`),
+          ({ key, request, secret, itemId }) =>
+            (request || secret) &&
+            !itemId &&
+            (place.itemId === key || place.itemId === `item:${key}`),
         )
       : undefined;
   const openSought = useStableCallback(() => {
@@ -447,6 +492,13 @@ export function useForkQuestions(
       ? [{ item, id: answeringId(threadRef, item.request) }]
       : [],
   );
+  /** Access the agent cannot go on without, so it does not wait for its turn to end. */
+  const access = items.flatMap((item) => {
+    const { request, secret } = item;
+    if (!threadRef || !isAccess(item) || isReportedQuestion(item.entry)) return [];
+    if (secret?.forkAccess?.waiting) return [];
+    return [{ item, id: secret ? secretId(secret) : answeringId(threadRef, request!) }];
+  });
   /** The turn that ended last. Null while the agent works. */
   const endedTurn =
     projection && resolveActiveThreadRun(projection) === null
@@ -479,8 +531,10 @@ export function useForkQuestions(
     const isReturn = visited.current !== threadKey;
     visited.current = threadKey;
     const due = dueToOpen({
-      news: news.filter(({ id }) => !openedNews.has(id)),
-      asks,
+      news: [...news, ...access.filter(({ id }) => !isQuestionClosed(id))].filter(
+        ({ id }) => !openedNews.has(id),
+      ),
+      asks: [...asks, ...access.filter(({ item }) => item.secret)],
       endedTurn,
       isReturn,
       isClosed: isQuestionClosed,
@@ -495,7 +549,7 @@ export function useForkQuestions(
     spendInboxClicks(view);
     show(first.item.key);
   });
-  const dueKey = [endedTurn, ...[...news, ...asks].map(({ id }) => id)].join("\n");
+  const dueKey = [endedTurn, ...[...news, ...asks, ...access].map(({ id }) => id)].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an agent is done whenever it is done, and a window nobody sees waits until it is looked at
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -693,9 +747,23 @@ export function useForkQuestions(
   };
 }
 
-/** A sign-in is done on its card alone, and has no words to type. */
-const takesComposer = (request: PendingUserInput) =>
-  takesReply(request) || !isOnCard(request.questions[0]!);
+/** A password, a code or a sign-in. It is done on its card alone, and has no words to type. */
+export const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret">) =>
+  secret !== null || (request !== null && asksForAccess(request.questions[0]!));
+
+const takesComposer = (request: PendingUserInput) => {
+  const question = request.questions[0]!;
+  return takesReply(request) || (!isOnCard(question) && !asksForAccess(question));
+};
+
+/** Each step of a sign-in is another one, which the user has not put away yet. */
+const secretId = ({ threadId, id, forkRevision }: SecretRequestItem) =>
+  JSON.stringify(["secret", threadId, id, forkRevision]);
+
+const focusAccessField = (page: Document) =>
+  page
+    .querySelector<HTMLElement>("[data-fork-answer-panel] [data-access-card] input:not(:disabled)")
+    ?.focus();
 
 export type ForkQuestions = ReturnType<typeof useForkQuestions> & {
   readonly cwd: string | undefined;

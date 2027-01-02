@@ -64,7 +64,7 @@ function RequestsBox({
 
   const go = (item: ForkRequestItem) => {
     const { entry } = item;
-    if (item.itemId || item.request || entry.answeredIn || isReportedQuestion(entry))
+    if (item.itemId || item.request || item.secret || entry.answeredIn || isReportedQuestion(entry))
       return questions.onOpen(item);
     void navigate({ to: "/bots/questions", search: { item: forkInboxEntryId(entry) } });
   };
