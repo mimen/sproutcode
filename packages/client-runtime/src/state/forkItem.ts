@@ -66,10 +66,6 @@ export function withForkTimes<Request extends Pick<ThreadPendingUserInput, "ques
     : request;
 }
 
-/** What still has its own card in the chat: a task. Any other request is on the composer. */
-export const staysOnCard = ({ forkTask, forkPreparedAction }: Question) =>
-  forkTask === true && forkPreparedAction === undefined;
-
 /** A sign-in or a command prepared for one. */
 export const asksForAccess = (question: Question | null | undefined) =>
   question?.forkSignInInstanceId !== undefined || question?.forkPreparedAction !== undefined;

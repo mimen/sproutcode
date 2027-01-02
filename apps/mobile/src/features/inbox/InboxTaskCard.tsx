@@ -5,6 +5,7 @@ import {
   forkPhoneNumber,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
 import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
+import type { ForkInboxFacts } from "@t3tools/contracts/forkInboxFacts";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
@@ -71,6 +72,34 @@ function Fact(props: {
   );
 }
 
+/** What they need for it: a number to call, a place, the hours. */
+export const TaskFacts = ({ facts }: { readonly facts: ForkInboxFacts["facts"] }) => (
+  <View>
+    {forkInboxFactLines(facts).map(({ label, lines }) => (
+      <Fact
+        key={label}
+        label={label}
+        tall={lines[0] !== undefined && forkInboxFactAction(label, lines[0]) !== null}
+      >
+        {lines.map((line) => (
+          <View
+            key={line}
+            className={cn(
+              "flex-row items-center gap-2",
+              forkInboxFactAction(label, line) ? "min-h-[34px]" : "min-h-[26px]",
+            )}
+          >
+            <AppText selectable textRole="body" className="min-w-0 flex-1">
+              {forkPhoneNumber(line)}
+            </AppText>
+            <FactAction label={label} value={line} />
+          </View>
+        ))}
+      </Fact>
+    ))}
+  </View>
+);
+
 /** Something the user agreed to do: what they need for it, then a place to say how it went. */
 export function InboxTaskCard(props: {
   readonly question: ThreadUserInputQuestion;
@@ -94,28 +123,7 @@ export function InboxTaskCard(props: {
         </AppText>
       </View>
       <View className="px-4 pb-2">
-        {forkInboxFactLines(facts?.facts).map(({ label, lines }) => (
-          <Fact
-            key={label}
-            label={label}
-            tall={lines[0] !== undefined && forkInboxFactAction(label, lines[0]) !== null}
-          >
-            {lines.map((line) => (
-              <View
-                key={line}
-                className={cn(
-                  "flex-row items-center gap-2",
-                  forkInboxFactAction(label, line) ? "min-h-[34px]" : "min-h-[26px]",
-                )}
-              >
-                <AppText selectable textRole="body" className="min-w-0 flex-1">
-                  {forkPhoneNumber(line)}
-                </AppText>
-                <FactAction label={label} value={line} />
-              </View>
-            ))}
-          </Fact>
-        ))}
+        <TaskFacts facts={facts?.facts} />
         <Fact tall label={gt`Notes`}>
           <AppTextInput
             multiline

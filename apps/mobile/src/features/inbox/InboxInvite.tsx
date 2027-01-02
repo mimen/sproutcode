@@ -1,4 +1,8 @@
-import { forkCalendarNow, isForkCalendarOld } from "@t3tools/client-runtime/state/fork-calendar";
+import {
+  forkCalendarNow,
+  type ForkWindows,
+  isForkCalendarOld,
+} from "@t3tools/client-runtime/state/fork-calendar";
 import {
   type ForkCalendarWords,
   forkForeignZone,
@@ -79,6 +83,8 @@ export function InboxDayCard(props: {
   readonly hours: ForkHours;
   readonly hourHeight?: number;
   readonly moved?: ForkMoved;
+  /** Times the user picked, only to look at. */
+  readonly windows?: ForkWindows;
   readonly nowMs: number;
   readonly words: ForkCalendarWords;
   readonly children?: ReactNode;
@@ -131,7 +137,7 @@ export function InboxDayCard(props: {
         <InboxCalendarDays
           calendar={calendar}
           days={days}
-          windows={[]}
+          windows={props.windows ?? []}
           hours={hours}
           hourHeight={hourHeight}
           moved={props.moved}

@@ -208,6 +208,7 @@ function OfferedTime(props: {
   placed: ForkPlacedOffer;
   calendar: ForkCalendar;
   words: ForkCalendarWords;
+  hourHeight: number;
   best: boolean;
   selected: boolean;
   disabled: boolean;
@@ -215,7 +216,7 @@ function OfferedTime(props: {
   onChange: (next: ForkTimeWindow | null) => void;
 }) {
   const gt = useGT();
-  const { placed, calendar, words, best, selected } = props;
+  const { placed, calendar, words, best, selected, hourHeight } = props;
   const { window, from, to, lanes } = placed;
   const across = acrossOf(placed);
   const beside = lanes > 1;
@@ -260,8 +261,8 @@ function OfferedTime(props: {
         selected && "border-2",
       )}
       style={{
-        top: topOf(from),
-        height: topOf(to - from),
+        top: topOf(from, hourHeight),
+        height: topOf(to - from, hourHeight),
         left: `${across.left * 100}%`,
         width: `${across.width * 100 - 3}%`,
       }}
@@ -280,7 +281,7 @@ function OfferedTime(props: {
         </View>
       )}
       <View className="min-w-0 flex-1">
-        {forkSlots(placed, calendar.minutes, (TILE / HOUR) * 60).map((slot) => (
+        {forkSlots(placed, calendar.minutes, (TILE / hourHeight) * 60).map((slot) => (
           <View
             key={slot.from}
             className={cn(
@@ -289,7 +290,7 @@ function OfferedTime(props: {
             )}
             style={{
               top: `${((slot.from - from) / (to - from)) * 100}%`,
-              height: Math.max(1, topOf(slot.to - slot.from) - 2),
+              height: Math.max(1, topOf(slot.to - slot.from, hourHeight) - 2),
             }}
           >
             <AppText
@@ -315,7 +316,10 @@ function OfferedTime(props: {
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         className="absolute z-20 size-4 items-center justify-center rounded-full bg-card"
-        style={{ top: topOf(from) - 9, left: `${(across.left + across.width) * 100 - 14}%` }}
+        style={{
+          top: topOf(from, hourHeight) - 9,
+          left: `${(across.left + across.width) * 100 - 14}%`,
+        }}
       >
         <SymbolView
           name="exclamationmark.triangle"
@@ -764,6 +768,7 @@ export function InboxCalendarDays(props: {
                       />
                     ) : (
                       <OfferedTime
+                        hourHeight={hourHeight}
                         key={`offer${placed.window.start}`}
                         placed={placed}
                         calendar={calendar}

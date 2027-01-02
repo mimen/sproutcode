@@ -41,7 +41,6 @@ import {
   asksForAccess,
   forkItemLead,
   splitForkShips,
-  staysOnCard,
   withForkTimes,
   forkItemTopic,
   withoutForkShips,
@@ -321,7 +320,7 @@ export function useForkQuestions(
     const request = awake.find(({ requestId }) => requestId === entry.key) ?? null;
     const question = request?.questions[0];
     const secret = secrets.find(({ id }) => id === entry.key) ?? null;
-    const onComposer = question ? !staysOnCard(question) : secret !== null;
+    const onComposer = question !== undefined || secret !== null;
     return {
       key: entry.key,
       entry,
@@ -454,7 +453,6 @@ export function useForkQuestions(
       (request) =>
         jump === `item:${request.requestId}` &&
         !isDone(request.requestId) &&
-        !staysOnCard(request.questions[0]!) &&
         snoozedQuestionUntil(request.questions[0], nowMs) !== null,
     );
   const isSought = sought !== undefined || isSoughtAsleep;
@@ -620,10 +618,7 @@ export function useForkQuestions(
       void inboxActions.snooze(entryOf(request), itemOf(request), null),
     /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
     onComposerIds: pending
-      .filter(
-        (request) =>
-          !staysOnCard(request.questions[0]!) && !session.submitted.has(answers.versionOf(request)),
-      )
+      .filter((request) => !session.submitted.has(answers.versionOf(request)))
       .map(({ requestId }) => requestId)
       .join("\n"),
     /** When the user dealt with each on this phone, which places its line until the server has it. */
@@ -703,7 +698,7 @@ const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret
 
 const takesComposer = (request: ThreadPendingUserInput) => {
   const question = request.questions[0]!;
-  return takesReply(request) || (!staysOnCard(question) && !asksForAccess(question));
+  return takesReply(request) || !asksForAccess(question);
 };
 
 /** Each step of a sign-in is another one, which the user has not put away yet. */
@@ -756,6 +751,8 @@ export function useForkQuestionAnswer(
   return {
     /** The request with its days, which a thread never carries. Null until it is read. */
     opened,
+    /** The days a draft is about, which only its opened item has. */
+    days: request && String(detail?.item?.id) === request.requestId ? detail?.days : undefined,
     draft,
     picked,
     hasWords,

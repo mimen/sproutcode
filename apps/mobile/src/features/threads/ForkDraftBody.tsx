@@ -3,6 +3,7 @@
 import { shouldSkipCommaConversation } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkDraftDays } from "@t3tools/contracts/forkDraftDays";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { type ComponentRef, type ReactNode, type RefObject, useState } from "react";
@@ -22,6 +23,8 @@ import { cn } from "../../lib/cn";
 import { InboxItemActionHint } from "../inbox/InboxItemAction";
 import { CommaConversation } from "./CommaConversation";
 import { DRAFT_FIELD, DraftFiles, DraftNotice } from "./CommaDraftWindow";
+import { ForkDraftDaysLine } from "./ForkDraftDaysLine";
+import { draftDaysKeep } from "../inbox/InboxDraftDays";
 import { draftCardRoom } from "./forkAnswerCardLayout";
 import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 import { keepsDrag, useCardWriting } from "./useCardWriting";
@@ -49,6 +52,8 @@ export function ForkDraftBody(props: {
   readonly disabled: boolean;
   readonly lead: ForkItemLead;
   readonly error: string | null;
+  /** The days it is about, which a thread never carries. */
+  readonly days?: { readonly of: ForkDraftDays; readonly nowMs: number } | undefined;
   /** What was said about it, and why it is written. It makes room for what is written. */
   readonly about?: ReactNode;
   /** What the card has for it now. Null on a page, which scrolls. */
@@ -78,7 +83,9 @@ export function ForkDraftBody(props: {
     notices: 0,
     note: 0,
     newest: 0,
+    days: 0,
   });
+  const [areDaysOpen, setDaysOpen] = useState(false);
   const keep = (part: keyof typeof sizes, height: number) =>
     setSizes((now) => (Math.abs(now[part] - height) < 0.5 ? now : { ...now, [part]: height }));
   const measure =
@@ -96,7 +103,12 @@ export function ForkDraftBody(props: {
       ? null
       : draftCardRoom({
           card: maxHeight,
-          fixed: sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME,
+          fixed:
+            sizes.header +
+            sizes.notices +
+            sizes.buttons +
+            FIELD_FRAME +
+            (props.days ? sizes.days : 0),
           line,
           padding: FIELD_PADDING,
           // An email is read on its own, so it gets more of the screen than a reply to a chat.
@@ -253,6 +265,18 @@ export function ForkDraftBody(props: {
           </View>
         ) : null}
       </ScrollView>
+      {props.days ? (
+        <View onLayout={measure("days")}>
+          <ForkDraftDaysLine
+            days={props.days.of}
+            nowMs={props.days.nowMs}
+            // Words this large leave the message no room beside them.
+            room={isWriting || isLarge ? null : draftDaysKeep(props.days.of)}
+            isOpen={areDaysOpen}
+            onOpen={setDaysOpen}
+          />
+        </View>
+      ) : null}
       {draft.failed || shouldSkipCommaConversation(item) ? null : (
         <View className="shrink" onTouchStart={keepsDrag}>
           <CommaConversation
