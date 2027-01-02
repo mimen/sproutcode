@@ -69,6 +69,7 @@ const item = {
           number: 212,
           ships: ["Ship today", "Ship on Monday"],
         },
+        words: ["Not yet"],
       },
     },
   ],
@@ -123,6 +124,18 @@ it("ships by its own button, and never with words still in the box", async () =>
   await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
 
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+
+  // An answer that says little by itself waits for words, and the cursor goes to them.
+  const send = page.getByRole("button", { name: "Send reply" });
+  await userEvent.click(page.getByRole("button", { name: /^Not yet/ }));
+  await expect.element(page.getByRole("button", { name: "Clear Not yet" })).toBeVisible();
+  await expect.element(send).toBeDisabled();
+  await expect.element(box).toHaveFocus();
+  await userEvent.keyboard("After the sale");
+  await expect.element(send).toBeEnabled();
+  await userEvent.keyboard("{Escape}{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.element(page.getByRole("button", { name: "Clear Not yet" })).not.toBeInTheDocument();
+
   await userEvent.click(page.getByRole("button", { name: "Other ways" }));
   await userEvent.click(page.getByRole("menuitem", { name: /^Ship on Monday/ }));
   inboxSession.flush();

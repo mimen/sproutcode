@@ -30,6 +30,7 @@ import {
   useAnswerCardHeight,
 } from "./ForkAnswerCardParts";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
+import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
 import { QuestionPicture } from "./forkQuestionImages";
 
@@ -295,7 +296,7 @@ function Body(props: {
       ? gt`Only your words go out. Pick an option to send it too.`
       : gt`Only your words go out.`
     : sendsChoice(question)
-      ? gt`Your words go out with “${{ choice }}”`
+      ? null
       : gt`Only your words go out. “${{ choice }}” is not sent.`;
   return (
     <>
@@ -311,7 +312,7 @@ function Body(props: {
         picked={answer.picked}
         disabled={disabled}
         isTyping={isTyping}
-        maxHeight={props.maxHeight}
+        maxHeight={props.maxHeight - (answer.tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (
@@ -336,28 +337,23 @@ function Body(props: {
         }
         action={
           ships.length > 0 ? (
-            <View className="gap-3 px-4 pb-1 pt-2">
+            <View className="px-4 pb-1 pt-2">
               <InboxShipAction
                 ships={ships}
                 lead={answer.lead}
                 disabled={disabled}
                 onShip={answer.ship}
               />
-              {question.options.length > 0 ? (
-                <AppText
-                  textRole="footnote"
-                  accessibilityRole="header"
-                  className="font-t3-medium text-foreground-muted"
-                >
-                  {gt`Instead of shipping`}
-                </AppText>
-              ) : null}
             </View>
           ) : null
+        }
+        heading={
+          ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined
         }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}
       />
+      <ForkPickTags tags={answer.tags} disabled={disabled} onClear={answer.select} />
       {images.viewer}
     </>
   );

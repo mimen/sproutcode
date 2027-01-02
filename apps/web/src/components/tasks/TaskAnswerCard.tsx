@@ -53,6 +53,7 @@ export function TaskAnswerCard(props: {
         onSend={answer.submit}
         placeholder={answer.placeholder}
         autoFocus={answer.focusesBox}
+        pick={answer.pick}
         group={{
           ...answer.box,
           label: answer.isFirst ? gt`Reply to ${{ bot }}` : answer.shown.question,

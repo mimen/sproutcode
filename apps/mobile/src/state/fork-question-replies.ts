@@ -167,7 +167,7 @@ export function adoptSavedReply(ref: ScopedThreadRef, request: ThreadPendingUser
     userInputDraftKey(ref.environmentId, ref.threadId, request.requestId),
     request.questions[0]!,
     typed,
-    isForkTaskRequest(request.requestId),
+    request.requestId,
   );
 }
 
@@ -180,8 +180,7 @@ export function mirrorAnswer(input: {
   readonly draftKey: string;
   readonly requestKey: string;
   readonly question: ThreadPendingUserInput["questions"][number];
-  /** Words go with what is picked instead of in its place. */
-  readonly keepsPick: boolean;
+  readonly requestId: string;
 }): () => void {
   const { draftKey: key, requestKey, question } = input;
   const answer = () =>
@@ -198,7 +197,7 @@ export function mirrorAnswer(input: {
     appAtomRegistry.subscribe(composerDraftsAtom, () => {
       const { text } = getComposerDraftSnapshot(key);
       if (mirroring && text !== answer())
-        setUserInputDraftCustomAnswer(requestKey, question, text, input.keepsPick);
+        setUserInputDraftCustomAnswer(requestKey, question, text, input.requestId);
     }),
   ];
   return () => {
@@ -214,7 +213,7 @@ export function mirrorReply(ref: ScopedThreadRef, request: ThreadPendingUserInpu
     draftKey: replyDraftKey(ref, replyTo(request)),
     requestKey: userInputDraftKey(ref.environmentId, ref.threadId, request.requestId),
     question: request.questions[0]!,
-    keepsPick: false,
+    requestId: request.requestId,
   });
 }
 

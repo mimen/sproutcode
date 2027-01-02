@@ -12,6 +12,7 @@ import {
   type ForkTaskEntry,
   forkTaskKey,
 } from "@t3tools/client-runtime/state/fork-tasks";
+import { asksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
 import { forkGroupAfterWords } from "@t3tools/client-runtime/state/fork-question-group";
 import {
   normalizeSelectedOptionValues,
@@ -144,7 +145,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
   const { requestId } = request;
   const draftKey = taskDraftKey(task);
   const stored = usePendingUserInputAnswers((state) => state[draftKey] ?? NO_DRAFT);
-  const { picked: value, label } = readForkTaskDraft(asked, stored);
+  const { picked: value } = readForkTaskDraft(asked, stored);
   const files = useForkAnswerFiles(threadRef, requestId, [question.id]);
   const hasFiles = (files.counts[question.id] ?? 0) > 0;
   const answerable = !disabled;
@@ -161,6 +162,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
   const { open, isFirst, words, over } = group;
   const { card } = open;
   const hasOptions = card.options.length > 0;
+  const pickedValues = normalizeSelectedOptionValues(card, stored[open.key]?.selectedOptionValues);
 
   return {
     threadRef,
@@ -175,11 +177,16 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
     place: group.place,
     isFirst,
     /** What the open question is picked as, as the card calls it. */
-    picked: normalizeSelectedOptionValues(card, stored[open.key]?.selectedOptionValues).flatMap(
+    picked: pickedValues.flatMap(
       (value) =>
         card.options.find((option) => (option.value ?? option.label) === value)?.label ?? [],
     ),
     words,
+    pick: {
+      tags: pickedTags(card, pickedValues),
+      asks: asksWords(card, pickedValues),
+      onClear: (picked: string) => pickOption(threadRef, requestId, card, picked),
+    },
     answerable,
     lastOutcome: asked.lastOutcome,
     draftId: files.keys[0]!,
@@ -198,9 +205,7 @@ export function useTaskAnswer(task: ForkTaskEntry, bot: string, onEnded: () => v
             ? words.trim() || hasFiles
               ? gt`Goes to ${{ bot }}. The task stays open.`
               : null
-            : words.trim()
-              ? gt`Your words go out with ${{ choice: label ?? "" }}`
-              : null,
+            : null,
     onPick: (_: unknown, _id: string, picked: string) => {
       pickOption(threadRef, requestId, card, picked);
       return false;

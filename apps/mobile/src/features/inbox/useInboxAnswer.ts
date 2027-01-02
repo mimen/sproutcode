@@ -1,3 +1,4 @@
+import { asksWords, lacksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
 import { forkItemLead, splitForkShips } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -15,7 +16,7 @@ import { useGT } from "gt-react-native";
 import { useLayoutEffect } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { letGoOfPick } from "../../state/fork-answer-drafts";
+import { letGoOfPick, pickBesideWords } from "../../state/fork-answer-drafts";
 import { prepareAnswer } from "../../state/fork-answer-files";
 import { mirrorReply, replyDraftKey } from "../../state/fork-question-replies";
 import { setComposerDraftText } from "../../state/use-composer-drafts";
@@ -87,8 +88,19 @@ export function useInboxAnswer(input: {
       (one) => !!one.customAnswer?.trim() || !!one.attachmentCount,
     ),
   });
+  const picked = single ? normalizeSelectedOptionValues(single, draft?.selectedOptionValues) : [];
   return {
     request,
+    picked,
+    tags: single ? pickedTags(single, picked) : [],
+    asks: single !== null && asksWords(single, picked),
+    lacks:
+      single !== null &&
+      lacksWords(single, {
+        picked,
+        words: draft?.customAnswer ?? "",
+        hasFiles: (draft?.attachmentCount ?? 0) > 0,
+      }),
     lead,
     ships: single ? asked[0]!.ships : [],
     single,
@@ -102,6 +114,7 @@ export function useInboxAnswer(input: {
     typed: draft?.customAnswer?.trim() ?? "",
     files: draft?.attachmentCount ?? 0,
     select: (question: ThreadPendingUserInput["questions"][number], value: string) => {
+      if (item.requestId.startsWith("fork:")) return pickBesideWords(outcomeKey, question, value);
       if (letGoOfPick(outcomeKey, question, value)) return;
       state.onSelectUserInputOption(item.requestId, question, value);
       if (draftKey) setComposerDraftText(draftKey, "");

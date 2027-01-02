@@ -1,4 +1,3 @@
-import { isPendingUserInputOptionSelected } from "@t3tools/client-runtime/state/pending-user-input";
 import { recommendedOption } from "@t3tools/client-runtime/work-log/thread-feed";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import type {
@@ -69,6 +68,7 @@ import { ForkAccessQuestion } from "../threads/ForkAccessQuestion";
 import { ForkPriorAnswers } from "../threads/ForkPriorAnswers";
 import { QUESTION_CARD, QuestionMarkdown } from "../threads/ForkQuestionCard";
 import { ForkAccessCard } from "../threads/ForkAccessCard";
+import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useComposerDraft } from "../../state/use-composer-drafts";
 import { InboxShipAction } from "./InboxItemAction";
@@ -540,8 +540,10 @@ function QuestionItem(
   const images = useInboxPictures(question);
   const pictured = images.pictures.size > 0;
   const picked = single?.options.filter((option) =>
-    isPendingUserInputOptionSelected(single, question.draft, option.value ?? option.label.trim()),
+    question.picked.includes(option.value ?? option.label.trim()),
   );
+  /** The reply box sends the answer, so the card has no button of its own. */
+  const hasBox = question.draftKey !== null && thread !== null;
   // The choices can start below a tall picture, out of sight.
   const jump = useInboxJump();
   const jumps = picture !== null && single !== null && !task;
@@ -550,7 +552,7 @@ function QuestionItem(
       jump={jumps ? jump : undefined}
       // The card runs on under the page, and its last row stays in view above the reply box.
       pinned={
-        pictured ? (
+        pictured && !hasBox ? (
           <View className="h-[60px] flex-row items-center gap-3 rounded-b-[20px] border border-border bg-subtle pl-4 pr-2.5">
             <AppText textRole="body" numberOfLines={1} className="min-w-0 flex-1">
               {picked?.map((option) => recommendedOption(option).label).join(", ")}
@@ -597,7 +599,19 @@ function QuestionItem(
             thread={thread}
             bot={bot}
             draftKey={question.draftKey}
-            ready={(typed !== "" || files > 0) && !blocked}
+            ready={
+              (typed !== "" || files > 0 || (answerable && question.picked.length > 0)) &&
+              !question.lacks &&
+              !blocked
+            }
+            asksWords={question.asks}
+            target={
+              <ForkPickTags
+                tags={question.tags}
+                disabled={!answerable}
+                onClear={(value) => single && question.select(single, value)}
+              />
+            }
             disabled={talks ? !canOperate : !answerable}
             onStop={talk.onStop}
             onHeightChange={onHeight}
@@ -689,7 +703,7 @@ function QuestionItem(
               question={question}
               asked={asked}
               images={images}
-              openEnded={pictured}
+              openEnded={pictured && !hasBox}
             >
               {single === null && asked.allowCustomAnswer !== false ? (
                 <View className="px-4 pb-3">
@@ -702,7 +716,7 @@ function QuestionItem(
                   />
                 </View>
               ) : null}
-              {single && !pictured ? <InboxAnswerRow question={question} /> : null}
+              {single && !pictured && !hasBox ? <InboxAnswerRow question={question} /> : null}
             </InboxQuestionCard>
           ))}
           {single === null ? (

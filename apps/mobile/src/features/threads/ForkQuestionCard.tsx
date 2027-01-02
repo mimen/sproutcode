@@ -572,6 +572,9 @@ export function QuestionOptions(props: {
               >
                 {label}
               </AppText>
+              {question.forkFacts?.words?.includes(value) ? (
+                <SymbolView name="pencil" size={13} tintColorClassName="accent-foreground-muted" />
+              ) : null}
               {recommended ? (
                 <View className="flex-row items-center gap-1">
                   <SymbolView name="star.fill" size={11} tintColorClassName="accent-primary-text" />

@@ -8,6 +8,7 @@ import {
   forkTaskSentDraft,
   readForkTaskDraft,
 } from "./forkTaskAnswer.ts";
+import { enterForkGroup } from "./forkQuestionGroup.ts";
 
 const words = {
   question: "How did it go?",
@@ -148,4 +149,15 @@ it("has the card as it was sent when a task is opened again", () => {
     note: "Is it due?",
   });
   expect(again(task({ state: "dropped" }))).toEqual({ type: "drop" });
+});
+
+it("waits for words on an outcome that says little by itself, also from the list", () => {
+  const off = task({ outcomes: [{ label: "Something's off", words: true }, { label: "Done" }] });
+  const { group } = forkTaskRequest(off, words);
+  const picked = { selectedOptionValues: ["Something's off"] };
+  expect(enterForkGroup(group, { outcome: picked }, "outcome", false)).toBeNull();
+  expect(enterForkGroup(group, { outcome: picked }, "outcome", true)).toEqual({ type: "send" });
+  const said = { ...picked, customAnswer: "The date" };
+  expect(enterForkGroup(group, { outcome: said }, "outcome", false)).toEqual({ type: "send" });
+  expect(forkTaskCardChecked(off, { filled: {} }, { words: "", files: [] })).toBeNull();
 });

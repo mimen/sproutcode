@@ -151,6 +151,9 @@ export const ForkInboxQuestion = Schema.Struct({
       label,
       description: TrimmedNonEmptyString.check(Schema.isMaxLength(1000)),
       preview: ForkOptionPreview,
+      words: Schema.optional(Schema.Boolean).annotate({
+        description: "It needs their words, as Something's off does.",
+      }),
     }),
   ).check(Schema.isMaxLength(12)),
   multiSelect: Schema.optional(Schema.Boolean),

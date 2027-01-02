@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { asksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
 import {
   FORK_TASK_NOTE_LIMIT,
   readForkTaskDraft,
@@ -31,6 +32,7 @@ import { pickBesideWords, userInputDraftsByRequestKeyAtom } from "../../state/fo
 import { uploadedFiles, useDraftFiles } from "../../state/fork-answer-files";
 import { mirrorAnswer } from "../../state/fork-question-replies";
 import { adoptTaskWords, forkTaskCard } from "../../state/fork-tasks";
+import { ForkPickTags, PICK_TAGS_HEIGHT } from "../threads/ForkPickTags";
 import { InboxReplyBox } from "../inbox/InboxReplyBox";
 import { ANSWER_CARD_HEAD, answerCardStartsFolded } from "../threads/forkAnswerCardLayout";
 import {
@@ -76,13 +78,12 @@ export function ForkTaskAnswerCard(props: {
       draftKey,
       requestKey,
       question,
-      // How it went takes words along. Any other question is answered by them.
-      keepsPick: key === group.first.key,
+      requestId: asked.request.requestId,
     });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the native editor's draft store and the open question's answer on the same text while the page is open
   useLayoutEffect(() => mirror(open.key), [mirror, open.key]);
-  const { picked, label, words } = readForkTaskDraft(asked, stored);
+  const { picked, words } = readForkTaskDraft(asked, stored);
   // The files belong to the whole task, so they stay in the box from one question to the next.
   const { count: files, isReady: hasUploaded } = useDraftFiles(draftKey, task.environmentId);
   const hasSaid = words.trim() !== "" || files > 0;
@@ -103,7 +104,8 @@ export function ForkTaskAnswerCard(props: {
       stored === NOTHING &&
       files === 0 &&
       answerCardStartsFolded({
-        isReadMeanwhile: task.script !== undefined,
+        // The button of a payment is on the page, where these answers would lie over it.
+        isReadMeanwhile: task.script !== undefined || task.payment !== undefined,
         options: question.options.length,
         windowHeight: window.height,
         fontScale: window.fontScale,
@@ -123,9 +125,7 @@ export function ForkTaskAnswerCard(props: {
       ? null
       : picked === null
         ? gt`Goes to ${{ bot }}. The task stays open.`
-        : words.trim()
-          ? gt`Your words go out with “${{ choice: label ?? "" }}”`
-          : null;
+        : null;
   const moved = (to: string) => {
     movedAt.current = performance.now();
     setAt(to);
@@ -155,7 +155,12 @@ export function ForkTaskAnswerCard(props: {
     props.onSend();
   };
   // Folded, the card still says what Send would send.
-  const folded = sends ?? (isFirst ? label : undefined);
+  const folded = sends;
+  const pickedHere = normalizeSelectedOptionValues(
+    question,
+    stored[open.key]?.selectedOptionValues,
+  );
+  const tags = pickedTags(question, pickedHere);
   const toggle = () => setFolded(!isFolded);
   const hasBack = back !== null && !isFolded;
   const fold = isFolded ? gt`Show answers` : gt`Hide answers`;
@@ -165,6 +170,7 @@ export function ForkTaskAnswerCard(props: {
       bot={bot}
       draftKey={draftKey}
       editorRef={editor}
+      asksWords={asksWords(question, pickedHere)}
       ready={!disabled && !isTooLong && step !== null && (step.type === "next" || hasUploaded)}
       next={
         step?.type === "next"
@@ -247,13 +253,10 @@ export function ForkTaskAnswerCard(props: {
               key={question.id}
               named
               question={question}
-              picked={normalizeSelectedOptionValues(
-                question,
-                stored[open.key]?.selectedOptionValues,
-              )}
+              picked={pickedHere}
               disabled={disabled}
               isTyping={isTyping}
-              maxHeight={resting}
+              maxHeight={resting - (tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
               onRead={putAway}
               onSelect={(value) => {
                 if (!isSettling()) pickBesideWords(requestKey, question, value);
@@ -264,6 +267,11 @@ export function ForkTaskAnswerCard(props: {
               lastOutcome={isFirst ? lastOutcome : undefined}
             />
           )}
+          <ForkPickTags
+            tags={tags}
+            disabled={disabled}
+            onClear={(value) => pickBesideWords(requestKey, question, value)}
+          />
         </Animated.View>
       }
     />

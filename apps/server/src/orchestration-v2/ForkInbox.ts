@@ -87,12 +87,17 @@ const question = Effect.fn("ForkInbox.question")(function* (
     due,
     header,
     question: text,
-    options,
+    options: given,
     multiSelect,
     calendar: read,
     replyConversationId,
     ...facts
   } = input;
+  // Kept apart from the options, whose shape is upstream's.
+  const words = given.flatMap((option) => (option.words ? [option.label] : []));
+  const options = given.map(({ words: _words, ...option }) => option);
+  if (words.some((label) => facts.pullRequest?.ships.includes(label)))
+    return yield* Effect.fail("An option that ships takes no words.");
   const now = DateTime.toEpochMillis(yield* DateTime.now);
   if (facts.afterDue && !(due ?? previous?.due))
     return yield* Effect.fail("afterDue says what happens after a date. Pass due with it.");
@@ -132,6 +137,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     replySince: _since,
     replyConversationId: _id,
     pullRequest: before,
+    words: _words,
     ...kept
   } = previous?.facts ?? {};
   // Other options make it another question, so the pull request goes with the old ones.
@@ -154,7 +160,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
   const forkFacts = {
     ...kept,
     ...(previous?.title === text && previous.facts?.title ? { title: previous.facts.title } : {}),
-    ...forkInboxFacts({ ...facts, pullRequest }),
+    ...forkInboxFacts({ ...facts, pullRequest, words: words.length ? words : undefined }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar ? { category: "date" } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),

@@ -62,6 +62,7 @@ export function forkTaskRequest(task: Task, words: ForkTaskWords) {
         header: question,
         question,
         multiSelect: false,
+        forkFacts: { words: outcomes.flatMap(({ words, label }) => (words ? [label] : [])) },
         options: [
           // An option without more to say repeats its label, which the card then draws once.
           ...outcomes.map(({ label, description }) => ({

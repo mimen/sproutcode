@@ -4,7 +4,10 @@ import {
   answeringConflict,
   answeringId,
   type AnsweringItem,
+  asksWords,
   choiceWithWords,
+  lacksWords,
+  pickedTags,
   closeAnswering,
   dueToOpen,
   followAnswering,
@@ -636,6 +639,9 @@ export function useForkQuestionAnswer(
     : [];
   const words = draft?.customAnswer ?? "";
   const hasWords = words.trim() !== "" || (draft?.attachmentCount ?? 0) > 0;
+  const lacks =
+    question !== undefined &&
+    lacksWords(question, { picked, words, hasFiles: (draft?.attachmentCount ?? 0) > 0 });
   const entry = questions && request ? questions.entryOf(request) : null;
   // Only this read says whether the server is too old to take words that leave a question open.
   const detail = useForkInboxItem(entry).data;
@@ -659,7 +665,10 @@ export function useForkQuestionAnswer(
     },
     ready:
       (state.activePendingUserInputAnswers !== null || picked.length > 0) &&
+      !lacks &&
       !draft?.attachmentsBlocked,
+    tags: question ? pickedTags(question, picked) : [],
+    asks: question !== undefined && asksWords(question, picked),
     snoozing: request !== null && state.respondingUserInputId === request.requestId,
     snooze: state.inboxBar.onLater,
     error: request && questions ? questions.errorOf(request) : null,
@@ -683,7 +692,7 @@ export function useForkQuestionAnswer(
      */
     submit: (taskDone?: boolean) => {
       if (!questions?.ref || !request || !question || !canAnswer(questions.ref)) return false;
-      if (isSettling()) return false;
+      if (isSettling() || (lacks && taskDone === undefined)) return false;
       if (request.responseCapability === "not_resumable" || questions.isDone(request.requestId))
         return false;
       const { ref } = questions;

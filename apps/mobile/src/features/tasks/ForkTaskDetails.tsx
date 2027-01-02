@@ -64,7 +64,11 @@ export function Row(props: {
         !props.action && "pe-4",
       )}
     >
-      <View className={cn("min-w-0 flex-1 py-2.5", !stacked && "flex-row gap-3")}>
+      {/* A gap of half a point measures text narrower than it is drawn, which then ends in an empty line. */}
+      <View
+        className={cn("min-w-0 flex-1 py-2.5", !stacked && "flex-row")}
+        style={{ columnGap: 10 }}
+      >
         <AppText
           textRole="footnote"
           className={cn("text-foreground-muted", !stacked && "w-24")}

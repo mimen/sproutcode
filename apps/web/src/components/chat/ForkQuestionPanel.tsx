@@ -1,7 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
-import { BanIcon } from "lucide-react";
+import { BanIcon, PencilLineIcon } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -366,8 +366,18 @@ export function ForkOptionText({
   readonly option: ComponentProps<typeof ForkDecisionOption>["option"];
 }) {
   const fork = use(ForkQuestionContext);
-  return fork?.question.forkContext && !fork.phone ? (
-    <ForkDecisionOption option={option} />
+  const words = fork?.question.forkFacts?.words?.includes(option.label) && (
+    <PencilLineIcon
+      aria-hidden
+      className="ms-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
+    />
+  );
+  if (fork?.question.forkContext && !fork.phone)
+    return <ForkDecisionOption option={option} mark={words} />;
+  return words ? (
+    <div className={props.className}>
+      <ForkDecisionOption option={option} mark={words} />
+    </div>
   ) : (
     <div {...props} />
   );

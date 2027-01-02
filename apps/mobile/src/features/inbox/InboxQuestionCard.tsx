@@ -72,7 +72,12 @@ export function InboxQuestionCard(props: {
         question={asked}
         heading={question.ships.length > 0 ? gt`Instead of shipping` : undefined}
         named={question.isNamed}
-        draft={question.drafts[asked.id]}
+        // Words beside a pick do not take its place, as they do in a provider's form.
+        draft={
+          question.request.requestId.startsWith("fork:")
+            ? { selectedOptionValues: question.drafts[asked.id]?.selectedOptionValues ?? [] }
+            : question.drafts[asked.id]
+        }
         disabled={!question.answerable}
         stopped={question.stopped}
         onSelect={(value) => question.select(asked, value)}

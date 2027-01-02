@@ -705,6 +705,7 @@ export interface ChatComposerProps {
   forkReply?: "open" | "held" | null;
   forkReplyBar?: React.ReactNode;
   forkReplyPlaceholder?: string;
+  forkReplyTag?: React.ReactNode;
   forkInboxMenu?: React.ReactNode; // fork: inbox
   onForkTask?: ((taskClick: ForkTaskClick) => void) | undefined; // fork: inbox
   onSettleThread?: (() => void) | undefined; // fork: settle-command. Absent where unavailable.
@@ -893,6 +894,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     forkReply = null, // fork: inbox
     forkReplyBar, // fork: inbox
     forkReplyPlaceholder = "", // fork: inbox
+    forkReplyTag, // fork: inbox
     forkInboxMenu, // fork: inbox
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
@@ -5554,6 +5556,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
+                {forkReplyTag /* fork: inbox */}
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerMenuPromptEditor
                     highlight={composerMenuHighlight}

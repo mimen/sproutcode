@@ -21,6 +21,7 @@ import {
   ReplyButton,
   UnsentAnswer,
 } from "../threads/ForkQuestionCard";
+import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkReplyTarget } from "../threads/ForkReplyComposer";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxDue, InboxFactLine } from "./InboxFacts";
@@ -330,13 +331,29 @@ export function InboxRequestReply(props: {
       thread={thread}
       bot={props.bot}
       draftKey={draftKey}
-      ready={(question.typed !== "" || question.files > 0) && !question.blocked}
+      ready={
+        (question.typed !== "" ||
+          question.files > 0 ||
+          (question.answerable && question.picked.length > 0)) &&
+        !question.lacks &&
+        !question.blocked
+      }
+      asksWords={question.asks}
       disabled={question.talks ? !question.canOperate : !question.answerable}
       onStop={question.onStop}
       onHeightChange={() => {}}
       onFocusChange={props.onFocusChange}
       editorRef={editorRef}
-      target={<ForkReplyTarget topic={entry.title} onShow={props.onShow} onClear={props.onClear} />}
+      target={
+        <>
+          <ForkReplyTarget topic={entry.title} onShow={props.onShow} onClear={props.onClear} />
+          <ForkPickTags
+            tags={question.tags}
+            disabled={!question.answerable}
+            onClear={(value) => question.single && question.select(question.single, value)}
+          />
+        </>
+      }
       onSend={question.reply}
     />
   );

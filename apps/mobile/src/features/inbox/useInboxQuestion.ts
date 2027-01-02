@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import { forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
-import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -71,14 +70,12 @@ export function useInboxQuestion(input: {
   };
   /** Typed words go to the bot and leave the item open. A live picker blocks its run, so it needs an answer. */
   const talks = detail.talks === true && item.responseMode === "message" && single !== null;
-  // A choice made in its thread beside words that were there already goes out with them.
-  const picked = single
-    ? normalizeSelectedOptionValues(single, answer.draft?.selectedOptionValues)
-    : [];
+  const { picked } = answer;
   const both = single !== null && typed !== "" && picked.length > 0 && sendsChoice(single);
   /** Sends what is picked and typed. */
   const submit = () => {
-    if (answers) send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);
+    if (answers && !answer.lacks)
+      send(single && both ? { [single.id]: choiceWithWords(picked, typed) } : answers);
   };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
@@ -120,7 +117,8 @@ export function useInboxQuestion(input: {
     ship,
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
-      if (talks && answer.draftKey && !both) say(answer.draftKey);
+      if (talks && answer.draftKey && !both && (typed !== "" || answer.files > 0 || !picked.length))
+        say(answer.draftKey);
       else if (single?.forkTask && !single.forkSignInInstanceId) finish(false);
       else submit();
     },
@@ -128,7 +126,7 @@ export function useInboxQuestion(input: {
     thread,
     outcome,
     stopped: answer.request.responseCapability === "not_resumable",
-    ready: answerable && answers !== null && !blocked,
+    ready: answerable && answers !== null && !blocked && !answer.lacks,
   };
 }
 export type InboxQuestion = ReturnType<typeof useInboxQuestion>;

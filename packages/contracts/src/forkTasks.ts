@@ -82,6 +82,8 @@ export type ForkTaskQuestion = typeof ForkTaskQuestion.Type;
 export const ForkTaskOutcome = Schema.Struct({
   ...ForkTaskOption.fields,
   questions: Schema.optional(list(ForkTaskQuestion, 3)),
+  /** It goes out only with a note or a file. */
+  words: Schema.optional(Schema.Boolean),
   /** Only on a payment whose details changed: its bot asks the payee first, and nothing is paid. */
   confirms: Schema.optional(Schema.Boolean).annotate({
     description:
@@ -202,6 +204,8 @@ function paymentGap({ kind, payment, ...task }: ForkTaskContent, ready: boolean)
   const confirming = task.outcomes?.filter(({ confirms }) => confirms).length ?? 0;
   if (confirming !== (payment.payeeDetails === "changed" ? 1 : 0) || task.outcomes?.[0]?.confirms)
     return "A payment with changed details needs one outcome with confirms:true, after the first: you ask the payee to confirm the change. Its label is what you then do, such as Ask Dana to confirm it. No other payment has one.";
+  if (task.outcomes?.some((outcome, index) => outcome.words && (index === 0 || outcome.confirms)))
+    return "Paying, and asking the payee to confirm, take no words. Use words on another outcome.";
   if (task.outcomes?.[0]?.questions?.length)
     return "The first outcome of a payment is that it is paid, and asks nothing more.";
   return null;

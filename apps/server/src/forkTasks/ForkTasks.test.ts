@@ -6,6 +6,7 @@ import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ForkTask,
   type ForkTaskContent,
+  forkTaskGap,
   forkTaskOutcomes,
   forkTaskPart,
 } from "@t3tools/contracts/forkTasks";
@@ -29,6 +30,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { forkTaskMessage } from "./forkTaskText.ts";
 
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
 const refund: ForkTaskContent = {
@@ -597,4 +599,25 @@ it.effect("a bank transfer or a payment page is ready only with the way there", 
     assert.include(refused.message, "where the money goes");
     yield* pay("Check", "Mara Lind, 1200 Linden Street, Springfield 92101", true);
   }).pipe(Effect.provide(layer));
+});
+
+it("tells a bot when a pick and its words could disagree, or words are missing", () => {
+  const outcomes = [{ label: "Done" }, { label: "Something's off", words: true }];
+  const said = (outcome: string, note?: string) =>
+    forkTaskMessage({
+      ...refund,
+      outcomes,
+      id: "one",
+      version: 2,
+      state: "done",
+      result: { outcome, ...(note ? { note } : {}) },
+    } as unknown as ForkTask);
+  assert.notInclude(said("Done"), "contradict");
+  assert.include(said("Done", "wait, not yet"), "If the words contradict the pick, ask.");
+  // From an app that does not know the field.
+  assert.include(said("Something's off"), "They added no words. Ask what they mean.");
+  assert.include(
+    forkTaskGap({ ...invoice, outcomes: [{ label: "Paid", words: true }, { label: "No" }] }) ?? "",
+    "take no words",
+  );
 });

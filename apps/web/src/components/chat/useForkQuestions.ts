@@ -13,6 +13,7 @@ import {
   putAwayIds,
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
+import { asksWords } from "@t3tools/client-runtime/state/fork-answering";
 import {
   splitForkShips,
   forkItemTopic,
@@ -570,6 +571,8 @@ export function useForkQuestions(
       const question = request.questions.find(({ id }) => id === questionId);
       if (threadRef && question && !isInboxSettling(view))
         pickOption(threadRef, request.requestId, question, value);
+      // The cursor goes to where the words are missing.
+      if (question && asksWords(question, [value])) focus();
     }),
     submit,
     /** The ways to ship what it asks about, which are none of its answers. */

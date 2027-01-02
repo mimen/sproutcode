@@ -51,6 +51,7 @@ export function InboxQuestionReply(props: QuestionReplyProps) {
       }
       onSend={() => (isTask && !talks ? question.finish(false) : question.submit())}
       onStop={question.onStop}
+      pick={question.pick}
       autoFocus={props.pointed !== undefined || (question.step?.at ?? 1) > 1}
       choices={(onReplyBox || props.pointed) && <InboxQuestionPanel {...props} />}
     />

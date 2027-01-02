@@ -371,15 +371,15 @@ export function ForkAnswerQuestion({
           question={question}
         />
       </div>
-      {(sends === undefined ? hasWords && (picked.length > 0 || canAddChoice) : sends !== null) && (
+      {(sends === undefined
+        ? hasWords && (picked.length > 0 ? !sendsChoice(question) : canAddChoice)
+        : sends !== null) && (
         <p role="status" data-fork-sends className="px-5.5 pb-1.5 text-xs text-muted-foreground">
           {sends !== undefined
             ? sends
             : picked.length === 0
               ? gt`Only your words go out. Pick an option to send it too.`
-              : sendsChoice(question)
-                ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
-                : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
+              : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
         </p>
       )}
     </div>

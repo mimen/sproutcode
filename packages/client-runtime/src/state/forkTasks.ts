@@ -301,7 +301,7 @@ export function forkTaskChecked(task: ForkTask, draft: ForkTaskDraft): ForkTaskA
   if (task.payment?.payeeDetails === "changed") return null;
   const [first] = task.outcomes ?? [];
   if (!first) return forkTaskDone(task, draft);
-  if (first.questions?.length) return null;
+  if (first.questions?.length || first.words) return null;
   const note = draft.note.trim();
   return { type: "done", outcome: first.label, ...(note ? { note } : {}) };
 }
