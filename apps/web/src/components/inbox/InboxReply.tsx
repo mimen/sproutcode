@@ -1,6 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
-import { ArrowUpIcon } from "lucide-react";
+import { ArrowRightIcon, ArrowUpIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 
 import type { DraftId } from "../../composerDraftStore";
@@ -24,6 +24,17 @@ export function InboxReply(props: {
   autoFocus?: boolean;
   /** In place of "Reply to". */
   placeholder?: string | undefined;
+  /** Set where the box answers one of several questions. */
+  group?:
+    | {
+        readonly slot: string;
+        /** Names the box, which a placeholder alone does not do. */
+        readonly label: string;
+        /** The arrow goes to another question rather than out. */
+        readonly hasNext: boolean;
+        readonly onStep: (by: 1 | -1) => boolean;
+      }
+    | undefined;
   /** What can be done without words, on top of the box. */
   choices?: ReactNode;
   /** It takes one of the choices and no words. */
@@ -31,7 +42,8 @@ export function InboxReply(props: {
 }) {
   const gt = useGT();
   const formRef = useRef<HTMLFormElement>(null);
-  const { ready, onSend } = props;
+  const { ready, onSend, group } = props;
+  const Arrow = group?.hasNext ? ArrowRightIcon : ArrowUpIcon;
   const label = gt`Reply to ${{ bot: props.bot }}`;
   const send = () => {
     if (ready && !props.disabled) onSend();
@@ -61,7 +73,9 @@ export function InboxReply(props: {
                 draftId={props.draftId}
                 environmentId={props.threadRef.environmentId}
                 threadId={props.threadRef.threadId}
-                ariaLabel={label}
+                ariaLabel={group?.label ?? label}
+                slot={group?.slot}
+                onStep={group?.onStep}
                 placeholder={props.placeholder ?? label}
                 disabled={props.disabled || props.choicesOnly === true}
                 value={props.value}
@@ -84,11 +98,13 @@ export function InboxReply(props: {
             ) : (
               <button
                 type="submit"
-                aria-label={gt`Send reply`}
+                aria-label={group?.hasNext ? gt`Next question` : gt`Send reply`}
+                // Pressed with the pointer, it leaves the caret for the answer to the next question.
+                onPointerDown={group && ((event) => event.preventDefault())}
                 disabled={!ready || props.disabled}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground outline-none hover:bg-message-action-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:bg-muted disabled:text-muted-foreground"
               >
-                <ArrowUpIcon aria-hidden className="size-4" />
+                <Arrow aria-hidden className="size-4" />
               </button>
             )}
           </div>

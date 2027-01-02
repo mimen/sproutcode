@@ -9,6 +9,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { forkInboxReply } from "@t3tools/contracts/forkBots";
 import { useGT } from "gt-react-native";
 import { type ReactNode, type RefObject, useRef } from "react";
+import type { SharedValue } from "react-native-reanimated";
 
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
@@ -47,6 +48,10 @@ export function InboxReplyBox(props: {
   readonly editorRef?: InboxEditorRef | undefined;
   /** What the reply is to, where the page has more than one thing to reply to. */
   readonly target?: ReactNode;
+  /** The height of the box's own row, for what has to fit over it. */
+  readonly rowHeight?: SharedValue<number | null>;
+  /** More is asked after this, so the arrow goes on, under this name, and the keyboard stays. */
+  readonly next?: string | undefined;
 }) {
   const gt = useGT();
   const { thread, draftKey } = props;
@@ -92,6 +97,7 @@ export function InboxReplyBox(props: {
       onShowUsageLimits={nothing}
       canSwitchProvider={false}
       onHeightChange={props.onHeightChange}
+      {...(props.rowHeight ? { rowHeight: props.rowHeight } : {})}
       {...(props.onFocusChange ? { onEditorFocusChange: props.onFocusChange } : {})}
       forkReply={{
         settingsDraftKey: undefined,
@@ -100,9 +106,10 @@ export function InboxReplyBox(props: {
         bar: props.target ?? null,
         send: async () => {
           // `Keyboard.dismiss` does not reach the native editor.
-          editor.current?.blur();
+          if (props.next === undefined) editor.current?.blur();
           props.onSend();
         },
+        next: props.next,
       }}
     />
   );

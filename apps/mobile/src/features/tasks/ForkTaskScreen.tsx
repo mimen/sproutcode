@@ -1,80 +1,79 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { StackActions, type StaticScreenProps } from "@react-navigation/native";
 import { forkInboxBotKey } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
   arrangeForkTasks,
-  forkTaskAnswers,
   filterForkTasks,
+  findForkTaskKind,
   type ForkTaskEntry,
   forkTaskKey,
   forkTaskNeighbors,
+  splitForkTasks,
 } from "@t3tools/client-runtime/state/fork-tasks";
 import {
   forkTaskEndedLabel,
   forkTaskErrorLabel,
   forkTaskMinutesLabel,
 } from "@t3tools/client-runtime/state/fork-task-text";
+import { snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { type ForkTaskAction, ForkTaskId } from "@t3tools/contracts/forkTasks";
+import { ForkTaskId } from "@t3tools/contracts/forkTasks";
 import { useGT, useMessages } from "gt-react-native";
-import { type ComponentRef, type ReactNode, useRef, useState } from "react";
-import { Keyboard, Pressable, useWindowDimensions, View } from "react-native";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { Keyboard, View } from "react-native";
 
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppText, AppTextInput } from "../../components/ui/AppText";
+import { AppText } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
-import { type InboxBots, useInboxBots } from "../../state/fork-inbox-list";
+import { cn } from "../../lib/cn";
+import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
+import { useInboxBots } from "../../state/fork-inbox-list";
 import { useForkInboxPlaces } from "../../state/fork-inbox-view";
 import { useForkTaskPlan } from "../../state/fork-task-plan";
 import {
   endForkTask,
+  forkTaskCard,
   type ForkTaskFailure,
-  forkTaskDrafts,
   forkTaskFiltersAtom,
+  sendForkTask,
   useCanActOnForkTasks,
   useForkTasks,
 } from "../../state/fork-tasks";
-import { useForkFieldInView } from "../../state/use-fork-field-in-view";
 import { InboxPageFrame } from "../inbox/InboxPageFrame";
 import { useInboxNavigation } from "../inbox/useInboxNavigation";
-import { ForkBotIcon } from "../threads/forkBotIcon";
-import { ForkTaskDetails, ForkTaskPart } from "./ForkTaskDetails";
-import { ForkTaskFoot } from "./ForkTaskFoot";
-import { ForkTaskUndo } from "./ForkTaskRow";
+import { ForkTaskAnswerCard } from "./ForkTaskAnswerCard";
+import { ForkTaskDetails } from "./ForkTaskDetails";
+import { ForkTaskBringBack, ForkTaskUndo, useForkTaskDue } from "./ForkTaskRow";
 import { ForkTaskTimeCard } from "./ForkTaskTimeCard";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
+import { useForkTaskSnooze } from "./useForkTaskSnooze";
 
-type Params = { readonly environmentId: string; readonly taskId: string };
+type Params = {
+  readonly environmentId: string;
+  readonly taskId: string;
+  /** The one type the list shows, which the arrows stay in. */
+  readonly kind?: string | undefined;
+};
 
 /** fork: tasks. One task, with everything needed to do it and to say how it went. */
 export function ForkTaskScreen({ route }: StaticScreenProps<Params>) {
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const id = ForkTaskId.make(route.params.taskId);
   const key = forkTaskKey({ environmentId, id });
-  return <TaskPage key={key} id={key} environmentId={environmentId} />;
+  return <TaskPage key={key} id={key} environmentId={environmentId} kind={route.params.kind} />;
 }
 
-function TaskPage(props: { readonly id: string; readonly environmentId: EnvironmentId }) {
+function TaskPage(props: {
+  readonly id: string;
+  readonly environmentId: EnvironmentId;
+  readonly kind: string | undefined;
+}) {
   const gt = useGT();
-  const m = useMessages();
   const { id, environmentId } = props;
   const { navigation } = useInboxNavigation();
-  const nowMs = useNowMinuteMs();
-  const bots = useInboxBots();
-  const places = useForkInboxPlaces();
-  const filters = useAtomValue(forkTaskFiltersAtom);
   const { open, recent, reach, loading } = useForkTasks();
-  const { groups } = useForkTaskPlan(open);
-  const canAct = useCanActOnForkTasks(environmentId);
-  const [drafts, setDrafts] = useAtom(forkTaskDrafts.draftsAtom);
-  const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<ForkTaskFailure | null>(null);
-  const { fontScale } = useWindowDimensions();
-  // Text this large would let the foot cover the page, so there it ends the page instead.
-  const footInPage = fontScale >= 1.5;
-  const footInset = useComposerBottomInset();
 
   const current = open.find((task) => forkTaskKey(task) === id);
   // A task that is taken away while it is open stays readable, with what was typed on it.
@@ -83,31 +82,74 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
   const ended = recent.find((task) => forkTaskKey(task) === id);
   const task = current ?? last ?? ended;
   const unreached = reach.unreached.filter((machine) => machine.environmentId === environmentId);
-  const toList = () => navigation.dispatch(StackActions.popTo("ForkTasks"));
+  const toList = () =>
+    navigation.dispatch(StackActions.popTo("ForkTasks", undefined, { merge: true }));
   const onBack = () => (navigation.canGoBack() ? navigation.goBack() : toList());
-
-  if (!task)
+  if (task)
     return (
-      <InboxPageFrame bot={gt`Task`} kind="" title="" version={id} onBack={onBack}>
-        {unreached.length > 0 ? (
-          <ForkTaskUnreached machines={unreached} />
-        ) : loading || reach.pending ? (
-          <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
-        ) : (
-          <AppText
-            textRole="body"
-            className="px-1 text-foreground-muted"
-          >{gt`This task is no longer open.`}</AppText>
-        )}
-      </InboxPageFrame>
+      <Task
+        task={task}
+        isOpen={current !== undefined}
+        ended={ended}
+        open={open}
+        kind={props.kind}
+        unreached={unreached}
+        onBack={onBack}
+        toList={toList}
+      />
     );
+  return (
+    <InboxPageFrame bot={gt`Task`} kind="" title="" version={id} onBack={onBack}>
+      {unreached.length > 0 ? (
+        <ForkTaskUnreached machines={unreached} />
+      ) : loading || reach.pending ? (
+        <AppActivityIndicator className="my-12" colorClassName="accent-icon" />
+      ) : (
+        <AppText
+          textRole="body"
+          className="px-1 text-foreground-muted"
+        >{gt`This task is no longer open.`}</AppText>
+      )}
+    </InboxPageFrame>
+  );
+}
+
+function Task(props: {
+  readonly task: ForkTaskEntry;
+  readonly isOpen: boolean;
+  readonly ended: ForkTaskEntry | undefined;
+  readonly open: readonly ForkTaskEntry[];
+  readonly kind: string | undefined;
+  readonly unreached: ComponentProps<typeof ForkTaskUnreached>["machines"];
+  readonly onBack: () => void;
+  readonly toList: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { task, ended, unreached, toList } = props;
+  const id = forkTaskKey(task);
+  const { navigation, openThread } = useInboxNavigation();
+  const nowMs = useNowMinuteMs();
+  const bots = useInboxBots();
+  const places = useForkInboxPlaces();
+  const filters = useAtomValue(forkTaskFiltersAtom);
+  // The arrows go where the list does, which leaves out what was put away.
+  const { awake } = splitForkTasks(props.open, nowMs);
+  const { groups } = useForkTaskPlan(awake);
+  const canAct = useCanActOnForkTasks(task.environmentId);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<ForkTaskFailure | null>(null);
+  const bottomInset = useComposerBottomInset();
+  const botKey = forkInboxBotKey(task);
+  const bot = bots.name(botKey);
 
   // Its own answer reaches the list before it reaches this page.
-  const closed = !current && !sending;
-  const draft = forkTaskDrafts.of(drafts, id);
-  const questions = task.questions ?? [];
-  const columns = arrangeForkTasks(filterForkTasks(open, places, filters), groups);
-  const { previous, next } = forkTaskNeighbors(columns, id);
+  const closed = !props.isOpen && !sending;
+  const disabled = !canAct || sending || task.offline === true;
+  const isSnoozed = task.snoozedUntil !== undefined && Date.parse(task.snoozedUntil) > nowMs;
+  const columns = arrangeForkTasks(filterForkTasks(awake, places, filters), groups);
+  const only = findForkTaskKind(columns, props.kind);
+  const { previous, next } = forkTaskNeighbors(only ? [only] : columns, id);
   const step = (icon: "chevron.up" | "chevron.down", label: string, to: ForkTaskEntry | null) => ({
     icon,
     accessibilityLabel: label,
@@ -116,38 +158,44 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
     onPress: () => {
       if (!to) return;
       Keyboard.dismiss();
-      navigation.navigate("ForkTask", { environmentId: to.environmentId, taskId: to.id });
+      navigation.navigate("ForkTask", {
+        environmentId: to.environmentId,
+        taskId: to.id,
+        kind: props.kind,
+      });
     },
   });
-  const end = async (action: Exclude<ForkTaskAction, { readonly type: "undo" }>) => {
-    Keyboard.dismiss();
+  const finish = async (act: () => ReturnType<typeof sendForkTask>) => {
     setSending(true);
     setFailure(null);
-    const failed = await endForkTask(task, action);
-    if (!failed && navigation.isFocused()) return toList();
+    const failed = await act();
+    if (failed === null && navigation.isFocused()) return toList();
     setSending(false);
-    setFailure(failed);
+    setFailure(failed === "nothing" ? null : failed);
   };
-  const foot = closed ? null : (
-    <ForkTaskFoot
-      bot={bots.name(forkInboxBotKey(task))}
-      note={draft.note}
-      onNote={(note) => setDrafts((all) => forkTaskDrafts.note(all, id, note))}
-      answers={forkTaskAnswers(task, draft)}
-      error={failure && forkTaskErrorLabel(failure.reason, m)}
-      disabled={!canAct || task.offline === true}
-      sending={sending}
-      onEnd={(action) => void end(action)}
-    />
+  const snooze = useForkTaskSnooze(
+    task,
+    nowMs,
+    (until) => void finish(() => endForkTask(task, { type: "snooze", until })),
   );
+  const canSnooze = !closed && !disabled && !isSnoozed;
   return (
     <InboxPageFrame
-      bot={gt`Task`}
+      bot={bot}
       kind=""
+      source={{ name: bot, bot: bots.of(botKey), onPress: () => openThread(task) }}
       title={task.title}
-      facts={<LengthAndBot task={task} bots={bots} />}
-      version={JSON.stringify([id, previous && forkTaskKey(previous), next && forkTaskKey(next)])}
-      onBack={onBack}
+      facts={<Facts task={task} bot={bot} nowMs={nowMs} />}
+      version={JSON.stringify([
+        id,
+        // The bar keeps the actions it was given, and a task changes under them.
+        task.version,
+        previous && forkTaskKey(previous),
+        next && forkTaskKey(next),
+        canSnooze && snooze.version,
+      ])}
+      onBack={props.onBack}
+      menus={canSnooze ? [snooze.menu] : []}
       actions={
         previous || next
           ? [
@@ -157,23 +205,24 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
           : []
       }
       renderReply={
-        foot && !footInPage
-          ? (onHeight) => (
-              <View
-                className="border-t border-border bg-screen px-4 pt-3"
-                style={{ paddingBottom: footInset + 8 }}
-                onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
-              >
-                {foot}
-              </View>
+        closed
+          ? undefined
+          : (onHeight) => (
+              <ForkTaskAnswerCard
+                task={task}
+                bot={bot}
+                disabled={disabled}
+                error={failure && forkTaskErrorLabel(failure.reason, m)}
+                onSend={() => void finish(() => sendForkTask(task, m))}
+                onHeight={onHeight}
+              />
             )
-          : undefined
       }
     >
       <ForkTaskTimeCard task={task} />
       {closed ? (
         <Standing action={ended ? <ForkTaskUndo task={ended} /> : null}>
-          {ended ? forkTaskEndedLabel(ended.state, m) : gt`This task is no longer open.`}
+          {ended ? forkTaskEndedLabel(ended, m) : gt`This task is no longer open.`}
         </Standing>
       ) : unreached.length > 0 ? (
         <View className="-mx-4 pb-3">
@@ -183,73 +232,46 @@ function TaskPage(props: { readonly id: string; readonly environmentId: Environm
         <Standing>{gt`Reconnecting…`}</Standing>
       ) : !canAct ? (
         <Standing>{gt`This connection cannot change tasks.`}</Standing>
+      ) : isSnoozed ? (
+        <Standing action={<ForkTaskBringBack task={task} />}>
+          {gt`Snoozed ${{
+            time: snoozeWakeLabel(task.snoozedUntil!, { now: new Date(nowMs).toISOString() }, m),
+          }}`}
+        </Standing>
       ) : task.state === "preparing" ? (
         <Standing>{gt`Still being prepared`}</Standing>
       ) : null}
-      <ForkTaskPart label={gt`Already done`}>
-        {task.did.map((step) => (
-          <View key={step} className="flex-row gap-2.5">
-            <View className="justify-center" style={{ height: 23 * fontScale }}>
-              <SymbolView
-                name="checkmark"
-                size={14}
-                weight="medium"
-                tintColorClassName="accent-adaptive-emerald-600-400"
-              />
-            </View>
-            <AppText selectable textRole="body" className="min-w-0 flex-1">
-              {step}
-            </AppText>
-          </View>
-        ))}
-      </ForkTaskPart>
-      <ForkTaskPart label={gt`Stopped by`}>
-        <AppText selectable textRole="body">
-          {task.stopped}
-        </AppText>
-      </ForkTaskPart>
-      <ForkTaskPart label={gt`Your part`}>
-        <AppText selectable textRole="body" className="font-t3-medium">
-          {task.part}
-        </AppText>
-      </ForkTaskPart>
-      <ForkTaskPart label={gt`Done when`}>
-        <AppText selectable textRole="body">
-          {task.doneWhen}
-        </AppText>
-      </ForkTaskPart>
-      <ForkTaskDetails task={task} nowMs={nowMs} />
-      {questions.length > 0 ? (
-        <ForkTaskPart label={gt`Questions`}>
-          <View className="gap-4 pt-1">
-            {questions.map((question, index) => (
-              <Question
-                key={question}
-                page={id}
-                index={index}
-                question={question}
-                answer={draft.answers[question] ?? ""}
-                editable={!closed && !sending}
-                onAnswer={(answer) =>
-                  setDrafts((all) => forkTaskDrafts.answer(all, id, question, answer))
-                }
-              />
-            ))}
-          </View>
-        </ForkTaskPart>
+      <ForkTaskDetails task={task} bot={bot} nowMs={nowMs} />
+      {closed ? (
+        <>
+          <YourWords task={task} />
+          {/* Nothing over the page's end keeps it clear of the edge of the screen then. */}
+          <View style={{ height: bottomInset }} />
+        </>
       ) : null}
-      {closed && draft.note ? (
-        <ForkTaskPart label={gt`Your note`}>
-          <AppText selectable textRole="body">
-            {draft.note}
-          </AppText>
-        </ForkTaskPart>
-      ) : null}
-      {footInPage ? foot : null}
-      {/* Nothing over the page's end keeps it clear of the edge of the screen then. */}
-      {closed || footInPage ? <View style={{ height: footInset }} /> : null}
+      {snooze.sheet}
     </InboxPageFrame>
   );
+}
+
+/** What was typed on a task that closed before it went out. */
+function YourWords({ task }: { readonly task: ForkTaskEntry }) {
+  const gt = useGT();
+  const { requestKey, asked } = forkTaskCard(task, useMessages());
+  const words = useAtomValue(
+    userInputDraftsByRequestKeyAtom,
+    (drafts) => drafts[requestKey]?.[asked.question.id]?.customAnswer?.trim() ?? "",
+  );
+  return words ? (
+    <View className="gap-1 px-1 pb-4">
+      <AppText accessibilityRole="header" textRole="footnote" className="font-t3-medium">
+        {gt`Your words, not sent`}
+      </AppText>
+      <AppText selectable textRole="body">
+        {words}
+      </AppText>
+    </View>
+  ) : null;
 }
 
 /** Where the task stands, when it is not simply ready. */
@@ -268,79 +290,56 @@ function Standing(props: { readonly children: string; readonly action?: ReactNod
   );
 }
 
-function LengthAndBot({ task, bots }: { readonly task: ForkTaskEntry; readonly bots: InboxBots }) {
+/** How long it takes, whose turn it is, and by when or what is lost. */
+function Facts(props: {
+  readonly task: ForkTaskEntry;
+  readonly bot: string;
+  readonly nowMs: number;
+}) {
+  const { task, bot } = props;
   const gt = useGT();
   const m = useMessages();
-  const { openThread } = useInboxNavigation();
-  const key = forkInboxBotKey(task);
-  const bot = bots.name(key);
+  const { deadline } = task;
+  const due = useForkTaskDue(props.nowMs);
+  const by = deadline && due(deadline.date);
   return (
-    <View className="flex-row flex-wrap gap-x-10 gap-y-1 pt-1.5">
-      <View>
-        <AppText textRole="label" className="text-foreground-muted">{gt`Length`}</AppText>
-        <View className="min-h-7 flex-row items-center gap-1.5">
-          <SymbolView name="clock" size={15} tintColorClassName="accent-icon-muted" />
-          <AppText textRole="footnote" className="tabular-nums">
+    <View className="gap-0.5">
+      <View className="flex-row flex-wrap items-center gap-x-4 gap-y-0.5">
+        <View className="flex-row items-center gap-1.5">
+          <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
+          <AppText
+            textRole="footnote"
+            accessibilityLabel={`${gt`Length`} ${forkTaskMinutesLabel(task.minutes, m)}`}
+            className="tabular-nums text-foreground-muted"
+          >
             {forkTaskMinutesLabel(task.minutes, m)}
           </AppText>
         </View>
+        {by ? (
+          <View className="flex-row items-center gap-1.5">
+            <SymbolView
+              name="hourglass"
+              size={13}
+              tintColorClassName={by.over ? "accent-danger-foreground" : "accent-foreground"}
+            />
+            <AppText
+              textRole="footnote"
+              accessibilityLabel={`${gt`Deadline`} ${by.label}`}
+              className={cn("tabular-nums", by.over && "text-danger-foreground")}
+            >
+              {by.label}
+            </AppText>
+          </View>
+        ) : null}
+        {task.waitingSince ? (
+          <AppText textRole="footnote">{gt`Waiting on ${{ bot }}`}</AppText>
+        ) : null}
       </View>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={gt`From ${{ bot }}`}
-        hitSlop={8}
-        className="min-w-0 shrink active:opacity-60"
-        onPress={() => openThread(task)}
-      >
-        <AppText textRole="label" className="text-foreground-muted">
-          {gt({ context: "who a task comes from" })`From`}
+      {deadline ? (
+        <AppText selectable textRole="footnote" className="text-foreground-muted">
+          {gt`If missed: ${{ lost: deadline.lost }}`}
         </AppText>
-        <View className="min-h-7 flex-row items-center gap-1.5">
-          <ForkBotIcon bot={bots.of(key)} size={15} />
-          <AppText textRole="footnote" className="min-w-0 shrink">
-            {bot}
-          </AppText>
-          <SymbolView name="arrow.up.right" size={12} tintColorClassName="accent-icon-muted" />
-        </View>
-      </Pressable>
-    </View>
-  );
-}
-
-function Question(props: {
-  readonly page: string;
-  readonly index: number;
-  readonly question: string;
-  readonly answer: string;
-  readonly editable: boolean;
-  readonly onAnswer: (answer: string) => void;
-}) {
-  const gt = useGT();
-  const field = useRef<ComponentRef<typeof View>>(null);
-  const typing = useForkFieldInView(props.page, String(props.index), field);
-  return (
-    <View className="gap-1.5">
-      <AppText selectable textRole="body">
-        {props.question}
-      </AppText>
-      <View
-        ref={field}
-        collapsable={false}
-        onFocus={typing.start}
-        onBlur={typing.stop}
-        onLayout={typing.grew}
-      >
-        <AppTextInput
-          multiline
-          maxLength={2000}
-          className="min-h-11 rounded-[14px] py-2.5"
-          accessibilityLabel={props.question}
-          placeholder={gt`Answer`}
-          value={props.answer}
-          editable={props.editable}
-          onChangeText={props.onAnswer}
-        />
-      </View>
+      ) : null}
     </View>
   );
 }

@@ -1,4 +1,5 @@
 import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import * as Effect from "effect/Effect";
 
 import type * as Threads from "../orchestration-v2/ThreadManagementService.ts";
@@ -9,10 +10,14 @@ export const tellForkTaskThread = Effect.fn("ForkTasks.tellThread")(function* (
   threadId: ThreadId,
   /** The same one again is the same message, so a retry never sends it twice. */
   messageId: string,
-  text: string,
+  words: string,
+  attachments: readonly ChatAttachment[] = [],
 ) {
   const thread = yield* threads.getThreadShell(threadId);
   if (!thread || thread.deletedAt !== null) return true;
+  const text = attachments.length
+    ? `${words}\n\nFiles: ${attachments.map(({ name }) => name).join(", ")}`
+    : words;
   const commandId = CommandId.make(`server:${messageId}`);
   // An archived thread takes no turn, so it reads this when it is next opened.
   if (thread.archivedAt !== null) {
@@ -30,7 +35,7 @@ export const tellForkTaskThread = Effect.fn("ForkTasks.tellThread")(function* (
     threadId,
     messageId: MessageId.make(messageId),
     text,
-    attachments: [],
+    attachments: [...attachments],
     mode: "queue",
     createdBy: "agent",
     creationSource: "server",

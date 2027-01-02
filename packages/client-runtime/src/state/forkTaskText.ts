@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-date -- Labels follow the device's own calendar and language.
 
-import type { ForkTask, ForkTaskError, ForkTaskHandBackReason } from "@t3tools/contracts/forkTasks";
+import type { ForkTask, ForkTaskError } from "@t3tools/contracts/forkTasks";
 import { type M, msg } from "gt-i18n";
 
 import { type ForkTaskLength, ofForkTaskKind } from "./forkTasks.ts";
@@ -29,20 +29,6 @@ export const forkTaskLengthLabel = (length: ForkTaskLength, m: M) =>
     long: m(msg("Over 1 hour")),
   })[length];
 
-export const FORK_TASK_REASONS: readonly ForkTaskHandBackReason[] = [
-  "agent-can",
-  "user-cannot",
-  "missing",
-  "not-needed",
-];
-export const forkTaskReasonLabel = (reason: ForkTaskHandBackReason, m: M) =>
-  ({
-    "agent-can": m(msg("An agent can do this")),
-    "user-cannot": m(msg("I can’t do this")),
-    missing: m(msg("Something is missing")),
-    "not-needed": m(msg("Not needed")),
-  })[reason];
-
 export function forkTaskMinutesLabel(minutes: number, m: M) {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
@@ -50,13 +36,13 @@ export function forkTaskMinutesLabel(minutes: number, m: M) {
   return rest === 0 ? m(msg`${{ hours }} h`) : m(msg`${{ hours }} h ${{ minutes: rest }} min`);
 }
 
-/** What the user did with a task, for the list of those they finished with. */
-export const forkTaskEndedLabel = (state: ForkTask["state"], m: M) =>
-  state === "done"
-    ? m(msg("Done"))
-    : state === "handed-back"
-      ? m(msg("Handed back"))
-      : m(msg("Dropped"));
+/** What the user did with a task: how it turned out, or what became of one still open. */
+export function forkTaskEndedLabel({ state, result, snoozedUntil }: ForkTask, m: M) {
+  if (state === "done") return result?.outcome ?? m(msg("Done"));
+  if (state === "handed-back") return m(msg("Handed back"));
+  if (state === "dropped") return m(msg("Dropped"));
+  return snoozedUntil ? m(msg("Snoozed")) : m(msg("Sent to its bot"));
+}
 
 const localDay = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);
@@ -91,6 +77,10 @@ export const forkTaskErrorLabel = (reason: ForkTaskError["reason"] | undefined, 
       return m(msg("This task is already open."));
     case "withdrawn":
       return m(msg("Its bot took this task back."));
+    case "empty":
+      return m(msg("Write something or add a file first."));
+    case "told":
+      return m(msg("It’s too late to undo. Its bot already has this."));
     default:
       return m(msg("That didn’t go through. Try again."));
   }

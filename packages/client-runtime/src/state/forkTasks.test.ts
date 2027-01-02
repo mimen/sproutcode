@@ -9,15 +9,21 @@ import { forkPhoneHref, forkPhoneNumber } from "./forkInboxText.ts";
 import { createForkInboxPlaces } from "./forkInboxFilter.ts";
 import {
   arrangeForkTasks,
-  createForkTaskDrafts,
   filterForkTasks,
-  forkTaskAnswers,
-  forkTaskKey,
+  findForkTaskKind,
+  forkTaskChecked,
   forkTaskPicks,
+  forkTaskUndo,
   mergeForkTasks,
   NO_FORK_TASK_FILTERS,
+  splitForkTasks,
 } from "./forkTasks.ts";
-import { forkTaskDayLabel, forkTaskKindLabel, isForkTaskDayOver } from "./forkTaskText.ts";
+import {
+  forkTaskDayLabel,
+  forkTaskEndedLabel,
+  forkTaskKindLabel,
+  isForkTaskDayOver,
+} from "./forkTaskText.ts";
 
 const mini = EnvironmentId.make("mini");
 const laptop = EnvironmentId.make("laptop");
@@ -146,28 +152,6 @@ it("does not call the list empty when the only machine could not read it", () =>
   expect(list.answered).toBe(true);
 });
 
-it("keeps an answer with its question, and brings back what was sent after an undo", () => {
-  const drafts = createForkTaskDrafts();
-  const asked = {
-    ...task("refund", "books", { questions: ["When?", "Which?"] }),
-    environmentId: mini,
-  };
-  const key = forkTaskKey(asked);
-  const typed = drafts.answer(new Map(), key, "When?", "Friday");
-  const reordered = { ...asked, questions: ["Which?", "When?"] };
-  expect(forkTaskAnswers(reordered, drafts.of(typed, key))).toEqual(["", "Friday"]);
-
-  const after = (action: "done" | "hand-back" | "drop", result: ForkTask["result"]) => {
-    const written = drafts.note(typed, key, "Dana was kind");
-    const left = drafts.sent(written, key, action);
-    return drafts.of(drafts.restore(left, { ...asked, ...(result ? { result } : {}) }), key);
-  };
-  const whole = { answers: { "When?": "Friday" }, note: "Dana was kind" };
-  expect(after("done", { answers: ["Friday", ""], note: "Dana was kind" })).toEqual(whole);
-  expect(after("hand-back", { note: "Dana was kind" })).toEqual(whole);
-  expect(after("drop", undefined)).toEqual(whole);
-});
-
 it("dials an extension apart from the number", () => {
   expect(forkPhoneHref("(415) 555-0132 ext. 12")).toBe("tel:4155550132,12");
   expect(forkPhoneNumber("+1 415 555 0132 x12")).toBe("(415) 555-0132 x12");
@@ -178,4 +162,58 @@ it("still shows a task of a kind added after this app was built", () => {
   const entry = { ...task("paint", "studio", { kind: "garden" }), environmentId: mini };
   expect(arrangeForkTasks([entry]).at(-1)).toMatchObject({ kind: "garden", tasks: [entry] });
   expect(forkTaskKindLabel("garden", mSource as never)).toBe("Garden");
+});
+
+it("puts a snoozed task away until its time, and takes that back without telling its bot", () => {
+  const away = { snoozedUntil: "2027-01-12T09:00:00.000Z" };
+  const open = [task("later", "books", away), task("now", "books")].map((entry) => ({
+    ...entry,
+    environmentId: mini,
+  }));
+  const at = (time: string) => {
+    const { awake, snoozed } = splitForkTasks(open, Date.parse(time));
+    return [awake.length, snoozed.length];
+  };
+  expect([at("2027-01-12T08:59:00Z"), at("2027-01-12T09:00:00Z")]).toEqual([
+    [1, 1],
+    [2, 0],
+  ]);
+  expect(forkTaskUndo(open[0]!)).toEqual({ type: "snooze", until: null });
+  expect(forkTaskUndo(open[1]!)).toEqual({ type: "undo" });
+});
+
+it("lists a task that waits on its bot after those that can be done", () => {
+  const open = [
+    task("asked", "books", { waitingSince: "2027-01-10T10:00:00.000Z", minutes: 5 }),
+    task("ready", "books"),
+  ].map((entry) => ({ ...entry, environmentId: mini }));
+  expect(arrangeForkTasks(open)[0]!.tasks.map(({ id }) => id)).toEqual(["ready", "asked"]);
+});
+
+it("checks off the likeliest outcome, unless it has something to fill in", () => {
+  const draft = { answers: {}, note: " By phone " };
+  const outcomes = [{ label: "It is there" }, { label: "They were closed" }];
+  const plain = task("drop-off", "books", { outcomes });
+  expect(forkTaskChecked(plain, draft)).toEqual({
+    type: "done",
+    outcome: "It is there",
+    note: "By phone",
+  });
+  const questions = [{ id: "date", label: "Arrives on", question: "When does it arrive?" }];
+  const asks = task("refund", "books", {
+    outcomes: [{ label: "Refunded", questions }, outcomes[1]!],
+  });
+  expect(forkTaskChecked(asks, draft)).toBeNull();
+  const done = { ...plain, state: "done" as const, result: { outcome: "It is there" } };
+  expect(forkTaskEndedLabel(done, mSource)).toBe("It is there");
+});
+
+it("opens one kind, also an empty one, and everything for a kind that is not there", () => {
+  const columns = arrangeForkTasks(list.open);
+  expect(findForkTaskKind(columns, "errand")?.count).toBe(1);
+  expect(findForkTaskKind(columns, "computer")?.count).toBe(0);
+  expect([findForkTaskKind(columns, "garden"), findForkTaskKind(columns, undefined)]).toEqual([
+    null,
+    null,
+  ]);
 });

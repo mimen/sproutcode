@@ -3,6 +3,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
 
 export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"));
@@ -48,6 +49,29 @@ const Day = Schema.String.check(
 /** Past this a task is probably several. */
 export const FORK_TASK_LONG_MINUTES = 90;
 
+const ForkTaskOption = Schema.Struct({
+  label: line(80),
+  description: Schema.optional(line(300)),
+});
+
+/** What to ask once they picked an outcome. Any answer can be typed, also beside options. */
+export const ForkTaskQuestion = Schema.Struct({
+  id: line(40),
+  label: line(30).annotate({
+    description: "Two or three words its answer is listed under, such as Refund date.",
+  }),
+  question: line(200),
+  options: Schema.optional(list(ForkTaskOption, 6).check(Schema.isMinLength(2))),
+});
+export type ForkTaskQuestion = typeof ForkTaskQuestion.Type;
+
+/** One way the task can turn out, as a question's option reads. */
+export const ForkTaskOutcome = Schema.Struct({
+  ...ForkTaskOption.fields,
+  questions: Schema.optional(list(ForkTaskQuestion, 3)),
+});
+export type ForkTaskOutcome = typeof ForkTaskOutcome.Type;
+
 export const ForkTaskContentFields = {
   title: line(80),
   kind: ForkTaskKind.annotate({
@@ -92,8 +116,12 @@ export const ForkTaskContentFields = {
     }),
   ).annotate({ description: "Who to talk to. A phone number as people write it." }),
   script: Schema.optional(line(4000)).annotate({ description: "What to say." }),
-  questions: Schema.optional(list(line(300), 10)).annotate({
-    description: "What the user should find out. Each gets an answer box.",
+  question: Schema.optional(line(120)).annotate({
+    description: 'What to ask them once they did it, such as "Did you get the declarations PDF?".',
+  }),
+  outcomes: Schema.optional(list(ForkTaskOutcome, 4).check(Schema.isMinLength(2))).annotate({
+    description:
+      "How it can turn out, the likely one first, in the user's words. questions: what to ask after that one, only where you need the answer to go on, the likely option first. Leave out that you should do it or that they won't: both are always offered.",
   }),
   facts: Schema.optional(list(Schema.Struct({ label: line(60), value: line(300) }), 12)).annotate({
     description:
@@ -124,8 +152,16 @@ export function forkTaskGap(task: ForkTaskContent): string | null {
     return "This kind needs place: where the user has to be.";
   if (task.why === "voice" && task.kind !== "conversation")
     return "voice is only for a conversation. Choose the reason that fits, or keep the work.";
-  if (new Set(task.questions).size !== (task.questions?.length ?? 0))
-    return "Two of the questions are the same.";
+  const outcomes = task.outcomes ?? [];
+  if (new Set(outcomes.map(({ label }) => label.toLowerCase())).size !== outcomes.length)
+    return "Two of the outcomes have the same label.";
+  for (const { label, questions = [] } of outcomes) {
+    if (new Set(questions.map(({ id }) => id)).size !== questions.length)
+      return `Two questions of the outcome "${label}" have the same id.`;
+    for (const { question, options = [] } of questions)
+      if (new Set(options.map((option) => option.label.toLowerCase())).size !== options.length)
+        return `Two options of "${question}" have the same label.`;
+  }
   if (task.deadline && task.notBefore && task.notBefore > task.deadline.date)
     return "notBefore is after the deadline.";
   return null;
@@ -133,10 +169,15 @@ export function forkTaskGap(task: ForkTaskContent): string | null {
 
 /** What the user said when they finished with it. */
 export const ForkTaskResult = Schema.Struct({
-  /** In the order of `questions`. Empty for one left open. */
+  /** For a task with its own `questions`, in their order. Empty for one left open. */
   answers: Schema.optional(Schema.Array(Schema.String)),
   note: Schema.optional(Schema.String),
   reason: Schema.optional(ForkTaskHandBackReason),
+  /** The label of the outcome they picked. */
+  outcome: Schema.optional(Schema.String),
+  /** Their answers to its questions, by id. One they skipped is left out. */
+  fields: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  files: Schema.optional(Schema.Array(ChatAttachment)),
 });
 export type ForkTaskResult = typeof ForkTaskResult.Type;
 
@@ -144,6 +185,8 @@ export type ForkTaskResult = typeof ForkTaskResult.Type;
 export const ForkTaskSaved = Schema.Struct({
   ...ForkTaskContentFields,
   kind: TrimmedNonEmptyString,
+  /** From before outcomes: each had an answer box of its own. Bots no longer send these. */
+  questions: Schema.optional(Schema.Array(Schema.String)),
 });
 export type ForkTaskSaved = typeof ForkTaskSaved.Type;
 
@@ -158,6 +201,10 @@ export const ForkTask = Schema.Struct({
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   result: Schema.optional(ForkTaskResult),
+  /** Set by the user only. Out of their way until then. */
+  snoozedUntil: Schema.optional(IsoDateTime),
+  /** They wrote to its bot without finishing it. Gone once the bot gives it again. */
+  waitingSince: Schema.optional(IsoDateTime),
 });
 export type ForkTask = typeof ForkTask.Type;
 
@@ -169,6 +216,7 @@ export const ForkTasksSnapshot = Schema.Struct({
 export type ForkTasksSnapshot = typeof ForkTasksSnapshot.Type;
 
 const Note = Schema.optional(Schema.String.check(Schema.isMaxLength(4000)));
+const Files = Schema.optional(Schema.Array(ChatAttachment).check(Schema.isMaxLength(20)));
 export const ForkTaskAction = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("done"),
@@ -176,13 +224,21 @@ export const ForkTaskAction = Schema.Union([
       Schema.Array(Schema.String.check(Schema.isMaxLength(2000))).check(Schema.isMaxLength(10)),
     ),
     note: Note,
+    outcome: Schema.optional(line(80)),
+    fields: Schema.optional(Schema.Record(line(40), Schema.String.check(Schema.isMaxLength(2000)))),
+    files: Files,
   }),
   Schema.Struct({
     type: Schema.Literal("hand-back"),
     reason: Schema.optional(ForkTaskHandBackReason),
     note: Note,
+    files: Files,
   }),
-  Schema.Struct({ type: Schema.Literal("drop") }),
+  Schema.Struct({ type: Schema.Literal("drop"), note: Note, files: Files }),
+  /** Words or files for its bot. The task stays open and waits for the bot. */
+  Schema.Struct({ type: Schema.Literal("reply"), note: Note, files: Files }),
+  /** Null brings it back now. */
+  Schema.Struct({ type: Schema.Literal("snooze"), until: Schema.NullOr(IsoDateTime) }),
   Schema.Struct({ type: Schema.Literal("undo") }),
 ]);
 export type ForkTaskAction = typeof ForkTaskAction.Type;
@@ -200,6 +256,8 @@ const MESSAGES = {
   closed: "This task is already closed.",
   open: "This task is still open.",
   withdrawn: "Its bot took this task back.",
+  empty: "Write something or add a file first.",
+  told: "Its bot already has this.",
   failed: "The task could not be saved.",
 } as const;
 
@@ -210,3 +268,20 @@ export class ForkTaskError extends Schema.TaggedError<ForkTaskError>()("ForkTask
     return MESSAGES[this.reason];
   }
 }
+
+/** What every app offers: a task given without outcomes has one, which asks its old questions. */
+export const forkTaskOutcomes = (
+  task: Pick<ForkTaskSaved, "outcomes" | "questions">,
+  /** In the app's own language. */
+  done: string,
+): readonly ForkTaskOutcome[] =>
+  task.outcomes ?? [
+    {
+      label: done,
+      questions: (task.questions ?? []).map((question, index) => ({
+        id: `question-${index}`,
+        label: question,
+        question,
+      })),
+    },
+  ];

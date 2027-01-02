@@ -35,7 +35,7 @@ export function ForkTaskToast({ bottom }: { readonly bottom: number }) {
     <View pointerEvents="box-none" style={{ position: "absolute", left: 26, right: 26, bottom }}>
       {notice.type === "ended" ? (
         <Toast
-          message={forkTaskEndedLabel(notice.task.state, m)}
+          message={forkTaskEndedLabel(notice.task, m)}
           singleLine
           action={{
             label: gt`Undo`,

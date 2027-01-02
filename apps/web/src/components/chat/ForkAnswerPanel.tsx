@@ -254,6 +254,9 @@ export function ForkAnswerQuestion({
   questions,
   request,
   about,
+  under,
+  onPage,
+  sends,
   ...props
 }: {
   questions: Pick<
@@ -269,6 +272,12 @@ export function ForkAnswerQuestion({
   about?: ReactNode;
   /** Whether the box shows words that would go out, where that is not all the draft holds. */
   hasWords?: boolean;
+  /** What stands under an option, by its value. */
+  under?: Readonly<Record<string, ReactNode>> | undefined;
+  /** On a page that scrolls and has the question as the card's heading. */
+  onPage?: boolean | undefined;
+  /** What goes out, for what is not a question. Null says nothing. */
+  sends?: string | null | undefined;
 }) {
   const gt = useGT();
   const threadRef = questions.threadRef!;
@@ -292,6 +301,8 @@ export function ForkAnswerQuestion({
       <ComposerPendingUserInputPanel
         forkBare
         forkAbout={about}
+        forkUnder={under}
+        forkOnPage={onPage}
         pendingUserInputs={[{ ...request, dismissible: false }]}
         cwd={questions.cwd}
         threadRef={threadRef}
@@ -314,13 +325,15 @@ export function ForkAnswerQuestion({
           question={question}
         />
       </div>
-      {hasWords && (picked.length > 0 || canAddChoice) && (
+      {(sends === undefined ? hasWords && (picked.length > 0 || canAddChoice) : sends !== null) && (
         <p role="status" data-fork-sends className="px-5.5 pb-1.5 text-xs text-muted-foreground">
-          {picked.length === 0
-            ? gt`Only your words go out. Pick an option to send it too.`
-            : sendsChoice(question)
-              ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
-              : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
+          {sends !== undefined
+            ? sends
+            : picked.length === 0
+              ? gt`Only your words go out. Pick an option to send it too.`
+              : sendsChoice(question)
+                ? gt`Your words go out with ${{ choice: picked.join(", ") }}`
+                : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
         </p>
       )}
     </div>

@@ -1,5 +1,4 @@
 import {
-  forkTaskDone,
   type ForkTaskEntry,
   forkTaskKey,
   ofForkTaskKind,
@@ -11,7 +10,7 @@ import {
   isForkTaskDayOver,
 } from "@t3tools/client-runtime/state/fork-task-text";
 import type { ForkTaskKind } from "@t3tools/contracts/forkTasks";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useGT, useLocale, useMessages } from "gt-react";
 import {
   CarFrontIcon,
@@ -20,6 +19,7 @@ import {
   HourglassIcon,
   LaptopIcon,
   MapPinIcon,
+  MessageCircleMoreIcon,
   MessagesSquareIcon,
   SquareCheckIcon,
   UserIcon,
@@ -30,11 +30,18 @@ import { type ReactNode, useState } from "react";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import type { useInboxBots } from "../../state/forkInbox";
-import { useForkTaskAct, useForkTaskDraft } from "../../state/forkTasks";
 import { InboxSource } from "../inbox/InboxSource";
 import { Spinner } from "../ui/spinner";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { useTaskCheck } from "./useTaskAnswer";
 
 export type Bots = ReturnType<typeof useInboxBots>;
+
+/** The kind the page is narrowed to, for every link that stays on it. */
+export function useTaskKind() {
+  const kind = useSearch({ from: "/_chat/bots/tasks", select: (search) => search.kind });
+  return kind === undefined ? {} : { kind };
+}
 
 export const TASK_CARD = "overflow-hidden rounded-xl border bg-card shadow-xs";
 const KIND_ICONS: Record<ForkTaskKind, ReactNode> = {
@@ -89,6 +96,13 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
         <span className="truncate">{gt`Still being prepared`}</span>
       </span>
     );
+  if (task.waitingSince)
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <MessageCircleMoreIcon aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{gt`Waiting on its bot`}</span>
+      </span>
+    );
   const [Icon, name] =
     where && task.kind !== "conversation" ? [MapPinIcon, where] : [UserIcon, who];
   if (!name) return null;
@@ -102,29 +116,35 @@ function TaskWhere({ task }: { task: ForkTaskEntry }) {
   );
 }
 
-/** Checks a task off without opening it. What was written on it goes along. */
 function TaskCheck(props: {
   task: ForkTaskEntry;
-  action: ReturnType<typeof useForkTaskAct>;
+  action: ReturnType<typeof useTaskCheck>;
   /** It is also the task on screen, which is over then. */
   selected: boolean;
 }) {
   const { task, action, selected } = props;
   const navigate = useNavigate();
+  const kind = useTaskKind();
   const gt = useGT();
-  const draft = useForkTaskDraft(task);
   const [checked, setChecked] = useState(false);
+  const label = task.outcomes?.[0]?.label;
   const check = async () => {
+    if (action.opens)
+      return void navigate({ to: "/bots/tasks", search: { ...kind, task: forkTaskKey(task) } });
     setChecked(true);
-    if (!(await action.act(forkTaskDone(task, draft)))) return setChecked(false);
-    if (selected) void navigate({ to: "/bots/tasks", search: {} });
+    if (!(await action.check())) return setChecked(false);
+    if (selected) void navigate({ to: "/bots/tasks", search: kind });
   };
-  return (
+  const circle = (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={gt`Mark done: ${{ title: task.title }}`}
+      aria-label={
+        label === undefined
+          ? gt`Mark done: ${{ title: task.title }}`
+          : gt`${{ outcome: label }}: ${{ title: task.title }}`
+      }
       disabled={action.disabled}
       onClick={() => void check()}
       className="group/check flex cursor-pointer self-start ps-3 pe-2.5 pt-2.75 pb-2.5 outline-none disabled:cursor-default"
@@ -141,6 +161,15 @@ function TaskCheck(props: {
       </span>
     </button>
   );
+  // Done needs no words. Any other outcome does, before it is picked.
+  return label === undefined ? (
+    circle
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={circle} />
+      <TooltipPopup>{label}</TooltipPopup>
+    </Tooltip>
+  );
 }
 
 /** What a task is, how long, where, whose and by when. */
@@ -153,7 +182,7 @@ function TaskWords({ task, bots }: { task: ForkTaskEntry; bots: Bots }) {
           dir="auto"
           className={cn(
             "line-clamp-2 min-w-0 flex-1 leading-5 font-medium text-pretty",
-            task.state === "preparing" && "text-muted-foreground",
+            (task.state === "preparing" || task.waitingSince) && "text-muted-foreground",
           )}
         >
           {task.title}
@@ -190,7 +219,8 @@ export function TaskRow(props: {
   faded?: boolean;
 }) {
   const { task, bots, selected = false } = props;
-  const action = useForkTaskAct(task);
+  const action = useTaskCheck(task, bots.name(forkInboxBotKey(task)));
+  const kind = useTaskKind();
   return (
     <div
       className={cn(
@@ -202,7 +232,7 @@ export function TaskRow(props: {
       <TaskCheck task={task} action={action} selected={selected} />
       <Link
         to="/bots/tasks"
-        search={{ task: forkTaskKey(task) }}
+        search={{ ...kind, task: forkTaskKey(task) }}
         aria-current={selected || undefined}
         className="flex min-w-0 flex-1 flex-col gap-1 py-2.5 pe-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >

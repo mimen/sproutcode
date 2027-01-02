@@ -35,7 +35,7 @@ const { threadId: _threadId, botId: _botId, ...listed } = ForkTask.fields;
 /** What decides when a task can be done, and what it goes with. */
 const planned = Struct.pick(ForkTask.fields, [
   ...(["id", "botId", "state", "title", "kind", "part", "minutes", "person"] as const),
-  ...(["place", "hours", "deadline", "notBefore", "contact"] as const),
+  ...(["place", "hours", "deadline", "notBefore", "contact", "snoozedUntil"] as const),
 ]);
 const { taskIds } = ForkTaskBlock.fields;
 

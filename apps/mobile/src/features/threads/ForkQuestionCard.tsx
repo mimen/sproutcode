@@ -21,11 +21,12 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { useGT } from "gt-react-native";
 import { use, useState, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { ForkQuestionsContext } from "../../state/fork-questions-context";
 import { type ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { questionAttachmentDraftsAtom } from "../../state/use-composer-drafts";
@@ -486,6 +487,10 @@ export function QuestionBody(props: {
   );
 }
 
+/** The height of one line of body text, for what stands beside the first of several. */
+export const useBodyLine = () =>
+  useScaledTextRole("body").lineHeight * useWindowDimensions().fontScale;
+
 /** What can be picked. A row tells only its name while there is no room for more. */
 export function QuestionOptions(props: {
   readonly question: ThreadPendingUserInput["questions"][number];
@@ -496,8 +501,11 @@ export function QuestionOptions(props: {
   readonly brief?: boolean;
   /** The picked one has a ground of its own, where no card is around them. */
   readonly tinted?: boolean;
+  /** The option with a line under it, for those after it that stand apart. */
+  readonly lineAfter?: string | undefined;
 }) {
   const gt = useGT();
+  const line = useBodyLine();
   const { question, draft, disabled, brief, tinted } = props;
   if (question.forkSignInInstanceId) return null;
   return question.options.map((option) => {
@@ -519,22 +527,23 @@ export function QuestionOptions(props: {
           )}
           onPress={() => props.onSelect(value)}
         >
-          <View
-            className={cn(
-              "size-5 items-center justify-center border",
-              !brief && "mt-0.5",
-              question.multiSelect ? "rounded-md" : "rounded-full",
-              selected ? "border-primary bg-primary" : "border-input-border",
-            )}
-          >
-            {selected ? (
-              <SymbolView
-                name="checkmark"
-                size={11}
-                weight="bold"
-                tintColorClassName="accent-primary-foreground"
-              />
-            ) : null}
+          <View className="justify-center" style={{ height: line }}>
+            <View
+              className={cn(
+                "size-5 items-center justify-center border",
+                question.multiSelect ? "rounded-md" : "rounded-full",
+                selected ? "border-primary bg-primary" : "border-input-border",
+              )}
+            >
+              {selected ? (
+                <SymbolView
+                  name="checkmark"
+                  size={11}
+                  weight="bold"
+                  tintColorClassName="accent-primary-foreground"
+                />
+              ) : null}
+            </View>
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
             <View className={cn("flex-row items-center gap-x-2", !brief && "flex-wrap")}>
@@ -563,6 +572,7 @@ export function QuestionOptions(props: {
           </View>
         </Pressable>
         {option.preview && !brief ? props.renderPreview(option.preview, value) : null}
+        {value === props.lineAfter ? <View className="mx-2 my-1 h-px bg-border" /> : null}
       </View>
     );
   });

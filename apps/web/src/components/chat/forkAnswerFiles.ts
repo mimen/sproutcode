@@ -2,6 +2,7 @@ import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttac
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { UserInputAttachments } from "@t3tools/contracts/providerPolicy";
+import { isForkTaskRequest } from "@t3tools/client-runtime/state/fork-task-answer";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { getMessages, msg } from "gt-react";
 import { useShallow } from "zustand/react/shallow";
@@ -27,7 +28,9 @@ function forkAnswerDraftId(
   questionId: string,
 ) {
   // Runtime request reconciliation prunes question drafts. Reported items resolve separately.
-  return requestId.startsWith("bot-item:") || requestId.startsWith("bot-draft:")
+  return requestId.startsWith("bot-item:") ||
+    requestId.startsWith("bot-draft:") ||
+    isForkTaskRequest(requestId)
     ? DraftId.make(
         environmentId + ":fork-inbox:" + JSON.stringify([threadId, requestId, questionId]),
       )

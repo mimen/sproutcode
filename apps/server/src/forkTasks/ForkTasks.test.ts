@@ -1,12 +1,14 @@
 // fork: tasks
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ForkTaskContent } from "@t3tools/contracts/forkTasks";
+import { type ForkTaskContent, forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -14,8 +16,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import { createPendingAttachmentId } from "../attachmentStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
 
@@ -30,12 +35,14 @@ const refund: ForkTaskContent = {
   why: "identity",
   stopped: "They only discuss an account with its owner.",
   contact: { name: "Dana Whitlock", phone: "(415) 555-0132" },
-  questions: ["When does it arrive?", "What is the case number?"],
 };
+/** As saved before outcomes, which no bot can send any more. */
+const oldQuestions = ["When does it arrive?", "What is the case number?"];
 
 /** The real service on a real database. Only the threads it writes to are stood in for. */
 const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolean } = {}) => {
   const sent: string[] = [];
+  const files: string[] = [];
   const told = Deferred.makeUnsafe<string>();
   const left: string[] = [];
   // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- a thread that is archived, deleted or out of reach
@@ -47,10 +54,11 @@ const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolea
         archivedAt: thread.archived ? DateTime.makeUnsafe(0) : null,
         deletedAt: thread.deleted ? DateTime.makeUnsafe(0) : null,
       }) as never,
-    sendToThread: ({ text }) =>
+    sendToThread: ({ text, attachments }) =>
       Effect.suspend(() => {
         if (thread.failing) return Effect.die("offline");
         sent.push(text);
+        files.push(...attachments.map(({ id }) => id));
         return Deferred.succeed(told, text);
       }) as never,
     dispatch: (command) =>
@@ -60,12 +68,14 @@ const setup = (thread: { archived?: boolean; deleted?: boolean; failing?: boolea
   });
   const layer = ForkTasks.layer.pipe(
     Layer.provideMerge(threads),
+    Layer.provideMerge(DocumentText.layer),
+    Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "fork-tasks-" })),
     Layer.provideMerge(SecureRandom.layerWebCrypto),
     Layer.provideMerge(ServerSettings.layerTest({ forkTaskBotsOff: ["social"] })),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provideMerge(NodeServices.layer),
   );
-  return { sent, left, told, thread, layer };
+  return { sent, files, left, told, thread, layer };
 };
 const list = Effect.fn("test.list")(function* (tasks: ForkTasks.ForkTasks["Service"]) {
   return Option.getOrThrow(yield* Stream.runHead(tasks.snapshots));
@@ -103,11 +113,20 @@ it.effect(
   },
 );
 
+const saveOldQuestions = Effect.fn("test.saveOldQuestions")(function* (id: string) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE fork_tasks SET content_json =
+      json_set(content_json, '$.questions', json(${JSON.stringify(oldQuestions)}))
+    WHERE task_id = ${id}`;
+});
+
 it.effect("tells the bot what the user did, unless they undo it first", () => {
   const { layer, sent } = setup();
   return Effect.gen(function* () {
     const tasks = yield* ForkTasks.ForkTasks;
     const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    yield* saveOldQuestions(task.id);
     const act = (version: number, action: Parameters<typeof tasks.act>[0]["action"]) =>
       tasks.act({ taskId: task.id, version, action });
 
@@ -216,4 +235,128 @@ it.effect("tells it by itself once the time to undo is over", () => {
     yield* TestClock.adjust("11 seconds");
     assert.include(yield* Fiber.join(text), "Task dropped");
   }).pipe(Effect.scoped, Effect.provide(layer));
+});
+
+const form: ForkTaskContent = {
+  ...refund,
+  outcomes: [
+    {
+      label: "I got the refund",
+      questions: [
+        { id: "date", label: "Arrives on", question: "When does it arrive?" },
+        { id: "case", label: "Case number", question: "What is the case number?" },
+      ],
+    },
+    { label: "They said no" },
+  ],
+};
+it.effect("tells the bot which outcome it was, with what was filled in and the files", () => {
+  const { layer, sent, files } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+    const fs = yield* FileSystem.FileSystem;
+    const { task } = yield* tasks.give(giver, { content: form, ready: true });
+    const id = createPendingAttachmentId(".txt");
+    yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+    yield* fs.writeFileString(`${attachmentsDir}/${id}.txt`, "Refund 64.10");
+    const letter = {
+      type: "file" as const,
+      id: ChatAttachmentId.make(id),
+      name: "letter.txt",
+      mimeType: "text/plain",
+      sizeBytes: 12,
+    };
+    const act = (version: number, outcome: string) =>
+      tasks.act({
+        taskId: task.id,
+        version,
+        action: {
+          type: "done",
+          outcome,
+          fields: { date: "January 20", old: "x" },
+          files: [letter],
+        },
+      });
+    assert.equal((yield* act(1, "Something else").pipe(Effect.flip)).reason, "changed");
+    const done = yield* act(1, "I got the refund");
+    assert.deepEqual(done.result?.fields, { date: "January 20" });
+    // The upload is gone within a day. The bot's copy has to outlive it.
+    yield* fs.remove(`${attachmentsDir}/${id}.txt`);
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[0]!, "Outcome: I got the refund");
+    assert.include(sent[0]!, "When does it arrive?\nJanuary 20");
+    assert.include(sent[0]!, "Not answered: What is the case number?");
+    assert.include(sent[0]!, "letter.txt");
+    assert.equal(files.length, 1);
+    assert.isTrue(yield* fs.exists(`${attachmentsDir}/${files[0]}.txt`));
+  }).pipe(Effect.scoped, Effect.provide(layer));
+});
+
+it.effect("words alone keep the task open until the bot gives it again", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { task } = yield* tasks.give(giver, { content: form, ready: true });
+    const act = (version: number, action: Parameters<typeof tasks.act>[0]["action"]) =>
+      tasks.act({ taskId: task.id, version, action });
+    const until = "2040-01-01T00:00:00.000Z";
+    assert.equal((yield* act(1, { type: "reply", note: " " }).pipe(Effect.flip)).reason, "empty");
+    yield* act(1, { type: "reply", note: "Which account?" });
+    const back = yield* act(2, { type: "undo" });
+    assert.deepEqual([back.state, back.waitingSince, back.result], ["ready", undefined, undefined]);
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.deepEqual(sent, []);
+
+    yield* act(3, { type: "reply", note: "Which account?" });
+    yield* act(4, { type: "reply", note: "And until when?" });
+    // Putting it away does not take the words back.
+    const away = yield* act(5, { type: "snooze", until });
+    assert.deepEqual([away.snoozedUntil, away.waitingSince !== undefined], [until, true]);
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.equal(sent.length, 1);
+    assert.include(sent[0]!, "Which account?\n\nAnd until when?");
+    const [waiting] = (yield* list(tasks)).open;
+    assert.deepEqual([waiting?.result, waiting?.waitingSince !== undefined], [undefined, true]);
+    assert.equal((yield* act(6, { type: "undo" }).pipe(Effect.flip)).reason, "told");
+
+    const again = yield* tasks.give(giver, {
+      content: { ...form, part: "Call Dana about account 40-2291-7 by Friday." },
+      ready: true,
+      change: { taskId: task.id, version: 6 },
+    });
+    assert.deepEqual([again.task.waitingSince, again.task.snoozedUntil], [undefined, until]);
+    yield* act(7, { type: "drop", note: "I sold the shop." });
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[1]!, "I sold the shop.");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a task saved with its own questions still reads, and takes answers either way", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    yield* saveOldQuestions(task.id);
+    const [saved] = (yield* list(tasks)).open;
+    const [only] = forkTaskOutcomes(saved!, "Done");
+    assert.deepEqual(
+      only?.questions?.map(({ id, question }) => [id, question]),
+      oldQuestions.map((question, index) => [`question-${index}`, question]),
+    );
+    const done = yield* tasks.act({
+      taskId: task.id,
+      version: 1,
+      action: { type: "done", outcome: "Done", fields: { "question-1": "4471" } },
+    });
+    assert.deepEqual(done.result, { answers: ["", "4471"] });
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[0]!, "What is the case number?\n4471");
+    assert.include(sent[0]!, "Not answered: When does it arrive?");
+  }).pipe(Effect.provide(layer));
 });

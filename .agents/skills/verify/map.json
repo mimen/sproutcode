@@ -41,7 +41,7 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/tasks.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+15"]
+      "expect": ["+19"]
     },
     "task-times": {
       "what": "The scheduler suggests times for tasks, the user picks one on their week, and the scheduler is asked to book it",
@@ -50,6 +50,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+17"]
+    },
+    "task-list": {
+      "what": "The Tasks list puts snoozed tasks away, marks those waiting on their bot, and its circle picks the likeliest outcome",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/task-list.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+9"]
     },
     "secure-cards": {
       "what": "A secure card outlives its turn, a message and a restart, and its answer wakes the agent",

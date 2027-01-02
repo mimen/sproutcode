@@ -477,7 +477,8 @@ function Choose(props: {
     setWorking(true);
     const done = await act(forkTaskScheduleInput(ask, choosing.tasks, choice.window));
     setWorking(false);
-    if (done && navigation.isFocused()) navigation.dispatch(StackActions.popTo("ForkTasks"));
+    if (done && navigation.isFocused())
+      navigation.dispatch(StackActions.popTo("ForkTasks", undefined, { merge: true }));
   };
   const refresh = async () => {
     setAsked(week.readAt);
@@ -720,7 +721,8 @@ export function ForkTaskWhenScreen({ route }: StaticScreenProps<Params>) {
   // What changes meanwhile must not change the page under the user's hands. The server says so.
   const [ask, setAsk] = useState(found);
   if (!ask && found) setAsk(found);
-  const toList = () => navigation.dispatch(StackActions.popTo("ForkTasks"));
+  const toList = () =>
+    navigation.dispatch(StackActions.popTo("ForkTasks", undefined, { merge: true }));
   return (
     <>
       <AppBar

@@ -4,6 +4,7 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import { isForkTaskRequest } from "@t3tools/client-runtime/state/fork-task-answer";
 import { setPendingUserInputCustomAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -74,6 +75,9 @@ export function holdsReply(ref: ScopedThreadRef, reply: HeldReply): boolean {
   const text = storedAnswer(ref, reply)?.customAnswer ?? getComposerDraftSnapshot(key).text;
   return (
     text.trim().length > 0 ||
+    // A task has no other place for what was picked on it.
+    (isForkTaskRequest(reply.requestId) &&
+      (storedAnswer(ref, reply)?.selectedOptionValues?.length ?? 0) > 0) ||
     (appAtomRegistry.get(questionAttachmentPreparationAtom)[key] ?? 0) > 0 ||
     draftHoldsMore(key)
   );
@@ -163,37 +167,55 @@ export function adoptSavedReply(ref: ScopedThreadRef, request: ThreadPendingUser
     userInputDraftKey(ref.environmentId, ref.threadId, request.requestId),
     request.questions[0]!,
     typed,
+    isForkTaskRequest(request.requestId),
   );
 }
 
 /**
- * The composer edits the attached reply as a draft of its own, while its card, the Inbox page and
- * the server read it as the question's answer. Keeps the two the same while it is attached.
+ * The composer edits an answer as a draft of its own, while its card, the Inbox page and the server
+ * read it as the question's answer. Keeps the two the same until it is stopped.
  */
-export function mirrorReply(ref: ScopedThreadRef, request: ThreadPendingUserInput): () => void {
-  const reply = replyTo(request);
-  const question = request.questions[0]!;
-  const key = replyDraftKey(ref, reply);
-  const requestKey = userInputDraftKey(ref.environmentId, ref.threadId, request.requestId);
-  const answer = () => storedAnswer(ref, reply)?.customAnswer ?? "";
+export function mirrorAnswer(input: {
+  /** The composer's draft, which several questions of one item take turns in. */
+  readonly draftKey: string;
+  readonly requestKey: string;
+  readonly question: ThreadPendingUserInput["questions"][number];
+  /** Words go with what is picked instead of in its place. */
+  readonly keepsPick: boolean;
+}): () => void {
+  const { draftKey: key, requestKey, question } = input;
+  const answer = () =>
+    appAtomRegistry.get(userInputDraftsByRequestKeyAtom)[requestKey]?.[question.id]?.customAnswer ??
+    "";
   const show = () => {
     if (mirroring && getComposerDraftSnapshot(key).text !== answer())
       setComposerDraftText(key, answer());
   };
-  adoptSavedReply(ref, request);
   show();
   mirrors.add(show);
   const stops = [
     appAtomRegistry.subscribe(userInputDraftsByRequestKeyAtom, show),
     appAtomRegistry.subscribe(composerDraftsAtom, () => {
       const { text } = getComposerDraftSnapshot(key);
-      if (mirroring && text !== answer()) setUserInputDraftCustomAnswer(requestKey, question, text);
+      if (mirroring && text !== answer())
+        setUserInputDraftCustomAnswer(requestKey, question, text, input.keepsPick);
     }),
   ];
   return () => {
     mirrors.delete(show);
     for (const stop of stops) stop();
   };
+}
+
+/** The same for a request's one question, with what an earlier run of the app left of it. */
+export function mirrorReply(ref: ScopedThreadRef, request: ThreadPendingUserInput): () => void {
+  adoptSavedReply(ref, request);
+  return mirrorAnswer({
+    draftKey: replyDraftKey(ref, replyTo(request)),
+    requestKey: userInputDraftKey(ref.environmentId, ref.threadId, request.requestId),
+    question: request.questions[0]!,
+    keepsPick: false,
+  });
 }
 
 /** Moves a held reply to the question's new version, unless that version already has one. */

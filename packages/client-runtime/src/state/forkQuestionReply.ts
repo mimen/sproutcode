@@ -1,5 +1,6 @@
 import type { OrchestrationV2UserInputQuestion } from "@t3tools/contracts/orchestrationV2";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { isForkTaskRequest } from "./forkTaskAnswer.ts";
 import type { ThreadPendingUserInput, ThreadRequestsResolved } from "./threadRequests.ts";
 
 export interface QuestionReply {
@@ -187,7 +188,9 @@ export function snoozedQuestionUntil(
 
 /** Requests whose words outlive them here, among them a draft another thread is shown. */
 const isForkTalkKey = (requestId: string) =>
-  requestId.startsWith("fork:inbox:") || requestId.startsWith("comma-draft:");
+  requestId.startsWith("fork:inbox:") ||
+  requestId.startsWith("comma-draft:") ||
+  isForkTaskRequest(requestId);
 
 /** One question version this client holds an answer or files for. */
 export interface HeldReply {
