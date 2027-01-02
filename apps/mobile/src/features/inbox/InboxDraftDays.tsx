@@ -30,12 +30,11 @@ export function InboxDraftDays(props: {
   readonly days: ForkDraftDays;
   readonly nowMs: number;
   readonly room: number;
+  /** On its Inbox page, where they are a card of their own. */
+  readonly isCard?: boolean;
 }) {
   const { clash, times } = props.days;
-  if (clash)
-    return (
-      <ClashDays clash={clash.clash} pick={clash.pick} nowMs={props.nowMs} room={props.room} />
-    );
+  if (clash) return <ClashDays {...props} clash={clash.clash} pick={clash.pick} />;
   return times && times.offered.windows.length > 0 ? (
     <PickedTimes {...props} times={times} />
   ) : null;
@@ -45,10 +44,12 @@ function PickedTimes({
   times: { calendar, offered },
   nowMs,
   room,
+  isCard = false,
 }: {
   readonly times: NonNullable<ForkDraftDays["times"]>;
   readonly nowMs: number;
   readonly room: number;
+  readonly isCard?: boolean;
 }) {
   const gt = useGT();
   const words = useCalendarWords();
@@ -64,7 +65,7 @@ function PickedTimes({
   const hours = forkWholeHours(forkHoursAround(picked, picked, HOURS), beside, picked, HOURS.most);
   return (
     <InboxDayCard
-      isFlat
+      isFlat={!isCard}
       title={gt`The times you picked`}
       lead={
         <View>

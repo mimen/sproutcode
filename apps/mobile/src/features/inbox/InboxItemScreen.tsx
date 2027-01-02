@@ -62,6 +62,7 @@ import {
   useInboxBots,
 } from "../../state/fork-inbox-list";
 import { useArrangedInbox } from "../../state/fork-inbox-view";
+import { forkRepeatsDays } from "@t3tools/client-runtime/state/fork-draft-days";
 import { useForkTimes } from "../../state/fork-times";
 import { useEnvironmentScope } from "../../state/session";
 import { sendFromReplyBox } from "../../state/fork-reply-box";
@@ -76,7 +77,8 @@ import { ForkPickTags } from "../threads/ForkPickTags";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { useComposerDraft } from "../../state/use-composer-drafts";
 import { InboxShipAction } from "./InboxItemAction";
-import { InboxCalendar, InboxTimeSheet } from "./InboxCalendar";
+import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "./InboxCalendar";
+import { InboxDraftDays } from "./InboxDraftDays";
 import { InboxFactLine, useInboxDueHeading, useInboxKinds } from "./InboxFacts";
 import {
   InboxClosedCard,
@@ -829,6 +831,9 @@ const projected = (item: ForkInboxDraftItem | ForkInboxSecretItem) =>
     sourceThreadId: item.threadId,
   }) as OrchestrationV2ProjectedTurnItem;
 
+/** Enough to see what is around the times, with the message still below it. */
+const DAYS_ROOM = 300;
+
 /** A message to send, a secret to enter, or work only the user can finish in the thread. */
 function OtherItem(
   props: OpenPage & {
@@ -858,6 +863,12 @@ function OtherItem(
   );
   const asks = draft?.draftStatus === "open" && !talk.working ? draft.forkQuestion : undefined;
   const context = asks?.forkContext ?? draft?.forkContext;
+  const words = useCalendarWords();
+  const days = draft ? detail?.days : undefined;
+  const repeatsDays =
+    days !== undefined &&
+    context !== undefined &&
+    forkRepeatsDays(days, context, gt`The times you picked`, words);
   return (
     <Framed
       {...props}
@@ -878,7 +889,7 @@ function OtherItem(
       )}
     >
       {props.notice}
-      {context?.trim() ? (
+      {context?.trim() && !repeatsDays ? (
         <Brief
           text={context}
           environmentId={environmentId}
@@ -898,20 +909,23 @@ function OtherItem(
           }}
         />
       ) : draft ? (
-        <CommaDraftCard
-          threadId={draft.threadId}
-          environmentId={environmentId}
-          projectedItem={projected(draft)}
-          page={{
-            held: talk.working,
-            lead,
-            onRelease: isUnconfirmed ? () => inboxSession.release(version) : undefined,
-            onSend: (action) => {
-              inboxActions.sendDraft(entry, draft, action);
-              props.onClosed();
-            },
-          }}
-        />
+        <View className="gap-3.5">
+          {days ? <InboxDraftDays isCard days={days} nowMs={nowMs} room={DAYS_ROOM} /> : null}
+          <CommaDraftCard
+            threadId={draft.threadId}
+            environmentId={environmentId}
+            projectedItem={projected(draft)}
+            page={{
+              held: talk.working,
+              lead,
+              onRelease: isUnconfirmed ? () => inboxSession.release(version) : undefined,
+              onSend: (action) => {
+                inboxActions.sendDraft(entry, draft, action);
+                props.onClosed();
+              },
+            }}
+          />
+        </View>
       ) : secret ? (
         <ForkAccessCard
           threadId={secret.threadId}

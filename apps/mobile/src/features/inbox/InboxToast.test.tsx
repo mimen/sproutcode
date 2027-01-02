@@ -33,7 +33,9 @@ vi.mock("../../state/fork-inbox-list", () => ({
   inboxReadingAtom: Atom.make(null),
   inboxSession: {
     stateAtom: Atom.make({
-      pending: [{ id: "1", kind: "reply", closes: [], accepted: "Sound check" }],
+      pending: [
+        { id: "1", kind: "reply", closes: [], did: { type: "accepted", name: "Sound check" } },
+      ],
     }),
   },
   undoInboxAnswer: undo,

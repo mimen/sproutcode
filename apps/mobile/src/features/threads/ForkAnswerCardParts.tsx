@@ -205,6 +205,7 @@ export function AnswerCardBody(props: {
   readonly lastOutcome?: string | undefined;
 }) {
   const { question, isTyping, about, isAboutLast = false } = props;
+  const { fontScale } = useWindowDimensions();
   const scroller = useRef<ScrollViewInstance>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and they start at a whole one again
   useEffect(() => {
@@ -282,7 +283,9 @@ export function AnswerCardBody(props: {
           {isCut ? (
             <View
               pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-composer-panel to-composer-panel/0"
+              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
+              // All of a cut line, also of a large one.
+              style={{ height: Math.max(32, 30 * fontScale) }}
             />
           ) : null}
         </View>

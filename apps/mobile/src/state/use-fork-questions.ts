@@ -888,7 +888,7 @@ export function useForkQuestionAnswer(
       if (!answers) return false;
       const prepared = prepareAnswer(ref, request, answers, thread?.modelSelection);
       if (!prepared) return notReady();
-      answerInThread(ref, request, prepared);
+      answerInThread(ref, request, prepared, taskDone === true);
       sentAt = performance.now();
       return true;
     },

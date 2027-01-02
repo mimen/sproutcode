@@ -234,7 +234,15 @@ export function createForkInboxPhone(input: {
       ref: ScopedThreadRef,
       request: ThreadPendingUserInput,
       prepared: ForkInboxPreparedAnswer,
-    ) => actions.answer(entryInThread(ref, request), request.requestId, prepared),
+      isDone = false,
+    ) =>
+      actions.answer(
+        entryInThread(ref, request),
+        request.requestId,
+        prepared,
+        prepared.answers,
+        isDone,
+      ),
     dismissInThread: (
       ref: ScopedThreadRef,
       request: ThreadPendingUserInput,

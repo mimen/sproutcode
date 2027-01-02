@@ -68,6 +68,7 @@ import {
   forkInboxVersionId,
 } from "./forkInboxList.ts";
 import type {
+  ForkInboxDid,
   ForkInboxHolding,
   ForkInboxMessage,
   ForkInboxOutcome,
@@ -525,7 +526,7 @@ export function createForkInboxActions(
     options: {
       readonly message?: ForkInboxMessage;
       readonly undoTo?: string | undefined;
-      readonly accepted?: string | undefined;
+      readonly did?: ForkInboxDid | undefined;
       readonly onLeave?: (() => void) | undefined;
       readonly onUndo?: (() => void) | undefined;
       /** The same words without what is still being prepared. */
@@ -552,7 +553,7 @@ export function createForkInboxActions(
       staysOpen: options.staysOpen,
       message: options.message,
       undoTo: options.undoTo,
-      accepted: options.accepted,
+      did: options.did,
       onLeave: options.onLeave,
       onUndo: options.onUndo,
       submitted: options.submitted,
@@ -625,7 +626,7 @@ export function createForkInboxActions(
       | "onLeave"
       | "onUndo"
       | "words"
-      | "accepted"
+      | "did"
     >,
   ) => {
     const closes = options?.message ? [] : [forkInboxVersionId(entry)];
@@ -937,7 +938,9 @@ export function createForkInboxActions(
         },
         onLeave,
         ...box,
-        ...(invite && pick === invite.label ? { accepted: invite.name } : {}),
+        ...(invite && pick === invite.label
+          ? { did: { type: "accepted", name: invite.name } as const }
+          : {}),
         undoTo: client.undoesReplies ? forkInboxVersionId(entry) : undefined,
       });
       // Where it can be undone, that already says what became of it.
@@ -1036,6 +1039,8 @@ export function createForkInboxActions(
       ready: Ready<ForkInboxPreparedAnswer>,
       /** What was picked, where `ready` still has to work out what to send. */
       picked = typeof ready === "function" ? undefined : ready.answers,
+      /** It says that a task is done. */
+      isDone = false,
     ) {
       submitEntry(
         entry,
@@ -1049,7 +1054,10 @@ export function createForkInboxActions(
           ...(entry.answeredIn ? { forkAnsweredIn: entry.answeredIn } : {}),
           ...prepared,
         })),
-        { submitted: submitted(entry, "answer", picked) },
+        {
+          submitted: submitted(entry, "answer", picked),
+          ...(isDone ? { did: { type: "done", name: entry.title } as const } : {}),
+        },
       );
     },
 

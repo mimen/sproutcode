@@ -45,13 +45,15 @@ export function ClashDays(props: {
   readonly pick: string | undefined;
   readonly nowMs: number;
   readonly room: number;
+  /** On a page, where it is a card of its own. */
+  readonly isCard?: boolean;
 }) {
   const { clash, room } = props;
   const count = forkClashCalendar(clash, undefined, HOURS).hours.count;
   return (
     <Days
       {...props}
-      isFlat
+      isFlat={props.isCard !== true}
       hourHeight={Math.floor(
         Math.min(HOUR, Math.max(LOWEST, (room - HEAD - rowsOf(clash)) / count)),
       )}
