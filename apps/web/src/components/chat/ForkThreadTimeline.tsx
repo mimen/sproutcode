@@ -8,7 +8,6 @@ import {
   useForkAgentMessages,
   useForkAgentView,
 } from "./forkAgentView";
-import { ForkComposerRequestsContext } from "./forkComposerRequests";
 import type { ThreadTimeline } from "./ThreadTimeline";
 import { type ForkQuestions, ForkQuestionsContext, useReleasingReply } from "./useForkQuestions";
 
@@ -51,7 +50,7 @@ function OpenConversation({
 const ignoreFile = () => {};
 
 /**
- * The conversation without the questions the composer shows, and with the messages the header's
+ * The conversation with its requests, and with the messages the header's
  * filter keeps. `timeline` is upstream's, so its import stays as is.
  */
 export function ForkThreadTimeline({
@@ -89,7 +88,7 @@ export function ForkThreadTimeline({
         onDismiss: onDismissQuestion,
       }}
     >
-      <ForkComposerRequestsContext value={questions.onComposerIds}>
+      <>
         <ForkAgentViewContext value={agentView}>
           <Timeline
             {...props}
@@ -97,7 +96,7 @@ export function ForkThreadTimeline({
           />
         </ForkAgentViewContext>
         {threadRef ? <OpenConversation threadRef={threadRef} props={props} /> : null}
-      </ForkComposerRequestsContext>
+      </>
     </ForkQuestionsContext>
   );
 }

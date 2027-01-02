@@ -15,6 +15,7 @@ import { isStandingSecretCard } from "./ForkSecretCards.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isTerminalRunStatus } from "./ThreadManagementService.ts";
+import { readablePayload } from "./ForkReadableRows.ts";
 
 export class ForkAccessCardReactor extends Context.Service<
   ForkAccessCardReactor,
@@ -67,7 +68,7 @@ const make = Effect.gen(function* () {
     SELECT DISTINCT card.thread_id AS "threadId"
     FROM orchestration_v2_projection_turn_items card INDEXED BY fork_turn_items_waiting_secret_idx
     WHERE card.type = 'secret_request' AND card.status = 'waiting'
-      AND json_type(card.payload_json, '$.forkAccess.waiting') = 'object'`.pipe(
+      AND json_type(${readablePayload(sql, "card")}, '$.forkAccess.waiting') = 'object'`.pipe(
     Effect.flatMap((rows) =>
       Effect.forEach(rows, (row) => worker.enqueue(ThreadId.make(row.threadId)), { discard: true }),
     ),

@@ -50,7 +50,7 @@ export const forkShownEntries = (
 
 /** A turn item as a request, the same object for the same item. */
 const requests = new WeakMap<ForkInboxTalkItem, ThreadPendingUserInput>();
-function requestOf(item: ForkInboxTalkItem, askedAt: string): ThreadPendingUserInput {
+export function forkItemRequest(item: ForkInboxTalkItem, askedAt: string): ThreadPendingUserInput {
   const known = requests.get(item);
   if (known) return known;
   const request = {
@@ -59,13 +59,20 @@ function requestOf(item: ForkInboxTalkItem, askedAt: string): ThreadPendingUserI
     questions:
       item.type === "comma_draft"
         ? [
-            {
-              id: item.id,
-              header: item.recipientName,
-              question: item.forkTitle ?? item.subject ?? item.text,
-              options: [],
-              multiSelect: false,
-            },
+            // Its agent has to know something before the message can go out.
+            item.forkQuestion
+              ? {
+                  ...item.forkQuestion,
+                  forkSignInInstanceId: undefined,
+                  multiSelect: item.forkQuestion.multiSelect ?? false,
+                }
+              : {
+                  id: item.id,
+                  header: item.recipientName,
+                  question: item.forkTitle ?? item.subject ?? item.text,
+                  options: [],
+                  multiSelect: false,
+                },
           ]
         : item.questions.map((question) => ({
             ...question,
@@ -73,8 +80,8 @@ function requestOf(item: ForkInboxTalkItem, askedAt: string): ThreadPendingUserI
           })),
     responseMode: "message",
     responseCapability: "message",
-    // A draft is discarded with the button on its own card.
-    dismissible: item.type !== "comma_draft",
+    // A draft is discarded with the button beside Send, where it has one.
+    dismissible: item.type !== "comma_draft" || item.forkQuestion !== undefined,
   } satisfies ThreadPendingUserInput;
   requests.set(item, request);
   return request;
@@ -96,7 +103,7 @@ export const forkShown = (
       ref,
       entry,
       item,
-      request: item && requestOf(item, entry?.createdAt ?? ref.at),
+      request: item && forkItemRequest(item, entry?.createdAt ?? ref.at),
     };
   });
   // A draft and the one that took its place can both have been shown.

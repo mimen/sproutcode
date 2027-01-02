@@ -4,7 +4,7 @@ import { forkInboxThreadSource } from "@t3tools/contracts/forkInboxList";
 
 import { type ForkInboxEntry, forkInboxEntryId, forkInboxVersionId } from "./forkInboxList.ts";
 import type { ForkInboxSessionState } from "./forkInboxSession.ts";
-import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
+import type { ForkInboxDraftItem, ForkInboxQuestionItem } from "./forkInboxText.ts";
 import { forkInboxLabel, type ThreadPendingUserInput } from "./threadRequests.ts";
 
 /** Fork: a thread's own questions as the Inbox's session knows them, the same on every client. */
@@ -42,6 +42,26 @@ export function forkThreadEntry(
     version: listed?.reported ? listed.version : String(question?.forkRevision ?? ""),
   };
 }
+
+/** A thread's own draft as its Inbox entry, by the version the thread has. */
+export const forkThreadDraftEntry = (
+  { environmentId, threadId }: ScopedThreadRef,
+  item: ForkInboxDraftItem,
+  createdAt: string,
+  listed: Partial<ForkInboxEntry> | null | undefined,
+): ForkInboxEntry => ({
+  type: "draft",
+  title: item.forkTitle ?? item.subject ?? item.recipientName,
+  category: "message",
+  via: item.platform,
+  botId: forkInboxThreadSource(threadId),
+  createdAt,
+  ...listed,
+  environmentId,
+  threadId,
+  key: item.id,
+  version: String(item.draftUpdatedAt),
+});
 
 /** The question as a turn item. An old one can be open while its page of history is not loaded. */
 export const forkThreadQuestionItem = (

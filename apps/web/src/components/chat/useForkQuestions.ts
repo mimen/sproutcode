@@ -24,6 +24,7 @@ import {
   forkInboxEntryId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
 import {
+  forkItemRequest,
   isForkAnsweredHere,
   isForkShownOpen,
 } from "@t3tools/client-runtime/state/fork-shown-requests";
@@ -38,6 +39,8 @@ import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contrac
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
+import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
+import * as DateTime from "effect/DateTime";
 import { createContext, use, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -62,7 +65,7 @@ import type { ChatComposerHandle } from "./ChatComposer";
 import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
 import { showInChat, useForkChatPlace } from "./forkChatPlace";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
-import { selectForkPendingCards } from "./forkInboxCredentials";
+import { type ForkDraftItem, selectForkPendingCards } from "./forkInboxCredentials";
 import { snoozedDraftUntil, snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import {
   drawReportedItem,
@@ -74,6 +77,7 @@ import {
 } from "./forkOpenedItems";
 import {
   carryReply,
+  moveReplyToDraft,
   moveReplyToMessage,
   pickOption,
   requestHoldsText,
@@ -161,8 +165,17 @@ export function useForkQuestions(
         (one.request !== null &&
           isClosedHere({ environmentId, threadId: one.ref.threadId }, one.request.requestId))),
   );
+  // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
+  const cards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards);
+  const drafts = cards.filter(
+    (card): card is ForkDraftItem =>
+      card.type === "comma_draft" && card.forkSettledAs === undefined,
+  );
   const requested = [
     ...asked,
+    ...drafts.map((draft) =>
+      forkItemRequest(draft, DateTime.formatIso(draft.startedAt ?? draft.updatedAt)),
+    ),
     ...reported.map(({ request }) => request),
     ...openShown.flatMap(({ request }) => request ?? []),
   ];
@@ -175,6 +188,7 @@ export function useForkQuestions(
     threadRef,
     loaded,
     inline,
+    drafts,
     shown,
     attached: state.isShelved ? null : state.request,
     savedModel: projection?.thread.modelSelection,
@@ -188,11 +202,13 @@ export function useForkQuestions(
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
   const awake = inline.filter(
-    (request) => !isDone(request.requestId) && !snoozedQuestionUntil(request.questions[0], nowMs),
-  );
-  // Read apart from the projection, whose outline leaves rows out. A draft has no detail to read.
-  const cards = useThreadStructureValue(loaded ? threadRef : null, selectForkPendingCards).filter(
-    (card) => card.type !== "comma_draft" || !snoozedDraftUntil(card, nowMs),
+    (request) =>
+      !isDone(request.requestId) &&
+      !snoozedQuestionUntil(request.questions[0], nowMs) &&
+      !snoozedDraftUntil(
+        drafts.find((draft) => String(draft.id) === request.requestId),
+        nowMs,
+      ),
   );
 
   const inbox = useForkThreadInbox({
@@ -228,9 +244,7 @@ export function useForkQuestions(
       itemId: question
         ? isAnsweredOnCard(question)
           ? `item:${entry.key}`
-          : entry.answeredIn && entry.type === "draft"
-            ? entry.key
-            : null
+          : null
         : (card?.id ?? null),
     };
   });
@@ -263,8 +277,24 @@ export function useForkQuestions(
     const next = items[items.findIndex((one) => one.key === key) + 1];
     if (next && isReportedQuestion(next.entry)) void readReportedItem(next.entry);
   };
+  /** The draft its agent wrote in place of this one, which has another id. */
+  const replacementOf = (requestId: string) =>
+    inline.find((request) => {
+      const item = answers.itemOf(request);
+      return (
+        item.type === "comma_draft" && item.forkReplaces?.some((id) => String(id) === requestId)
+      );
+    });
   const follow = useStableCallback(() => {
-    const current = read();
+    const before = read();
+    const anew =
+      before.request && !items.some(({ key }) => key === before.key) && !isDone(before.key!)
+        ? replacementOf(before.request.requestId)
+        : undefined;
+    const current =
+      anew && !holdsWords(before.request)
+        ? openAnswering(before, { key: anew.requestId, request: anew })
+        : before;
     const next = followAnswering(current, {
       items,
       isDone,
@@ -312,7 +342,10 @@ export function useForkQuestions(
     state.request && !state.isShelved && !isBlocked && takesComposer(state.request)
       ? state.request
       : null;
-  const live = state.request && inline.find(({ requestId }) => requestId === state.key);
+  const live =
+    state.request &&
+    (inline.find(({ requestId }) => requestId === state.key) ??
+      replacementOf(state.request.requestId));
   const over = shown.find(({ request }) => request?.requestId === state.key)?.item;
   const status = projection?.runtimeRequests.find(({ id }) => id === state.key)?.status;
   const conflict = answeringConflict(state.request, {
@@ -371,7 +404,8 @@ export function useForkQuestions(
   const sought =
     threadKey !== null && place && scopedThreadKey(place.threadRef) === threadKey
       ? items.find(
-          ({ key, request, itemId }) => request && !itemId && place.itemId === `item:${key}`,
+          ({ key, request, itemId }) =>
+            request && !itemId && (place.itemId === key || place.itemId === `item:${key}`),
         )
       : undefined;
   const openSought = useStableCallback(() => {
@@ -510,17 +544,18 @@ export function useForkQuestions(
     inline,
     awake,
     forms,
-    cards,
     answers,
-    /** The open requests the composer shows whole, for the chat to leave out, one on each line. */
-    onComposerIds: inline
-      .filter(
-        (request) => !isAnsweredOnCard(request.questions[0]!) && answers.doneAs(request) === null,
-      )
-      .map(({ requestId }) => requestId)
-      .join("\n"),
     /** What only this device draws in the chat: a bot's items, and requests of other threads. */
-    reported: [...reported, ...drawn],
+    reported: [
+      // Nobody asked an open one here, so the chat has no place for it until it is over.
+      ...reported.filter(
+        ({ item, request }) =>
+          item.status !== "waiting" ||
+          answers.doneAs(request) !== null ||
+          isAnsweredOnCard(request.questions[0]!),
+      ),
+      ...drawn,
+    ],
     /** Everything the thread asks, and what of it is put off. */
     items,
     snoozed: inbox.snoozed,
@@ -586,6 +621,13 @@ export function useForkQuestions(
       answers.ship(request, label, readPick());
       spendInboxClicks(view, true);
     }),
+    /** Sends the draft, and never with words still in the composer. */
+    sendDraft: useStableCallback((request: PendingUserInput, action: ForkCommaDraftAction) => {
+      if (isInboxSettling(view) || holdsWords(request)) return;
+      guard.onSend();
+      answers.sendDraft(request, action);
+      spendInboxClicks(view, true);
+    }),
     dismiss: (requestId: RuntimeRequestId) => {
       const isOurs = answers.dismiss(requestId);
       if (isOurs) spendInboxClicks(view, true);
@@ -606,7 +648,9 @@ export function useForkQuestions(
     onUseNewVersion: useStableCallback(() => {
       const question = live?.questions[0];
       if (!threadRef || !state.request || !live || !question) return;
-      carryReply(threadRef, live.requestId, state.request.questions[0]!.id, question);
+      if (live.requestId === state.request.requestId)
+        carryReply(threadRef, live.requestId, state.request.questions[0]!.id, question);
+      else moveReplyToDraft(threadRef, state.request, live);
       set(openAnswering(read(), { key: live.requestId, request: live }));
       focus();
     }),

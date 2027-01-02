@@ -14,6 +14,7 @@ import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
+import { readableItems } from "./ForkReadableRows.ts";
 import { forkParked } from "../serverActivation.ts";
 import { forkBotRetrySource, forkBotTakeoverSource } from "./ForkBotLimits.ts";
 import { awaitingUpdates } from "./ForkUpdateTalk.ts";
@@ -73,7 +74,7 @@ const make = Effect.gen(function* () {
           coalesce(json_extract(i.payload_json, '$.forkTalk.awaiting'), i.turn_item_id) AS "messageId"
         FROM orchestration_v2_projection_threads t
         -- In this order. Left to choose, SQLite reads every item of every thread.
-        CROSS JOIN orchestration_v2_projection_turn_items i
+        CROSS JOIN ${readableItems(sql)} i
           ON i.thread_id = t.thread_id AND i.type IN ('user_input_request', 'comma_draft')
         WHERE ${input.threadId === null ? sql`1 = 1` : sql`t.thread_id = ${input.threadId}`}
           AND t.deleted_at IS NULL

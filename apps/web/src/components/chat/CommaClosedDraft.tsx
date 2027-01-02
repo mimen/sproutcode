@@ -4,6 +4,7 @@ import {
   emailDraftLinkInfo,
   formatEmailAddressList,
 } from "@t3tools/client-runtime/state/fork-bots";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { forkCommaDraftState } from "@t3tools/contracts/forkCommaDrafts";
 import { T, msg, part, plural, useGT, useMessages } from "gt-react";
@@ -17,6 +18,7 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { CommaDraftRecipient } from "./CommaDraftRecipient";
 import { ConversationMessages, DRAFT_COLUMNS } from "./ForkDraftConversation";
+import { REQUEST_LINE } from "./ForkRequestLine";
 import { commaDraftSentAt, useSentConversation } from "./useCommaConversation";
 import type { CommaDraftControls, CommaDraftItem } from "./useCommaDraft";
 
@@ -133,15 +135,13 @@ export function CommaClosedDraft(props: {
   return (
     <section
       data-v2-item-type={item.type}
-      className={cn("@container/draft max-w-[36rem] overflow-clip", DRAFT_SHEET)}
+      className={cn("@container/draft overflow-clip", REQUEST_LINE)}
     >
       <div className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 py-2 pr-2 pl-2.5">
         <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
           <CommaDraftRecipient item={item}>
             <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              {open
-                ? item.recipientAddress !== item.recipientName && item.recipientAddress
-                : item.subject || item.text}
+              {open ? draftRecipient(item).line : item.subject || item.text}
             </span>
           </CommaDraftRecipient>
         </span>
