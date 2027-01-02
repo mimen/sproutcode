@@ -24,6 +24,7 @@ import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import {
   forkRequestReasons,
+  isForkAccessCard,
   takesForkFeedback,
 } from "@t3tools/client-runtime/state/fork-item-feedback";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
@@ -614,7 +615,7 @@ function QuestionItem(
         <ItemActions
           entry={entry}
           askedIn={onReplyBox ? item.id : undefined}
-          onFeedback={isAccess(item) ? undefined : actions.giveFeedback}
+          onFeedback={isForkAccessCard(item) ? undefined : actions.giveFeedback}
           disabled={!canOperate || request.responseCapability === "not_resumable"}
           onSnooze={
             single?.forkRevision
@@ -1094,11 +1095,6 @@ function EntryThumb(props: {
   );
 }
 
-/** A password or a sign-in is no question, so there is nothing to ask more or less of. */
-const isAccess = (item: ForkInboxQuestionItem) =>
-  item.questions.length === 1 &&
-  Boolean(item.questions[0]!.forkSignInInstanceId || item.questions[0]!.forkManualAuth);
-
 /** How its bot read the words that closed an item, and the way back. */
 function SettledAs(props: {
   entry: ForkInboxEntry | ForkInboxHistoryEntry;
@@ -1339,7 +1335,7 @@ export function ClosedItem(props: {
               {gt`Undo`}
             </Button>
           )}
-          {!isAccess(item) && (
+          {!isForkAccessCard(item) && (
             <EntryThumb entry={entry} disabled={!canOperate} onGive={props.actions.giveFeedback} />
           )}
         </>

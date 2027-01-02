@@ -7,6 +7,7 @@ import { msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { ForkInboxEntry, ForkInboxUpdateEntry } from "./forkInboxList.ts";
+import type { ForkInboxQuestionItem } from "./forkInboxText.ts";
 
 /**
  * Fork: more or less like this, for any item. It is said about being sent the item, so on a request
@@ -38,6 +39,11 @@ export const forkUpdateReasons = (
 /** Whether an open request takes it. Its server has to know how, and a password is no question. */
 export const takesForkFeedback = (entry: Pick<ForkInboxEntry, "type" | "rates">) =>
   entry.rates === true && (entry.type === "question" || entry.type === "draft");
+
+/** A password or a sign-in is no question, so there is nothing to ask more or less of. */
+export const isForkAccessCard = ({ questions }: Pick<ForkInboxQuestionItem, "questions">) =>
+  questions.length === 1 &&
+  Boolean(questions[0]!.forkSignInInstanceId || questions[0]!.forkManualAuth);
 
 /** What goes out. `scope` is only ever said of an update. */
 export type ForkFeedbackInput = Omit<ForkGivenFeedback, "scope"> & {
