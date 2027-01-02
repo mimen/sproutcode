@@ -5,12 +5,27 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
+import {
+  ForkTaskPayment,
+  hasFullAccount,
+  hasFullCard,
+  hasNamedAccount,
+  isPaymentLink,
+  needsPaymentLink,
+  toldLine,
+} from "./forkTaskPayment.ts";
 
 export const ForkTaskId = TrimmedNonEmptyString.pipe(Schema.brand("ForkTaskId"));
 export type ForkTaskId = typeof ForkTaskId.Type;
 
 /** How the user does it, which is what lets them do several alike in one go. */
-export const ForkTaskKind = Schema.Literals(["conversation", "computer", "errand", "hands"]);
+export const ForkTaskKind = Schema.Literals([
+  "conversation",
+  "computer",
+  "errand",
+  "hands",
+  "payment",
+]);
 export type ForkTaskKind = typeof ForkTaskKind.Type;
 
 /** The only reasons a person is needed. Being stuck is not one of them. */
@@ -57,9 +72,7 @@ const ForkTaskOption = Schema.Struct({
 /** What to ask once they picked an outcome. Any answer can be typed, also beside options. */
 export const ForkTaskQuestion = Schema.Struct({
   id: line(40),
-  label: line(30).annotate({
-    description: "Two or three words its answer is listed under, such as Refund date.",
-  }),
+  label: toldLine(30, "Two or three words."),
   question: line(200),
   options: Schema.optional(list(ForkTaskOption, 6).check(Schema.isMinLength(2))),
 });
@@ -69,6 +82,13 @@ export type ForkTaskQuestion = typeof ForkTaskQuestion.Type;
 export const ForkTaskOutcome = Schema.Struct({
   ...ForkTaskOption.fields,
   questions: Schema.optional(list(ForkTaskQuestion, 3)),
+  /** It goes out only with a note or a file. */
+  words: Schema.optional(Schema.Boolean),
+  /** Only on a payment whose details changed: its bot asks the payee first, and nothing is paid. */
+  confirms: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "Only when payment details changed: you then ask the payee. Label it as that, such as Ask Dana to confirm it.",
+  }),
 });
 export type ForkTaskOutcome = typeof ForkTaskOutcome.Type;
 
@@ -76,10 +96,11 @@ export const ForkTaskContentFields = {
   title: line(80),
   kind: ForkTaskKind.annotate({
     description:
-      "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work.",
+      "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work. payment: pay one person one amount.",
   }),
-  part: line(500).annotate({ description: "The one thing left for the user." }),
-  doneWhen: line(300).annotate({ description: "How they know it is finished." }),
+  /** Left out of a payment that says it all. Any other task is refused without it. */
+  part: Schema.optional(toldLine(500, "The one thing left for the user.")),
+  doneWhen: toldLine(300, "How they know it is finished."),
   minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
   did: list(line(300), 10)
     .check(Schema.isMinLength(1))
@@ -88,7 +109,11 @@ export const ForkTaskContentFields = {
     description:
       "voice: they only talk to the user. identity: the user must sign or prove who they are. place: be somewhere. hands: physical work. choice: judge it in person.",
   }),
-  stopped: line(500).annotate({ description: "What keeps an agent from doing this part." }),
+  stopped: toldLine(500, "What keeps an agent from doing this part."),
+  payment: Schema.optional(ForkTaskPayment).annotate({
+    description:
+      "Only for a payment. One task per payee. `part` only for what this doesn't say. Its first outcome is that it is paid, with no questions.",
+  }),
   person: Schema.optional(line(120)).annotate({
     description: "Who else has to be there or picks up.",
   }),
@@ -117,11 +142,11 @@ export const ForkTaskContentFields = {
   ).annotate({ description: "Who to talk to. A phone number as people write it." }),
   script: Schema.optional(line(4000)).annotate({ description: "What to say." }),
   question: Schema.optional(line(120)).annotate({
-    description: 'What to ask them once they did it, such as "Did you get the declarations PDF?".',
+    description: 'Asked once they did it, such as "Did you get the PDF?".',
   }),
   outcomes: Schema.optional(list(ForkTaskOutcome, 4).check(Schema.isMinLength(2))).annotate({
     description:
-      "How it can turn out, the likely one first, in the user's words. questions: what to ask after that one, only where you need the answer to go on, the likely option first. Leave out that you should do it or that they won't: both are always offered.",
+      "How it can turn out, likeliest first, in their words. questions: follow-ups, only where you need the answer to go on. That you should do it, or that they won't, is always offered.",
   }),
   facts: Schema.optional(list(Schema.Struct({ label: line(60), value: line(300) }), 12)).annotate({
     description:
@@ -141,8 +166,56 @@ export const ForkTaskContentFields = {
 export const ForkTaskContent = Schema.Struct(ForkTaskContentFields);
 export type ForkTaskContent = typeof ForkTaskContent.Type;
 
+/** What is wrong with a payment, or null. */
+function paymentGap({ kind, payment, ...task }: ForkTaskContent, ready: boolean): string | null {
+  if (kind !== "payment")
+    return payment || task.outcomes?.some(({ confirms }) => confirms)
+      ? "payment and confirms are only for the kind payment."
+      : null;
+  if (!payment) return "This kind needs payment: who, how much, for what and how.";
+  const facts = task.facts ?? [];
+  const texts = [
+    task.title,
+    task.part ?? "",
+    task.doneWhen,
+    task.stopped,
+    task.script ?? "",
+  ].concat(
+    task.did,
+    facts.map(({ value }) => value),
+    // An invoice has a long number of its own.
+    [payment.payee, payment.for],
+  );
+  if (
+    [payment.method, payment.to ?? "", payment.payeeNote ?? ""].some(hasFullAccount) ||
+    texts.some(hasFullCard) ||
+    [...texts, ...facts.map(({ label, value }) => `${label} ${value}`)].some(hasNamedAccount)
+  )
+    return "Leave out the full card or account number. The last four digits are enough. Write a phone number as people do, such as (619) 555-0100.";
+  if (!isPaymentLink(payment)) {
+    if (!payment.to) return "Say in to where the money goes, such as a phone number or @handle.";
+  } else if (!task.links?.length) return "A payment link needs the address of the page in links.";
+  if (ready && needsPaymentLink(payment) && !task.links?.length)
+    return "Say where the full details are, with a link in links: the saved payee, the invoice or a 1Password item. If there is none, use ready:false and say in stopped what is missing.";
+  if (needsPaymentLink(payment) && task.links?.some(({ url }) => !/^https:/i.test(url)))
+    return "Every link of this payment has to start with https.";
+  if (payment.payeeDetails !== "known" && !payment.payeeNote)
+    return "Say in payeeNote what is new, where earlier payments went, and how the new details arrived.";
+  const confirming = task.outcomes?.filter(({ confirms }) => confirms).length ?? 0;
+  if (confirming !== (payment.payeeDetails === "changed" ? 1 : 0) || task.outcomes?.[0]?.confirms)
+    return "A payment with changed details needs one outcome with confirms:true, after the first: you ask the payee to confirm the change. Its label is what you then do, such as Ask Dana to confirm it. No other payment has one.";
+  if (task.outcomes?.some((outcome, index) => outcome.words && (index === 0 || outcome.confirms)))
+    return "Paying, and asking the payee to confirm, take no words. Use words on another outcome.";
+  if (task.outcomes?.[0]?.questions?.length)
+    return "The first outcome of a payment is that it is paid, and asks nothing more.";
+  return null;
+}
+
 /** What is missing before the user could do it, or null. */
-export function forkTaskGap(task: ForkTaskContent): string | null {
+export function forkTaskGap(task: ForkTaskContent, ready = true): string | null {
+  const payment = paymentGap(task, ready);
+  if (payment) return payment;
+  if (!task.payment && !task.part) return "Say in part the one thing left for the user.";
   const { contact, person, place, links } = task;
   if (task.kind === "conversation" && !contact && !person)
     return "A conversation needs contact or person: who the user talks to.";
@@ -185,6 +258,8 @@ export type ForkTaskResult = typeof ForkTaskResult.Type;
 export const ForkTaskSaved = Schema.Struct({
   ...ForkTaskContentFields,
   kind: TrimmedNonEmptyString,
+  /** Always there. One task without it makes the whole list unreadable to an older app. */
+  part: TrimmedNonEmptyString,
   /** From before outcomes: each had an answer box of its own. Bots no longer send these. */
   questions: Schema.optional(Schema.Array(Schema.String)),
 });
@@ -285,3 +360,15 @@ export const forkTaskOutcomes = (
       })),
     },
   ];
+
+/** What a payment without a part is saved with. Plain, so every app and server writes it the same. */
+export const forkPaymentPart = ({
+  payee,
+  amount,
+  currency,
+}: Pick<ForkTaskPayment, "payee" | "amount" | "currency">) =>
+  `Pay ${payee} ${currency === "USD" ? "$" : `${currency} `}${amount.replace(/\.00?$/, "")}.`;
+
+/** What the page says above a task's card. Null where a payment's card says all of it. */
+export const forkTaskPart = ({ part, payment }: Pick<ForkTaskSaved, "part" | "payment">) =>
+  payment && part === forkPaymentPart(payment) ? null : part;

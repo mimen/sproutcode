@@ -25,8 +25,8 @@ import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import { mediaVideoThumbnailKey } from "../../lib/videoPreviewSource";
 import { useImageAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { ThreadHtmlRender } from "../threads/HtmlRenderWebView";
+import { useInboxStage } from "./useInboxStage";
 
-const STAGE = 288;
 const SMALL = { width: 48, height: 60 };
 /** From one small piece to the next, with the gap between them. */
 const SMALL_STEP = SMALL.width + 8;
@@ -261,6 +261,8 @@ export function InboxMediaViewer(props: {
   readonly marked?: ReadonlySet<number>;
   /** What was written about the one on screen. */
   readonly note?: ReactNode;
+  /** All of it is to be in sight above the answers on the page's reply box. */
+  readonly staysClear?: boolean | undefined;
 }) {
   const { threadRef, marked } = props;
   const { environmentId } = threadRef;
@@ -278,6 +280,7 @@ export function InboxMediaViewer(props: {
   const [seconds] = useState(() => new Map<string, number>());
   const [width, setWidth] = useState(0);
   const [opened, setOpened] = useState<FilePreviewSource | null>(null);
+  const { stage, isMeasuring, onViewer, onStage } = useInboxStage(props.staysClear === true);
   if (!piece) return null;
   const turn = (to: number) => {
     props.onTurn(to);
@@ -300,36 +303,42 @@ export function InboxMediaViewer(props: {
   return (
     <View
       className={cn("overflow-hidden rounded-[20px] border border-border bg-card", props.className)}
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width - 2)}
+      style={{ opacity: isMeasuring ? 0 : 1 }}
+      onLayout={(event) => {
+        setWidth(event.nativeEvent.layout.width - 2);
+        onViewer(event);
+      }}
     >
-      {piece.kind === "page" ? (
-        width > 0 ? (
-          <StagePage key={piece.attachmentId} {...piece} threadRef={threadRef} width={width} />
-        ) : null
-      ) : (
-        <View className="items-center justify-center bg-subtle" style={{ height: STAGE }}>
-          {piece.kind === "video" ? (
-            <StageVideo key={piece.attachmentId} {...piece} seconds={seconds} />
-          ) : (
-            <>
-              <StagePicture key={piece.attachmentId} {...piece} onOpen={open} />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt`Full screen`}
-                hitSlop={8}
-                className="absolute right-3 top-3 size-9 items-center justify-center rounded-[10px] border border-border bg-card active:opacity-60"
-                onPress={open}
-              >
-                <SymbolView
-                  name="arrow.up.left.and.arrow.down.right"
-                  size={15}
-                  tintColorClassName="accent-foreground"
-                />
-              </Pressable>
-            </>
-          )}
-        </View>
-      )}
+      <View onLayout={onStage}>
+        {piece.kind === "page" ? (
+          width > 0 ? (
+            <StagePage key={piece.attachmentId} {...piece} threadRef={threadRef} width={width} />
+          ) : null
+        ) : (
+          <View className="items-center justify-center bg-subtle" style={{ height: stage }}>
+            {piece.kind === "video" ? (
+              <StageVideo key={piece.attachmentId} {...piece} seconds={seconds} />
+            ) : (
+              <>
+                <StagePicture key={piece.attachmentId} {...piece} onOpen={open} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt`Full screen`}
+                  hitSlop={8}
+                  className="absolute right-3 top-3 size-9 items-center justify-center rounded-[10px] border border-border bg-card active:opacity-60"
+                  onPress={open}
+                >
+                  <SymbolView
+                    name="arrow.up.left.and.arrow.down.right"
+                    size={15}
+                    tintColorClassName="accent-foreground"
+                  />
+                </Pressable>
+              </>
+            )}
+          </View>
+        )}
+      </View>
       {nameOf(piece) || props.note || count > 1 ? (
         <View className="gap-1.5 border-t border-border px-4 py-2.5">
           <View className="flex-row items-start gap-3">
@@ -407,6 +416,7 @@ export function InboxMedia(props: {
   readonly media: readonly ForkMediaPiece[] | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly className?: string;
+  readonly staysClear?: boolean | undefined;
 }) {
   const { media, ...place } = props;
   const [at, setAt] = useState(0);

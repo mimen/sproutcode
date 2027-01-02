@@ -1,4 +1,5 @@
 // fork: comma-drafts. What a draft card knows and can do, with nothing about how it looks.
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useAtomValue } from "@effect/atom-react";
 import {
   emailAddressListsEqual,
@@ -45,6 +46,8 @@ export interface CommaDraftProps {
   readonly answeredIn?: ThreadId | undefined;
   /** Something was done to it, for a page that has to read it again. */
   readonly onActed?: (() => void) | undefined;
+  /** How its send button stands beside a reply box on the same page. */
+  readonly lead?: ForkItemLead | undefined;
   /** Its bot is rewriting it. */
   readonly held?: boolean | undefined;
 }
@@ -96,7 +99,10 @@ export function useCommaDraft(props: CommaDraftProps) {
     (!emailAddressListsEqual(recipientValidation.to, item.to) ||
       !emailAddressListsEqual(recipientValidation.cc, item.cc));
   const canSend =
-    !disabled && text.trim().length > 0 && (!editableEmail || recipientValidation?.ok === true);
+    !disabled &&
+    props.lead !== "off" &&
+    text.trim().length > 0 &&
+    (!editableEmail || recipientValidation?.ok === true);
 
   const run = async (action: ForkCommaDraftAction) => {
     if (inFlight.current) return;

@@ -70,6 +70,7 @@ const reactTests = [
   "src/features/keyboard/keyboardControllerState.test.tsx",
   "src/widgets/SubscriptionUsageCoordinator.test.tsx",
   "src/features/inbox/InboxToast.test.tsx", // fork: inbox
+  "src/features/tasks/useForkTaskFinish.test.tsx", // fork: tasks
 ];
 
 const sourceRoot = `${normalizePath(NodeURL.fileURLToPath(new URL("./src", import.meta.url)))}/`;

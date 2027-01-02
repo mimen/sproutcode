@@ -3,7 +3,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type ForkTaskContent, forkTaskOutcomes } from "@t3tools/contracts/forkTasks";
+import {
+  ForkTask,
+  type ForkTaskContent,
+  forkTaskGap,
+  forkTaskOutcomes,
+  forkTaskPart,
+} from "@t3tools/contracts/forkTasks";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -12,6 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -23,6 +30,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ForkTasks from "./ForkTasks.ts";
+import { forkTaskMessage } from "./forkTaskText.ts";
 
 const giver = { threadId: ThreadId.make("thread:books"), botId: "bookkeeping" };
 const refund: ForkTaskContent = {
@@ -359,4 +367,257 @@ it.effect("a task saved with its own questions still reads, and takes answers ei
     assert.include(sent[0]!, "What is the case number?\n4471");
     assert.include(sent[0]!, "Not answered: When does it arrive?");
   }).pipe(Effect.provide(layer));
+});
+
+const invoice: ForkTaskContent = {
+  title: "Pay Mara Lind",
+  kind: "payment",
+  part: "Send it.",
+  doneWhen: "It is sent.",
+  minutes: 5,
+  did: ["Checked the invoice against the hours"],
+  why: "identity",
+  stopped: "Only you can send money.",
+  payment: {
+    payee: "Mara Lind",
+    amount: "750",
+    currency: "USD",
+    for: "Invoice 2027010442",
+    method: "Zelle",
+    to: "(619) 555-0100",
+    payeeDetails: "known",
+  },
+};
+it.effect("takes a payment without the numbers that could take money", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const refusal = (more: Partial<ForkTaskContent>) =>
+      tasks.give(giver, { content: { ...invoice, ...more }, ready: true }).pipe(
+        Effect.flip,
+        Effect.map(({ message }) => message),
+      );
+    const by = (to: string) => refusal({ payment: { ...invoice.payment!, to } });
+    for (const to of [
+      "Card 4242 4242 4242 4242",
+      "Chase account 000123456789",
+      "Wire to 6195550100",
+      "DE89 3704 0044 0532 0130 00",
+    ])
+      assert.include(yield* by(to), "Leave out the full card", to);
+    assert.include(
+      yield* refusal({ facts: [{ label: "Routing number", value: "322271627" }] }),
+      "Leave out the full card",
+    );
+    for (const value of [
+      "Chase, routing 322271627, account 000123456789",
+      "Account no. 000-123-456",
+    ])
+      assert.include(
+        yield* refusal({ facts: [{ label: "Pays into", value }] }),
+        "Leave out",
+        value,
+      );
+    assert.include(yield* refusal({ did: ["Matched routing number 322271627"] }), "Leave out");
+    assert.include(yield* refusal({ did: ["Saved card 4242-4242-4242-4242"] }), "Leave out");
+    const changed = { ...invoice.payment!, payeeDetails: "changed" as const };
+    assert.include(yield* refusal({ payment: changed }), "payeeNote");
+    assert.include(
+      yield* refusal({ payment: { ...changed, payeeNote: "It went to account 000123456789." } }),
+      "Leave out",
+    );
+    const noted = { ...changed, payeeNote: "A new address, by email." };
+    const confirm = { label: "Ask Mara to confirm it", confirms: true as const };
+    assert.include(yield* refusal({ payment: noted }), "confirms:true");
+    const first = { payment: noted, outcomes: [confirm, { label: "Paid" }] };
+    assert.include(yield* refusal(first), "after the first");
+    assert.include(yield* refusal({ outcomes: [{ label: "Paid" }, confirm] }), "No other payment");
+    assert.include(yield* refusal({ payment: undefined }), "needs payment");
+    assert.include(yield* refusal({ kind: "computer" }), "only for the kind payment");
+    const asks = [{ id: "when", label: "Sent on", question: "When did you send it?" }];
+    assert.include(
+      yield* refusal({ outcomes: [{ label: "Paid", questions: asks }, { label: "Not paid" }] }),
+      "asks nothing more",
+    );
+    for (const to of ["+1 619 555 0100", "@mara", "Chase card ending 4721"]) {
+      const payment = { ...invoice.payment!, to, for: `To ${to}` };
+      yield* tasks.give(giver, {
+        content: { ...invoice, title: `Pay Mara at ${to}`, payment },
+        ready: true,
+      });
+    }
+  }).pipe(Effect.provide(layer));
+});
+
+/**
+ * What the apps of 2027-01-01 require of a task. Written out, so that a change of today's shape does
+ * not change it: one task they cannot read makes their whole list unreadable.
+ */
+const readAsOlderApps = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    ...Object.fromEntries(
+      [
+        "id",
+        "threadId",
+        "botId",
+        "state",
+        "title",
+        "kind",
+        "part",
+        "doneWhen",
+        "why",
+        "stopped",
+      ].map((field) => [field, Schema.NonEmptyString]),
+    ),
+    version: Schema.Int,
+    minutes: Schema.Int,
+    did: Schema.NonEmptyArray(Schema.String),
+    createdAt: Schema.String,
+    updatedAt: Schema.String,
+  }),
+);
+const encodeTask = Schema.encodeEffect(ForkTask);
+
+it.effect("takes a payment without a part, and no other task", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { part: _, ...bare } = invoice;
+    const { task } = yield* tasks.give(giver, { content: bare, ready: true });
+    assert.strictEqual(task.part, "Pay Mara Lind $750.");
+    assert.isNull(forkTaskPart(task));
+    const sent = JSON.stringify(yield* encodeTask(task));
+    yield* readAsOlderApps(JSON.parse(sent));
+    const { payment: _payment, ...other } = bare;
+    const refused = yield* tasks
+      .give(giver, { content: { ...other, kind: "computer", title: "Export it" }, ready: true })
+      .pipe(Effect.flip);
+    assert.include(refused.message, "Say in part");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("does not ask for the same payment twice, from any bot", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const outcomes = [{ label: "Paid" }, { label: "They want it another way" }];
+    const pay = (botId: string, more: Partial<NonNullable<ForkTaskContent["payment"]>> = {}) =>
+      tasks.give(
+        { ...giver, botId },
+        {
+          content: {
+            ...invoice,
+            title: `Pay Mara, says ${botId}`,
+            outcomes,
+            payment: { ...invoice.payment!, ...more },
+          },
+          ready: true,
+        },
+      );
+    const { task } = yield* pay("books");
+    const again = { payee: "mara lind", amount: "750.00" };
+    assert.include((yield* pay("shop", again).pipe(Effect.flip)).message, "already has");
+    yield* pay("shop", { for: "Invoice 2027010443" });
+    yield* tasks.act({ taskId: task.id, version: 1, action: { type: "done", outcome: "Paid" } });
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, "already finished");
+    // Also when it ended otherwise, as it may have been paid before. The bot has to say why.
+    yield* tasks.act({ taskId: task.id, version: 2, action: { type: "undo" } });
+    yield* tasks.act({
+      taskId: task.id,
+      version: 3,
+      action: { type: "done", outcome: outcomes[1]!.label },
+    });
+    assert.include((yield* pay("club", again).pipe(Effect.flip)).message, outcomes[1]!.label);
+    yield* pay("club", { ...again, method: "Venmo", for: "Invoice 2027010442, by Venmo" });
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a payment to confirm first comes back once its bot asked", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const payment = {
+      ...invoice.payment!,
+      payeeDetails: "changed" as const,
+      payeeNote: "A new address, by email. Earlier ones went to (619) 555-0100.",
+    };
+    const content = {
+      ...invoice,
+      payment,
+      outcomes: [{ label: "Paid" }, { label: "Ask Mara to confirm it", confirms: true as const }],
+    };
+    const { task } = yield* tasks.give(giver, { content, ready: true });
+    yield* tasks.act({
+      taskId: task.id,
+      version: 1,
+      action: { type: "done", outcome: "Ask Mara to confirm it" },
+    });
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.include(sent[0]!, "Nothing was paid");
+    const known = { ...payment, payeeDetails: "known" as const };
+    yield* tasks.give(giver, { content: { ...invoice, payment: known }, ready: true });
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a bank transfer or a payment page is ready only with the way there", () => {
+  const { layer } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const links = [{ label: "Invoice 88", url: "https://books.example/88" }];
+    const pay = (method: string, to: string, ready: boolean, more: Partial<ForkTaskContent> = {}) =>
+      tasks.give(giver, {
+        content: {
+          ...invoice,
+          title: `Pay by ${method}, ${ready}`,
+          payment: { ...invoice.payment!, method, to, for: `${method}, ${ready}` },
+          ...more,
+        },
+        ready,
+      });
+    for (const method of ["ACH", "Wire", "Direct deposit"]) {
+      const refused = yield* pay(method, "Chase ••4821", true).pipe(Effect.flip);
+      assert.include(refused.message, "where the full details are", method);
+      const open = [{ label: "Invoice 88", url: "http://books.example/88" }];
+      const plain = yield* pay(method, "Chase ••4821", true, { links: open }).pipe(Effect.flip);
+      assert.include(plain.message, "https", method);
+      assert.equal((yield* pay(method, "Chase ••4821", false)).task.state, "preparing");
+      assert.equal((yield* pay(method, "Chase ••4821", true, { links })).task.state, "ready");
+    }
+    const { to: _to, ...page } = { ...invoice.payment!, method: "Payment link" };
+    const byLink = (url?: string) =>
+      pay("Payment link", "", false, {
+        payment: page,
+        ...(url ? { links: [{ label: "Invoice 88", url }] } : {}),
+      });
+    assert.include((yield* byLink().pipe(Effect.flip)).message, "needs the address");
+    const open = yield* byLink("http://pay.example/88").pipe(Effect.flip);
+    assert.include(open.message, "https");
+    yield* byLink("https://pay.example/88");
+    const { to: _none, ...nowhere } = invoice.payment!;
+    const refused = yield* pay("Zelle", "", true, { payment: nowhere }).pipe(Effect.flip);
+    assert.include(refused.message, "where the money goes");
+    yield* pay("Check", "Mara Lind, 1200 Linden Street, Springfield 92101", true);
+  }).pipe(Effect.provide(layer));
+});
+
+it("tells a bot when a pick and its words could disagree, or words are missing", () => {
+  const outcomes = [{ label: "Done" }, { label: "Something's off", words: true }];
+  const said = (outcome: string, note?: string) =>
+    forkTaskMessage({
+      ...refund,
+      outcomes,
+      id: "one",
+      version: 2,
+      state: "done",
+      result: { outcome, ...(note ? { note } : {}) },
+    } as unknown as ForkTask);
+  assert.notInclude(said("Done"), "contradict");
+  assert.include(said("Done", "wait, not yet"), "If the words contradict the pick, ask.");
+  // From an app that does not know the field.
+  assert.include(said("Something's off"), "They added no words. Ask what they mean.");
+  assert.include(
+    forkTaskGap({ ...invoice, outcomes: [{ label: "Paid", words: true }, { label: "No" }] }) ?? "",
+    "take no words",
+  );
 });

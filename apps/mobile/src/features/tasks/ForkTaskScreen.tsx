@@ -28,6 +28,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { userInputDraftsByRequestKeyAtom } from "../../state/fork-answer-drafts";
 import { useInboxBots } from "../../state/fork-inbox-list";
 import { useForkInboxPlaces } from "../../state/fork-inbox-view";
@@ -35,19 +36,21 @@ import { useForkTaskPlan } from "../../state/fork-task-plan";
 import {
   endForkTask,
   forkTaskCard,
-  type ForkTaskFailure,
   forkTaskFiltersAtom,
+  forkTaskNoticeAtom,
   sendForkTask,
   useCanActOnForkTasks,
   useForkTasks,
 } from "../../state/fork-tasks";
 import { InboxPageFrame } from "../inbox/InboxPageFrame";
 import { useInboxNavigation } from "../inbox/useInboxNavigation";
+import { ForkPaymentCard } from "./ForkPaymentCard";
 import { ForkTaskAnswerCard } from "./ForkTaskAnswerCard";
 import { ForkTaskDetails } from "./ForkTaskDetails";
 import { ForkTaskBringBack, ForkTaskUndo, useForkTaskDue } from "./ForkTaskRow";
 import { ForkTaskTimeCard } from "./ForkTaskTimeCard";
 import { ForkTaskUnreached } from "./ForkTaskUnreached";
+import { useForkTaskFinish } from "./useForkTaskFinish";
 import { useForkTaskSnooze } from "./useForkTaskSnooze";
 
 type Params = {
@@ -137,8 +140,11 @@ function Task(props: {
   const { awake } = splitForkTasks(props.open, nowMs);
   const { groups } = useForkTaskPlan(awake);
   const canAct = useCanActOnForkTasks(task.environmentId);
-  const [sending, setSending] = useState(false);
-  const [failure, setFailure] = useState<ForkTaskFailure | null>(null);
+  const { sending, failure, finish } = useForkTaskFinish({
+    isFocused: navigation.isFocused,
+    onDone: toList,
+    onMissed: (missed) => appAtomRegistry.set(forkTaskNoticeAtom, { type: "failed", ...missed }),
+  });
   const bottomInset = useComposerBottomInset();
   const botKey = forkInboxBotKey(task);
   const bot = bots.name(botKey);
@@ -165,14 +171,6 @@ function Task(props: {
       });
     },
   });
-  const finish = async (act: () => ReturnType<typeof sendForkTask>) => {
-    setSending(true);
-    setFailure(null);
-    const failed = await act();
-    if (failed === null && navigation.isFocused()) return toList();
-    setSending(false);
-    setFailure(failed === "nothing" ? null : failed);
-  };
   const snooze = useForkTaskSnooze(
     task,
     nowMs,
@@ -241,7 +239,26 @@ function Task(props: {
       ) : task.state === "preparing" ? (
         <Standing>{gt`Still being prepared`}</Standing>
       ) : null}
-      <ForkTaskDetails task={task} bot={bot} nowMs={nowMs} />
+      <ForkTaskDetails
+        task={task}
+        bot={bot}
+        nowMs={nowMs}
+        payment={
+          task.payment ? (
+            <ForkPaymentCard
+              task={task}
+              payment={task.payment}
+              disabled={disabled}
+              onPress={
+                closed
+                  ? null
+                  : (action) =>
+                      void (action.type === "undo" ? null : finish(() => endForkTask(task, action)))
+              }
+            />
+          ) : null
+        }
+      />
       {closed ? (
         <>
           <YourWords task={task} />
@@ -305,16 +322,18 @@ function Facts(props: {
   return (
     <View className="gap-0.5">
       <View className="flex-row flex-wrap items-center gap-x-4 gap-y-0.5">
-        <View className="flex-row items-center gap-1.5">
-          <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
-          <AppText
-            textRole="footnote"
-            accessibilityLabel={`${gt`Length`} ${forkTaskMinutesLabel(task.minutes, m)}`}
-            className="tabular-nums text-foreground-muted"
-          >
-            {forkTaskMinutesLabel(task.minutes, m)}
-          </AppText>
-        </View>
+        {task.payment ? null : (
+          <View className="flex-row items-center gap-1.5">
+            <SymbolView name="clock" size={14} tintColorClassName="accent-foreground-muted" />
+            <AppText
+              textRole="footnote"
+              accessibilityLabel={`${gt`Length`} ${forkTaskMinutesLabel(task.minutes, m)}`}
+              className="tabular-nums text-foreground-muted"
+            >
+              {forkTaskMinutesLabel(task.minutes, m)}
+            </AppText>
+          </View>
+        )}
         {by ? (
           <View className="flex-row items-center gap-1.5">
             <SymbolView

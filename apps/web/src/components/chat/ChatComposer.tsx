@@ -1,5 +1,6 @@
 import { type ForkTaskClick, withForkTask } from "./forkThreadTask"; // fork: inbox
 import { forkReplyFooter } from "./forkReplyFooter"; // fork: inbox
+import { ComposerPickTags } from "./ForkPickTags"; // fork: inbox
 import { ForkCollapsedReply } from "./ForkCollapsedReply"; // fork: inbox
 import { ForkQuestionsButton } from "./ForkQuestionsButton"; // fork: questions-button
 import { createStore } from "zustand";
@@ -5554,6 +5555,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
+                <ComposerPickTags /> {/* fork: inbox */}
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerMenuPromptEditor
                     highlight={composerMenuHighlight}

@@ -6,12 +6,29 @@ import type {
 import * as Effect from "effect/Effect";
 
 import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
+import { forkPickNotes } from "../forkTasks/forkTaskText.ts";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
 import { readLanding } from "./ForkInboxLanding.ts";
 import { answeredIn } from "./ForkInboxTalk.ts";
 
 type Respond = Extract<OrchestrationV2Command, { type: "runtime-request.respond" }>;
+
+/** What the agent reads above a pick. An app sends it on the first line, and the words after it. */
+function pickNotes(asked: OrchestrationV2UserInputQuestion, command: Respond) {
+  const answer = command.answers?.[asked.id];
+  if (!asked.forkRevision || typeof answer !== "string") return [];
+  const [first = "", ...words] = answer.split("\n\n");
+  const labels = asked.options.map(({ label }) => label);
+  const picked = labels.includes(first) ? [first] : first.split(", ");
+  return forkPickNotes({
+    picks: picked.every((label) => labels.includes(label)) ? picked.length : 0,
+    hasWords: words.length > 0,
+    asked:
+      picked.some((label) => asked.forkFacts?.words?.includes(label)) &&
+      !command.attachmentsByQuestionId?.[asked.id]?.length,
+  });
+}
 
 /** Fork: what the Inbox adds to an answer. It refuses one for an older version of the question. */
 export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
@@ -63,7 +80,7 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
             landing !== undefined,
             command.createdBy === "system",
           ),
-          ...(landing ? [forkLandingApproval(landing)] : []),
+          ...(landing ? [forkLandingApproval(landing)] : pickNotes(asked, command)),
         ].join("\n"),
       })),
   };

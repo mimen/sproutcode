@@ -1,4 +1,5 @@
 // fork: comma-drafts. A draft the agent placed in Comma, edited and sent from the thread.
+import type { ForkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -64,6 +65,8 @@ interface DraftPage {
   readonly onSend: (action: ForkCommaDraftAction) => void;
   /** Its bot is rewriting it. */
   readonly held?: boolean;
+  /** How its send button stands beside the page's reply box. */
+  readonly lead?: ForkItemLead;
 }
 
 export function CommaDraftCard(props: {
@@ -350,7 +353,10 @@ function OpenDraft(props: {
           )
       : null;
   const canSend =
-    !disabled && text.trim().length > 0 && (!editableEmail || recipientValidation?.ok === true);
+    !disabled &&
+    page?.lead !== "off" &&
+    text.trim().length > 0 &&
+    (!editableEmail || recipientValidation?.ok === true);
   const undo = () => {
     update(original);
     // A page saves nothing by itself, so there the agent's words wait for the send like any edit.
@@ -388,7 +394,7 @@ function OpenDraft(props: {
   };
 
   return (
-    <View className={cn("w-full max-w-[576px]", !page && "mb-3")}>
+    <View className={cn("w-full", !page && "mb-3 max-w-[576px]")}>
       {/* Comma shows a conversation beside a draft, and a failed send already took this one. */}
       {props.canAct && failure === null && !skipConversation ? (
         <CommaConversation environmentId={props.environmentId} item={item} />
@@ -533,6 +539,7 @@ function OpenDraft(props: {
                 ? gt`Send to ${{ name: recipient }}`
                 : gt`Send`
           }
+          lead={page?.lead ?? "filled"}
           canSend={canSend}
           onSend={send}
           onUndo={isEdited ? undo : undefined}

@@ -53,6 +53,7 @@ type Place = AccessPlace & {
   readonly onDone?: (() => void) | undefined;
   /** The page names the task above the card. */
   readonly titled?: boolean;
+  readonly page?: boolean;
 };
 
 export function ForkPreparedAction({
@@ -288,6 +289,7 @@ function ActionCard({
       where={environment?.label || environmentId}
       error={trouble}
       start={waits ? null : place.start}
+      page={place.page}
       end={
         <>
           {terminalId ? (
