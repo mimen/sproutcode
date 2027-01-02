@@ -386,6 +386,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/ForkBotReplyReactor.test.ts`,
       `${v2}/ThreadForkService.test.ts`,
       `${v2}/runtimeLayer.test.ts`,
+      `${web}/sidebar/SidebarHostPressureWarning.browser.test.tsx`,
       "apps/server/stories/ForkBotChat.story.ts",
       "apps/server/stories/ForkBotSessionContinuity.story.ts",
     ],
