@@ -22,12 +22,17 @@ export const ensureForkTasks = Effect.fn("ForkTasksTable.ensure")(function* (
       updated_at TEXT NOT NULL,
       tell_at TEXT
     )`;
-  const known = yield* sql<{
-    readonly name: string;
-  }>`SELECT name FROM pragma_table_info('fork_tasks')`;
-  for (const column of ["snoozed_until", "waiting_since"])
-    if (!known.some(({ name }) => name === column))
-      yield* sql`ALTER TABLE fork_tasks ADD COLUMN ${sql(column)} TEXT`;
+  // A server and a command can open the database at once, and only one of them may add a column.
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const known = yield* sql<{
+        readonly name: string;
+      }>`SELECT name FROM pragma_table_info('fork_tasks')`;
+      for (const column of ["snoozed_until", "waiting_since"])
+        if (!known.some(({ name }) => name === column))
+          yield* sql`ALTER TABLE fork_tasks ADD COLUMN ${sql(column)} TEXT`;
+    }),
+  );
   yield* sql`CREATE INDEX IF NOT EXISTS fork_tasks_state_idx ON fork_tasks(state, updated_at)`;
   yield* sql`
     CREATE INDEX IF NOT EXISTS fork_tasks_tell_idx ON fork_tasks(tell_at)

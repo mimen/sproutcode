@@ -451,6 +451,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/provider/AgentContextBudget.test.ts`,
       realServer,
       `${server}/forkTasks/ForkTasks.test.ts`,
+      `${server}/forkTasks/forkTasksTable.test.ts`,
       `${server}/forkTasks/ForkTaskPlanner.test.ts`,
       `${runtime}/state/forkTasks.test.ts`,
       `${runtime}/state/forkTaskPlan.test.ts`,
