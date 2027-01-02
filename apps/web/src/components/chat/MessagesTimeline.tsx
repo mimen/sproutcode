@@ -9,7 +9,7 @@ import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./ThreadFindBar"; // fork: inbox
 import { useForkInboxTargets } from "./useForkInboxTargets"; // fork: inbox
 import { ForkQuestionJump } from "./ForkQuestionJump"; // fork: inbox
-import { useForkChatRows } from "./forkComposerRequests"; // fork: inbox
+import { forkChatRows } from "./forkComposerRequests"; // fork: inbox
 import { useForkBotReplyReveal } from "./useForkBotReplyReveal"; // fork: bots
 import {
   historyGapSeamsByRow,
@@ -860,7 +860,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     foldBackgroundUpdates,
     revealedMessageId,
   });
-  const chatRows = useForkChatRows(rawRows); // fork: inbox
+  const chatRows = forkChatRows(rawRows); // fork: inbox
   // fork: agent-messages
   const agents = ForkAgents.useForkAgentRows(chatRows, timelineEntries, activeThreadEnvironmentId);
   const rows = useStableRows(agents.rows, listIdentityKey);

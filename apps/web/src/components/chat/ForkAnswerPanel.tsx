@@ -1,3 +1,4 @@
+import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import {
   forkItemLead,
@@ -19,7 +20,10 @@ import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
 import { ShipAction } from "../inbox/ItemAction";
 import { InboxNews } from "../inbox/InboxTalk";
+import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
+import { DraftAppIcon, DraftTo } from "./CommaDraftRecipient";
+import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ForkAnswerUndo } from "./ForkAnswerUndo";
@@ -50,8 +54,8 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
       {!questions.isShelved && (
         <>
           <Notice questions={questions} />
-          {request && current?.onComposer && itemOf(request).type === "comma_draft" ? (
-            <ForkDraftReply questions={questions} request={request} />
+          {request && current?.onComposer && isMessage(itemOf(request)) ? (
+            <ThreadDraft key={request.requestId} questions={questions} request={request} />
           ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
@@ -73,6 +77,10 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
   );
 }
 
+/** A draft that can go out. One its agent still asks about is answered as a question first. */
+const isMessage = (item: ReturnType<Questions["answers"]["itemOf"]>) =>
+  item.type === "comma_draft" && item.forkQuestion === undefined;
+
 const Bar = ({ children }: { children: ReactNode }) => (
   // Empty, it stays in place without height and gives back the overlap of the notice above it.
   // With `hidden`, that notice was not the last one and went under the composer twice as far.
@@ -90,24 +98,83 @@ function Header({ questions }: { questions: Questions }) {
   const { current, request, items, isShelved } = questions;
   const question = request?.questions[0];
   const category = current?.entry.category ?? "decision";
-  const topic = current?.topic || (request && forkItemTopic(request)) || kinds(category);
+  const item = request && questions.answers.itemOf(request);
+  const isDraft = item && isMessage(item);
+  const destination =
+    item?.type === "comma_draft" && isDraft && !isEditableEmailDraft(item) ? item : null;
+  const ambiguous =
+    destination &&
+    items.some((other) => {
+      if (!other.request || other.key === current?.key || other.entry.type !== "draft")
+        return false;
+      const peer = questions.answers.itemOf(other.request);
+      return (
+        peer.type === "comma_draft" &&
+        peer.platform === destination.platform &&
+        peer.recipientName === destination.recipientName &&
+        peer.recipientAddress !== destination.recipientAddress
+      );
+    });
+  const topic =
+    (isDraft ? current?.entry.title : current?.topic) ||
+    (request && forkItemTopic(request)) ||
+    kinds(category);
   const owner = current?.entry.answeredIn
     ? { environmentId: current.entry.environmentId, threadId: current.entry.threadId }
     : request && questions.answers.isShown(request.requestId)
       ? questions.answers.ownerOf(request.requestId)
       : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
+  const isMail = isDraft && !destination;
+  /** Everybody it goes to is listed here, except while it is folded. */
+  const listed = isShelved ? null : destination;
+  const twoRows =
+    isDraft &&
+    !isShelved &&
+    (items.length > 1 || (listed !== null && (listed.recipients?.length ?? 0) > 1));
   const heading = (
     <>
-      <InboxKindIcon of={current?.entry ?? { category }} className="size-3.5" />
-      <span dir="auto" className="truncate">
-        {topic}
+      {!listed && (
+        <InboxKindIcon
+          of={current?.entry ?? { category }}
+          className={isDraft ? "size-4" : "size-3.5"}
+        />
+      )}
+      <span
+        dir="auto"
+        className={cn("truncate", listed && "leading-7 font-normal text-muted-foreground")}
+      >
+        {listed
+          ? gt({ context: "who a message goes to" })`To`
+          : destination
+            ? destination.recipientName || destination.recipientAddress
+            : isMail && !isShelved
+              ? gt`Gmail`
+              : topic}
       </span>
     </>
   );
   return (
-    <div data-fork-answer-line className="flex h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm">
-      <h3 className={cn("flex min-w-0 shrink items-center gap-1.5 font-medium", color)}>
+    <div
+      data-fork-answer-line
+      className={cn(
+        "flex min-h-9 min-w-0 items-center gap-2 ps-4 pe-2 text-sm",
+        twoRows && "@max-sm:flex-wrap @max-sm:gap-y-0 @max-sm:pt-1.5",
+        isDraft && "py-1 @max-sm:gap-x-1.5 @max-sm:ps-3 @max-sm:pe-1",
+      )}
+    >
+      <h3
+        aria-label={
+          destination ? destination.recipientName || destination.recipientAddress : undefined
+        }
+        className={cn(
+          "flex min-w-0 items-center gap-1.5 font-medium",
+          listed ? "shrink-0" : "shrink",
+          isDraft ? "text-foreground" : color,
+          listed && "self-start",
+        )}
+      >
+        {listed && <DraftAppIcon item={listed} />}
         {current?.itemId ? (
           <button
             type="button"
@@ -121,13 +188,21 @@ function Header({ questions }: { questions: Questions }) {
           heading
         )}
       </h3>
+      {listed && <DraftTo item={listed} showAddress={!!ambiguous} />}
       {owner && <ForkShownFrom threadRef={owner} />}
       {isShelved && (
         <span dir="auto" className="min-w-0 flex-1 truncate text-xs text-secondary-label">
           {question?.question ?? current?.entry.title}
         </span>
       )}
-      <span className="ms-auto flex shrink-0 items-center gap-0.5">
+      <span
+        className={cn(
+          "ms-auto flex shrink-0 items-center gap-0.5",
+          twoRows && "@max-sm:w-full @max-sm:justify-end",
+          listed && "self-start",
+          items.length > 1 && twoRows && "@max-sm:justify-between",
+        )}
+      >
         {answered && (
           <Button
             type="button"
@@ -167,7 +242,10 @@ function Header({ questions }: { questions: Questions }) {
             >
               <ChevronRightIcon />
             </Button>
-            <span aria-hidden className="mx-1.5 h-3.5 w-px bg-border" />
+            <span
+              aria-hidden
+              className={cn("mx-1.5 h-3.5 w-px bg-border", twoRows && "@max-sm:hidden")}
+            />
           </>
         )}
         <Button
@@ -197,6 +275,7 @@ function Notice({ questions }: { questions: Questions }) {
   const { conflict, request } = questions;
   if (!conflict || !request) return null;
   const isRevised = conflict === "revised";
+  const isDraft = request.requestId.startsWith("comma-draft:");
   return (
     <div
       role="status"
@@ -204,10 +283,14 @@ function Notice({ questions }: { questions: Questions }) {
     >
       <span className="min-w-0">
         {isRevised
-          ? gt`This question changed while you were writing`
+          ? isDraft
+            ? gt`This message changed while you were writing`
+            : gt`This question changed while you were writing`
           : conflict === "answered"
             ? gt`Already answered somewhere else. Your reply was not sent`
-            : gt`This question was closed. Your reply was not sent`}
+            : isDraft
+              ? gt`This message is no longer open. Your reply was not sent`
+              : gt`This question was closed. Your reply was not sent`}
       </span>
       <Button
         type="button"
@@ -223,16 +306,39 @@ function Notice({ questions }: { questions: Questions }) {
   );
 }
 
-/** A draft of another thread. Its card with the buttons is in the chat, and words go to its agent. */
-function ForkDraftReply(props: { questions: Questions; request: PendingUserInput }) {
-  const gt = useGT();
+/** A message to send, whole: what is around it, its text to change, and its own button. */
+function ThreadDraft({ questions, request }: { questions: Questions; request: PendingUserInput }) {
+  const threadRef = questions.answers.ownerOf(request.requestId)!;
+  const item = questions.answers.itemOf(request);
+  const holdsUnsent = useHolds(questions, request).holdsUnsent;
+  const unconfirmed = useUnconfirmedSend(questions.answers.entryOf(request));
+  if (item.type !== "comma_draft") return null;
   return (
-    <div className="flex max-h-[40dvh] flex-col gap-2 overflow-y-auto px-4 pb-2 text-sm">
-      <ForkRequestExchange {...props} />
-      <p className="text-xs text-muted-foreground">
-        {gt`Send it from its card in the chat, or say here what to change.`}
-      </p>
-    </div>
+    <CommaDraftCard
+      environmentId={threadRef.environmentId}
+      item={item}
+      held={!questions.canOperate}
+      unconfirmed={unconfirmed}
+      lead={forkItemLead({ isPicked: false, holdsUnsent })}
+      onSend={(action) => questions.sendDraft(request, action)}
+      onComposer={{
+        above: (
+          <div className="flex flex-col gap-3 px-4 pb-3 text-sm empty:hidden">
+            <ForkRequestExchange questions={questions} request={request} />
+            {item.forkContext && (
+              <ChatMarkdown
+                text={item.forkContext}
+                cwd={questions.cwd}
+                threadRef={threadRef}
+                lineBreaks
+                className="text-sm text-foreground/85 tabular-nums"
+              />
+            )}
+          </div>
+        ),
+        onDiscard: () => questions.dismiss(request.requestId),
+      }}
+    />
   );
 }
 
@@ -273,23 +379,27 @@ function About({ questions, request }: { questions: Questions; request: PendingU
   );
 }
 
-/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
-function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  const { threadRef } = questions;
+/** What the composer holds for a request, which decides how the request's own button stands. */
+function useHolds({ threadRef, supportsAttachments }: Questions, request: PendingUserInput) {
   const question = request.questions[0]!;
   const draft = usePendingUserInputDraft({
     environmentId: threadRef!.environmentId,
     activeThreadId: threadRef!.threadId,
     activePendingUserInput: request,
-    supportsQuestionAttachments: questions.supportsAttachments,
+    supportsQuestionAttachments: supportsAttachments,
   }).activePendingDraftAnswers[question.id];
+  return {
+    isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
+    holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
+  };
+}
+
+/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
+function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
   return (
     <ShipAction
       ships={questions.shipsOf(request)}
-      lead={forkItemLead({
-        isPicked: normalizeSelectedOptionValues(question, draft?.selectedOptionValues).length > 0,
-        holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
-      })}
+      lead={forkItemLead(useHolds(questions, request))}
       disabled={
         !questions.canOperate ||
         questions.conflict !== null ||
