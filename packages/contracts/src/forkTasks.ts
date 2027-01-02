@@ -99,7 +99,9 @@ export const ForkTaskContentFields = {
       "conversation: talk to someone, by phone, video or in person. computer: on a screen. errand: go somewhere. hands: physical work. payment: pay one person one amount.",
   }),
   /** Left out of a payment that says it all. Any other task is refused without it. */
-  part: Schema.optional(toldLine(500, "The one thing left for the user.")),
+  part: Schema.optional(
+    toldLine(500, "The one thing left for them. On a payment, only what the rest doesn't say."),
+  ),
   doneWhen: toldLine(300, "How they know it is finished."),
   minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 480 })),
   did: list(line(300), 10)
