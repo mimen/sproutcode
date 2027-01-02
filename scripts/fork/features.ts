@@ -159,7 +159,11 @@ export const FEATURES: ReadonlyArray<Feature> = [
     id: "item-feedback",
     does: "More or less like this, on every open item from a thumb beside Snooze. Every agent reads it, and it is never an answer or a yes.",
     labels: ["item-feedback"],
-    tests: [`${v2}/forkItemFeedback.test.ts`, `${server}/forkTasks/ForkTasks.test.ts`],
+    tests: [
+      `${v2}/forkItemFeedback.test.ts`,
+      `${server}/forkTasks/ForkTasks.test.ts`,
+      "apps/mobile/src/features/inbox/itemThumbMenu.test.ts",
+    ],
   },
   {
     id: "inbox-updates",

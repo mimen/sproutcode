@@ -546,6 +546,8 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/package.json` | playwright-1.66: bump `playwright-core` to `1.66.1` |
 | `scripts/package.json` | playwright-1.66: bump `playwright-core` to `1.66.1` |
 | `apps/server/src/preview/ServerBrowserContexts.test.ts` | playwright-1.66: assert Playwright's default `--disable-features` flag generically (`Translate` was removed in 1.66) |
+| `apps/mobile/src/native/V5StackHeader.ios.tsx` | item-feedback: a submenu in the bar keeps its icon |
+| `apps/mobile/src/native/V5StackHeader.ios.test.tsx` | item-feedback: a submenu in the bar keeps its icon |
 | `patches/playwright-core@1.64.1.patch` | playwright-1.66: replaced by `patches/playwright-core@1.66.1.patch` |
 
 <!-- prettier-ignore-end -->
