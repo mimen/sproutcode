@@ -2006,7 +2006,8 @@ export const layer = Layer.effect(
                   { ...scheduleSource, lastRunAt: startedAtIso },
                   completedAt,
                   keepIntervalSlot ? scheduleSource.nextRunAt : null,
-                ) ?? forkOnceRetryNextRunAt(scheduleSource, completedAt, runSucceeded, result)), // fork: live-turn-guard
+                ) ??
+                forkOnceRetryNextRunAt(scheduleSource, completedAt, runSucceeded, result, trigger)), // fork: live-turn-guard
             lastRunStatus,
             lastRunError,
             lastRunQueued,

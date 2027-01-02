@@ -23,16 +23,20 @@ function isRetryableOnceFailure(cause: Cause.Cause<unknown>): boolean {
 }
 
 /**
- * Schedules a bounded retry for a one-time task whose dispatch failed transiently (or while
- * its thread was departing), without retrying permanent errors or exceeding 15 minutes past runAt.
+ * Schedules a bounded retry for a scheduled one-time task whose dispatch failed transiently (or
+ * while its thread was departing), without retrying manual Run now or permanent errors, and never
+ * exceeding 15 minutes past runAt.
  */
 export function forkOnceRetryNextRunAt(
   task: Pick<ScheduledTask, "enabled" | "schedule">,
   completedAt: DateTime.Zoned,
   runSucceeded: boolean,
   result: Exit.Exit<unknown, unknown>,
+  trigger: "scheduled" | "manual" | "webhook",
 ): string | null {
-  if (runSucceeded || !task.enabled || task.schedule.type !== "once") return null;
+  if (trigger !== "scheduled" || runSucceeded || !task.enabled || task.schedule.type !== "once") {
+    return null;
+  }
   if (result._tag !== "Failure" || !isRetryableOnceFailure(result.cause)) return null;
   const scheduledMs = Date.parse(task.schedule.runAt);
   const completedUtc = DateTime.toUtc(completedAt);
