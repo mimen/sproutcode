@@ -479,6 +479,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/peer/handoff/ThreadHandoff.ts` | bots: carry bot identity, Inbox items, inbox queue, and non-webhook schedules across moves via `forkBotHandoff.ts`; refuse non-PR-watch background commands via `forkThreadHandoffGuard.ts`; preserve attachment notices, include source schedule notices, and fail unlinked confirming moves |
 | `apps/server/src/peer/handoff/ThreadHandoff.test.ts` | bots: verify background-command refusal, bot-thread handoff, attachment notices, schedule handoff notices, and unlinked confirming move failure |
 | `apps/server/src/orchestration-v2/ThreadImportService.ts` | bots: restore bot fields and pending Inbox requests atomically on `t3_thread_import` via `forkBotImport.ts` |
+| `apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx` | bots: its background task has an id, which our Move rule reads, and a running command blocks Move too |
 | `packages/client-runtime/src/state/peerLinks.ts` | bots: `threadCanMoveNow` excludes non-PR-watch background work |
 | `apps/server/src/peer/handoff/HandoffGit.ts` | live-turn-guard: use `lstat` so force-added ignored directory/broken symlinks survive handoff pack |
 | `apps/server/src/orchestration-v2/DelegateLaunches.ts` | live-turn-guard: upstream lifts a quota hold when the refused model answers; `forkDelegateQuotaRevalidate.ts` narrows an API key's hold when another model does |
