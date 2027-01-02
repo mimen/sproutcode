@@ -25,7 +25,7 @@ import { readFollowed } from "./forkFollowedRequests.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 /** Time for the user to take an answer back before another thread acts on it. */
-export const TELL_FOLLOWERS_AFTER = Duration.seconds(15);
+const TELL_FOLLOWERS_AFTER = Duration.seconds(15);
 const TRY_AGAIN_AFTER = Duration.minutes(5);
 const ONCE_MOVED =
   "This comes from the machine you were on before you moved here. What you ask here is posted on its own.";

@@ -5,6 +5,7 @@ import * as NodeSqlite from "node:sqlite";
 
 import { startApp } from "./drive.mjs";
 
+process.env.PROOF_GITHUB = "1";
 const drive = await startApp();
 const { home, page, right, until, open, words, threads, say, shot } = drive;
 const read = (query, ...values) => {
@@ -53,7 +54,12 @@ try {
   right("the first question is posted", await until(() => asked(first) === 1, 30), asked(first));
   await page.getByText(ships).first().waitFor({ timeout: 15_000 });
   right("nobody waits for it yet", !(await words()).includes("waiting for this too"));
-  await page.waitForTimeout(1500);
+  const title = "Show guests who used their link";
+  right(
+    "the card has the pull request as GitHub has it",
+    await until(async () => (await words()).includes(title), 20),
+    (await words()).slice(-600),
+  );
   await shot("follow-nobody");
 
   await open("expense-organizer");
@@ -72,11 +78,13 @@ try {
       (await page.getByRole("button", { name: WAITS }).count()) === 0,
     (await words()).slice(-600),
   );
+  await page.getByText(title).first().waitFor({ timeout: 15_000 });
   await shot("follow-thread");
   const origin = new URL(page.url()).origin;
   await page.goto(`${origin}/bots/questions`);
   await page.getByText("Ship the referral list").first().click({ timeout: 15_000 });
   await page.getByText(WAITS).first().waitFor({ timeout: 15_000 });
+  await page.getByText(title).first().waitFor({ timeout: 15_000 });
   await shot("follow-inbox");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForTimeout(600);
@@ -93,6 +101,7 @@ try {
   await until(async () => (await words()).includes("NOT POSTED"), 30);
   await open("bot-doctor");
   await until(async () => (await words()).includes("2 others are waiting for this too"), 15);
+  await page.getByText(title).first().waitFor({ timeout: 15_000 });
   await shot("follow-thread-two");
   await page.waitForTimeout(1000);
   await page.keyboard.press("Alt+1");
