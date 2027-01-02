@@ -23,7 +23,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-import { forkRulesText } from "../forkRules/forkRulesFile.ts";
+import { type ForkRulesNow, forkRulesText, NO_FORK_RULES } from "../forkRules/forkRulesFile.ts";
 import { makeForkRulesReader } from "../forkRules/readForkRules.ts";
 import { CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES } from "../provider/CodexDeveloperInstructions.ts";
 import { makeForkBotsDirectory } from "./forkBotsDirectory.ts";
@@ -779,6 +779,8 @@ export interface ForkBotsShape {
   readonly readReports: (botId: string) => Effect.Effect<readonly string[]>;
   /** The rules for this bot, as they hold on this machine, from `_fleet/rules.toml`. */
   readonly readRules?: (botId: string) => Effect.Effect<string | undefined>;
+  /** Every rule as it holds on this machine. */
+  readonly rules?: Effect.Effect<ForkRulesNow>;
   readonly todaySources?: Effect.Effect<
     {
       readonly rows: readonly ForkInboxRow[];
@@ -941,15 +943,14 @@ const make = Effect.gen(function* () {
   const readReports: ForkBotsShape["readReports"] = (botId) =>
     readBotFile(botId).pipe(Effect.map((file) => file?.parsed.reports ?? []));
 
-  const rules = yield* makeForkRulesReader(sql);
-  const readRules: NonNullable<ForkBotsShape["readRules"]> = (botId) =>
-    rules.pipe(
-      Effect.map((file) => forkRulesText(file.rules, botId)),
-      Effect.catchCause((cause) =>
-        // A rule the user stopped must not come back because a read failed.
-        Effect.logWarning("bots: rules unreadable", { botId, cause }).pipe(Effect.as(undefined)),
-      ),
-    );
+  const rules = (yield* makeForkRulesReader(sql)).pipe(
+    Effect.catchCause((cause) =>
+      // A rule the user stopped must not come back because a read failed.
+      Effect.logWarning("bots: rules unreadable", { cause }).pipe(Effect.as(NO_FORK_RULES)),
+    ),
+  );
+  const readRules = (botId: string) =>
+    rules.pipe(Effect.map((file) => forkRulesText(file.rules, botId)));
 
   const readCharter: ForkBotsShape["readCharter"] = Effect.gen(function* () {
     const dir = yield* directory;
@@ -968,6 +969,7 @@ const make = Effect.gen(function* () {
     readCharter,
     readReports,
     readRules,
+    rules,
     ...(sql
       ? {
           todaySources: Effect.gen(function* () {

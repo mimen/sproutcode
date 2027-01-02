@@ -10,7 +10,7 @@ export const ensureForkRules = Effect.fn("ForkRules.ensure")(function* (sql: Sql
       rule_id TEXT NOT NULL,
       use_key TEXT NOT NULL,
       thread_id TEXT NOT NULL,
-      message_id TEXT NOT NULL,
+      message_id TEXT,
       passage TEXT NOT NULL,
       at TEXT NOT NULL,
       url TEXT,

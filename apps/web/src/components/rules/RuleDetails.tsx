@@ -45,6 +45,12 @@ function useOpenUse(environmentId: EnvironmentId, onOpen: () => void) {
   const navigate = useNavigate();
   return ({ threadId, messageId, passage }: ForkRuleUse) => {
     onOpen();
+    // Only an update told of it, so there is no reply to go to.
+    if (!messageId)
+      return void navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId, threadId },
+      });
     openAssistantCitation(
       navigate,
       {
@@ -130,7 +136,7 @@ function AllUses(props: {
                   className="min-w-0 flex-1 rounded-sm text-start outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <span dir="auto" className="block truncate">
-                    {use.about?.label ?? gt`Something it did`}
+                    {use.about?.label ?? use.passage}
                   </span>
                   <span dir="auto" className="block truncate text-xs text-muted-foreground">
                     {props.nameOf(use)}
@@ -342,7 +348,7 @@ export function RuleDetails(props: { place: ForkRulePlace; name: string; onClose
                     onClick={() => openUse(use)}
                     className="min-w-0 flex-1 truncate rounded-sm text-start outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
-                    {use.about?.label ?? gt`Something it did`}
+                    {use.about?.label ?? use.passage}
                   </button>
                   <Outcome use={use} />
                 </div>

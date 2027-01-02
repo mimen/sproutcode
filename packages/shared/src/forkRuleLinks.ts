@@ -22,8 +22,9 @@ export interface ForkRuleMention {
   readonly about?: { readonly url: string; readonly label: string };
 }
 
+export const isForkLanding = (url: string) => LANDING.test(url);
 /** The address of the thing itself, so a link to its files or a comment is the same one. */
-const landingUrl = (url: string) => LANDING.exec(url)?.[0] ?? url.replace(/[#?].*$/, "");
+export const forkLandingUrl = (url: string) => LANDING.exec(url)?.[0] ?? url.replace(/[#?].*$/, "");
 
 /** Plain words between two bits of markup: those before the link, or after it where there are few. */
 function passageAt(line: string, start: number, end: number) {
@@ -65,7 +66,7 @@ export function forkRuleMentions(markdown: string): ReadonlyArray<ForkRuleMentio
       };
       if (about.length === 0) mentions.push(named);
       for (const { url, label } of about)
-        mentions.push({ ...named, about: { url: landingUrl(url), label } });
+        mentions.push({ ...named, about: { url: forkLandingUrl(url), label } });
     }
   }
   return mentions;

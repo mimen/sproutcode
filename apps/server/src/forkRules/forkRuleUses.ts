@@ -1,6 +1,14 @@
 import { FORK_RULE_USES_SHOWN, type ForkRuleUse, ForkRuleText } from "@t3tools/contracts/forkRules";
 import { MessageId, type RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { type ForkRuleMention, forkRuleMentions } from "@t3tools/shared/forkRuleLinks";
+import {
+  type ForkRuleMention,
+  forkLandingUrl,
+  forkRuleMentions,
+  isForkLanding,
+  splitForkRules,
+} from "@t3tools/shared/forkRuleLinks";
+import type { ForkBotUpdateInput } from "@t3tools/contracts/forkUpdates";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -30,11 +38,54 @@ const versionOf = Effect.fn("ForkRules.version")(function* (
   return row?.version ?? null;
 });
 
+interface Named {
+  readonly mention: ForkRuleMention;
+  readonly key: string;
+  readonly threadId: string;
+  readonly messageId: string | null;
+  readonly at: string;
+}
+type Rules<E> = Effect.Effect<{ readonly rules: readonly ForkRuleNow[] }, E>;
+
+const keep = Effect.fn("ForkRules.keep")(function* <E>(
+  sql: SqlClient.SqlClient,
+  named: readonly Named[],
+  rules: Rules<E>,
+) {
+  if (named.length === 0) return;
+  const known = new Map((yield* rules).rules.map((rule) => [rule.id as string, rule]));
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      for (const { mention, key, threadId, messageId, at } of named) {
+        const rule = known.get(mention.ruleId);
+        yield* sql`
+          INSERT INTO fork_rule_uses ${sql.insert({
+            rule_id: mention.ruleId,
+            use_key: key,
+            thread_id: threadId,
+            message_id: messageId,
+            passage: mention.passage || mention.ruleId,
+            at,
+            url: mention.about?.url ?? null,
+            label: mention.about?.label ?? null,
+            // Without one, the agent named a rule that is not in the file.
+            version: rule ? yield* versionOf(sql, rule) : null,
+          })}
+          -- An update goes out before the reply that says the same. The reply is a place to go to.
+          ON CONFLICT (rule_id, use_key) DO UPDATE SET
+            message_id = excluded.message_id, passage = excluded.passage
+          WHERE fork_rule_uses.message_id IS NULL AND excluded.message_id IS NOT NULL
+            AND fork_rule_uses.thread_id = excluded.thread_id`;
+      }
+    }),
+  );
+});
+
 /** Keeps what the replies of a run that ended say was done under a rule. */
 export const recordForkRuleUses = Effect.fn("ForkRules.record")(function* <E>(
   sql: SqlClient.SqlClient,
   runId: RunId,
-  rules: Effect.Effect<{ readonly rules: readonly ForkRuleNow[] }, E>,
+  rules: Rules<E>,
 ) {
   const replies = yield* sql<{
     readonly threadId: string;
@@ -46,32 +97,49 @@ export const recordForkRuleUses = Effect.fn("ForkRules.record")(function* <E>(
       payload_json ->> '$.text' AS text
     FROM orchestration_v2_projection_messages
     WHERE run_id = ${runId} AND role = 'assistant' ORDER BY created_at, message_id`;
-  const named = replies.flatMap((reply) =>
-    forkRuleMentions(reply.text ?? "").map((mention) => ({ reply, mention })),
+  const named = replies.flatMap(({ text, ...reply }) =>
+    forkRuleMentions(text ?? "").map((mention) => ({
+      ...reply,
+      mention,
+      key: useKey(mention, runId),
+    })),
   );
-  if (named.length === 0) return 0;
-  const known = new Map((yield* rules).rules.map((rule) => [rule.id as string, rule]));
-  yield* sql.withTransaction(
-    Effect.gen(function* () {
-      for (const { reply, mention } of named) {
-        const rule = known.get(mention.ruleId);
-        yield* sql`
-          INSERT OR IGNORE INTO fork_rule_uses ${sql.insert({
-            rule_id: mention.ruleId,
-            use_key: useKey(mention, runId),
-            thread_id: reply.threadId,
-            message_id: reply.messageId,
-            passage: mention.passage || mention.ruleId,
-            at: reply.at,
-            url: mention.about?.url ?? null,
-            label: mention.about?.label ?? null,
-            // Without one, the agent named a rule that is not in the file.
-            version: rule ? yield* versionOf(sql, rule) : null,
-          })}`;
-      }
-    }),
+  yield* keep(sql, named, rules);
+});
+
+/** Keeps what an update says was done, since a bot often tells of an act only there. */
+export const recordForkRuleUpdates = Effect.fn("ForkRules.recordUpdates")(function* <E>(
+  sql: SqlClient.SqlClient,
+  threadId: string,
+  updates: ReadonlyArray<Pick<ForkBotUpdateInput, "text" | "url" | "body">>,
+  rules: Rules<E>,
+) {
+  const mentions = updates.flatMap(({ text, url, body }) => {
+    const headline = splitForkRules(text).text;
+    const about = url && isForkLanding(url) ? { url: forkLandingUrl(url), label: headline } : null;
+    return forkRuleMentions(`${text}\n${body ?? ""}`).map((mention) => ({
+      ...mention,
+      passage: headline || mention.name,
+      ...(!mention.about && about ? { about } : {}),
+    }));
+  });
+  if (mentions.length === 0) return;
+  const [run] = yield* sql<{ readonly id: string }>`
+    SELECT run_id AS id FROM orchestration_v2_projection_runs
+    WHERE thread_id = ${threadId} AND status = 'running' ORDER BY ordinal DESC LIMIT 1`;
+  const at = DateTime.formatIso(yield* DateTime.now);
+  yield* keep(
+    sql,
+    mentions.map((mention) => ({
+      mention,
+      // The reply of the same run that names no link either means the same act.
+      key: useKey(mention, run?.id ?? `update:${threadId}:${at}`),
+      threadId,
+      messageId: null,
+      at,
+    })),
+    rules,
   );
-  return named.length;
 });
 
 const PULL_REQUEST = /\/(?:pull|pulls|merge_requests)\/\d+$/i;
@@ -88,7 +156,7 @@ export const readForkRuleUses = Effect.fn("ForkRules.uses")(function* (
   const rows = yield* sql<{
     readonly key: string;
     readonly threadId: string;
-    readonly messageId: string;
+    readonly messageId: string | null;
     readonly passage: string;
     readonly at: string;
     readonly url: string | null;
@@ -126,7 +194,7 @@ export const readForkRuleUses = Effect.fn("ForkRules.uses")(function* (
         ({
           key,
           threadId: ThreadId.make(threadId),
-          messageId: MessageId.make(messageId),
+          ...(messageId ? { messageId: MessageId.make(messageId) } : {}),
           passage,
           at,
           by: title.trim() || threadId,

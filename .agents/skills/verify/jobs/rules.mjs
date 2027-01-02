@@ -300,6 +300,11 @@ try {
     })}`,
   );
   await until(() => all("SELECT 1 FROM fork_items WHERE type = 'update'").length === 1, 30);
+  right(
+    "a rule named only in an update counts as a use",
+    uses().some(({ rule_id, message_id }) => rule_id === "r2" && message_id === null),
+    uses(),
+  );
   await page.waitForTimeout(1200);
   await page.goto(`${new URL(page.url()).origin}/bots/questions`);
   await page.getByText("Refunded a lost parcel, $18").first().click({ timeout: 15_000 });
