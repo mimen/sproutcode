@@ -21,8 +21,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { useBarOverlap } from "../../components/ui/useBarInset";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { ANSWER_CARD_HEAD, answerCardMaxHeight, answerContextRoom } from "./forkAnswerCardLayout";
 import { QuestionOptions, useBodyLine } from "./ForkQuestionCard";
+import { ForkTextFade } from "./ForkTextFade";
 
 /** Fork: the card on the composer, for a thread's request and for a task. */
 
@@ -206,6 +208,9 @@ export function AnswerCardBody(props: {
 }) {
   const { question, isTyping, about, isAboutLast = false } = props;
   const { fontScale } = useWindowDimensions();
+  const { colors } = useControlTheme();
+  /** Of what it rests on. Nothing covers the end once it is reached. */
+  const [isAtEnd, setAtEnd] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the keyboard leaves less of the answers in sight, and they start at a whole one again
   useEffect(() => {
@@ -277,15 +282,19 @@ export function AnswerCardBody(props: {
             style={room === null ? undefined : { maxHeight: room }}
             contentContainerClassName="gap-3 px-4 pb-1 pt-2"
             onContentSizeChange={(_width, height) => measure("context", height)}
+            scrollEventThrottle={32}
+            onScroll={({ nativeEvent }) => {
+              if (room !== null) setAtEnd(heights.context - room - nativeEvent.contentOffset.y < 4);
+            }}
           >
             {about}
           </ScrollView>
-          {isCut ? (
-            <View
-              pointerEvents="none"
-              className="absolute inset-x-0 bottom-0 bg-linear-to-t from-composer-panel to-composer-panel/0"
+          {isCut && !isAtEnd ? (
+            <ForkTextFade
+              testID="fork-answer-more"
+              color={colors["--color-composer-panel"]}
               // All of a cut line, also of a large one.
-              style={{ height: Math.max(32, 30 * fontScale) }}
+              height={Math.max(32, 30 * fontScale)}
             />
           ) : null}
         </View>

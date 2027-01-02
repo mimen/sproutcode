@@ -8,6 +8,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import { AppText as Text } from "../../components/ui/AppText";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useAppActive } from "../../lib/appState";
@@ -19,6 +20,7 @@ import { DraftFiles, Face } from "./CommaDraftWindow";
 import { wholeRows } from "./forkAnswerCardLayout";
 import { useCommaConversation, type ConversationProps } from "./useCommaConversation";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
+import { ForkTextFade } from "./ForkTextFade";
 
 const MAX_HEIGHT = 240;
 /** Under the newest message. */
@@ -38,6 +40,7 @@ export function CommaConversation(
   },
 ) {
   const gt = useGT();
+  const { colors } = useControlTheme();
   const focused = useIsFocused();
   const sidebar = usePaneRole() === "sidebar";
   const active = useAppActive();
@@ -182,12 +185,11 @@ export function CommaConversation(
             ) : null}
           </ScrollView>
           {isCut ? (
-            <View
-              pointerEvents="none"
-              className={cn(
-                "absolute inset-x-0 top-0 h-9 bg-linear-to-b",
-                props.isOnPage ? "from-card to-card/0" : "from-composer-panel to-composer-panel/0",
-              )}
+            <ForkTextFade
+              isTop
+              testID="fork-conversation-more"
+              color={colors[props.isOnPage ? "--color-card" : "--color-composer-panel"]}
+              height={36}
             />
           ) : null}
         </View>
