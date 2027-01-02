@@ -127,10 +127,10 @@ function Unsent(props: {
             variant="ghost-muted"
             onClick={() => {
               const text = inboxSession.recall(message.id);
-              if (text !== null) props.onEdit(text);
+              if (text !== null && message.pick === undefined) props.onEdit(text);
             }}
           >
-            {gt`Edit`}
+            {message.pick === undefined ? gt`Edit` : gt`Dismiss`}
           </Button>
         )}
       </div>

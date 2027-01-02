@@ -904,6 +904,7 @@ export function createForkInboxActions(
           // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
           at: new Date().toISOString(),
           ...(attachments?.length ? { attachments } : {}),
+          ...(pick === undefined ? {} : { pick }),
         },
         onLeave,
         ...box,

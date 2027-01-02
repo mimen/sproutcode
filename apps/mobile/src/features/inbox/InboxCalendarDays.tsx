@@ -333,6 +333,8 @@ export function InboxCalendarDays(props: {
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
   readonly windows: ForkWindows;
+  /** What to scroll to, where nothing is offered on these days. */
+  readonly showing?: ForkTimeWindow | null;
   readonly selected: ForkTimeWindow | null;
   readonly now: { readonly day: string; readonly minutes: number };
   readonly words: ForkCalendarWords;
@@ -380,7 +382,9 @@ export function InboxCalendarDays(props: {
   const above = 62 + rows * 23;
   const zone = forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const placedOf = days.map((day) => forkCalendarDay(day, calendar.events, shown));
-  const [firstHour] = useState(() => forkFirstHour(days, windows, (props.height - above) / HOUR));
+  const [firstHour] = useState(() =>
+    forkFirstHour(days, props.showing ? [props.showing] : windows, (props.height - above) / HOUR),
+  );
 
   const canChange = (day: string) => isForkDayCovered(calendar, day) && day >= now.day;
   const columnAt = (x: number) => Math.min(days.length - 1, Math.max(0, Math.floor(x / column)));

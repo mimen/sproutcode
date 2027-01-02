@@ -104,9 +104,9 @@ function Unsent(props: {
         </AppText>
         {isHeld ? null : action(gt`Try again`, () => inboxSession.retry(message.id))}
         {message.editable
-          ? action(gt`Edit`, () => {
+          ? action(message.pick === undefined ? gt`Edit` : gt`Dismiss`, () => {
               const text = inboxSession.recall(message.id);
-              if (text !== null) props.onEdit(text);
+              if (text !== null && message.pick === undefined) props.onEdit(text);
             })
           : null}
       </View>

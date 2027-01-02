@@ -28,6 +28,7 @@ import {
   type ForkInboxSecretItem,
   splitForkInboxPicture,
 } from "@t3tools/client-runtime/state/fork-inbox-text";
+import { forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -83,6 +84,7 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
+import { InboxInvite, InboxInviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxPageFrame } from "./InboxPageFrame";
 import { InboxUpdateItem, useInboxReading } from "./InboxUpdateItem";
@@ -519,6 +521,7 @@ function QuestionItem(
 ) {
   const { entry, item, detail, bots, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, threadId } = entry;
   const threadRef = { environmentId, threadId };
   const bot = bots.name(forkInboxBotKey(entry));
@@ -541,6 +544,8 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
+  const { accept } = question;
+  const invite = accept ? single?.forkInvite : undefined;
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
   // Another version of the request has other times, and none of them is open.
   const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
@@ -593,6 +598,7 @@ function QuestionItem(
                 </AppText>
               </View>
             ) : null}
+            {invite ? <InboxInviteFacts invite={invite} /> : null}
             <InboxFactLine
               dated
               due={single?.forkReportDue}
@@ -669,7 +675,7 @@ function QuestionItem(
         threadRef={threadRef}
         className="mb-3.5"
         // Where there is Ship, the answers fold instead.
-        staysClear={attached !== null && question.ships.length === 0}
+        staysClear={attached !== null && question.ships.length === 0 && !accept}
       />
       <ForkPullRequestCard
         threadRef={threadRef}
@@ -687,6 +693,22 @@ function QuestionItem(
           ) : null
         }
       />
+      {invite && accept ? (
+        <InboxInvite
+          key={single?.id}
+          invite={invite}
+          nowMs={nowMs}
+          disabled={!answerable}
+          lead={question.lead}
+          progress={forkInviteProgress(
+            { talk: item.forkTalk, invite, bot, revision: single?.forkRevision },
+            m,
+          )}
+          isWaiting={question.exchange.workingSince !== null}
+          label={accept.label}
+          onAccept={question.onAccept}
+        />
+      ) : null}
       <InboxItemError entry={entry} />
       {calendar ? (
         <InboxCalendar

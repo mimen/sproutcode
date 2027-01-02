@@ -175,7 +175,7 @@ function OpenCard(props: {
           ) : null
         }
       />
-      {single.forkCalendar ? (
+      {single.forkCalendar || question.accept ? (
         // Its own page shows the week, with what can be done there.
         <View className={cn(QUESTION_CARD, "flex-row items-center gap-3 px-4 py-3")}>
           <AppText textRole="body" className="min-w-0 flex-1">
