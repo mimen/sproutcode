@@ -182,7 +182,12 @@ export const FEATURES: ReadonlyArray<Feature> = [
     does: "What an agent does under a rule names it, and the user can read that rule, see its uses and stop it at once.",
     labels: ["rules"],
     jobs: ["ForkRuleReactor"],
-    tests: [realServer, `${server}/forkRules/ForkRules.test.ts`],
+    tests: [
+      realServer,
+      `${server}/forkRules/ForkRules.test.ts`,
+      `${web}/chat/forkFoldRules.test.ts`,
+      `${web}/rules/RuleChip.browser.test.tsx`,
+    ],
     also: ["packages/shared/src/forkRuleLinks.test.ts"],
   },
   {

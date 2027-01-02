@@ -47,6 +47,7 @@ import {
 import { INBOX_SETTLE_MS } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 import { inboxCommandOf, inboxShortcut, spendInboxKey } from "./inboxShortcuts";
+import { FoldedRules } from "../rules/FoldedRules";
 import { InboxMedia } from "./InboxMedia";
 import { InboxTalk } from "./InboxTalk";
 import { type InboxUpdateDone, setInboxUpdateDone } from "./inboxUpdateDone";
@@ -300,6 +301,10 @@ export function InboxUpdate(props: {
           {`${gt`Not sent`}. ${error}`}
         </p>
       )}
+      <FoldedRules
+        environmentId={update.environmentId}
+        rules={update.rules?.map(({ id: ruleId, name }) => ({ ruleId, name }))}
+      />
       {loading && update.detail !== undefined ? (
         <>
           <Skeleton className="h-4 w-3/4" />

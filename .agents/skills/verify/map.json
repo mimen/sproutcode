@@ -49,7 +49,7 @@
         "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/task-times.mjs > \"$WORK/said\""
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
-      "expect": ["+17"]
+      "expect": ["+18"]
     },
     "task-list": {
       "what": "The Tasks list puts snoozed tasks away, marks those waiting on their bot, and its circle picks the likeliest outcome",
@@ -114,6 +114,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+15"]
+    },
+    "rules": {
+      "what": "A rule beside what an agent did opens its words and uses, stops at once, and leads back to the reply",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/rules.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+18"]
     }
   }
 }

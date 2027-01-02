@@ -1,4 +1,5 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import { FoldedRules } from "../rules/FoldedRules"; // fork: rules
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -2570,6 +2571,10 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           onToggle={toggle}
           agents={ctx.stale ? undefined : row.agents}
           label={error ? `${row.label} · ${error}` : row.label}
+        />
+        <FoldedRules // fork: rules
+          environmentId={ctx.threadRef?.environmentId}
+          rules={row.forkRules}
         />
         <TimelineRowTimestamp
           createdAt={row.createdAt}

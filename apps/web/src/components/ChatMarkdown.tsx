@@ -98,6 +98,8 @@ import React, {
 } from "react";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
+import { parseForkRuleHref } from "@t3tools/shared/forkRuleLinks"; // fork: rules
+import { RuleChip } from "./rules/RuleChip"; // fork: rules
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
@@ -1677,6 +1679,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
     if (citation) {
       return (
         <AssistantCitationEmbed citation={citation} leading={leadsBlock()} trailing={endsBlock()} />
+      );
+    }
+    // fork: rules
+    const ruleId = href ? parseForkRuleHref(href) : null;
+    if (ruleId) {
+      const name = hastPlainTextDeep(node);
+      return environmentId && name ? (
+        <RuleChip environmentId={environmentId} ruleId={ruleId} name={name} />
+      ) : (
+        <span>{name}</span>
       );
     }
     const threadLink = href ? parseChatThreadLinkHref(href, environmentId) : null;

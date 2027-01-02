@@ -251,6 +251,7 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
     ...defaultSchema.protocols,
     href: [
       ...(defaultSchema.protocols?.href ?? []),
+      "rule", // fork: rules
       "file",
       "sandbox",
       "t3-citation",
