@@ -699,33 +699,35 @@ it.effect(
       const route = String(url).split("/comma/t3-drafts/")[1]!;
       commaRoutes.push(route);
       if (route === "prepare") {
-        return new Response(
-          JSON.stringify({
-            conversationId: "q17gmailnew",
-            draftId: "d-stray",
-            updatedAt: 500,
-            platform: "gmail",
-            recipient: { name: "Dave", address: "dave@agency.example" },
-            attachments: [],
-            path: "/c/q17gmailnew",
-          }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ error: "gmail_unsupported" }), { status: 422 });
       }
       return new Response(JSON.stringify({ status: "discarded" }), { status: 200 });
     }) as typeof globalThis.fetch);
 
     return Effect.gen(function* () {
       const drafts = yield* CommaDrafts.CommaDrafts;
-      const prepErr = yield* Effect.flip(
+
+      // Refuses open Comma Gmail conversationId before calling Comma at all.
+      const localErr = yield* Effect.flip(
+        drafts.prepare(
+          { to: "q17legacyconv", text: "Hi", force: true, context: "test" },
+          { threadId: scene.threadId },
+        ),
+      );
+      expect(localErr.message).toContain("Use t3_gmail_draft instead.");
+      expect(commaRoutes).toEqual([]);
+
+      // Unseen Gmail conversationId rejected by Comma's pre-write guard without discarding.
+      const remoteErr = yield* Effect.flip(
         drafts.prepare(
           { to: "q17gmailnew", text: "Hi", context: "test" },
           { threadId: scene.threadId },
         ),
       );
-      expect(prepErr.message).toContain("Use t3_gmail_draft instead.");
-      expect(commaRoutes).toEqual(["prepare", "discard"]);
+      expect(remoteErr.message).toContain("Use t3_gmail_draft instead.");
+      expect(commaRoutes).toEqual(["prepare"]);
 
+      // User-facing copy when pressing Send on a legacy Comma Gmail card (no tool name jargon).
       const sendErr = yield* Effect.flip(
         drafts.act({
           threadId: scene.threadId,
@@ -734,8 +736,27 @@ it.effect(
           action: { type: "send", text: "Old Comma draft" },
         }),
       );
-      expect(sendErr.message).toContain("Recreate this draft with t3_gmail_draft.");
+      expect(sendErr.message).toContain("Email drafts moved to Gmail.");
+      expect(sendErr.message).not.toContain("t3_gmail_draft");
 
+      // Subagent call that cannot record a new card must NOT supersede or discard the legacy card.
+      const subagentMigrated = yield* drafts.prepareGmail(
+        {
+          account: "milad@afternoonumbrellafriends.com",
+          to: ["dave@agency.example"],
+          subject: "Re: Umbrella Weekend",
+          text: "Migrated body",
+          context: "Migrated off Comma.",
+          requestId: RuntimeRequestId.make("comma-draft:legacy-1"),
+        },
+        { threadId: scene.threadId, subagent: true },
+      );
+      expect(subagentMigrated.card).toBe(false);
+      expect(commaRoutes).toEqual(["prepare"]);
+      const stillOpen = scene.items.find((item) => item.id === "comma-draft:legacy-1");
+      expect(stillOpen?.type === "comma_draft" && stillOpen.draftStatus).toBe("open");
+
+      // Active run records the new card first, then discards and supersedes the legacy Comma card.
       const migrated = yield* drafts.prepareGmail(
         {
           account: "milad@afternoonumbrellafriends.com",
@@ -748,7 +769,7 @@ it.effect(
         { threadId: scene.threadId },
       );
       expect(migrated.card).toBe(true);
-      expect(commaRoutes).toEqual(["prepare", "discard", "discard"]);
+      expect(commaRoutes).toEqual(["prepare", "discard"]);
       const retired = scene.items.find((item) => item.id === "comma-draft:legacy-1");
       expect(retired?.type === "comma_draft" && retired.draftStatus).toBe("superseded");
     }).pipe(Effect.provide(scene.layer));
