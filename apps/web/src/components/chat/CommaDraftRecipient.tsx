@@ -76,7 +76,13 @@ export function DraftExternalLink({
   const gt = useGT();
   const link = emailDraftLinkInfo(item);
   if (!link) return null;
-  const label = link.customLabel ?? (link.kind === "gmail" ? gt`Open in Gmail` : gt`Open in Comma`);
+  const label =
+    link.customLabel ??
+    (link.kind === "gmail"
+      ? link.isThread
+        ? gt`Open thread in Gmail`
+        : gt`Open in Gmail`
+      : gt`Open in Comma`);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -94,6 +100,33 @@ export function DraftExternalLink({
       </TooltipTrigger>
       <TooltipPopup>{label}</TooltipPopup>
     </Tooltip>
+  );
+}
+
+/** Clear labeled link to the Gmail thread (or draft for a new email). */
+export function EmailDraftThreadLink({ item }: { readonly item: CommaDraftItem }) {
+  const gt = useGT();
+  const link = emailDraftLinkInfo(item);
+  if (!link) return null;
+  const text = link.isThread ? gt`Open thread` : gt`Open in Gmail`;
+  const label =
+    link.customLabel ??
+    (link.kind === "gmail"
+      ? link.isThread
+        ? gt`Open thread in Gmail`
+        : gt`Open in Gmail`
+      : gt`Open in Comma`);
+  return (
+    <Button
+      size="xs"
+      variant="ghost-muted"
+      className="shrink-0 gap-1"
+      aria-label={label}
+      render={<a href={link.url} target="_blank" rel="noopener noreferrer" />}
+    >
+      <span>{text}</span>
+      <ArrowUpRightIcon aria-hidden className="size-3.5" />
+    </Button>
   );
 }
 

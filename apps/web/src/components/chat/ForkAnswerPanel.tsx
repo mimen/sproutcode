@@ -1,4 +1,7 @@
-import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
+import {
+  emailDraftFromAccount,
+  isEditableEmailDraft,
+} from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
 import {
   forkItemLead,
@@ -32,7 +35,7 @@ import { TaskFacts } from "../inbox/InboxTaskCard";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
-import { DraftAppIcon, DraftTo } from "./CommaDraftRecipient";
+import { DraftAppIcon, DraftTo, EmailDraftThreadLink } from "./CommaDraftRecipient";
 import { CommaDraftCard } from "./CommaDraftCard";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -274,7 +277,10 @@ function Header({ questions }: { questions: Questions }) {
       ? questions.answers.ownerOf(request.requestId)
       : null;
   const answered = items.find((item) => item.news && item.key !== current?.key);
+  const mailItem =
+    item?.type === "comma_draft" && isDraft && item.platform === "gmail" ? item : null;
   const isMail = isDraft && !destination;
+  const mailAccount = mailItem ? emailDraftFromAccount(mailItem) : null;
   /** Everybody it goes to is listed here, except while it is folded. */
   const listed = isShelved ? null : destination;
   const twoRows =
@@ -289,18 +295,27 @@ function Header({ questions }: { questions: Questions }) {
           className={isDraft ? "size-4" : "size-3.5"}
         />
       )}
-      <span
-        dir="auto"
-        className={cn("truncate", listed && "leading-7 font-normal text-muted-foreground")}
-      >
-        {listed
-          ? gt({ context: "who a message goes to" })`To`
-          : destination
-            ? destination.recipientName || destination.recipientAddress
-            : isMail && !isShelved
-              ? gt`Gmail`
-              : topic}
-      </span>
+      {isMail && !isShelved && mailAccount ? (
+        <span className="flex min-w-0 items-baseline gap-1.5">
+          <span className="shrink-0 text-xs font-normal text-muted-foreground">
+            {gt({ context: "email sender account" })`From`}
+          </span>
+          <bdi className="min-w-0 truncate">{mailAccount}</bdi>
+        </span>
+      ) : (
+        <span
+          dir="auto"
+          className={cn("truncate", listed && "leading-7 font-normal text-muted-foreground")}
+        >
+          {listed
+            ? gt({ context: "who a message goes to" })`To`
+            : destination
+              ? destination.recipientName || destination.recipientAddress
+              : isMail && !isShelved
+                ? gt`Gmail`
+                : topic}
+        </span>
+      )}
     </>
   );
   return (
@@ -341,6 +356,7 @@ function Header({ questions }: { questions: Questions }) {
           items.length > 1 && twoRows && "@max-sm:justify-between",
         )}
       >
+        {mailItem && !isShelved && <EmailDraftThreadLink item={mailItem} />}
         {answered && (
           <Button
             type="button"
