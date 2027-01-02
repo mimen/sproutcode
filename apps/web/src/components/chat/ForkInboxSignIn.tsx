@@ -12,7 +12,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { ProviderAuthenticationSection } from "../settings/ProviderAuthenticationSection";
 import type { SettingsRow } from "../settings/settingsLayout";
 import { Button } from "../ui/button";
-import { ACCESS_LINE, AccessFrame } from "./ForkAccessSurface";
+import { ACCESS_LINE, AccessFrame, AccessOnComposer } from "./ForkAccessSurface";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
 /** What the place that shows a sign-in or a command adds to its card. */
@@ -44,6 +44,7 @@ export function ForkInboxSignIn({ place, ...inbox }: ForkSignInTarget & { place?
   const manage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const operate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const permitted = manage && operate;
+  const isOnComposer = use(AccessOnComposer);
   if (
     !permitted ||
     !environment?.serverConfig ||
@@ -53,7 +54,10 @@ export function ForkInboxSignIn({ place, ...inbox }: ForkSignInTarget & { place?
     !isManagedDriverAllowed(environment.serverConfig.managedPolicy, provider.driver)
   )
     return (
-      <p role="status" className="py-2 text-sm text-muted-foreground">
+      <p
+        role="status"
+        className={cn("text-sm text-muted-foreground", isOnComposer ? "px-4 pb-3" : "py-2")}
+      >
         {permitted ? gt`Provider settings are unavailable` : gt`Limited permissions`}
       </p>
     );

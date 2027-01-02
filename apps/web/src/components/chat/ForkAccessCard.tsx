@@ -67,6 +67,7 @@ import {
   AccessWaiting,
 } from "./ForkAccessSurface";
 import { DRAFT_SHEET } from "./CommaClosedDraft";
+import { AccessForm } from "./ForkAccessForm";
 import { SnoozeMenu } from "./ForkInboxSnooze";
 import { SecretRequestCard } from "./SecretRequestCard";
 
@@ -233,7 +234,7 @@ function OpenCard({
   const [failure, setFailure] = useState<string | null>(null);
   // Enter and click can both submit before a render.
   const inFlight = useRef(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const formRef = useRef<HTMLElement>(null);
   const configured = useSources(environmentId);
   const sources = view.inputs.length === 1 && !item.fields && !view.code ? configured : [];
   const [sourceId, setSourceId] = useState(TYPED);
@@ -342,7 +343,7 @@ function OpenCard({
   ) : null;
 
   return (
-    <form
+    <AccessForm
       ref={formRef}
       data-v2-item-type={item.type}
       autoComplete="off"
@@ -510,7 +511,7 @@ function OpenCard({
           />
         ))}
       </AccessFrame>
-    </form>
+    </AccessForm>
   );
 }
 

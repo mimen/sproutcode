@@ -638,7 +638,10 @@ it.effect("carries where a draft stands to the one that replaces it", () => {
   return story(
     ...Story.runningTurn(bot, "Answer Baptiste"),
     Story.when(becomesBot),
+    Story.when(draft("zero", "open", "Hey")),
+    Story.when(draft("zero", "superseded", "Hey")),
     Story.when(draft("one", "open", "Hi")),
+    card("one", (found) => assert.deepEqual(found.forkReplaces?.map(String), ["comma-draft:zero"])),
     Story.emit(Provider.turnCompleted(bot)),
     Story.when(types("offer", "offer another show", { requestId: draftKey("one"), draft: saw })),
     Story.turnStarts(
@@ -661,6 +664,8 @@ it.effect("carries where a draft stands to the one that replaces it", () => {
     Story.emit(Provider.steerUpdated(bot, { status: "completed" })),
     ...replaced("one", "two", "Hi, October 30?"),
     card("two", (found) => {
+      // What the user changed in an earlier one is found again by these.
+      assert.deepEqual(found.forkReplaces?.map(String), ["comma-draft:zero", "comma-draft:one"]);
       assert.isUndefined(found.forkQuestion);
       assert.equal(found.forkTalk?.id, "comma-draft:one");
       assert.equal(found.forkTalk?.news, "changed");

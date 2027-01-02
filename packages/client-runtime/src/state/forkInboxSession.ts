@@ -555,6 +555,17 @@ export function createForkInboxSession<Job = never>(options: {
       takeBack(...found);
       return true;
     },
+    /** The user looked, and what nobody could confirm did not go out. Only then can it be sent anew. */
+    release(closed: string) {
+      for (const [id, { phase, submission }] of waiting)
+        if (phase === "failed" && submission.kind === "send" && submission.closes.includes(closed))
+          waiting.delete(id);
+      publish();
+      update((state) => ({
+        errors: new Map([...state.errors].filter(([id]) => id !== closed)),
+        unconfirmed: new Set([...state.unconfirmed].filter((id) => id !== closed)),
+      }));
+    },
     /**
      * Stops repeating what closed exactly these versions and may have left already. Resolves once no
      * attempt is on its way, so what takes it back on the server comes after it.

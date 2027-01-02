@@ -92,7 +92,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/server/src/orchestration-v2/ShellStream.ts` | inbox: propagate decision changes without per-token updates |
 | `apps/server/src/mcp/McpToolExposure.ts` | inbox: expose questions to fixed-tool ACP clients |
 | `packages/provider-core/src/server/mcpSession.ts` | inbox: register questions directly for Codex |
-| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow` |
+| `apps/web/src/components/settings/ProviderAuthenticationSection.tsx` | inbox: resume a decision after the requested sign-in succeeds; inbox: a sign-in asked for by an agent uses `ForkSignInRow`, and its fields `AccessForm`, which also works inside the composer |
 | `apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx` | inbox: reuse account sign-in for Inbox requests |
 | `apps/mobile-nitro/src/state/composerAttachments.ts` | inbox: expose attachment drafts for cleanup and recovery across request revisions |
 | `apps/mobile-nitro/src/state/threadRequests.ts` | inbox: select asynchronous questions, scope answer drafts to the active request, and keep unsent replies to a closed question |
@@ -128,6 +128,9 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/MessagesTimeline.logic.ts` | inbox: keep questions and the message before an open one visible in folds; agent-messages: the rows for messages between agents in the row union, and when one can keep its old object |
 | `apps/web/src/components/ChatView.tsx` | inbox: pass open requests to the conversation, the composer and the Requests box, give the composer back for what only a message can carry, run the key for the first request, and let Escape leave a request before it stops the agent; bots: no usage-limit banner on a bot's thread; settle-command: runs `/settle`; agent-messages: put the filter in the thread header, and tell the timeline it is there; limit-switch: pass the thread and model list to the usage-limit banner |
 | `apps/server/testkit/story/Runner.ts` | bots: `forkBots` runs `ForkBotRetryReactor` in a story and rebuilds it on a restart; title-drift: `forkTitleModel` answers the title check |
+| `apps/server/testkit/PullRequestServiceHarness.ts` | bots: its own temp folder, because `/tmp/userdata` can belong to another user of the machine |
+| `apps/server/src/orchestration-v2/PullRequestWatchReactor.test.ts` | bots: waits for the wake itself during a slow read, because our message path takes more steps |
+| `apps/server/src/provider/Drivers/AntigravityRuntimeHealth.test.ts` | antigravity-env-strip: its own HOME and PATH, so an installed `agy` is not picked up |
 | `apps/server/testkit/ProviderReplayHarness.ts` | bots: exposes server settings, which the bot reactors read |
 | `apps/mobile-nitro/src/features/thread/UsageLimitRecoveryCard.tsx` | bots: not shown on a bot's thread |
 | `apps/web/src/components/chat/UsageLimitRecoveryBanner.tsx` | limit-switch: show the model choice and reuse the reset actions in a menu |
@@ -219,6 +222,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `apps/web/src/components/chat/useDraftEnvironmentRouting.ts` | scratch-machine: switching a no-project draft's machine remembers it |
 | `apps/web/src/components/chat/ComposerAttachmentStrip.tsx` | inbox: allow attachment previews without snapshot or annotation actions |
 | `apps/web/src/components/chat/ComposerPrimaryActions.tsx` | inbox: use the shared reply and completion actions for human tasks |
+| `apps/web/src/components/chat/useComposerFocus.ts` | inbox: the cursor goes to an open password or code field, never to the reply box under it |
 | `apps/web/src/components/chat/ChatComposer.tsx` | questions-button: renders `/q` and `/squeeze` beside attach, `/here` in a bot's thread, and sends it through the composer's submit path; inbox: the open request sits on the composer, a reply that cannot be sent is held, and a button opens the first request; settle-command: runs `/settle`; access-card: pasted keys fill `ForkAccessCard` |
 | `packages/contracts/src/rpc.ts` | bots: `fork.bots.list`, `fork.bots.queue` and `fork.bots.questions` RPCs; inbox: `fork.inbox.*` RPCs; comma-drafts: `fork.commaDrafts.act` and `fork.commaDrafts.history` |
 | `packages/contracts/src/settings.ts` | bots: `forkBotsDirectory`, `forkBotHubUrl` and `forkBotHubBearer` server settings; new-thread-notify: `forkNewThreadNotifyThreadId` server setting; bots: `forkBotFallbacks` server setting; text-generation-fallbacks: `forkTextGenerationFallbacks` server setting |

@@ -388,12 +388,13 @@ function draftTalk(
   command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
-): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkFollows"> {
+): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkFollows" | "forkReplaces"> {
   if (existing) {
     if (existing.type !== "comma_draft") return {};
-    const { forkTalk, forkQuestion, forkSettledAs, forkFollows } = existing;
+    const { forkTalk, forkQuestion, forkSettledAs, forkFollows, forkReplaces } = existing;
     return {
       ...(forkFollows ? { forkFollows } : {}),
+      ...(forkReplaces ? { forkReplaces } : {}),
       ...(forkTalk ? { forkTalk } : {}),
       ...(forkQuestion && command.draftStatus === "open" ? { forkQuestion } : {}),
       ...(forkSettledAs && command.draftStatus === "open" ? { forkSettledAs } : {}),
@@ -409,16 +410,18 @@ function draftTalk(
   if (
     command.draftStatus !== "open" ||
     previous?.draftStatus !== "superseded" ||
-    !previous.forkTalk ||
     previous.forkSettledAs
   )
     return {};
+  const forkReplaces = [...(previous.forkReplaces ?? []), previous.id];
   // Its bot names the request once. Another draft to the same person can be about anything, so only
   // one that is written on words about this one still carries the request out.
-  const goesOn = previous.forkTalk.waitingSince !== undefined;
+  const goesOn = previous.forkTalk?.waitingSince !== undefined;
   const follows = command.forkFollows ?? (goesOn ? previous.forkFollows : undefined);
+  const kept = { forkReplaces, ...(follows ? { forkFollows: follows } : {}) };
+  if (!previous.forkTalk) return kept;
   return {
-    ...(follows ? { forkFollows: follows } : {}),
+    ...kept,
     forkTalk: {
       ...forkInboxHandled(previous.forkTalk, "changed"),
       drafts: [
@@ -462,6 +465,7 @@ export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
     messages: [],
   };
   return {
+    ...carried,
     forkTalk: {
       ...talk,
       // A draft counts its own versions, and all of this was said before the first.

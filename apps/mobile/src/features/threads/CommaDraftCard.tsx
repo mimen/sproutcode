@@ -33,7 +33,7 @@ import {
   validateEmailDraftRecipients,
 } from "@t3tools/client-runtime/state/fork-bots";
 import { commaDraftErrorMessage } from "@t3tools/client-runtime/state/fork-inbox-actions";
-import { shortRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
+import { draftRecipient } from "@t3tools/client-runtime/state/fork-draft-people";
 import { cn } from "../../lib/cn";
 import { refreshForkWaiting } from "../../state/fork-inbox";
 import { appAtomRegistry } from "../../state/atom-registry";
@@ -335,7 +335,7 @@ function OpenDraft(props: {
     ? recipientValidation
       ? emailDraftSendTarget(recipientValidation.to)
       : null
-    : shortRecipient(item.recipientName);
+    : draftRecipient(item).short;
   const recipientsChanged =
     editableEmail &&
     recipientValidation !== null &&

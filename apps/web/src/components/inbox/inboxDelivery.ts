@@ -4,6 +4,7 @@ import {
   forkInboxSends,
   replayForkInboxJob,
 } from "@t3tools/client-runtime/state/fork-inbox-actions";
+import { formatEmailAddressList } from "@t3tools/client-runtime/state/fork-bots";
 import { forkInboxUpdateId } from "@t3tools/client-runtime/state/fork-inbox-atoms";
 import { forkInboxBriefingId } from "@t3tools/client-runtime/state/fork-inbox-briefings";
 import { forkInboxVersionId } from "@t3tools/client-runtime/state/fork-inbox-list";
@@ -28,10 +29,16 @@ import {
 import { environmentSummaries } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
-import { commaDraftKey, editCommaDraft, useCommaDraftEdits } from "../chat/commaDraftEdits";
+import {
+  commaDraftEdit,
+  editCommaDraft,
+  settleCommaDraftEdit,
+  useCommaDraftEdits,
+} from "../chat/commaDraftEdits";
 import { settleSentAnswer } from "../chat/forkQuestionDrafts";
 import { toastManager } from "../ui/toast";
 import { connectInboxSession, inboxSession } from "./inboxSession";
+import { tellUnlessOnCard } from "./useUnconfirmedSend";
 import { leaveInboxUnsent, takeInboxUnsent } from "./inboxUnsent";
 
 const run =
@@ -63,6 +70,7 @@ const client: ForkInboxClient = {
   // What went wrong is on the entry itself, which is back in the list.
   notify: () => undefined,
   onSent: (job) => {
+    settleCommaDraftEdit(job);
     if (job.type === "answer" && !job.dismisses)
       settleSentAnswer(inboxThreadRef(job), job.requestId);
   },
@@ -95,23 +103,21 @@ function install() {
         get messages() {
           return messages;
         },
-        notify: ({ type, title, description }) =>
-          void toastManager.add({ type, title, ...(description ? { description } : {}) }),
+        notify: ({ type, title, description, about }) =>
+          tellUnlessOnCard(about, () => {
+            toastManager.add({ type, title, ...(description ? { description } : {}) });
+          }),
       },
       (job) => {
         if (job.type !== "draft" || job.action.type !== "send" || !job.written) return;
-        const { action, expected, written } = job;
-        const draft = {
-          environmentId: job.environmentId,
-          threadId: job.threadId,
-          turnItemId: job.turnItemId,
-          version: expected,
-          ...written,
-        };
-        if (useCommaDraftEdits.getState().edits.has(commaDraftKey(draft))) return;
+        const { action, written } = job;
+        const draft = { ...written, ...job };
+        if (commaDraftEdit(useCommaDraftEdits.getState().edits, draft).isEdited) return;
         editCommaDraft(draft, {
           text: action.text,
           ...(action.subject === undefined ? {} : { subject: action.subject }),
+          ...(action.to ? { toText: formatEmailAddressList(action.to) } : {}),
+          ...(action.cc ? { ccText: formatEmailAddressList(action.cc) } : {}),
         });
       },
     ),

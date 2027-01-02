@@ -25,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as SqlClient from "effect/sql/SqlClient";
 
+import { readablePayload } from "./ForkReadableRows.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
@@ -50,34 +51,21 @@ export const isUnconfirmedCard = (
 
 /** The same rule in SQL, for turn item `i` whose run is `run`. A card without a revision ends with its run. */
 export const openSecretCard = (sql: SqlClient.SqlClient) => sql`(
-  json_extract(i.payload_json, '$.secretStatus') = 'pending'
+  json_extract(${readablePayload(sql, "i")}, '$.secretStatus') = 'pending'
   AND (run.status IN ('preparing', 'starting', 'running', 'waiting')
-    OR (json_type(i.payload_json, '$.forkRevision') = 'integer' AND run.status <> 'rolled_back')))`;
+    OR (json_type(${readablePayload(sql, "i")}, '$.forkRevision') = 'integer' AND run.status <> 'rolled_back')))`;
 
-/** The newest card in thread `t` that waits on the user rather than on its run. */
+/**
+ * The newest card in thread `t` that waits on the user rather than on its run. With a lone `max()`,
+ * SQLite takes the payload from the row that has it, so the settlement sweep sorts nothing.
+ */
 export const standingSecretCard = (sql: SqlClient.SqlClient) => sql`(
-  SELECT card.payload_json
+  SELECT CASE WHEN max(card.updated_at || card.turn_item_id) IS NOT NULL THEN card.payload_json END
   FROM orchestration_v2_projection_turn_items card INDEXED BY fork_turn_items_waiting_secret_idx
   WHERE card.thread_id = t.thread_id AND card.type = 'secret_request' AND card.status = 'waiting'
-    AND json_type(card.payload_json, '$.forkRevision') = 'integer'
+    AND json_type(${readablePayload(sql, "card")}, '$.forkRevision') = 'integer'
     AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_runs asked
-      WHERE asked.run_id = card.run_id AND asked.status = 'rolled_back')
-  ORDER BY card.updated_at DESC, card.turn_item_id DESC LIMIT 1)`;
-
-/** How the Inbox lists a card. Its own name is only who it is for. */
-export const secretCardTitle = (card: {
-  readonly label: string;
-  readonly access: number;
-  readonly enter: string | null;
-  readonly valueLabel: string | null;
-}) =>
-  card.enter === "none"
-    ? `Access to ${card.label}`
-    : card.enter === "code"
-      ? `Code for ${card.label}`
-      : card.access && card.valueLabel
-        ? `${card.valueLabel} for ${card.label}`
-        : `Enter ${card.label}`;
+      WHERE asked.run_id = card.run_id AND asked.status = 'rolled_back'))`;
 
 const updated = (item: SecretCard, now: DateTime.Utc): NewEvent => ({
   type: "turn-item.updated",

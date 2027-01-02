@@ -199,3 +199,26 @@ export function accessCardProse(line: string, card: ForkAccessAsk) {
     .filter(Boolean)
     .join("\n");
 }
+
+const PASSWORD = /pass ?(?:word|phrase|code)/i;
+
+/** What a list calls a card. Its own name is only who it is for. */
+export function secretCardTitle({
+  label,
+  fields,
+  enter,
+  valueLabel,
+}: {
+  readonly label: string;
+  readonly fields?: readonly { readonly name: string; readonly label: string }[] | null | undefined;
+  readonly enter?: string | null | undefined;
+  readonly valueLabel?: string | null | undefined;
+}) {
+  if (enter === "none") return `Access to ${label}`;
+  if (enter === "code") return `Code for ${label}`;
+  if (fields && fields.length > 1)
+    return fields.some((field) => PASSWORD.test(`${field.name} ${field.label}`))
+      ? `Sign in to ${label}`
+      : `Details for ${label}`;
+  return valueLabel ? `${valueLabel} for ${label}` : `Enter ${label}`;
+}
