@@ -293,6 +293,7 @@ Start an upstream merge's conflicts with `node scripts/fork/settle.ts`. Where bo
 | `packages/client-runtime/src/turnFoldReplies.test.ts` | inbox: an open question keeps the message before it out of the fold |
 | `apps/web/src/questionAttachments.ts` | inbox: keep an unsent reply when its question closes somewhere else, and count dictated words as typed ones |
 | `apps/web/test/fakeEnvironment.ts` | inbox: replace a served thread, as a server update would; inbox: a served thread keeps the requests of others it shows |
+| `apps/web/test/render.tsx` | test-harness: a test that ran out of time has its app closed, and the next one waits for its cleanup |
 | `apps/web/src/components/ThreadLinkPicker.tsx` | inbox: `forkWithout` leaves out the thread that asked, for Bring into a thread |
 | `apps/server/src/orchestration-v2/threadHistoryPaging.ts` | inbox: do not defer the message before an open question |
 | `apps/mobile-nitro/src/features/thread/AgentRequestCards.tsx` | comma-drafts: draws `CommaDraftCard`; inbox: `SecretRequestCard` is exported and takes the header of an Inbox page; access-card: draws `ForkAccessCard` for secret requests |

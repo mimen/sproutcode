@@ -188,6 +188,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${web}/chat/ForkInboxComposer.browser.test.tsx`,
     ],
     also: [
+      `${web}/forkLeftApps.browser.test.tsx`,
       `${web}/chat/ForkAnswerPanel.browser.test.tsx`,
       `${runtime}/state/forkAnswering.test.ts`,
       "apps/web/src/forkRequestEntries.test.ts",
@@ -878,6 +879,7 @@ export const BUILD_LABELS: ReadonlySet<string> = new Set([
   "apple-speech-skip",
   "mock-allowlist",
   "upstream-catalogs",
+  "test-harness",
   "test-harness-provider-safety",
 ]);
 

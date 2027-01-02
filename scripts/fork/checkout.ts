@@ -386,6 +386,16 @@ const runnerSaid = (output: string) =>
     .slice(0, 8)
     .join("\n");
 
+/** What kept a browser test file from loading. The report only says that it did. */
+const whyNotLoaded = (output: string, path: string) => {
+  const lines = NodeUtil.stripVTControlCharacters(output).split("\n");
+  const at = lines.findIndex(
+    (line) => line.includes("Failed to import test file") && line.includes(path),
+  );
+  const causes = lines.slice(at + 1, at + 80).filter((line) => line.startsWith("Caused by: "));
+  return at === -1 ? "" : causes.slice(0, 3).join(" ").slice(0, 700);
+};
+
 export interface TestRun {
   readonly passed: ReadonlySet<string>;
   readonly errors: ReadonlyArray<string>;
@@ -464,6 +474,8 @@ export function runTests(
       `--maxWorkers=${workers}`,
       ...(together ? ["--fileParallelism"] : []),
       "--reporter=json",
+      // The report leaves out why a file did not load.
+      "--reporter=default",
       `--outputFile=${output}`,
     ],
     { cwd, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
@@ -510,7 +522,7 @@ export function runTests(
         !file.assertionResults.some((test) => test.status === "failed")
       )
         errors.push(
-          `${path} did not load: ${file.message?.trim().slice(0, 700) || "no diagnostic"}`,
+          `${path} did not load: ${file.message?.trim().slice(0, 700) || "no diagnostic"} ${whyNotLoaded(`${run.stdout}\n${run.stderr}`, path)}`.trimEnd(),
         );
     }
     for (const path of pending) errors.push(`No test ran in ${path}`);

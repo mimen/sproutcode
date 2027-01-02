@@ -27,6 +27,7 @@ import {
   editsOf,
   isEvidence,
   runTests,
+  type TestRun,
   withFiles,
   withoutFeature,
   withoutEdits,
@@ -157,16 +158,33 @@ const testWorkers = () => {
   return Math.max(1, Math.floor(fit));
 };
 
+/** One of these draws the whole app, which takes more of a machine than several other test files. */
+const isBrowserTest = (path: string) => /\.browser\.test\.tsx?$/.test(path);
+
+const bothRuns = (left: TestRun, right: TestRun): TestRun => ({
+  passed: new Set([...left.passed, ...right.passed]),
+  errors: [...left.errors, ...right.errors],
+  failed: [...left.failed, ...right.failed],
+  skipped: [...left.skipped, ...right.skipped],
+  reasons: new Map([...left.reasons, ...right.reasons]),
+  seconds: left.seconds + right.seconds,
+});
+
 /**
  * Every feature's tests, several files at once. One at a time they take over 20 minutes. Upstream
  * does run server tests one at a time, because a busy machine can fail them side by side. So a file
- * that did not pass runs again on its own, and that result counts.
+ * that did not pass runs again on its own, and that result counts. The browser's files come after the
+ * others and two at a time: beside them, a test of a few seconds took over 15 and was given up on.
  */
 function featureTests(workers: number): boolean {
   const files = [
     ...new Set(FEATURES.flatMap((feature) => [...feature.tests, ...(feature.also ?? [])])),
   ];
-  const first = runTests(root, files, workers, true);
+  const others = files.filter((path) => !isBrowserTest(path));
+  const first = bothRuns(
+    runTests(root, others, workers, true),
+    runTests(root, files.filter(isBrowserTest), Math.min(workers, 2), true),
+  );
   const unsure = files.filter(
     (path) =>
       first.failed.some((name) => name.startsWith(`${path} > `)) ||

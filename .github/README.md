@@ -383,5 +383,5 @@ The source code is [MIT licensed](../LICENSE), like the original. The T3 Code na
 
 <!--
 Internal changes, not features. scripts/fork/readme-check.sh reads this list too.
-features: live-turn-guard auto-update env-name upstream-catalogs mobile-channel apple-speech-skip pairing-hash mock-allowlist antigravity-env-strip fork-default-origin test-harness-provider-safety
+features: live-turn-guard auto-update env-name upstream-catalogs mobile-channel apple-speech-skip pairing-hash mock-allowlist antigravity-env-strip fork-default-origin test-harness test-harness-provider-safety
 -->
