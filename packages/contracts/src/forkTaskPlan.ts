@@ -16,7 +16,7 @@ export type ForkTaskBlockId = typeof ForkTaskBlockId.Type;
 /**
  * `suggested`: the scheduler's idea, on no calendar. `booking`: the user picked it and the scheduler
  * is putting it on their calendar. `scheduled`: it is there. `failed`: the scheduler could not book
- * it, and the user picks again. The last two are over.
+ * it or never said that it did, and the user picks again. The last two are over.
  */
 export const ForkTaskBlockState = Schema.Literals([
   "suggested",
@@ -50,6 +50,8 @@ export const ForkTaskBlock = Schema.Struct({
   reason: Schema.optional(Schema.String),
   /** What kept the last pick off the calendar. */
   problem: Schema.optional(Schema.String),
+  /** `failed` only because the scheduler never said how it went, so nobody knows. */
+  unconfirmed: Schema.optional(Schema.Boolean),
   /** The event it is on the calendar as. */
   eventId: Schema.optional(Schema.String),
   eventUrl: Schema.optional(Schema.String),
@@ -187,7 +189,8 @@ export const ForkTaskScheduleFields = {
       "Blocks you could not book, and why, such as what is there now. Then suggest another time.",
   }),
   removed: Schema.optional(Schema.Array(ForkTaskBlockId).check(Schema.isMaxLength(20))).annotate({
-    description: "Blocks whose event the user deleted from the calendar themselves.",
+    description:
+      "Blocks whose event is off the calendar: deleted by you when asked, or by the user.",
   }),
 } as const;
 export const ForkTaskScheduleInput = Schema.Struct(ForkTaskScheduleFields);

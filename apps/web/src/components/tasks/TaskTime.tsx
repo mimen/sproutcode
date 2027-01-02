@@ -89,7 +89,7 @@ function TimeHead({ group, inCard = false }: { group: ForkTaskGroup; inCard?: bo
     <header className={cn("py-2 ps-3 pe-1.5", !inCard && head)}>
       <div className={cn("flex h-6 items-center gap-1.5 text-xs", tone)}>
         <Icon aria-hidden className="size-3.5" />
-        <span className="flex-1">{forkTaskStatusLabel(status, m)}</span>
+        <span className="flex-1">{forkTaskStatusLabel(group, m)}</span>
         {status === "booking" || status === "scheduled" ? (
           <Menu>
             <MenuTrigger render={<Button size="xs" variant="ghost-muted" disabled={disabled} />}>
@@ -206,7 +206,7 @@ export function TaskGroupCard(props: {
   const button = <TimeButton group={group} />;
   return (
     <section
-      aria-label={forkTaskStatusLabel(group.status, m)}
+      aria-label={forkTaskStatusLabel(group, m)}
       data-task-group={group.status}
       className={cn(TASK_CARD, "mb-3", LOOKS[group.status].edge)}
     >
