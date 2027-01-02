@@ -17,6 +17,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import {
   inboxAtoms,
   inboxNoticeAtom,
+  inboxRatedAtom,
   inboxReadingAtom,
   inboxSession,
   undoInboxAnswer,
@@ -133,6 +134,7 @@ function InboxLine(
   const { openEntry, openReport, openThread } = useInboxNavigation();
   const pending = useAtomValue(inboxSession.stateAtom, (state) => state.pending.at(-1));
   const notice = useAtomValue(inboxNoticeAtom);
+  const rated = useAtomValue(inboxRatedAtom);
   const isSaid = notice?.type === "success" && !!notice.about && notice.about === props.open;
   const shown = pending || isSaid ? null : notice;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a notice leaves after a while on screen, not after a while of existing
@@ -171,10 +173,14 @@ function InboxLine(
       done: gt({ context: "a task the user finished" })`Done`,
     }[pending.kind];
   const { kind } = pending ?? {};
+  const isRated = kind !== "lower" && rated !== null && pending?.closes.includes(rated.closes);
   // Another item is on screen by then, so it says what changed from now on.
   const outcome =
     update?.kinds?.length && (kind === "lower" || kind === "less" || kind === "more")
-      ? forkUpdateOutcome(kind, update, { m })
+      ? forkUpdateOutcome(kind, update, {
+          m,
+          ...(isRated ? { reason: rated.reason, bot: rated.bot } : {}),
+        })
       : null;
   // The next item is already on screen, so it says which one Undo brings back.
   const named =

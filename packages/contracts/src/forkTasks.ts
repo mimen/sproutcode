@@ -5,6 +5,8 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ForkBotId } from "./forkBots.ts";
+import { FORK_FEEDBACK_WORDS_MAX, ForkGivenFeedback } from "./forkFeedback.ts";
+import { ForkUpdateRating } from "./forkUpdates.ts";
 import {
   ForkTaskPayment,
   hasFullAccount,
@@ -282,6 +284,8 @@ export const ForkTask = Schema.Struct({
   waitingSince: Schema.optional(IsoDateTime),
   /** What the user did could not be told to its bot yet. T3 keeps trying. */
   untold: Schema.optional(Schema.Boolean),
+  /** What the user thought of being given it. Apps show it, and it changes nothing about the task. */
+  feedback: Schema.optional(ForkGivenFeedback),
 });
 export type ForkTask = typeof ForkTask.Type;
 
@@ -289,6 +293,8 @@ export type ForkTask = typeof ForkTask.Type;
 export const ForkTasksSnapshot = Schema.Struct({
   open: Schema.Array(ForkTask),
   recent: Schema.Array(ForkTask),
+  /** Its server takes feedback on tasks. */
+  rates: Schema.optional(Schema.Literal(true)),
 });
 export type ForkTasksSnapshot = typeof ForkTasksSnapshot.Type;
 
@@ -317,6 +323,13 @@ export const ForkTaskAction = Schema.Union([
   /** Null brings it back now. */
   Schema.Struct({ type: Schema.Literal("snooze"), until: Schema.NullOr(IsoDateTime) }),
   Schema.Struct({ type: Schema.Literal("undo") }),
+  /** More or less like this, or null to take that back. The task and its version stay as they are. */
+  Schema.Struct({
+    type: Schema.Literal("rate"),
+    rating: Schema.NullOr(ForkUpdateRating),
+    reason: Schema.optional(line(200)),
+    words: Schema.optional(line(FORK_FEEDBACK_WORDS_MAX)),
+  }),
 ]);
 export type ForkTaskAction = typeof ForkTaskAction.Type;
 

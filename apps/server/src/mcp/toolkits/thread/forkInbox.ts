@@ -44,6 +44,11 @@ import {
   unansweredWords,
 } from "../../../orchestration-v2/ForkInboxTalk.ts";
 import { recentUpdates } from "../../../orchestration-v2/ForkUpdateTalk.ts";
+import {
+  askedPullRequest,
+  notPostedNote,
+  pullRequestKey,
+} from "../../../orchestration-v2/ForkInboxFollowers.ts";
 import * as ForkTasks from "../../../forkTasks/ForkTasks.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { ForkDraftSender } from "../../forkDraftSender.ts";
@@ -51,7 +56,7 @@ import { ForkOpenRequests, formatCrossThreadAdvisory } from "../../forkOpenReque
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { openSecretCards, withdrawSecretCard } from "../../forkSecretCards.ts";
-import { ForkUpdateRatings, RatedUpdateForBots } from "../../forkUpdateRatings.ts";
+import { FeedbackForAgents, ForkFeedback } from "../../forkFeedback.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 
 /** An agent cannot answer for the user: a message-mode answer is delivered as a human message. */
@@ -168,7 +173,7 @@ export const inboxTools = [
       elsewhere: Schema.optional(Schema.Literal(true)),
     }),
     description:
-      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `updateRatings` is what the user thought of updates from any bot. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
+      "List open requests, drafts the user wrote about, reported items and unused human commitments in this thread. Revise or withdraw requests by ID and revision. For reported items, t3_bot_status replaces them all when items is passed (omit items to keep them). Keep the same IDs for those that remain. `feedback` is what the user thought of items from any bot, never permission. Reason `Not worth asking` means: decide this kind yourself if you are allowed to. After an answer, pass requestId for linked or eligible work. elsewhere:true lists the other threads' requests instead.",
     success: Schema.Struct({
       elsewhere: Schema.optional(
         Schema.Array(
@@ -207,7 +212,7 @@ export const inboxTools = [
       recentMessages: Schema.optional(
         Schema.Array(Schema.Struct({ text: Schema.String, sentAt: Schema.String })),
       ),
-      updateRatings: Schema.optional(Schema.Array(RatedUpdateForBots)),
+      feedback: Schema.optional(Schema.Array(FeedbackForAgents)),
       updates: Schema.optional(
         Schema.Array(
           Schema.Struct({
@@ -226,6 +231,16 @@ export const inboxTools = [
         }),
       ),
       reported: Schema.optional(Schema.Array(ReportedItem)),
+      /** Asked by other threads. This one gets a message when they end, and no approval. */
+      waitingFor: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            pullRequest: Schema.String,
+            thread: Schema.String,
+            question: Schema.String,
+          }),
+        ),
+      ),
       requests: Schema.Array(
         Schema.Struct({
           requestId: RuntimeRequestId,
@@ -382,6 +397,86 @@ const sweepMedia = Effect.fn("ForkInboxTools.sweepMedia")(function* () {
   yield* (yield* ForkUpdateContents.ForkUpdateContents).sweep(projection.thread.id);
 });
 
+/**
+ * Where the user is already asked about a question's pull request, the question waits for that
+ * answer instead of being posted. Asked again it is posted: whether the two are the same question is
+ * for its agent to judge. So is any other doubt, as a second card costs less than a lost question.
+ */
+const followInstead = Effect.fn("ForkInboxTools.follow")(function* (
+  questions: (typeof ask.Type)["questions"],
+) {
+  const { threads, projection } = yield* readThread();
+  const { id: threadId, title } = projection.thread;
+  const named = questions.flatMap(({ pullRequest }) => (pullRequest ? [pullRequest] : []));
+  const asked = named.length ? yield* (yield* ForkOpenRequests).askedAbout(named) : [];
+  const post: (typeof ask.Type)["questions"][number][] = [];
+  const notes = new Set<string>();
+  const waitedFor: (typeof asked)[number][] = [];
+  for (const question of questions) {
+    const about = question.pullRequest && pullRequestKey(question.pullRequest);
+    const same = asked.filter(({ item }) => about && askedPullRequest(item) === about);
+    const [first] = same;
+    const waits = same.filter(({ item }) =>
+      item.forkFollowers?.some((one) => one.threadId === threadId),
+    );
+    if (
+      !about ||
+      !first ||
+      waits.length > 0 ||
+      // Reported items are in the Inbox already, and a sign-in or a chore is the thread's own.
+      question.reportItemId ||
+      question.task ||
+      question.signInInstanceId ||
+      same.some(({ item }) => item.threadId === threadId)
+    ) {
+      post.push(question);
+      waitedFor.push(...waits);
+      continue;
+    }
+    const follows = yield* threads
+      .dispatch({
+        type: "fork.inbox.act",
+        threadId: first.item.threadId,
+        commandId: yield* newCommandId(),
+        change: {
+          type: "follow",
+          requestId: first.item.requestId,
+          follower: { threadId, name: title.trim() || "Untitled", about },
+        },
+      })
+      .pipe(
+        Effect.as(true),
+        // Closed a moment ago, for one.
+        Effect.orElseSucceed(() => false),
+      );
+    if (follows) notes.add(notPostedNote(first));
+    else post.push(question);
+  }
+  /** A thread that asks for itself waits for nobody. */
+  const stopWaiting = Effect.forEach(
+    waitedFor,
+    ({ item }) =>
+      newCommandId().pipe(
+        Effect.flatMap((commandId) =>
+          threads.dispatch({
+            type: "fork.inbox.act",
+            threadId: item.threadId,
+            commandId,
+            change: {
+              type: "followed",
+              requestId: item.requestId,
+              followerId: threadId,
+              now: "gone",
+            },
+          }),
+        ),
+        Effect.ignore,
+      ),
+    { discard: true },
+  );
+  return { post, notes: [...notes], stopWaiting };
+});
+
 /** A bot that hands over tasks has one place for them. */
 const refuseInboxTask = Effect.fn("ForkInboxTools.refuseTask")(function* () {
   const tasks = yield* Effect.serviceOption(ForkTasks.ForkTasks);
@@ -490,22 +585,27 @@ export const inboxHandlers = {
         yield* refuseInboxTask();
       const { scope } = yield* readThread();
       const requests = yield* ForkOpenRequests;
+      const { post, notes, stopWaiting } = scope.thread
+        ? yield* followInstead(input.questions)
+        : { post: input.questions, notes: [], stopWaiting: Effect.void };
+      if (post.length === 0) return { requestIds: [], note: notes.join("\n\n") };
       const related = scope.thread
-        ? yield* requests.related({
-            threadId: scope.thread.threadId,
-            questions: input.questions,
-          })
+        ? yield* requests.related({ threadId: scope.thread.threadId, questions: post })
         : [];
-      const questions = yield* Effect.forEach(input.questions, ({ media, ...question }) =>
+      const questions = yield* Effect.forEach(post, ({ media, ...question }) =>
         media
           ? Effect.map(takeMedia(media), (taken) => ({ ...question, media: taken }))
           : Effect.succeed(question),
       );
       const requestIds = yield* record({ type: "ask", questions }, input.clientRequestId);
+      yield* stopWaiting;
       if (questions.some((question) => "media" in question)) yield* sweepMedia();
       return {
         requestIds,
-        note: `Posted. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
+        note: [
+          ...notes,
+          `${notes.length ? "The other questions are posted" : "Posted"}. Answers arrive as messages. Continue independent work. Silence is not consent.${formatCrossThreadAdvisory(related)}`,
+        ].join("\n\n"),
       };
     }),
   ),
@@ -590,18 +690,25 @@ export const inboxHandlers = {
         const secrets = openSecretCards(projection.turnItems, nowMs).filter(
           (card) => !input.requestId || card.requestId === input.requestId,
         );
-        const updateRatings =
-          input.requestId || !projection.thread.botId
-            ? []
-            : yield* (yield* ForkUpdateRatings).recent;
+        const feedback = input.requestId ? [] : yield* (yield* ForkFeedback).recent;
         const updates = input.requestId ? [] : recentUpdates(projection.thread.botReport);
+        const waitingFor = input.requestId
+          ? []
+          : (yield* (yield* ForkOpenRequests).followedBy(projection.thread.id)).map(
+              ({ asker, item }) => ({
+                pullRequest: askedPullRequest(item) ?? "",
+                thread: asker,
+                question: item.questions[0]!.question,
+              }),
+            );
         return {
           ...available,
           ...(secrets.length ? { secrets } : {}),
           ...(updates.length ? { updates } : {}),
+          ...(waitingFor.length ? { waitingFor } : {}),
           ...(drafts.length ? { drafts } : {}),
           ...(recentMessages.length ? { recentMessages } : {}),
-          ...(updateRatings.length ? { updateRatings } : {}),
+          ...(feedback.length ? { feedback } : {}),
           ...(reported.length ? { reported } : {}),
           requests: projection.turnItems.flatMap((item) => {
             if (

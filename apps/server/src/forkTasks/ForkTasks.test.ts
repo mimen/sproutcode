@@ -130,7 +130,7 @@ it.effect(
       );
       const { contact: _contact, ...errand } = refund;
       assert.include(yield* refusal(giver, { ...errand, kind: "errand" }), "place");
-      assert.deepEqual(yield* list(tasks), { open: [], recent: [] });
+      assert.deepEqual(yield* list(tasks), { open: [], recent: [], rates: true });
 
       // Talking in person needs a place, not a number.
       const inPerson = { ...errand, title: "Talk to Dana", place: { name: "The water office" } };
@@ -184,6 +184,31 @@ it.effect("tells the bot what the user did, unless they undo it first", () => {
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("takes feedback on a task, open or ended, which changes and tells nothing else", () => {
+  const { layer, sent } = setup();
+  return Effect.gen(function* () {
+    const tasks = yield* ForkTasks.ForkTasks;
+    const { task } = yield* tasks.give(giver, { content: refund, ready: true });
+    const rate = (rating: "less" | "more" | null, more: object = {}) =>
+      // A screen from before the last change may say so too.
+      tasks.act({ taskId: task.id, version: 99, action: { type: "rate", rating, ...more } });
+    const feedback = { rating: "less", reason: "Not worth asking", words: "Just call them" };
+    yield* rate("more");
+    yield* rate("less", { reason: feedback.reason, words: feedback.words });
+    const open = yield* list(tasks);
+    assert.isTrue(open.rates);
+    assert.deepEqual(open.open, [{ ...task, feedback }] as never);
+    yield* tasks.act({ taskId: task.id, version: 1, action: { type: "done" } });
+    assert.deepEqual((yield* list(tasks)).recent[0]?.feedback, feedback as never);
+    yield* rate(null);
+    assert.notProperty((yield* list(tasks)).recent[0], "feedback");
+    yield* TestClock.adjust("11 seconds");
+    yield* tasks.tellDue;
+    assert.lengthOf(sent, 1);
+    assert.notInclude(sent[0]!, "Just call them");
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect("a handed back task is the bot's again, and a stale screen changes nothing", () => {
   const { layer } = setup();
   return Effect.gen(function* () {
@@ -216,7 +241,7 @@ it.effect("a handed back task is the bot's again, and a stale screen changes not
       .act({ taskId: task.id, version: 5, action: { type: "undo" } })
       .pipe(Effect.flip);
     assert.equal(gone.reason, "withdrawn");
-    assert.deepEqual(yield* list(tasks), { open: [], recent: [] });
+    assert.deepEqual(yield* list(tasks), { open: [], recent: [], rates: true });
   }).pipe(Effect.provide(layer));
 });
 

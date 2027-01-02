@@ -2,7 +2,7 @@
 // or times to offer. The days stand over what can be said, and take what that leaves.
 import { forkWindowLabel } from "@t3tools/client-runtime/state/fork-calendar-text";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
-import { forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
+import { forkAccepts, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import type { ForkCalendar, ForkTimeWindow } from "@t3tools/contracts/forkCalendar";
 import { useGT, useMessages } from "gt-react-native";
@@ -11,6 +11,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText } from "../../components/ui/AppText";
+import { useNowMinuteMs } from "../../lib/clock";
 import { useForkTimes } from "../../state/fork-times";
 import type { ForkQuestions, useForkQuestionAnswer } from "../../state/use-fork-questions";
 import { InboxCalendar, InboxTimeSheet, useCalendarWords } from "../inbox/InboxCalendar";
@@ -22,19 +23,14 @@ import { ForkRequestTalk } from "./ForkRequestTalk";
 
 /** How the answers stand under the days. */
 export interface AnswersUnderDays {
-  /** Without the answer that has a button of its own. */
-  readonly request: ThreadPendingUserInput;
   readonly maxHeight: number;
   readonly onHeight: (height: number) => void;
-  /** Only their names, as there is little room. */
-  readonly isBrief: boolean;
   /** The card's name and its button have said the question already. */
   readonly isNamed: boolean;
   /** In place of the days. */
   readonly lead?: ReactNode;
   /** The button, where it scrolls with the answers. */
   readonly action?: ReactNode;
-  readonly heading?: string;
 }
 
 interface Input {
@@ -74,14 +70,14 @@ function OverAnswers(props: Input) {
     setDrawn((known) =>
       Math.abs(known[part] - height) < 1 ? known : { ...known, [part]: height },
     );
-  const { nowMs } = questions;
+  const nowMs = useNowMinuteMs();
   const item = answer.opened;
   const own = item?.questions[0];
   const { forkClash: clash, forkInvite: invite } = own ?? {};
   const pick = answer.picked[0];
-  const accepts = request.questions[0]?.forkFacts?.accepts;
+  const accepts = own ? forkAccepts(own) : [];
   const accept =
-    invite && accepts !== undefined ? (
+    invite && accepts.length > 0 ? (
       <InviteAccept
         invite={invite}
         nowMs={nowMs}
@@ -93,31 +89,28 @@ function OverAnswers(props: Input) {
         }
         lead={answer.lead}
         progress={forkInviteProgress(
-          { talk: item?.forkTalk, invite, bot: gt`The scheduler`, revision: own?.forkRevision },
+          { talk: item?.forkTalk, accepts, bot: gt`The scheduler`, revision: own?.forkRevision },
           m,
         )}
         isWaiting={questions.exchangeOf(request).workingSince !== null}
-        label={accepts}
+        accepts={accepts}
         onAccept={answer.accept}
       />
     ) : null;
   const room = daysOverAnswers({
     body: props.resting - ANSWER_CARD_HEAD - (accept ? Math.max(drawn.action, 76) : 0),
-    least: clash ? clashKeepsOnComposer(clash) : invite ? inviteKeeps(invite) : LOADING,
+    ...(clash
+      ? { least: clashKeepsOnComposer(clash) }
+      : invite
+        ? inviteKeeps(invite)
+        : { least: LOADING }),
     answers,
     fontScale,
   });
   const isAboutDays = clash !== undefined || invite !== undefined;
-  const days = !props.isTyping && (!item || isAboutDays) ? room.days : null;
+  const days = !props.isTyping && (!item || isAboutDays) ? room : null;
   const pinned = days === null ? 0 : Math.max(days, drawn.days) + (accept ? drawn.action : 0);
-  const shown = {
-    ...request,
-    questions: request.questions.map((question) => ({
-      ...question,
-      options: question.options.filter(({ label }) => label !== accepts),
-    })),
-  };
-  const isLow = isAboutDays && room.days === null;
+  const isLow = isAboutDays && room === null;
   return (
     <View className="shrink">
       {days === null ? null : (
@@ -144,12 +137,9 @@ function OverAnswers(props: Input) {
         </>
       )}
       {props.children({
-        request: shown,
         maxHeight: props.resting - pinned,
         onHeight: setAnswers,
-        isBrief: isAboutDays && room.isBrief,
-        ...(accept ? { heading: gt`Instead of accepting` } : {}),
-        isNamed: accepts !== undefined,
+        isNamed: (request.questions[0]?.forkFacts?.accepts?.length ?? 0) > 0,
         ...(isLow
           ? {
               lead: (
@@ -178,6 +168,7 @@ function Times(
 ) {
   const { questions, answer, request, item, calendar } = props;
   const words = useCalendarWords();
+  const nowMs = useNowMinuteMs();
   const times = useForkTimes(questions.entryOf(request), item);
   const [selected, setSelected] = useState<ForkTimeWindow | null>(null);
   const [heights, setHeights] = useState({ about: 0, sheet: 0 });
@@ -235,7 +226,7 @@ function Times(
         <InboxCalendar
           calendar={calendar}
           times={times}
-          nowMs={questions.nowMs}
+          nowMs={nowMs}
           disabled={disabled}
           lead={answer.lead}
           selected={open}

@@ -4,8 +4,8 @@ import {
   forkClashSays,
 } from "@t3tools/client-runtime/state/fork-clash";
 import type { ForkClash } from "@t3tools/contracts/forkClash";
-import { use, useEffect, useEffectEvent, useRef } from "react";
-import { useWindowDimensions, View, type ViewInstance } from "react-native";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { AppText } from "../../components/ui/AppText";
@@ -112,7 +112,7 @@ export function InboxClash(props: {
   const room = use(InboxRoom);
   const page = use(PageScroller);
   const { height } = useWindowDimensions();
-  const card = useRef<ViewInstance>(null);
+  const [card, setCard] = useState<{ y: number; height: number } | null>(null);
   const { hours } = forkClashCalendar(clash, pick, HOURS);
   const above = HEAD + rowsOf(clash);
   // The tag of a picked answer makes the box taller. Counted from the start, or the day would jump.
@@ -127,23 +127,31 @@ export function InboxClash(props: {
   const isOpening = useRef(true);
   const bringIntoView = useEffectEvent(() => {
     // The box also grows with what is typed, and that is no reason to move the page.
-    if (covered === 0 || isTyping) return;
-    card.current?.measureInWindow((_x, top, _width, tall) => {
-      const over = top - (bar + GAP);
-      const under = top + tall - (height - covered - GAP);
-      // Where it does not fit, its first line says what the rest would show.
-      const by = under > over ? over : Math.max(under, Math.min(over, 0));
-      if (Math.abs(by) > 2) page?.scroll(by, !isOpening.current);
-      isOpening.current = false;
-    });
+    if (!page || !card || covered === 0 || isTyping) return;
+    // By its place on the page. Where it is on the screen is told late while the page still moves.
+    const top = page.topOf(card.y);
+    const over = top - (bar + GAP);
+    const under = top + card.height - (height - covered - GAP);
+    // Where it does not fit, its first line says what the rest would show.
+    const by = under > over ? over : Math.max(under, Math.min(over, 0));
+    if (Math.abs(by) > 2) page.scroll(by, !isOpening.current);
+    isOpening.current = false;
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- brings the card between the bar and the answers, for each answer and each height of the box, never against the user's own scrolling
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- brings the card between the bar and the answers, for each answer, each height of the box and each of its own, never against the user's own scrolling
   useEffect(() => {
     bringIntoView();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each answer and each height of the box
-  }, [pick, covered]);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each of these
+  }, [pick, covered, card]);
   return (
-    <View ref={card} collapsable={false}>
+    <View
+      onLayout={({ nativeEvent: { layout } }) =>
+        setCard((known) =>
+          known?.y === layout.y && known.height === layout.height
+            ? known
+            : { y: layout.y, height: layout.height },
+        )
+      }
+    >
       <Days {...props} hourHeight={hourHeight} />
     </View>
   );

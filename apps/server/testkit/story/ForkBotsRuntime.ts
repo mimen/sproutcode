@@ -11,6 +11,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import * as ForkBotLimits from "../../src/orchestration-v2/ForkBotLimits.ts";
 import * as ForkBotRetryReactor from "../../src/orchestration-v2/ForkBotRetryReactor.ts";
 import * as ForkCrashResumeReactor from "../../src/orchestration-v2/ForkCrashResumeReactor.ts";
+import * as ForkInboxFollowReactor from "../../src/orchestration-v2/ForkInboxFollowReactor.ts";
 import * as ForkInboxTalkReactor from "../../src/orchestration-v2/ForkInboxTalkReactor.ts";
 import * as ForkAccessCardReactor from "../../src/orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkQueuedAnswerReactor from "../../src/orchestration-v2/ForkQueuedAnswerReactor.ts";
@@ -24,6 +25,7 @@ import type * as ThreadManagementService from "../../src/orchestration-v2/Thread
 import * as HostResources from "../../src/resourceTelemetry/HostResources.ts";
 import * as ServerSettings from "../../src/serverSettings.ts";
 import * as TextGeneration from "../../src/textGeneration/TextGeneration.ts";
+import { testPeers } from "../../src/forkTasks/forkTaskPeers.testkit.ts";
 import * as ForkHarnessSettings from "../forkHarnessSettings.ts";
 
 type Services =
@@ -95,6 +97,8 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
       yield* accessCards.start();
       const queuedAnswers = yield* ForkQueuedAnswerReactor.ForkQueuedAnswerReactor;
       yield* queuedAnswers.start();
+      const follows = yield* ForkInboxFollowReactor.ForkInboxFollowReactor;
+      yield* follows.start();
       current = {
         scope,
         drain: Effect.all(
@@ -106,6 +110,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
             titles.drain,
             accessCards.drain,
             queuedAnswers.drain,
+            follows.drain,
           ],
           {
             discard: true,
@@ -121,6 +126,7 @@ export const make = Effect.fn("Story.ForkBotsRuntime.make")(function* (
             ForkOneShotSettleReactor.layer,
             ForkAccessCardReactor.layer,
             ForkQueuedAnswerReactor.layer,
+            ForkInboxFollowReactor.layer.pipe(Layer.provide(testPeers())),
             ForkTitleDriftReactor.layer.pipe(
               Layer.provide([
                 Layer.succeed(TextGeneration.TextGeneration, {

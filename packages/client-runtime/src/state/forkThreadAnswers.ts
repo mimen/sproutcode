@@ -68,17 +68,6 @@ export const forkThreadDraftEntry = (
   version: String(item.draftUpdatedAt),
 });
 
-/** What a thread asks, a question or a draft, as its Inbox entry. */
-export const forkThreadRequestEntry = (
-  ref: ScopedThreadRef,
-  request: ThreadPendingUserInput,
-  draft: ForkInboxDraftItem | undefined,
-  listed: Partial<ForkInboxEntry> | null | undefined,
-) =>
-  draft
-    ? forkThreadDraftEntry(ref, draft, request.createdAt, listed)
-    : forkThreadEntry(ref, request, listed);
-
 /** A secure card as its Inbox entry, whether or not the list has been read yet. */
 export const forkThreadSecretEntry = (
   { environmentId, threadId }: ScopedThreadRef,
@@ -96,6 +85,17 @@ export const forkThreadSecretEntry = (
   threadId,
   key: item.id,
 });
+
+/** What a thread asks, a question or a draft, as its Inbox entry. */
+export const forkThreadRequestEntry = (
+  ref: ScopedThreadRef,
+  request: ThreadPendingUserInput,
+  draft: ForkInboxDraftItem | undefined,
+  listed: Partial<ForkInboxEntry> | null | undefined,
+) =>
+  draft
+    ? forkThreadDraftEntry(ref, draft, request.createdAt, listed)
+    : forkThreadEntry(ref, request, listed);
 
 /** The question as a turn item. An old one can be open while its page of history is not loaded. */
 export const forkThreadQuestionItem = (
