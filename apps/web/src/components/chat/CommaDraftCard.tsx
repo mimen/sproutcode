@@ -408,7 +408,7 @@ function DraftActions({
   return (
     <div
       className={cn(
-        "flex items-center gap-1 px-4 pt-1 pb-2",
+        "flex items-center justify-end gap-1 px-4 pt-1 pb-2",
         (unconfirmed || lead === "off") &&
           "@max-sm/draft:flex-wrap @max-sm/draft:[&>[role=status]]:order-first @max-sm/draft:[&>[role=status]]:w-full @max-sm/draft:[&>[role=status]]:text-end",
       )}
@@ -417,6 +417,7 @@ function DraftActions({
         <Button
           size="sm"
           variant="ghost-muted"
+          className="me-auto"
           aria-label={gt`Undo edits`}
           disabled={disabled}
           onClick={draft.undo}
@@ -427,7 +428,6 @@ function DraftActions({
           </span>
         </Button>
       ) : null}
-      <span className="flex-1" />
       {onComposer && (
         <Button
           size="sm-touch"

@@ -127,11 +127,17 @@ function OpenDraft(props: { item: CommaDraftItem; questions: ForkQuestions | nul
         )
       }
     >
-      <CommaDraftRecipient item={item}>
-        <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-          {item.subject || item.text}
+      {isOnComposer && questions.items.length === 1 ? (
+        <span dir="auto" className="min-w-0 flex-1 truncate font-medium">
+          {item.forkTitle || item.subject || item.text}
         </span>
-      </CommaDraftRecipient>
+      ) : (
+        <CommaDraftRecipient item={item}>
+          <span dir="auto" className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+            {item.subject || item.text}
+          </span>
+        </CommaDraftRecipient>
+      )}
     </ForkOpenLine>
   );
 }
