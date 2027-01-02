@@ -1,5 +1,6 @@
 import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
+import { isOnShelf } from "@t3tools/client-runtime/state/fork-answers";
 import {
   forkItemLead,
   forkItemTopic,
@@ -23,11 +24,11 @@ import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
-import { InboxMedia } from "../inbox/InboxMedia";
+import { InboxMedia, InboxMediaTiles } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 import { useRepeatsDays } from "../inbox/InboxDraftDays";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
-import { ItemActionButton, ItemActionHint, ShipAction } from "../inbox/ItemAction";
+import { ItemActionButton, ItemActionHint } from "../inbox/ItemAction";
 import { TaskFacts } from "../inbox/InboxTaskCard";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
@@ -51,6 +52,8 @@ import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestActions } from "./ForkRequestRow";
 import { ForkShownFrom } from "./ForkShownFrom";
 import { type ForkQuestions, type ForkRequestItem } from "./useForkQuestions";
+import { usePickInView } from "./usePickInView";
+import { useReturnedNote } from "./useReturnedNote";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 
 type Questions = Omit<ForkQuestions, "onDismiss">;
@@ -103,10 +106,10 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
               questions={questions}
               request={request}
               about={<About questions={questions} request={request} />}
-              isNamed={
-                questions.shipsOf(request).length > 0 &&
-                forkShipRepeats(request.questions[0]!, `${current.topic} ${current.entry.title}`)
-              }
+              isNamed={forkShipRepeats(
+                request.questions[0]!,
+                `${current.topic} ${current.entry.title}`,
+              )}
             />
           ) : (
             current && <Elsewhere item={current} />
@@ -491,6 +494,13 @@ function ThreadDraft({ questions, request }: { questions: Questions; request: Pe
 /** Times to offer, an invite or a clash, with the same days, answers and button as on its page. */
 function ThreadDays({ questions, request }: { questions: Questions; request: PendingUserInput }) {
   const holds = useHolds(questions, request);
+  useReturnedNote({
+    threadRef: questions.threadRef,
+    requestId: request.requestId,
+    question: request.questions[0]!,
+    talk: questions.answers.itemOf(request).forkTalk,
+    words: holds.holdsUnsent ? "-" : "",
+  });
   const entry = questions.answers.entryOf(request);
   if (!entry) return null;
   return (
@@ -515,8 +525,6 @@ function ThreadDays({ questions, request }: { questions: Questions; request: Pen
 
 /** Where the question stands, what it is about, and the pull request it would ship. */
 function About({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  const gt = useGT();
-  const ships = questions.shipsOf(request);
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
   const question = request.questions[0]!;
@@ -526,6 +534,11 @@ function About({ questions, request }: { questions: Questions; request: PendingU
     question.forkContext && hasRows
       ? withoutForkFacts(question.forkContext, question.forkFacts?.facts)
       : question.forkContext;
+  const media = {
+    media: question.forkFacts?.media,
+    environmentId: threadRef.environmentId,
+    threadRef,
+  };
   return (
     <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
       <ForkRequestExchange questions={questions} request={request} />
@@ -538,20 +551,17 @@ function About({ questions, request }: { questions: Questions; request: PendingU
           className="text-sm text-foreground/85 tabular-nums"
         />
       )}
-      <InboxMedia
-        key={request.questions[0]!.id}
-        media={request.questions[0]!.forkFacts?.media}
-        environmentId={threadRef.environmentId}
-        threadRef={threadRef}
-      />
-      {item.type === "user_input_request" && (
-        <ForkPullRequestCard
-          threadRef={threadRef}
-          item={item}
-          action={ships.length > 0 && <ThreadShip questions={questions} request={request} />}
-        />
+      {item.type === "user_input_request" && question.forkFacts?.pullRequest ? (
+        // Its answers ship it, so nothing may push them out of sight.
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+          <div className="min-w-64 flex-1">
+            <ForkPullRequestCard threadRef={threadRef} item={item} />
+          </div>
+          <InboxMediaTiles key={question.id} {...media} />
+        </div>
+      ) : (
+        <InboxMedia key={question.id} {...media} />
       )}
-      {ships.length > 0 && <p className="font-medium">{gt`Instead of shipping`}</p>}
     </div>
   );
 }
@@ -571,22 +581,6 @@ function useHolds({ threadRef, supportsAttachments }: Questions, request: Pendin
     isPicked: picked.length > 0,
     holdsUnsent: Boolean(draft?.customAnswer?.trim()) || (draft?.attachmentCount ?? 0) > 0,
   };
-}
-
-/** Ships from the thread as the Inbox page does, with what the composer holds for the question. */
-function ThreadShip({ questions, request }: { questions: Questions; request: PendingUserInput }) {
-  return (
-    <ShipAction
-      ships={questions.shipsOf(request)}
-      lead={forkItemLead(useHolds(questions, request))}
-      disabled={
-        !questions.canOperate ||
-        questions.conflict !== null ||
-        request.responseCapability === "not_resumable"
-      }
-      onShip={(label) => questions.ship(request, label)}
-    />
-  );
 }
 
 /** The question, its options and what of it goes out. The Inbox page draws the same one. */
@@ -634,20 +628,62 @@ export function ForkAnswerQuestion({
   const draft = drafts[question.id];
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   const hasWords = props.hasWords ?? Boolean(draft?.customAnswer?.trim());
-  const canAddChoice = question.options.length > 0 && sendsChoice(question);
+  const [answers, setAnswers] = useState<HTMLElement | null>(null);
+  usePickInView(answers, question.multiSelect ? undefined : picked[0]);
+  const own = question.options.filter((option) => !isOnShelf(option.value ?? option.label));
+  const shelf = question.options.length - own.length;
+  const [isShelfOpen, setShelfOpen] = useState(false);
+  const isOpen = isShelfOpen || picked.some(isOnShelf);
+  const last = own.at(-1);
   return (
     // The second press of a double click would let go of what the first one picked.
     <div
+      ref={setAnswers}
       className="contents"
       onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}
     >
       <ComposerPendingUserInputPanel
         forkBare
         forkAbout={about}
-        forkUnder={under}
+        forkUnder={
+          shelf > 0 && last
+            ? {
+                ...under,
+                [last.value ?? last.label]: (
+                  <>
+                    {under?.[last.value ?? last.label]}
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      // A pick from it keeps it open.
+                      disabled={picked.some(isOnShelf)}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => setShelfOpen(!isOpen)}
+                      className="flex min-h-8 w-full cursor-pointer items-center gap-2.5 rounded-md ps-2 text-start text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default sm:ps-1.5"
+                    >
+                      <span className="flex w-5.5 justify-center">
+                        {isOpen ? (
+                          <ChevronUpIcon aria-hidden className="size-4" />
+                        ) : (
+                          <ChevronDownIcon aria-hidden className="size-4" />
+                        )}
+                      </span>
+                      {gt`More options`}
+                    </button>
+                  </>
+                ),
+              }
+            : under
+        }
         forkOnPage={onPage}
         forkNamed={isNamed}
-        pendingUserInputs={[{ ...request, dismissible: false }]}
+        pendingUserInputs={[
+          {
+            ...request,
+            dismissible: false,
+            questions: isOpen ? request.questions : [{ ...question, options: own }],
+          },
+        ]}
         cwd={questions.cwd}
         threadRef={threadRef}
         disabled={!questions.canOperate || questions.conflict !== null}
@@ -670,14 +706,12 @@ export function ForkAnswerQuestion({
         />
       </div>
       {(sends === undefined
-        ? hasWords && (picked.length > 0 ? !sendsChoice(question) : canAddChoice)
+        ? hasWords && picked.length > 0 && !sendsChoice(question)
         : sends !== null) && (
         <p role="status" data-fork-sends className="px-5.5 pb-1.5 text-xs text-muted-foreground">
           {sends !== undefined
             ? sends
-            : picked.length === 0
-              ? gt`Only your words go out. Pick an option to send it too.`
-              : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
+            : gt`Only your words go out. ${{ choice: picked.join(", ") }} is not sent.`}
         </p>
       )}
     </div>

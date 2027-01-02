@@ -1,6 +1,7 @@
 import { asksWords, lacksWords, pickedTags } from "@t3tools/client-runtime/state/fork-answering";
+import { sendName } from "@t3tools/client-runtime/state/fork-answers";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
 import { createContext, type KeyboardEvent, use } from "react";
 
@@ -62,12 +63,19 @@ export function PickTags({ tags, onClear, disabled }: PickTagsProps) {
 }
 
 /** What is picked for the question on a thread's composer. */
-export const ComposerPick = createContext<PickTagsProps | null>(null);
+export const ComposerPick = createContext<
+  | (PickTagsProps & { readonly isNamed: boolean; readonly action: ReturnType<typeof sendName> })
+  | null
+>(null);
+
+/** What the composer's send button does, where an answer is picked. */
+export const useSendName = () => use(ComposerPick)?.action ?? null;
 
 /** The same, above the words in upstream's composer. */
 export function ComposerPickTags() {
   const pick = use(ComposerPick);
-  return pick && pick.tags.length > 0 ? (
+  // The arrow names a picked answer that goes out by itself.
+  return pick && pick.tags.length > 0 && pick.isNamed ? (
     <div className="flex flex-wrap gap-1.5 pb-1.5">
       <PickTags {...pick} />
     </div>
@@ -102,6 +110,7 @@ export function useThreadPick(
   { threadRef, attached, conflict }: Pick<ForkQuestions, "threadRef" | "attached" | "conflict">,
   supportsAttachments: boolean,
 ) {
+  const m = useMessages();
   const question = attached?.questions[0];
   const draft = usePendingUserInputDraft({
     environmentId: threadRef?.environmentId ?? ("" as never),
@@ -112,9 +121,12 @@ export function useThreadPick(
   if (!threadRef || !attached || !question) return null;
   const picked = normalizeSelectedOptionValues(question, draft?.selectedOptionValues);
   const words = draft?.customAnswer ?? "";
+  const asks = asksWords(question, picked);
   return {
+    isNamed: asks || words.trim() !== "",
+    action: conflict === null ? sendName(question, picked, m) : null,
     words,
-    asks: asksWords(question, picked),
+    asks,
     lacks: lacksWords(question, { picked, words, hasFiles: (draft?.attachmentCount ?? 0) > 0 }),
     tags: pickedTags(question, picked),
     onClear: (value: string) =>

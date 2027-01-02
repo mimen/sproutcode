@@ -63,14 +63,14 @@ const item = {
       header: "Ship it",
       question: "Ship the refund fee?",
       forkContext: "A refund now lists the card fee.",
-      options: ["Ship today", "Ship on Monday", "Not yet"].map(option),
+      options: ["Ship today", "Ship with changes", "Request changes"].map(option),
       forkFacts: {
         pullRequest: {
           repository: "larkspur/shop",
           number: 212,
-          ships: ["Ship today", "Ship on Monday"],
+          ships: ["Ship today"],
         },
-        words: ["Not yet"],
+        words: ["Ship with changes", "Request changes"],
       },
     },
   ],
@@ -113,10 +113,16 @@ it.each(["button", "answer"])("accepts one date of a series once, by its %s", as
       },
     ],
   };
-  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
+  const listed = {
+    threadId,
+    botId: "scheduler",
+    type: "question",
+    category: "date",
+    createdAt: AT,
+  };
   using _list = answerRpc(WS_METHODS.forkInboxList, () =>
     Effect.succeed({
-      rows: [{ ...row, key, title: "Accept the walkthrough" }],
+      rows: [{ ...listed, key, title: "Accept the walkthrough" }],
       updates: [],
       more: 0,
     }),
@@ -133,34 +139,21 @@ it.each(["button", "answer"])("accepts one date of a series once, by its %s", as
   await settled();
   await userEvent.click(page.getByText("Accept the walkthrough").first());
 
-  const accept = page
-    .getByRole("region", { name: "Invite" })
-    .getByRole("button", { name: "Accept Jan 5" });
-  await expect.element(accept).toBeEnabled();
   await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
-  await expect
-    .element(page.getByText("Every date, or only this one. Priya sees your yes."))
-    .toBeVisible();
-
   // A click right after something opened does not count yet.
-  await expect.poll(() => isInboxSettling(window)).toBe(false);
-  const box = page.getByTestId("composer-editor");
-  await userEvent.click(box);
-  await expect.element(box).toHaveFocus();
-  await userEvent.keyboard("yes");
-  await expect.element(accept).toBeDisabled();
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-
+  await settled();
+  const row = (label: RegExp) => page.getByRole("button", { name: label });
+  await userEvent.click(row(/^Decline/));
+  await expect.element(page.getByRole("button", { name: "Send: Decline" })).toBeEnabled();
   if (by === "button") {
     // What was picked before does not go out as well.
-    await userEvent.click(page.getByRole("button", { name: /^Decline/ }));
-    await userEvent.click(accept);
+    await userEvent.click(page.getByRole("button", { name: "Accept Jan 5", exact: true }));
   } else {
-    await userEvent.click(page.getByRole("button", { name: /^Accept Jan 5/ }).last());
-    await userEvent.click(box);
+    await userEvent.click(row(/^Accept Jan 5.*as it stands/));
+    await userEvent.click(page.getByTestId("composer-editor"));
     await userEvent.keyboard("I may be late");
-    await expect.element(accept).toBeDisabled();
-    await userEvent.click(page.getByRole("button", { name: "Send reply" }));
+    // The arrow names the answer that is picked.
+    await userEvent.click(page.getByRole("button", { name: "Send: Accept Jan 5" }));
   }
   inboxSession.flush();
   const talks = () =>
@@ -241,7 +234,7 @@ it("shows what an answer to a clash would move, and sends nothing until it is se
   await expect.element(page.getByText("Everything stays where it is")).toBeVisible();
   expect(answers()).toEqual([]);
 
-  await userEvent.click(page.getByRole("button", { name: "Send reply" }));
+  await userEvent.click(page.getByRole("button", { name: "Send: Keep both" }));
   inboxSession.flush();
   // It goes to the bot and stays open until the bot says what came of it.
   const talks = () =>
@@ -252,7 +245,7 @@ it("shows what an answer to a clash would move, and sends nothing until it is se
   expect(answers()).toEqual([]);
 });
 
-it("ships by its own button, and never with words still in the box", async () => {
+it("ships with what the arrow names, and keeps what is on the shelf out of it", async () => {
   using _list = answerRpc(WS_METHODS.forkInboxList, () =>
     Effect.succeed({
       rows: [
@@ -282,36 +275,24 @@ it("ships by its own button, and never with words still in the box", async () =>
   await settled();
   await userEvent.click(page.getByText("Ship the refund fee").first());
 
-  const ship = page.getByRole("button", { name: "Ship today", exact: true });
-  await expect.element(ship).toBeEnabled();
-  // The ways to ship are on the button alone. What is left to pick approves nothing.
-  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: /^Ship on Monday/ }))
-    .not.toBeInTheDocument();
-
+  const row = (label: RegExp) => page.getByRole("button", { name: label });
   const box = page.getByTestId("composer-editor");
-  await userEvent.click(box);
-  await userEvent.keyboard("Only after the sale");
-  await expect.element(ship).toBeDisabled();
-  await expect.element(page.getByRole("button", { name: "Other ways" })).toBeDisabled();
-  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
+  // What is about the request itself is folded, and goes out as words.
+  await expect.element(row(/^Put on hold/)).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("button", { name: "More options" }));
+  await userEvent.click(row(/^Put on hold/));
+  await expect.element(page.getByRole("button", { name: "Send: Hold" })).toBeEnabled();
 
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-
-  // An answer that says little by itself waits for words, and the cursor goes to them.
-  const send = page.getByRole("button", { name: "Send reply" });
-  await userEvent.click(page.getByRole("button", { name: /^Not yet/ }));
-  await expect.element(page.getByRole("button", { name: "Clear Not yet" })).toBeVisible();
+  // One that says little by itself waits for words, and the cursor goes to them.
+  await userEvent.click(row(/^Ship with changes/));
+  const send = page.getByRole("button", { name: "Send: Fix & ship" });
+  await expect.element(page.getByRole("button", { name: "Clear Ship with changes" })).toBeVisible();
   await expect.element(send).toBeDisabled();
   await expect.element(box).toHaveFocus();
-  await userEvent.keyboard("After the sale");
-  await expect.element(send).toBeEnabled();
-  await userEvent.keyboard("{Escape}{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await expect.element(page.getByRole("button", { name: "Clear Not yet" })).not.toBeInTheDocument();
-
-  await userEvent.click(page.getByRole("button", { name: "Other ways" }));
-  await userEvent.click(page.getByRole("menuitem", { name: /^Ship on Monday/ }));
+  await userEvent.keyboard("Say what the fee is for");
+  await userEvent.click(send);
   inboxSession.flush();
-  await expect.poll(answers).toEqual([{ "decision-1": "Ship on Monday" }]);
+  await expect
+    .poll(answers)
+    .toEqual([{ "decision-1": "Ship with changes\n\nSay what the fee is for" }]);
 });

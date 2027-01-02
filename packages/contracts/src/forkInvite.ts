@@ -29,6 +29,9 @@ export const ForkInvite = Schema.Struct({
 });
 export type ForkInvite = typeof ForkInvite.Type;
 
+/** Says no with words for the person who invited them. Words beside any other answer are the bot's. */
+export const FORK_DECLINE_WITH_NOTE = "Decline with a note";
+
 /** Between what the user pressed and what that allows, which only the bot needs to read. */
 export const FORK_PRESSED_HEADING = "\n\n[T3 Code: what this press allows]\n";
 

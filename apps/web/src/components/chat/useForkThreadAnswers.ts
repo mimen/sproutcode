@@ -1,3 +1,4 @@
+import { shelfWords } from "@t3tools/client-runtime/state/fork-answers";
 import { useAtomValue } from "@effect/atom-react";
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { choiceWithWords, sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
@@ -248,14 +249,16 @@ export function useForkThreadAnswers(input: {
         stored[question.id]?.selectedOptionValues,
       );
       const words = stored[question.id]?.customAnswer ?? "";
-      const both = sendsChoice(question) && picked.length > 0;
+      // From the shelf it goes as words, and leaves the request open.
+      const shelved = shelfWords(picked[0], words);
+      const both = shelved === null && sendsChoice(question) && picked.length > 0;
       const item = itemOf(request);
       // Whatever is said about a draft goes to its agent. Only its own button sends it.
       const draft = item.type === "comma_draft" ? item : null;
       // It stays with its bot until the answer is in the calendar.
       const pressed = !draft && both && staysWithBot(question) ? picked[0] : undefined;
-      const said = (draft || pressed) && both ? choiceWithWords(picked, words) : words;
-      if (!draft && !pressed) {
+      const said = shelved ?? ((draft || pressed) && both ? choiceWithWords(picked, words) : words);
+      if (!draft && !pressed && shelved === null) {
         if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
         if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
           answer(request, answers, pick, () => files.prepare(draftKey, stored, answers));
@@ -275,7 +278,8 @@ export function useForkThreadAnswers(input: {
         files.clear();
         const now = usePendingUserInputAnswers.getState()[draftKey]?.[question.id]?.customAnswer;
         if ((now ?? "") !== words) return;
-        if (draft || pressed) usePendingUserInputAnswers.setState({ [draftKey]: {} });
+        if (draft || pressed || shelved !== null)
+          usePendingUserInputAnswers.setState({ [draftKey]: {} });
         else writeReply(threadRef, request.requestId, question, "");
       };
       if (draft && answersWords(request))
@@ -291,12 +295,6 @@ export function useForkThreadAnswers(input: {
         );
       else actions.say(subject, item, said, prepare, clear, undefined, pressed);
       return true;
-    },
-    /** Approves the version there is now, as that option says. Nothing else goes along. */
-    ship(request: PendingUserInput, label: string, pick: ModelSelection | undefined) {
-      if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;
-      const answers = { [request.questions[0]!.id]: label };
-      answer(request, answers, pick, async () => ({ answers }));
     },
     /** The request with its days, which a thread never carries. Null until it is read. */
     openedOf: (request: PendingUserInput) =>

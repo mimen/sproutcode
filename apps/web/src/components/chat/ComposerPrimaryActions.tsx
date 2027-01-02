@@ -40,6 +40,7 @@ import {
 
 import type { ForkTask } from "./forkThreadTask"; // fork: inbox
 import { ForkTaskActions } from "./ForkTaskActions"; // fork: inbox
+import { useSendName } from "./ForkPickTags"; // fork: inbox
 
 interface PendingActionState {
   forkTask?: ForkTask; // fork: inbox
@@ -336,6 +337,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onToggleKeepFullHistory,
 }: ComposerPrimaryActionsProps) {
   const gt = useGT();
+  const forkName = useSendName(); // fork: inbox
   const m = useMessages();
   const formattingLocale = useFormattingLocale();
   const [stopPhase, clickStop, noteSendClick] = useStopPhase({
@@ -571,6 +573,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         stageBackdropVariant
           ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
           : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
+        forkName && "w-auto gap-1.5 px-3 text-sm font-medium sm:w-auto", // fork: inbox
       )}
       {...pointerFocusProps}
       ref={pointer === null ? undefined : watchModifier}
@@ -594,6 +597,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         (!hasSendableContent && !showResume)
       }
       aria-label={submitStatus ?? submitLabel}
+      {...(forkName && { "aria-label": submitStatus ?? forkName.spoken })} // fork: inbox
       aria-busy={isBusyOrHeld || undefined}
     >
       {stageBackdropVariant ? (
@@ -601,6 +605,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
+      {forkName?.name} {/* fork: inbox */}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
       ) : showResume ? (

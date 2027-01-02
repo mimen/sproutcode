@@ -428,7 +428,7 @@ it("asks what its agent has to know first, and gives it the answer", async () =>
   await expect.element(sendTo("Maya")).not.toBeInTheDocument();
   await settled();
   await userEvent.click(page.getByRole("button", { name: /^7:30/ }));
-  await userEvent.click(page.getByRole("button", { name: "Submit message" }));
+  await userEvent.click(page.getByRole("button", { name: /^(?:Submit message|Send: )/ }));
   await expect.element(message("Jonas Reed")).toBeVisible();
   await inboxSession.flush();
   await vi.waitFor(() =>

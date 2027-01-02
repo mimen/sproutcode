@@ -76,6 +76,7 @@ import { useForkTimes } from "../../state/forkTimes";
 import { useEnvironmentScope } from "../../state/session";
 import { moveDraftAttachments, usePendingUserInputAnswers } from "../../questionAttachments";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useClientSettings } from "../../hooks/useSettings";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
@@ -101,7 +102,7 @@ import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
 import { InboxClash } from "./InboxClash";
 import { InboxInvite, InviteFacts } from "./InboxInvite";
-import { InboxMedia } from "./InboxMedia";
+import { InboxMedia, InboxMediaTiles } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
 import {
@@ -115,11 +116,11 @@ import {
 import { InboxTalk, useInboxExchange, useInboxReplyBox } from "./InboxTalk";
 import { inboxSession, useInboxOutcomes } from "./inboxSession";
 import { setInboxUpdateDone } from "./inboxUpdateDone";
-import { ShipAction } from "./ItemAction";
 import { InboxDraftDays, useRepeatsDays } from "./InboxDraftDays";
 import { ItemThumb } from "./ItemThumb";
 import { InboxTaskCard } from "./InboxTaskCard";
 import type { InboxActions } from "./useInboxActions";
+import { usePageRoom } from "./usePageRoom";
 import { useInboxQuestion } from "./useInboxQuestion";
 import { useUnconfirmedSend } from "./useUnconfirmedSend";
 import { useInboxSeen } from "./useInboxSeen";
@@ -215,7 +216,11 @@ export function InboxFrame(props: {
         }
         actions={props.actions}
       />
-      <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={onScrollCapture}>
+      <div
+        data-inbox-page
+        className="flex min-h-0 flex-1 flex-col"
+        onScrollCapture={onScrollCapture}
+      >
         {props.card ? (
           <>
             {/* On a short window the page scrolls, and the card keeps the height to be used. */}
@@ -243,10 +248,12 @@ export function InboxFrame(props: {
               scrollFade
               scrollFadePadding={false}
             >
-              <div className={`${INBOX_LANE} pt-1 pb-5`}>{about}</div>
+              <div data-inbox-about className={`${INBOX_LANE} pt-1 pb-5`}>
+                {about}
+              </div>
             </ScrollArea>
             {props.reply && (
-              <div className={`${INBOX_LANE} shrink-0 pt-2 pb-4 sm:pb-5`}>
+              <div data-inbox-reply className={`${INBOX_LANE} shrink-0 pt-2 pb-4 sm:pb-5`}>
                 <InboxReaderUndo />
                 {props.talk}
                 {props.reply}
@@ -558,8 +565,15 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
+  const invite = single?.forkInvite;
   const { accepts } = question;
-  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
+  // Most of a big picture would lie behind the answers that are about it.
+  const isLow = useMediaQuery("(max-width: 559px), (max-height: 719px)");
+  const hasTiles = isLow && facts?.pullRequest !== undefined && Boolean(facts.media?.length);
+  const Media = hasTiles ? InboxMediaTiles : InboxMedia;
+  const [tiles, setTiles] = useState<HTMLElement | null>(null);
+  // Small as they are, they still have to be seen, so the answers give way.
+  usePageRoom(hasTiles ? tiles : null);
   const clash = single?.forkClash;
   const isWaiting = exchange.workingSince !== null;
   const progress = forkInviteProgress(
@@ -684,27 +698,19 @@ function QuestionItem(
     >
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
-      <InboxMedia
-        key={`media:${single?.id}`}
-        media={facts?.media}
-        environmentId={entry.environmentId}
-        threadRef={threadRef}
-      />
       <ForkPullRequestCard
         threadRef={threadRef}
         item={item}
         onClosed={() => props.onClosed(entry)}
-        action={
-          question.ships.length > 0 && (
-            <ShipAction
-              ships={question.ships}
-              lead={question.lead}
-              disabled={!answerable}
-              onShip={question.ship}
-            />
-          )
-        }
       />
+      <div ref={setTiles} className="contents">
+        <Media
+          key={`media:${single?.id}`}
+          media={facts?.media}
+          environmentId={entry.environmentId}
+          threadRef={threadRef}
+        />
+      </div>
       {clash && (
         <InboxClash
           key={`clash:${single?.id}`}

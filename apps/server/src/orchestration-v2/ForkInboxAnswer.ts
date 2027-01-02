@@ -6,7 +6,7 @@ import type {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
+import { FORK_REQUEST_CHANGES, forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
 import { forkPickNotes } from "../forkTasks/forkTaskText.ts";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
@@ -51,7 +51,8 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
       "The question changed. Review the latest revision before dismissing.",
     );
   }
-  const landing = yield* readLanding(command, item);
+  const approved = yield* readLanding(command, item);
+  const landing = approved?.landing;
   // An app from before invites sends the option as any answer, which closes the request.
   const given = question && !dismissed ? command.answers?.[question.id] : undefined;
   const [pick = "", ...typed] = typeof given === "string" ? given.split("\n\n") : [];
@@ -60,6 +61,7 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
     item,
     isPick ? pick : undefined,
     DateTime.toEpochMillis(yield* DateTime.now),
+    typed.join("").trim() !== "",
   );
   if (invite && command.createdBy !== "user")
     return yield* Effect.fail("Only the user can answer an invite.");
@@ -95,11 +97,14 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
             command.createdBy === "system",
           ),
           ...(landing
-            ? [forkLandingApproval(landing)]
+            ? [forkLandingApproval(landing, approved?.withChanges)]
             : invite
               ? [inviteOrder(invite, pick, { words: typed.join("\n\n"), open: false })]
               : [
                   ...pickNotes(asked, command),
+                  ...(asked.forkFacts?.pullRequest && pick === FORK_REQUEST_CHANGES
+                    ? ["Make what they ask for, then ask again with the new version."]
+                    : []),
                   ...(asked.forkClash && isPick ? [clashNote(asked.forkClash, pick)] : []),
                 ]),
         ].join("\n"),

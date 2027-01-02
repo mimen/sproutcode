@@ -1,7 +1,7 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
-import { BanIcon, PencilLineIcon } from "lucide-react";
+import { BanIcon, CheckIcon, PencilLineIcon } from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -264,7 +264,8 @@ function BareScroll({
     // into view stays clear of the faded edges.
     <div
       ref={setScrolled}
-      className="*:first:h-auto [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
+      data-fork-answers
+      className="*:first:h-auto [&_[role=group]_button[aria-pressed=true]]:bg-primary/8 [&_[role=group]_button>[data-fork-number]+span]:hidden [&_[role=group]_button>span:empty]:hidden [&_[role=group]>div]:scroll-my-8 [&_[role=group]_button]:scroll-my-8"
     >
       {children}
     </div>
@@ -275,7 +276,9 @@ function BareScroll({
       data-fork-card-scroll
       className={cn(
         "flex flex-col",
-        isOnComposer && "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]",
+        isOnComposer
+          ? "max-h-[min(44rem,64dvh,var(--fork-card-room,100dvh))]"
+          : "max-h-[min(24rem,40dvh,var(--fork-answers-room,100dvh))]",
       )}
       style={room}
     >
@@ -343,16 +346,18 @@ export function ForkOptionText({
   option,
   ...props
 }: ComponentProps<"div"> & {
-  readonly option: ComponentProps<typeof ForkDecisionOption>["option"];
+  readonly option: ComponentProps<typeof ForkDecisionOption>["option"] & {
+    readonly value?: string | undefined;
+  };
 }) {
   const fork = use(ForkQuestionContext);
-  const words = fork?.question.forkFacts?.words?.includes(option.label) && (
+  const words = fork?.question.forkFacts?.words?.includes(option.value ?? option.label) && (
     <PencilLineIcon
       aria-hidden
       className="ms-1.5 inline size-3.5 align-[-2px] text-muted-foreground"
     />
   );
-  if (fork?.question.forkContext && !fork.phone)
+  if (fork?.bare || (fork?.question.forkContext && !fork.phone))
     return <ForkDecisionOption option={option} mark={words} />;
   return words ? (
     <div className={props.className}>
@@ -374,8 +379,33 @@ export function ForkOptionText({
 export const ForkUnderOption = ({ value }: { value: string }) =>
   use(ForkQuestionContext)?.under?.[value];
 
+/**
+ * The key that picks an option, in front of it and in place of its radio, as every question on a
+ * reply box has it. Past nine there is no key, so there the radio stays.
+ */
+export function ForkOptionNumber({ at }: { at: number }) {
+  if (!use(ForkQuestionContext)?.bare || at > 9) return null;
+  return (
+    <span
+      aria-hidden
+      data-fork-number
+      className="grid h-5 min-w-5.5 shrink-0 place-items-center rounded-md border text-xs text-muted-foreground tabular-nums group-aria-pressed:border-current group-aria-pressed:text-primary"
+    >
+      {at}
+    </span>
+  );
+}
+
+/** Without a radio, what is picked has a mark at its end. */
+export const ForkOptionCheck = ({ isPicked }: { isPicked: boolean }) =>
+  use(ForkQuestionContext)?.bare && isPicked ? (
+    <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+  ) : null;
+
 function ForkOptionKey(props: ComponentProps<typeof Kbd>) {
-  return use(ForkQuestionContext)?.inline ? (
+  const fork = use(ForkQuestionContext);
+  if (fork?.bare) return null;
+  return fork?.inline ? (
     <span className="min-w-5 text-center text-xs text-muted-foreground tabular-nums">
       {props.children}
     </span>

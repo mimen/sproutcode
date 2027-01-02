@@ -771,7 +771,7 @@ it.effect("ships one version, once, and hands the landing to its agent", () =>
     item((found) =>
       assert.deepEqual(
         found.questions[0]?.options.map(({ label }) => label),
-        ["Ship it", "Not yet"],
+        ["Ship it", "Ship with changes", "Request changes"],
       ),
     ),
     // Picked while the bot is still at work on what was typed.
@@ -856,7 +856,7 @@ it.effect("ships only by an option its agent said ships", () => {
     Story.when(update("unknown", { revision: 1, replacement: asks(["Merge it"]) })),
     Story.rejected("OrchestratorDispatchError", /does not offer/),
     Story.when(update("either", { revision: 1, replacement: asks([now.label]) })),
-    offered("Close it", "Ship it anyway", "Not yet"),
+    offered("Close it", "Ship it anyway", "Ship with changes", "Request changes"),
     // Its bot leaves the pull request out and asks something else, so no answer may merge it.
     Story.when(
       update("other question", {

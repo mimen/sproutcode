@@ -196,14 +196,11 @@ export function dueToOpen<Item>(input: {
 type Asked = ThreadPendingUserInput["questions"][number];
 
 /**
- * Whether a choice goes out with the words typed beside it. One that ships approves only as it
- * stands, so it never does: where such an option is still among the answers, words go alone.
+ * Whether a choice goes out with the words typed beside it. Where an older server does not say which
+ * options ship, one of them could, so there words go alone.
  */
-export const sendsChoice = ({ forkFacts, options }: Asked) => {
-  if (forkFacts?.pullRequest === undefined) return true;
-  const { ships = [] } = forkFacts.pullRequest;
-  return ships.length > 0 && !options.some(({ label }) => ships.includes(label));
-};
+export const sendsChoice = ({ forkFacts }: Asked) =>
+  forkFacts?.pullRequest === undefined || (forkFacts.pullRequest.ships ?? []).length > 0;
 
 /** What is picked, as the reply box shows it beside the words that go out with it. */
 export const pickedTags = (question: Asked, picked: readonly string[]) =>

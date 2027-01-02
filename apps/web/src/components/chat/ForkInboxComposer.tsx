@@ -436,8 +436,8 @@ function AnswerEditor({
         />
       )}
       {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 py-0.5">
+      <div className="flex items-start gap-2 group-data-fork-named/reply:@max-md/composer-surface:flex-wrap group-data-fork-named/reply:@max-md/composer-surface:gap-y-0">
+        <div className="min-w-0 flex-1 py-0.5 group-data-fork-named/reply:@max-md/composer-surface:basis-full">
           <ComposerContextActionsContext value={contextActions}>
             <ComposerPromptEditorTiptap
               editorRef={editor}

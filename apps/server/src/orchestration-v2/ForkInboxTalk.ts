@@ -206,7 +206,12 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
     };
   }
   const open = isOpen(item);
-  yield* pressedOnInvite(item, send.pick, DateTime.toEpochMillis(now));
+  yield* pressedOnInvite(
+    item,
+    send.pick,
+    DateTime.toEpochMillis(now),
+    send.text.trim() !== send.pick,
+  );
   const order =
     send.pick === undefined
       ? undefined

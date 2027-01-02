@@ -250,7 +250,7 @@ function threadAskingAbout(name: string, topics: readonly string[]) {
 }
 
 const editor = page.getByTestId("composer-editor");
-const send = page.getByRole("button", { name: "Submit message" });
+const send = page.getByRole("button", { name: /^(?:Submit message|Send: )/ });
 const choice = page.getByRole("button", { name: /^Fifteen Low/ });
 const passage = (topic: string) =>
   document.querySelector(`[data-fork-request$=":${topic}"]`)?.textContent ?? "";
@@ -297,7 +297,7 @@ it("the message and each reply have a draft of their own, and Escape goes back t
   await userEvent.keyboard("{Escape}");
   await expect.element(choice).toHaveAttribute("aria-pressed", "false");
   await userEvent.keyboard("{Alt>}1{/Alt}");
-  await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Send: Fifteen" })).toBeVisible();
   await userEvent.keyboard("{Backspace}");
   await expect.element(choice).toHaveAttribute("aria-pressed", "false");
   await expect.element(openRequest("Fee")).toBeVisible();
@@ -334,7 +334,7 @@ it("an answer in a thread leaves at once, can be undone, and is kept until it is
   await userEvent.keyboard("From May on");
   await expect.element(page.getByRole("button", { name: "Clear Fifteen" })).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Clear Fifteen" }));
-  await expect.element(page.getByText(/^Only your words go out/)).toBeVisible();
+  await expect.element(page.getByText(/^Only your words go out/)).not.toBeInTheDocument();
   await expect.element(editor).toHaveTextContent("From May on");
   await userEvent.click(choice);
   await userEvent.click(send);
@@ -1131,7 +1131,7 @@ it("the second click of a double click on an answer never sends the draft that o
   await refreshForkInbox(ENVIRONMENT_ID);
   await page.getByRole("button", { name: /^Hold the rooftop/ }).click();
   await page.getByRole("button", { name: /^Hold it/ }).click();
-  const answer = page.getByRole("button", { name: "Send reply" });
+  const answer = page.getByRole("button", { name: /^Send(?: reply$|: )/ });
   await expect.element(answer).toBeEnabled();
   const endGuard = clickHoldingGuard(answer);
 
@@ -1214,7 +1214,7 @@ it("the Inbox page answers on the reply box, as a thread does", async () => {
       .filter(([version]) => version.includes(thread.id))
       .flatMap(([, sent]) => sent.answers ?? []);
   const option = (label: string) => page.getByRole("button", { name: new RegExp(`^${label}`) });
-  const send = page.getByRole("button", { name: "Send reply" });
+  const send = page.getByRole("button", { name: /^Send(?: reply$|: )/ });
   const write = async (words: string) => {
     await userEvent.click(page.getByTestId("composer-editor"));
     await userEvent.keyboard(words);
@@ -1389,7 +1389,7 @@ it.each([
   }
 });
 
-it("a thread's card ships by its own button, and never with words still in the composer", async () => {
+it("a thread ships with what the arrow names", async () => {
   const name = "thread-ships";
   const asking = threadAsking(name, 1);
   const asked = asking.items.at(-1) as Extract<
@@ -1410,17 +1410,8 @@ it("a thread's card ships by its own button, and never with words still in the c
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
   await expect.element(openRequest("Pull requests")).toBeVisible();
   await settled();
-  const ship = page.getByRole("button", { name: "Ship today", exact: true });
-  await expect.element(ship).toBeEnabled();
-  await expect.element(page.getByRole("button", { name: /^Not yet/ })).toBeVisible();
-
-  await userEvent.click(editor);
-  await userEvent.keyboard("Only after the sale");
-  await expect.element(ship).toBeDisabled();
-  await expect.element(page.getByText("Send or clear your message first")).toBeVisible();
-
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-  await userEvent.click(ship);
+  await userEvent.click(page.getByRole("button", { name: /^Ship today/ }));
+  await userEvent.click(page.getByRole("button", { name: "Send: Ship today" }));
   inboxSession.flush();
   await expect
     .poll(sent)
