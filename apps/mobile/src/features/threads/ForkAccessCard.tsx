@@ -551,7 +551,8 @@ function Digits(props: {
   readonly onMount: (handle: SecretTextInputHandle | null) => void;
   readonly onChange: (digits: string) => void;
 }) {
-  const { value } = props;
+  // Taken apart, or the compiler takes all the props for a ref and leaves the card uncompiled.
+  const { value, onMount, label, disabled, onChange } = props;
   const onScreen = useOnScreen();
   const [focused, setFocused] = useState(false);
   return (
@@ -584,18 +585,18 @@ function Digits(props: {
       </View>
       {/* Unseen, but not at 0: iOS would neither read it out nor let a long press on it paste. */}
       <TextInput
-        ref={props.onMount}
-        accessibilityLabel={props.label}
+        ref={onMount}
+        accessibilityLabel={label}
         className="absolute inset-0"
         style={{ opacity: 0.02, color: "transparent" }}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="one-time-code"
         value={value}
-        editable={!props.disabled}
+        editable={!disabled}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        onChangeText={(text) => props.onChange(accessDigits(text))}
+        onChangeText={(text) => onChange(accessDigits(text))}
       />
     </View>
   );
