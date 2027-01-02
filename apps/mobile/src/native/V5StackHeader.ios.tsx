@@ -71,6 +71,7 @@ function convertMenu(menu: MenuInput, id: string): StackHeaderMenuIOS {
         {
           ...convertMenu({ items: item.items }, childId),
           title: "label" in item ? item.label : item.title,
+          icon: "inline" in item && item.inline ? undefined : convertIcon(item.icon), // fork: item-feedback
           displayInline:
             "inline" in item
               ? item.inline

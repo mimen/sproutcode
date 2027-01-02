@@ -23,7 +23,9 @@ import IconPalette from "@tabler/icons-react-native/IconPalette";
 import IconPhone from "@tabler/icons-react-native/IconPhone";
 import IconSend from "@tabler/icons-react-native/IconSend";
 import IconThumbDown from "@tabler/icons-react-native/IconThumbDown";
+import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled";
 import IconThumbUp from "@tabler/icons-react-native/IconThumbUp";
+import IconThumbUpFilled from "@tabler/icons-react-native/IconThumbUpFilled";
 import IconSquare from "@tabler/icons-react-native/IconSquare";
 import IconSquareCheckFilled from "@tabler/icons-react-native/IconSquareCheckFilled";
 import IconShield from "@tabler/icons-react-native/IconShield";
@@ -50,7 +52,9 @@ export const FORK_INBOX_SYMBOLS = {
   creditcard: IconCreditCard,
   "figure.walk": IconWalk,
   "hand.thumbsdown": IconThumbDown,
+  "hand.thumbsdown.fill": IconThumbDownFilled,
   "hand.thumbsup": IconThumbUp,
+  "hand.thumbsup.fill": IconThumbUpFilled,
   hourglass: IconHourglass,
   "list.bullet": IconList,
   map: IconMap,

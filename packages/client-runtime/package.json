@@ -267,6 +267,7 @@
     "./state/fork-inbox-exchange": "./src/state/forkInboxExchange.ts",
     "./state/fork-github-art": "./src/state/forkGitHubArt.ts",
     "./state/fork-item": "./src/state/forkItem.ts",
+    "./state/fork-item-feedback": "./src/state/forkItemFeedback.ts",
     "./state/fork-payment-card": "./src/state/forkPaymentCard.ts",
     "./state/fork-payment-marks": "./src/state/forkPaymentMarks.ts",
     "./state/fork-inbox-pull-request": "./src/state/forkInboxPullRequest.ts",

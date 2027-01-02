@@ -98,6 +98,14 @@
       ],
       "list": "cat \"$WORK/said\" 2>/dev/null || true",
       "expect": ["+6"]
+    },
+    "item-feedback": {
+      "what": "More or less like this on a question, an update, a task and in History, with a reason or own words, and every agent reads it",
+      "cmd": [
+        "zsh -f .claude/skills/verify/build.sh >&2 && node .claude/skills/verify/jobs/item-feedback.mjs > \"$WORK/said\""
+      ],
+      "list": "cat \"$WORK/said\" 2>/dev/null || true",
+      "expect": ["+15"]
     }
   }
 }

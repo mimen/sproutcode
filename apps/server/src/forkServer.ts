@@ -9,7 +9,7 @@ import * as ForkTasks from "./forkTasks/ForkTasks.ts";
 import * as ForkWatchRevive from "./forkWatchRevive.ts";
 import * as ForkOpenRequests from "./mcp/forkOpenRequests.ts";
 import * as ForkThreadOwners from "./mcp/forkThreadOwners.ts";
-import * as ForkUpdateRatings from "./mcp/forkUpdateRatings.ts";
+import * as ForkFeedback from "./mcp/forkFeedback.ts";
 import * as EffectOutbox from "./orchestration-v2/EffectOutbox.ts";
 import * as ForkAccessCardReactor from "./orchestration-v2/ForkAccessCardReactor.ts";
 import * as ForkBotHubReporter from "./orchestration-v2/ForkBotHubReporter.ts";
@@ -109,7 +109,7 @@ export const reactors = Layer.effectDiscard(
 export const services = Layer.mergeAll(
   ForkBots.layer,
   ForkThreadOwners.layer,
-  ForkUpdateRatings.layer,
+  ForkFeedback.layer,
   ForkOpenRequests.layer,
   ForkUpdateContents.layer.pipe(Layer.provide(ForkBots.layer)),
 );

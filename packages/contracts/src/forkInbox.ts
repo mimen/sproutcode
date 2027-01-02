@@ -19,6 +19,7 @@ import {
 } from "./forkInboxFacts.ts";
 import { ForkMedia } from "./forkMedia.ts";
 import type { OrchestrationV2TurnItem } from "./orchestrationV2.ts";
+import { FORK_FEEDBACK_WORDS_MAX } from "./forkFeedback.ts";
 import { ForkUpdateRating } from "./forkUpdates.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import * as Schema from "effect/Schema";
@@ -72,15 +73,23 @@ export const ForkInboxAct = Schema.Struct({
         Schema.isMaxLength(100),
       ),
     }),
-    /** The user wants more or less like this update, or takes that back with null. */
+    /**
+     * The user wants more or less like this, or takes that back with null. On an update it also
+     * clears it. A request stays exactly where it is.
+     */
     Schema.Struct({
       type: Schema.Literal("rate"),
+      /** An update's id, as installed apps send it, or the key of a request or draft. */
       updateId: TrimmedNonEmptyString,
       rating: Schema.NullOr(ForkUpdateRating),
       /** What they want less of. */
       reason: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
       /** They want less of everything this bot sends, not only of this kind. */
       scope: Schema.optional(Schema.Literal("bot")),
+      /** Their own words, for the bots alone. */
+      words: Schema.optional(
+        TrimmedNonEmptyString.check(Schema.isMaxLength(FORK_FEEDBACK_WORDS_MAX)),
+      ),
     }),
     /** The user takes back having read these updates. */
     Schema.Struct({

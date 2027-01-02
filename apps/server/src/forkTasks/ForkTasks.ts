@@ -38,6 +38,13 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as ServerConfig from "../config.ts";
 import * as AttachmentClaims from "../orchestration-v2/AttachmentClaims.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
+import {
+  forkFeedbackKey,
+  givenFeedback,
+  readForkFeedbackOn,
+  removeForkItemFeedback,
+  saveForkItemFeedback,
+} from "../orchestration-v2/forkItemFeedbackTable.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { copyForkTasksBack, openForkTaskStore } from "./forkTaskStore.ts";
@@ -468,6 +475,7 @@ const make = Effect.gen(function* () {
     const soon = DateTime.formatIso(DateTime.addDuration(now, TELL_AFTER));
     /** Words on their way to the bot, which a second thought must not lose. */
     const unsent = open && row.tellAt ? task.result : undefined;
+    if (action.type === "rate") return yield* new ForkTaskError({ reason: "failed" });
     if (action.type === "undo") {
       if (unsent) return { state: row.state, tellAt: null, snoozedUntil: row.snoozedUntil };
       if (open) return yield* new ForkTaskError({ reason: row.waitingSince ? "told" : "open" });
@@ -505,11 +513,46 @@ const make = Effect.gen(function* () {
         }
       : { state: ENDED[action.type], tellAt: soon, result: said };
   });
+  /** Feedback is about being given such a task. It is no change to it, and its bot is not told. */
+  const rate = Effect.fn("ForkTasks.rate")(function* (
+    task: ForkTask,
+    { rating, reason, words }: Extract<ForkTaskAction, { type: "rate" }>,
+  ) {
+    const given = rating && {
+      rating,
+      ...(reason ? { reason } : {}),
+      ...(words ? { words } : {}),
+    };
+    if (given)
+      yield* saveForkItemFeedback(sql, task.threadId, {
+        ...given,
+        itemId: task.id,
+        botId: task.botId,
+        type: "task",
+        title: task.title,
+        at: task.createdAt,
+        ratedAt: DateTime.formatIso(yield* DateTime.now),
+      });
+    else yield* removeForkItemFeedback(sql, task.threadId, task.id);
+    yield* changed;
+    return { ...task, ...(given ? { feedback: given } : {}) };
+  });
+  const withFeedback = Effect.fn("ForkTasks.withFeedback")(function* (tasks: readonly ForkTask[]) {
+    const given = yield* readForkFeedbackOn(
+      sql,
+      tasks.map(({ id, threadId }) => ({ itemId: id, threadId })),
+    );
+    return tasks.map((task): ForkTask => {
+      const feedback = given.get(forkFeedbackKey(task.threadId, task.id));
+      return feedback ? { ...task, feedback: givenFeedback(feedback) } : task;
+    });
+  });
   const act: ForkTasks["Service"]["act"] = Effect.fn("ForkTasks.act")(
     function* ({ taskId, version, action }) {
       const found = yield* find(taskId);
       if (!found?.task) return yield* new ForkTaskError({ reason: "gone" });
       const { row, task } = found;
+      if (action.type === "rate") return yield* rate(task, action);
       if (row.state === "withdrawn") return yield* new ForkTaskError({ reason: "withdrawn" });
       if (row.version !== version) return yield* new ForkTaskError({ reason: "changed" });
       const next = yield* nextOf(row, task, action);
@@ -542,7 +585,11 @@ const make = Effect.gen(function* () {
       SELECT ${columns} FROM ${table}
       WHERE ${isTask} AND state IN ('done', 'handed-back', 'dropped') AND updated_at > ${since}
       ORDER BY updated_at DESC LIMIT ${RECENT_LIMIT}`;
-    return { open: open.flatMap(read), recent: recent.flatMap(read) };
+    return {
+      open: yield* withFeedback(open.flatMap(read)),
+      recent: yield* withFeedback(recent.flatMap(read)),
+      rates: true as const,
+    };
   });
   const snapshots: ForkTasks["Service"]["snapshots"] = SubscriptionRef.changes(changes).pipe(
     Stream.mapEffect(() =>

@@ -1367,23 +1367,14 @@ it.effect("answers a reported item once, on the version shown, and never acts on
       assert.deepEqual(thread.botReport?.items, []);
       assert.lengthOf(thread.botReport?.updates ?? [], 1);
     }),
-    // A rating clears the update, outlives the bot's next report, and stays out of the shell.
+    // A rating clears the update, and the bot's next report does not bring it back.
     Story.when(rate("less", "less")),
     Story.when(report),
     bot((thread) => {
       assert.isUndefined(thread.botReport?.updates);
-      assert.deepInclude(thread.botReport?.ratedUpdates?.[0], {
-        id: news,
-        text: "The studio confirmed Friday",
-        botId: "artist",
-        rating: "less",
-        reason: "Bookings",
-      });
     }),
-    Story.shell(threadId, (shell) => assert.notProperty(shell.botReport, "ratedUpdates")),
     Story.when(rate("undo-less", null)),
     bot((thread) => {
-      assert.isUndefined(thread.botReport?.ratedUpdates);
       assert.deepEqual(
         thread.botReport?.updates?.map(({ id }) => id),
         [news],
@@ -1667,6 +1658,11 @@ it.effect("hands off an open Comma draft card to a user thread and clears it on 
       getMessagesById: () => Effect.die("unused"),
       getRuntimeResponseContext: () => Effect.die("unused"),
       getNextTurnItemOrdinal: () => Effect.succeed(2),
+      itemFeedback: Effect.succeed({
+        read: () => Effect.die("unused"),
+        save: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+      }),
     };
 
     const handOffEvents = yield* actOnInbox(

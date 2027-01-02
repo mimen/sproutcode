@@ -156,6 +156,17 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [`${v2}/ThreadFind.test.ts`],
   },
   {
+    id: "item-feedback",
+    does: "More or less like this, on every open item from a thumb beside Snooze. Every agent reads it, and it is never an answer or a yes.",
+    labels: ["item-feedback"],
+    tests: [
+      `${v2}/forkItemFeedback.test.ts`,
+      `${server}/forkTasks/ForkTasks.test.ts`,
+      "apps/mobile/src/features/inbox/itemThumbMenu.test.ts",
+      "apps/mobile/src/native/V5StackHeader.ios.test.tsx",
+    ],
+  },
+  {
     id: "inbox-updates",
     does: "An update from a bot opens with its full text, and leaves nothing behind when its thread is deleted.",
     labels: ["inbox-updates"],
@@ -286,7 +297,6 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${v2}/Adapters/ClaudeAdapter.fork.test.ts`,
       `${v2}/Adapters/CodexAdapter.test.ts`,
       `${server}/mcp/forkOpenRequests.test.ts`,
-      `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
