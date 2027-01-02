@@ -992,10 +992,10 @@ it.effect(
       Story.when(report()),
       pending(["upload", "mix", "proof"]),
       Story.when(reply(false, "agent")),
-      Story.rejected("OrchestratorDispatchError", /only a user reply/i),
+      Story.rejected("OrchestratorCommandRejectedError", /only a user reply/i),
       pending(["upload", "mix", "proof"]),
       Story.when(reply(true)),
-      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      Story.rejected("OrchestratorCommandRejectedError", /changed|closed/i),
       pending(["upload", "mix", "proof"]),
       Story.when(reply()),
       Story.turnStarts(
@@ -1037,7 +1037,7 @@ it.effect(
         assert.equal(promoted?.forkSnoozedUntil, until);
       }),
       Story.when(reply()),
-      Story.rejected("OrchestratorDispatchError", /changed|closed/i),
+      Story.rejected("OrchestratorCommandRejectedError", /changed|closed/i),
       Story.projection(threadId, (p) =>
         assert.equal(p.messages.filter((m) => m.text === taskReply).length, 1),
       ),

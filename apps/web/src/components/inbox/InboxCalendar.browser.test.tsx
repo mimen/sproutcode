@@ -11,7 +11,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useForkTimes } from "../../state/forkTimes";
-import { InboxCalendar } from "./InboxCalendar";
+import { InboxCalendar, OfferTimes } from "./InboxCalendar";
 
 const NOW = Date.parse("2040-01-02T17:00:00Z");
 const calendar: ForkCalendar = {
@@ -38,16 +38,24 @@ const item = {
   questions: [{ id: "decision-1", forkCalendar: calendar }],
 } as unknown as ForkInboxQuestionItem;
 
-function Card({ onWrite }: { onWrite: Parameters<typeof InboxCalendar>[0]["onWrite"] }) {
+function Card({ onWrite }: { onWrite: Parameters<typeof OfferTimes>[0]["onWrite"] }) {
+  const times = useForkTimes(entry, item);
   return (
     <div className="flex h-160 w-200 flex-col">
       <InboxCalendar
         calendar={calendar}
-        times={useForkTimes(entry, item)}
+        times={times}
         nowMs={NOW}
         disabled={false}
-        lead="filled"
-        onWrite={onWrite}
+        offer={
+          <OfferTimes
+            calendar={calendar}
+            windows={times.windows}
+            disabled={false}
+            lead="filled"
+            onWrite={onWrite}
+          />
+        }
       />
     </div>
   );

@@ -23,6 +23,7 @@ import {
 import { forkBotDraftClarificationMessage } from "@t3tools/client-runtime/state/fork-bots";
 import { forkItemLead } from "@t3tools/client-runtime/state/fork-item";
 import { forkQuestionCalendar } from "@t3tools/client-runtime/state/fork-times";
+import { forkInvitePressed, forkInviteProgress } from "@t3tools/client-runtime/state/fork-invite";
 import { takesReply } from "@t3tools/client-runtime/state/thread-requests";
 import {
   buildPendingUserInputAnswers,
@@ -90,9 +91,11 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { pickForkShowingThread } from "./ForkShowInThread";
 import { ScrollArea } from "../ui/scroll-area";
 import { Skeleton } from "../ui/skeleton";
-import { InboxCalendar, useCalendarWords } from "./InboxCalendar";
+import { InboxCalendar, OfferTimes, useCalendarWords } from "./InboxCalendar";
 import { InboxDue, InboxKindIcon, InboxQuick, InboxWaiting, useInboxKinds } from "./InboxFacts";
 import { ForkPullRequestCard } from "./ForkPullRequestCard";
+import { InboxClash } from "./InboxClash";
+import { InboxInvite, InviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxQuestionPanel, InboxQuestionReply } from "./InboxQuestionReply";
 import { InboxReply } from "./InboxReply";
@@ -518,6 +521,7 @@ function QuestionItem(
 ) {
   const { entry, item, detail, bots, actions, nowMs } = props;
   const gt = useGT();
+  const m = useMessages();
   const threadRef = inboxThreadRef(entry);
   const bot = bots.name(forkInboxBotKey(entry));
   const { requestId } = item;
@@ -541,6 +545,9 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
+  const { accept } = question;
+  const invite = accept ? single?.forkInvite : undefined;
+  const clash = single?.forkClash;
   // A card has the picture beside it.
   const { text, picture } = onReplyBox
     ? { text: context, picture: null }
@@ -569,6 +576,7 @@ function QuestionItem(
               {gt`${{ count: calendar.minutes }} min`}
             </span>
           )}
+          {invite && <InviteFacts invite={invite} />}
           <InboxItemFacts facts={facts} nowMs={nowMs} />
         </>
       }
@@ -577,16 +585,23 @@ function QuestionItem(
         calendar && (
           <InboxCalendar
             // Another version starts from its own times, on its own days.
-            key={single?.id}
+            key={`times:${single?.id}`}
             calendar={calendar}
             times={times}
             nowMs={nowMs}
             disabled={!answerable}
-            lead={question.lead}
-            onWrite={(windows, labels) => {
-              actions.offerTimes(entry, item, windows, labels);
-              props.onClosed(entry);
-            }}
+            offer={
+              <OfferTimes
+                calendar={calendar}
+                windows={times.windows}
+                disabled={!answerable}
+                lead={question.lead}
+                onWrite={(windows, labels) => {
+                  actions.offerTimes(entry, item, windows, labels);
+                  props.onClosed(entry);
+                }}
+              />
+            }
           />
         )
       }
@@ -651,7 +666,7 @@ function QuestionItem(
       {props.notice}
       {text && <InboxProse text={text} threadRef={threadRef} />}
       <InboxMedia
-        key={single?.id}
+        key={`media:${single?.id}`}
         media={facts?.media}
         environmentId={entry.environmentId}
         threadRef={threadRef}
@@ -671,6 +686,30 @@ function QuestionItem(
           )
         }
       />
+      {clash && (
+        <InboxClash
+          key={`clash:${single?.id}`}
+          clash={clash}
+          pick={question.picked[0]}
+          nowMs={nowMs}
+        />
+      )}
+      {invite && accept && (
+        <InboxInvite
+          key={`invite:${single?.id}`}
+          invite={invite}
+          nowMs={nowMs}
+          disabled={!answerable}
+          lead={question.lead}
+          progress={forkInviteProgress(
+            { talk: item.forkTalk, invite, bot, revision: single?.forkRevision },
+            m,
+          )}
+          isWaiting={exchange.workingSince !== null}
+          label={accept.label}
+          onAccept={question.onAccept}
+        />
+      )}
       <ItemError entry={entry} />
       {!calendar && !onReplyBox && (
         <div
@@ -1064,29 +1103,35 @@ function SettledAs(props: {
   const gt = useGT();
   const [undoing, setUndoing] = useState(false);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  // A press was no reading of theirs, and what it did in the calendar an Undo here does not take back.
+  const pressed = forkInvitePressed(item.forkTalk) !== undefined;
   return (
     <div className="flex items-start gap-2 border-b px-4 py-3 text-sm">
       <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success-foreground" />
       <span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
-        <span className="text-muted-foreground">{gt({
-          context: "followed by how the bot understood the user",
-        })`Settled as`}</span>
+        {!pressed && (
+          <span className="text-muted-foreground">{gt({
+            context: "followed by how the bot understood the user",
+          })`Settled as`}</span>
+        )}
         <span dir="auto" className="min-w-0 font-medium wrap-anywhere">
           {item.forkSettledAs}
         </span>
       </span>
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={!canOperate || undoing}
-        onClick={() => {
-          setUndoing(true);
-          void props.actions.undoSettled(entry, item).finally(() => setUndoing(false));
-        }}
-      >
-        <Undo2Icon />
-        {gt`Undo`}
-      </Button>
+      {!pressed && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={!canOperate || undoing}
+          onClick={() => {
+            setUndoing(true);
+            void props.actions.undoSettled(entry, item).finally(() => setUndoing(false));
+          }}
+        >
+          <Undo2Icon />
+          {gt`Undo`}
+        </Button>
+      )}
     </div>
   );
 }

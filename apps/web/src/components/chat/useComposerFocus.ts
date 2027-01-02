@@ -2,12 +2,14 @@ import type { ComposerHandleRef } from "../../composerHandleContext";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
+import { focusAccessField } from "./forkAccessFocus"; // fork: inbox
 
 // Kept out of ChatView: a compiler-memoized closure there pins its render's scope, which pins the
 // previous render's, so every thread copy ChatView showed stayed alive until it unmounted.
 export function useComposerFocus(composerRef: ComposerHandleRef) {
   const view = useOwnerWindow();
   const focusComposer = useStableCallback(() => {
+    if (focusAccessField(view.document)) return; // fork: inbox
     composerRef.current?.focusAtEnd();
   });
   const restoreComposerFocus = useStableCallback(() => {

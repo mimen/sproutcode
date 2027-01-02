@@ -16,6 +16,7 @@ import {
   forkShipRepeats,
   splitForkShips,
 } from "@t3tools/client-runtime/state/fork-item";
+import { splitForkAccept } from "@t3tools/client-runtime/state/fork-invite";
 import { forkTaskAnswer } from "@t3tools/client-runtime/state/fork-bots";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
@@ -77,7 +78,8 @@ export function useInboxQuestion(input: {
   const cwd = useThreadCwd(threadRef);
   const asked = item.questions.map((raw) => {
     const question = { ...raw, multiSelect: raw.multiSelect ?? false };
-    return splitForkShips(question);
+    const { accept, question: rest } = splitForkAccept(question);
+    return { ...splitForkShips(rest), accept };
   });
   const request: PendingUserInput = {
     requestId,
@@ -91,6 +93,7 @@ export function useInboxQuestion(input: {
   const single = request.questions.length === 1 ? request.questions[0]! : null;
   const facts = single?.forkFacts;
   const ships = asked.length === 1 ? asked[0]!.ships : [];
+  const accept = asked.length === 1 ? asked[0]!.accept : null;
   const exchange = useInboxExchange(entry, item);
   const box = useInboxReplyBox(entry, item, (single && drafts[single.id]?.customAnswer) ?? "");
   /** Its bot has the user's words, and may be rewriting the very thing they would answer. */
@@ -141,9 +144,11 @@ export function useInboxQuestion(input: {
     actions.answer(entry, requestId, () => files.prepare(draftKey, stored, values), values);
     onClosed(entry);
   };
-  const say = () => {
+  /** With `pick`, an answer that was pressed on an invite, and the words beside it. */
+  const say = (pick?: string) => {
     if (!single) return;
-    const words = drafts[single.id]?.customAnswer ?? "";
+    const typed = pick !== undefined && box.hidden ? "" : (drafts[single.id]?.customAnswer ?? "");
+    const words = pick === undefined ? typed : choiceWithWords([pick], typed.trim());
     actions.say(
       entry,
       item,
@@ -160,8 +165,12 @@ export function useInboxQuestion(input: {
       () => {
         files.clear();
         const now = usePendingUserInputAnswers.getState()[draftKey]?.[single.id]?.customAnswer;
-        if (now === words) type(single, "");
+        if (now === typed) type(single, "");
+        if (pick !== undefined && readPicked(threadRef, requestId, single).includes(pick))
+          pickOption(threadRef, requestId, single, pick);
       },
+      undefined,
+      pick,
     );
     onClosed(entry);
   };
@@ -173,6 +182,11 @@ export function useInboxQuestion(input: {
   const ship = (label: string) => {
     if (!single || !answerable || lead === "off" || isInboxSettling(window)) return;
     send({ [single.id]: label });
+  };
+  /** Accepts the invite as it stands on screen. Nothing typed goes along. */
+  const onAccept = () => {
+    if (!accept || !answerable || lead === "off" || isInboxSettling(window)) return;
+    say(accept.label);
   };
   /** A task takes its outcome with whatever closes it. */
   const finish = (done: boolean) => {
@@ -210,7 +224,9 @@ export function useInboxQuestion(input: {
     if (next) return goTo(next);
     const { picked, holdsWords } = given(shown);
     const chooses = answerable && picked.length > 0 && sendsChoice(shown);
-    if (talks && holdsWords && !chooses) say();
+    // An invite stays with its bot until the answer is in the calendar.
+    if (accept && chooses) say(picked[0]);
+    else if (talks && holdsWords && !chooses) say();
     else if (ready) send(answers);
   };
   return {
@@ -218,7 +234,7 @@ export function useInboxQuestion(input: {
     cwd,
     single,
     /** Its question and options are on the reply box, not on a card. */
-    onReplyBox: single === null || !isAnsweredOnCard(single),
+    onReplyBox: single === null || accept !== null || !isAnsweredOnCard(single),
     /** The one on the reply box, of the several a form can ask. */
     shown,
     words: given(shown).words,
@@ -246,6 +262,8 @@ export function useInboxQuestion(input: {
     submit,
     lead,
     ships,
+    accept,
+    onAccept,
     /** The title, the card and its button have said it, so the answers start without it. */
     isNamed: ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
     ship,

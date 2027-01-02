@@ -21,6 +21,14 @@ const at = (windowHeight: number, more: object = {}) =>
     ...more,
   });
 
+it("scrolls its answers before it covers what they change, down to two of them", () => {
+  const small = { top: 74, bottom: 8, keep: 264 };
+  expect(at(667, small)).toBe(667 - 74 - 8 - 24 - 264 - 44);
+  // A page with more room gives the answers no less than they had.
+  expect(at(932, { keep: 200 })).toBe(Math.min(at(932), 932 - 105 - 30 - 24 - 200 - 44));
+  expect(at(568, { ...small, keep: 400 })).toBe(210);
+});
+
 it("keeps some chat in view, and the row with Send on screen", () => {
   // A tall phone stops at 600, and a small one at 70 percent of its height.
   expect(at(932)).toBe(600 - 44);

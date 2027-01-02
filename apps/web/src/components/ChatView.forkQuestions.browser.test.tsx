@@ -494,6 +494,10 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
       more: 0,
     }),
   );
+  const answered: unknown[] = [];
+  using _secrets = answerRpc(WS_METHODS.secretsAnswerRequest, (input) =>
+    Effect.sync(() => void answered.push(input)),
+  );
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
@@ -509,8 +513,12 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   // Four of the five: the last belongs to another thread.
   await expect.poll(() => box.getByRole("button").elements().length, { timeout: 5_000 }).toBe(4);
 
-  // The first question opened by itself, and no click counts until it has been seen.
-  await expect.element(openRequest("Fee")).toBeVisible();
+  // What the agent needs access for opened by itself, before any question, and no click counts until
+  // it has been seen. Its field has the cursor, which an empty reply box would have otherwise.
+  const login = page.getByRole("region", { name: "Venue login" });
+  await expect.element(login).toBeVisible();
+  const field = login.getByPlaceholder("Type or paste");
+  await expect.element(field).toHaveFocus();
   await settled();
   await userEvent.click(box.getByRole("button", { name: /Pick the venue/ }));
   await expect.element(openRequest("Venue")).toBeVisible();
@@ -522,16 +530,19 @@ it("the Requests box lists what the thread asks, goes to each, and hands over to
   }
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
   await expect.element(openRequest("Fee")).toBeVisible();
-  // A secure card is answered where it is, so its line has to lead there.
+  // A secure card is one line in the chat too, and opens with the cursor in its own field.
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("The fee is fine");
   await userEvent.click(box.getByRole("button", { name: /Enter Venue login/ }));
-  await expect.element(page.getByText("Answer it in the chat")).toBeVisible();
-  await vi.waitFor(() => {
-    const card = document.querySelector('form[data-v2-item-type="secret_request"]');
-    const { top, bottom } = card!.getBoundingClientRect();
-    const composer = page.getByRole("button", { name: "Submit message" }).element();
-    expect(top).toBeGreaterThan(0);
-    expect(bottom).toBeLessThan(composer.closest("form")!.getBoundingClientRect().top);
-  });
+  await expect.element(field).toHaveFocus();
+  expect(document.querySelectorAll('form[data-v2-item-type="secret_request"]')).toHaveLength(0);
+  // Enter sends what is in the field, and nothing of the composer around it.
+  const before = sent().length;
+  await userEvent.keyboard("made-up-value{Enter}");
+  await vi.waitFor(() => expect(answered).toHaveLength(1));
+  expect(JSON.stringify(answered)).toContain("made-up-value");
+  expect(sent()).toHaveLength(before);
+  expect(JSON.stringify({ ...localStorage })).not.toContain("made-up-value");
   await userEvent.click(box.getByRole("button", { name: /Settle the fee/ }));
 
   await page.viewport(900, 900);

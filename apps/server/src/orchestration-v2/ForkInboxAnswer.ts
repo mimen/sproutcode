@@ -3,12 +3,15 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
 import { forkPickNotes } from "../forkTasks/forkTaskText.ts";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
+import { clashNote } from "./ForkInboxClash.ts";
+import { inviteOrder, pressedOnInvite } from "./ForkInboxInvite.ts";
 import { readLanding } from "./ForkInboxLanding.ts";
 import { answeredIn } from "./ForkInboxTalk.ts";
 
@@ -49,6 +52,17 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
     );
   }
   const landing = yield* readLanding(command, item);
+  // An app from before invites sends the option as any answer, which closes the request.
+  const given = question && !dismissed ? command.answers?.[question.id] : undefined;
+  const [pick = "", ...typed] = typeof given === "string" ? given.split("\n\n") : [];
+  const isPick = question?.options.some(({ label }) => label === pick) === true;
+  const invite = yield* pressedOnInvite(
+    item,
+    isPick ? pick : undefined,
+    DateTime.toEpochMillis(yield* DateTime.now),
+  );
+  if (invite && command.createdBy !== "user")
+    return yield* Effect.fail("Only the user can answer an invite.");
   const offer = yield* readOffer(command, item);
   // Client provenance is stamped as user even if it claims server origin.
   if (
@@ -80,7 +94,14 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
             landing !== undefined,
             command.createdBy === "system",
           ),
-          ...(landing ? [forkLandingApproval(landing)] : pickNotes(asked, command)),
+          ...(landing
+            ? [forkLandingApproval(landing)]
+            : invite
+              ? [inviteOrder(invite, pick, { words: typed.join("\n\n"), open: false })]
+              : [
+                  ...pickNotes(asked, command),
+                  ...(asked.forkClash && isPick ? [clashNote(asked.forkClash, pick)] : []),
+                ]),
         ].join("\n"),
       })),
   };

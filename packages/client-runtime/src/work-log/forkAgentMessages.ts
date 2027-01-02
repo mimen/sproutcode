@@ -4,6 +4,7 @@ import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import { FORK_PRESSED_HEADING } from "@t3tools/contracts/forkInvite";
 import * as DateTime from "effect/DateTime";
 
 import { messageSenderReference } from "../threadOrigin.ts";
@@ -49,7 +50,7 @@ export function forkInboxReplyParts(message: {
 }): { readonly title: string; readonly words: string } | null {
   if (message.createdBy !== "user") return null;
   const match = INBOX_REPLY.exec(message.text);
-  return match ? { title: match[1]!, words: match[2]! } : null;
+  return match ? { title: match[1]!, words: match[2]!.split(FORK_PRESSED_HEADING)[0]! } : null;
 }
 
 const record = (value: unknown): Readonly<Record<string, unknown>> | undefined =>

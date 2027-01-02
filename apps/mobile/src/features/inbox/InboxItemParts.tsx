@@ -1,3 +1,4 @@
+import { forkInvitePressed } from "@t3tools/client-runtime/state/fork-invite";
 import { useAtomValue } from "@effect/atom-react";
 import type { ForkInboxTalkItem } from "@t3tools/client-runtime/state/fork-inbox-exchange";
 import {
@@ -194,6 +195,8 @@ function SettledAs(props: {
   const gt = useGT();
   const [undoing, setUndoing] = useState(false);
   const canOperate = useEnvironmentScope(entry.environmentId, AuthOrchestrationOperateScope);
+  // A press was no reading of theirs, and an Undo here takes nothing back in the calendar.
+  const pressed = forkInvitePressed(item.forkTalk) !== undefined;
   return (
     <View className="flex-row items-center gap-2 border-b border-border py-2.5 pl-4 pr-2.5">
       <SymbolView
@@ -203,22 +206,26 @@ function SettledAs(props: {
         tintColorClassName="accent-adaptive-emerald-600-400"
       />
       <View className="min-w-0 flex-1">
-        <AppText textRole="footnote" className="text-foreground-muted">
-          {gt({ context: "followed by how the bot understood the user" })`Settled as`}
-        </AppText>
+        {pressed ? null : (
+          <AppText textRole="footnote" className="text-foreground-muted">
+            {gt({ context: "followed by how the bot understood the user" })`Settled as`}
+          </AppText>
+        )}
         <AppText selectable textRole="body" className="font-t3-medium">
           {item.forkSettledAs}
         </AppText>
       </View>
-      <InboxPill
-        large
-        label={gt`Undo`}
-        disabled={!canOperate || undoing}
-        onPress={() => {
-          setUndoing(true);
-          void inboxActions.undoSettled(entry, item).finally(() => setUndoing(false));
-        }}
-      />
+      {pressed ? null : (
+        <InboxPill
+          large
+          label={gt`Undo`}
+          disabled={!canOperate || undoing}
+          onPress={() => {
+            setUndoing(true);
+            void inboxActions.undoSettled(entry, item).finally(() => setUndoing(false));
+          }}
+        />
+      )}
     </View>
   );
 }

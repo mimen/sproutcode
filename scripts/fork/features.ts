@@ -274,6 +274,7 @@ export const FEATURES: ReadonlyArray<Feature> = [
     also: [
       "packages/provider-pi/src/server/mcpExtensionSource.test.ts",
       `${v2}/ForkInboxCalendar.test.ts`,
+      `${v2}/ForkInboxInvite.test.ts`,
       `${v2}/ForkInboxIndex.test.ts`,
       `${v2}/ForkInboxTitles.test.ts`,
       `${v2}/ForkTaskCommitment.test.ts`,
@@ -285,7 +286,10 @@ export const FEATURES: ReadonlyArray<Feature> = [
       `${server}/mcp/forkOpenRequests.test.ts`,
       `${server}/mcp/forkUpdateRatings.test.ts`,
       "apps/server/stories/ForkInboxCalendar.story.ts",
+      "apps/server/stories/ForkInboxInvite.story.ts",
       `${runtime}/state/forkCalendar.test.ts`,
+      `${runtime}/state/forkClash.test.ts`,
+      `${runtime}/state/forkInvite.test.ts`,
       `${runtime}/state/forkInboxActions.test.ts`,
       `${runtime}/state/forkInboxExchange.test.ts`,
       `${runtime}/state/forkInboxFilter.test.ts`,

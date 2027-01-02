@@ -17,13 +17,14 @@ export const FORK_CALENDAR_DAYS = 35;
 const EVENTS_MAX = 300;
 
 export const ForkCalendarInput = Schema.Struct({
-  minutes: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 720 })),
+  minutes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 720 }))),
   timeZone: Schema.String,
   readAt: Schema.String,
   from: Schema.String,
   to: Schema.String,
   events: Schema.Array(
     Schema.Struct({
+      id: Schema.optional(Schema.String),
       title: Schema.String,
       start: Schema.String,
       end: Schema.String,
@@ -32,21 +33,34 @@ export const ForkCalendarInput = Schema.Struct({
       busy: Schema.optional(Schema.Boolean),
     }),
   ).check(Schema.isMaxLength(EVENTS_MAX)),
-  offers: Schema.Array(
-    Schema.Struct({
-      start: Schema.String,
-      end: Schema.String,
-      best: Schema.optional(Schema.Boolean),
-      gone: Schema.optional(Schema.Boolean),
-    }),
-  ).check(Schema.isMinLength(1), Schema.isMaxLength(FORK_OFFERS_MAX)),
+  offers: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        start: Schema.String,
+        end: Schema.String,
+        best: Schema.optional(Schema.Boolean),
+        gone: Schema.optional(Schema.Boolean),
+      }),
+    ).check(Schema.isMaxLength(FORK_OFFERS_MAX)),
+  ),
+  /**
+   * An invite to answer: `id` of its event, `from`, and `place`, `people` and `repeats` where it has
+   * them. Every agent carries this field and only the scheduler uses it, so the server checks the
+   * names and says which ones it takes.
+   */
+  invite: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /**
+   * For a clash, what an answer does to an event: `option` (its label), `id` of the event, and its
+   * new `start` and `end`, or neither where it goes. Checked by the server, as `invite` is.
+   */
+  moves: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.String))),
 });
 export type ForkCalendarInput = typeof ForkCalendarInput.Type;
 
 /** Said once, on asking. A revision takes the same shape. */
 export const ForkCalendarField = Schema.optional(ForkCalendarInput).annotate({
   description:
-    "Only to offer someone times for a meeting of this many minutes, with options []. The user edits the times on their own week and you get the final ones back to write the message with. events: every event from `from` to `to` (dates, up to 35 days), read just now (readAt), as Google gives them: date-times, or dates if all day, with the hex color. Set answered:false on an invite not answered yet, busy:false if shown as free. offers: 2 or 3 windows, each within a day, best on one. Never over a busy event or an unanswered invite. gone:true crosses out a time already offered that stopped working.",
+    "Only to offer someone times for a meeting of this many minutes, with options []. (invite and moves are for the scheduler bot.) The user edits the times on their own week and you get the final ones back to write the message with. events: every event from `from` to `to` (dates, up to 35 days), read just now (readAt), as Google gives them: date-times, or dates if all day, with the hex color. Set answered:false on an invite not answered yet, busy:false if shown as free. offers: 2 or 3 windows, each within a day, best on one. Never over a busy event or an unanswered invite. gone:true crosses out a time already offered that stopped working.",
 });
 
 /** `2026-12-29T14:00` in the calendar's own time zone. */

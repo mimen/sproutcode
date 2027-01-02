@@ -61,6 +61,7 @@ import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { SettingsRow as PlainSettingsRow } from "./settingsLayout"; // fork: inbox
 import { ForkSignInRow } from "../chat/ForkInboxSignIn"; // fork: inbox
+import { AccessForm } from "../chat/ForkAccessForm"; // fork: inbox
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { readProviderAuthCallbackMode } from "./providerSignInRouting";
@@ -523,7 +524,7 @@ export function ProviderAuthenticationSection({
             </div>
           ) : null}
           {url && (interaction?.type === "browser" ? interaction.acceptsCallback : !interaction) ? (
-            <form
+            <AccessForm // fork: inbox
               className="grid gap-2 py-2 text-sm leading-normal"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -566,7 +567,7 @@ export function ProviderAuthenticationSection({
                 {pending === "callback" ? <Spinner aria-hidden /> : null}
                 <T>Continue</T>
               </Button>
-            </form>
+            </AccessForm> // fork: inbox
           ) : null}
         </>
       ) : null}
@@ -859,7 +860,7 @@ export function ProviderAuthCredentialsForm({
   const [values, setValues] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   return (
-    <form
+    <AccessForm // fork: inbox
       className="grid gap-2 py-2 text-sm leading-normal"
       onSubmit={(event) => {
         event.preventDefault();
@@ -888,6 +889,6 @@ export function ProviderAuthCredentialsForm({
         {submitting ? <Spinner aria-hidden /> : null}
         {submitLabel ?? <T>Connect</T>}
       </Button>
-    </form>
+    </AccessForm> // fork: inbox
   );
 }

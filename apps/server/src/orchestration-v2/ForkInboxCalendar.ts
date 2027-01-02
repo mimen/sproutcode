@@ -206,14 +206,18 @@ export const readCalendar = Effect.fn("ForkInboxCalendar.read")(function* (
   input: ForkCalendarInput,
   nowMs: number,
 ) {
-  const days = yield* readCalendarDays(input);
-  const { from, to, events } = days;
-  const { minutes } = input;
+  const { minutes, offers: given } = input;
+  if (!minutes || !given?.length)
+    return yield* Effect.fail("To offer times, pass minutes and at least one of offers.");
+  const read = yield* readCalendarDays(input);
+  const events = read.events.map(({ id: _id, ...event }) => event);
+  const days = { ...read, events };
+  const { from, to } = days;
   const timeZone = DateTime.zoneMakeNamedUnsafe(input.timeZone);
 
   const offers: ForkCalendar["offers"][number][] = [];
   let best = false;
-  for (const [index, offer] of input.offers.entries()) {
+  for (const [index, offer] of given.entries()) {
     const start = wallOf(offer.start, timeZone);
     const wallEnd = wallOf(offer.end, timeZone);
     const name = `calendar.offers[${index}]`;
@@ -318,14 +322,15 @@ export function changedTimes(
 
 /** An older wording stays readable. The calendar it was asked on is of no use any more. */
 export function withoutCalendar<Q extends OrchestrationV2UserInputQuestion>(question: Q): Q {
-  if (!question.forkCalendar) return question;
-  const { forkCalendar: _calendar, ...rest } = question;
+  if (!question.forkCalendar && !question.forkInvite && !question.forkClash) return question;
+  const { forkCalendar: _calendar, forkInvite: _invite, forkClash: _clash, ...rest } = question;
   return rest as Q;
 }
 
 /** Threads carry the wording and the options. Only the opened Inbox item carries the calendar. */
 export function withoutItemCalendar(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
-  return item.type === "user_input_request" && item.questions.some((q) => q.forkCalendar)
+  return item.type === "user_input_request" &&
+    item.questions.some((q) => q.forkCalendar || q.forkInvite || q.forkClash)
     ? { ...item, questions: item.questions.map(withoutCalendar) }
     : item;
 }
@@ -355,7 +360,12 @@ export function withoutCalendarInput(value: unknown, depth = 0): unknown {
       Predicate.isObject(entry) &&
       "events" in entry &&
       ("offers" in entry || "readAt" in entry)
-        ? { ...entry, events: HIDDEN }
+        ? {
+            ...entry,
+            events: HIDDEN,
+            ...("invite" in entry ? { invite: HIDDEN } : {}),
+            ...("moves" in entry ? { moves: HIDDEN } : {}),
+          }
         : withoutCalendarInput(entry, depth + 1);
     changed ||= next !== entry;
     return [key, next] as const;

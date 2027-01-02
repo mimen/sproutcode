@@ -11,6 +11,7 @@ import {
   forkInboxVersionId,
   type ForkInboxEntry,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
+import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
 import type { ForkShown } from "@t3tools/client-runtime/state/fork-shown-requests";
 import type {
   ForkInboxDraftItem,
@@ -250,8 +251,10 @@ export function useForkThreadAnswers(input: {
       const item = itemOf(request);
       // Whatever is said about a draft goes to its agent. Only its own button sends it.
       const draft = item.type === "comma_draft" ? item : null;
-      const said = draft && both ? choiceWithWords(picked, words) : words;
-      if (!draft) {
+      // An invite stays with its bot until the answer is in the calendar.
+      const pressed = !draft && both && question.forkFacts?.accepts ? picked[0] : undefined;
+      const said = (draft || pressed) && both ? choiceWithWords(picked, words) : words;
+      if (!draft && !pressed) {
         if (both && words.trim()) answers = { [question.id]: choiceWithWords(picked, words) };
         if (task?.done || both || !requestHoldsText(threadRef, request) || answersWords(request)) {
           answer(request, answers, pick, () => files.prepare(draftKey, stored, answers));
@@ -271,7 +274,7 @@ export function useForkThreadAnswers(input: {
         files.clear();
         const now = usePendingUserInputAnswers.getState()[draftKey]?.[question.id]?.customAnswer;
         if ((now ?? "") !== words) return;
-        if (draft) usePendingUserInputAnswers.setState({ [draftKey]: {} });
+        if (draft || pressed) usePendingUserInputAnswers.setState({ [draftKey]: {} });
         else writeReply(threadRef, request.requestId, question, "");
       };
       if (draft && answersWords(request))
@@ -285,7 +288,7 @@ export function useForkThreadAnswers(input: {
           },
           clear,
         );
-      else actions.say(subject, item, said, prepare, clear);
+      else actions.say(subject, item, said, prepare, clear, undefined, pressed);
       return true;
     },
     /** Approves the version there is now, as that option says. Nothing else goes along. */
@@ -293,6 +296,24 @@ export function useForkThreadAnswers(input: {
       if (!threadRef || isGone(request.requestId) || isWithAgent(request)) return;
       const answers = { [request.questions[0]!.id]: label };
       answer(request, answers, pick, async () => ({ answers }));
+    },
+    /** The request with its days, which a thread never carries. Null until it is read. */
+    openedOf: (request: PendingUserInput) =>
+      request.requestId === attached?.requestId && detail?.item?.type === "user_input_request"
+        ? detail.item
+        : null,
+    /** Accepts an invite. Words can never do that, so nothing typed goes along. */
+    accept(request: PendingUserInput) {
+      const label = request.questions[0]?.forkFacts?.accepts;
+      if (!label || isGone(request.requestId) || isWithAgent(request)) return;
+      const said = { text: label, attachments: [] };
+      actions.say(entryFor(request)!, itemOf(request), label, said, undefined, undefined, label);
+    },
+    offerTimes(request: PendingUserInput, windows: ForkWindows, labels: readonly string[]) {
+      const item = itemOf(request);
+      if (item.type !== "user_input_request" || isGone(request.requestId) || isWithAgent(request))
+        return;
+      actions.offerTimes(entryFor(request)!, item, windows, labels);
     },
     /** Sends the message as it is on screen, with the Inbox's own send. */
     sendDraft(request: PendingUserInput, action: ForkCommaDraftAction) {

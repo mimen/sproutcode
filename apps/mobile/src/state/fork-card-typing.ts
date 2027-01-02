@@ -14,7 +14,7 @@ import { HEADER } from "./forkFieldInView";
 
 /** How a page around a card scrolls, and how much of its lower edge a bar on the keyboard covers. */
 export const PageScroller = createContext<{
-  readonly scroll: (by: number) => void;
+  readonly scroll: (by: number, animated?: boolean) => void;
   readonly covered: number;
 } | null>(null);
 

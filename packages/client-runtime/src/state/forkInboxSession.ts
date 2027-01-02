@@ -67,6 +67,8 @@ export interface ForkInboxMessage {
   readonly text: string;
   readonly at: string;
   readonly attachments?: readonly ChatAttachment[] | undefined;
+  /** The answer that was pressed. As typed words it would mean something else. */
+  readonly pick?: string | undefined;
 }
 export interface ForkInboxOutgoing extends ForkInboxMessage {
   /** The submission that carries it. */

@@ -23,6 +23,10 @@ import { sendInboxTalk } from "./ForkInboxTalk.ts";
 import { cardWake, recordSecretCard, snoozeSecretCard } from "./ForkSecretCards.ts";
 import { recordTitleCheck } from "./ForkTitleDrift.ts";
 import { isForkUpdateKey, sendUpdateTalk } from "./ForkUpdateTalk.ts";
+import {
+  OrchestratorCommandRejectedError,
+  type OrchestratorDispatchError,
+} from "./Orchestrator.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import type { ProviderSessionManagerV2Shape } from "./ProviderSessionManager.ts";
 
@@ -109,6 +113,16 @@ export const messageChanges = Effect.fn("ForkOrchestrator.messageChanges")(funct
   const changes: ReadonlyArray<NewEvent> = [...reply, ...(talk?.events ?? [])];
   return { talk, changes };
 });
+
+/** A refusal in words is certain, so the app says why instead of sending the message again. */
+export const refusalIn = (error: OrchestratorDispatchError) =>
+  typeof error.cause === "string"
+    ? new OrchestratorCommandRejectedError({
+        commandId: error.commandId,
+        commandType: error.commandType,
+        cause: error.cause,
+      })
+    : error;
 
 const RECORD_COMMANDS = [
   "thread.user-input.snooze",

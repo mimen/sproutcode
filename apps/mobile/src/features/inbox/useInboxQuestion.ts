@@ -94,22 +94,31 @@ export function useInboxQuestion(input: {
   const ship = (label: string) => {
     if (single && answerable && answer.lead !== "off") send({ [single.id]: label });
   };
-  const say = (draftKey: string) => {
+  const withWords = (pick: string) => choiceWithWords([pick], typed);
+  /** With `pick`, an answer that was pressed on an invite, and the words beside it. */
+  const say = (draftKey: string, pick?: string) => {
     const attachments = uploadedFiles(draftKey, environmentId);
     if (attachments === null)
       return Dialog.alert(
         gt`Attachments are not ready`,
         gt`Wait for uploads to finish, or retry failed uploads.`,
       );
-    const words = answer.draft?.customAnswer ?? "";
+    const words = pick === undefined ? (answer.draft?.customAnswer ?? "") : withWords(pick);
     sendFromReplyBox(draftKey, (box) =>
-      inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box),
+      inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box, pick),
     );
+    if (single && pick !== undefined && picked.includes(pick)) answer.select(single, pick);
     if (input.onSaid) input.onSaid();
     else onClosed();
   };
+  /** Accepts the invite as it stands on screen. Nothing typed goes along. */
+  const onAccept = () => {
+    if (answer.accept && answer.draftKey && answerable && answer.lead !== "off")
+      say(answer.draftKey, answer.accept.label);
+  };
   return {
     ...answer,
+    onAccept,
     /** The title, the card and its button have said it, so the answers start without it. */
     isNamed: answer.ships.length > 0 && single !== null && forkShipRepeats(single, entry.title),
     canOperate: canOperate && input.current !== false,
@@ -122,7 +131,15 @@ export function useInboxQuestion(input: {
     ship,
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
-      if (talks && answer.draftKey && !both && (typed !== "" || answer.files > 0 || !picked.length))
+      // An invite stays with its bot until the answer is in the calendar.
+      if (answer.accept && answer.draftKey && answerable && picked.length > 0)
+        say(answer.draftKey, picked[0]);
+      else if (
+        talks &&
+        answer.draftKey &&
+        !both &&
+        (typed !== "" || answer.files > 0 || !picked.length)
+      )
         say(answer.draftKey);
       else if (single?.forkTask && !single.forkSignInInstanceId) finish(false);
       else submit();

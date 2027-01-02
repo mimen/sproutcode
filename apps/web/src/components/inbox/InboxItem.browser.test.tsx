@@ -18,6 +18,7 @@ import {
   threadWithHistory,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
+import { isInboxSettling } from "./inboxClicks";
 import { inboxSession } from "./inboxSession";
 
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The socket is the only fake layer under the real app.
@@ -74,10 +75,150 @@ const item = {
     },
   ],
 };
+/** What was sent before, also by the test before this one, uses up clicks for a moment. */
+const settled = () => expect.poll(() => isInboxSettling(window)).toBe(false);
 const answers = () =>
   dispatchedCommands().flatMap((command) =>
     command.type === "runtime-request.respond" ? [command.answers] : [],
   );
+
+it("accepts an invite as a press, which words can never be", async () => {
+  const key = "fork:inbox:invite:0";
+  const event = (title: string, start: string, end: string) => ({ title, start, end });
+  const invite = {
+    ...item,
+    id: "item:invite",
+    requestId: key,
+    questions: [
+      {
+        id: "decision-2",
+        forkRevision: 3,
+        header: "Invite",
+        question: "Will you walk through the hall?",
+        options: ["Accept", "Decline"].map(option),
+        forkFacts: { accepts: "Accept" },
+        forkInvite: {
+          id: "evt-walk",
+          by: "Priya Nair",
+          timeZone: "America/Los_Angeles",
+          readAt: AT,
+          from: "2099-01-05",
+          to: "2099-01-05",
+          event: event("Hall walkthrough", "2099-01-05T14:00", "2099-01-05T15:00"),
+          others: [event("Staff review", "2099-01-05T14:30", "2099-01-05T15:30")],
+        },
+      },
+    ],
+  };
+  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [{ ...row, key, title: "Accept the walkthrough" }],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item: invite, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1280, 900);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
+  await userEvent.click(page.getByText("Accept the walkthrough").first());
+
+  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  await expect.element(accept).toBeEnabled();
+  await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
+  await expect.element(page.getByText("Priya sees your yes.")).toBeVisible();
+
+  const box = page.getByTestId("composer-editor");
+  await userEvent.click(box);
+  await expect.element(box).toHaveFocus();
+  await userEvent.keyboard("yes");
+  await expect.element(accept).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+
+  await userEvent.click(accept);
+  inboxSession.flush();
+  const talks = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
+    );
+  await expect.poll(talks).toMatchObject([{ pick: "Accept", revision: 3 }]);
+  expect(answers()).toEqual([]);
+});
+
+it("shows what an answer to a clash would move, and sends nothing until it is sent", async () => {
+  const key = "fork:inbox:clash:0";
+  const event = (title: string, start: string, end: string) => ({ title, start, end });
+  const clash = {
+    ...item,
+    id: "item:clash",
+    requestId: key,
+    questions: [
+      {
+        id: "decision-1",
+        forkRevision: 1,
+        header: "Clash",
+        question: "Which one should move?",
+        options: ["Move the call", "Keep both"].map(option),
+        forkClash: {
+          timeZone: "America/Los_Angeles",
+          readAt: AT,
+          days: ["2099-01-05", "2099-01-06"],
+          events: [
+            event("Staff review", "2099-01-05T15:00", "2099-01-05T16:00"),
+            event("Printer call", "2099-01-05T15:00", "2099-01-05T15:30"),
+            event("Deliveries", "2099-01-06T10:00", "2099-01-06T11:00"),
+          ],
+          moves: [
+            {
+              option: "Move the call",
+              id: "evt-call",
+              event: 1,
+              to: { start: "2099-01-06T10:30", end: "2099-01-06T11:00" },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [{ ...row, key, title: "Two meetings clash" }],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item: clash, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1280, 900);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
+  await userEvent.click(page.getByText("Two meetings clash").first());
+  await expect.element(page.getByText("At the same time, 3 to 3:30 PM")).toBeVisible();
+
+  await userEvent.click(page.getByRole("button", { name: /^Move the call/ }));
+  await expect.element(page.getByText(/^Printer call moves to Tuesday, January 6/)).toBeVisible();
+  await expect.element(page.getByText("At the same time as Deliveries")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Keep both/ }));
+  await expect.element(page.getByText("Everything stays where it is")).toBeVisible();
+  expect(answers()).toEqual([]);
+
+  await userEvent.click(page.getByRole("button", { name: "Send reply" }));
+  inboxSession.flush();
+  await expect.poll(answers).toEqual([{ "decision-1": "Keep both" }]);
+});
 
 it("ships by its own button, and never with words still in the box", async () => {
   using _list = answerRpc(WS_METHODS.forkInboxList, () =>
@@ -106,6 +247,7 @@ it("ships by its own button, and never with words still in the box", async () =>
   await page.viewport(1280, 800);
   await using _app = await openApp("/bots/questions");
   await refreshForkInbox(ENVIRONMENT_ID);
+  await settled();
   await userEvent.click(page.getByText("Ship the refund fee").first());
 
   const ship = page.getByRole("button", { name: "Ship today", exact: true });

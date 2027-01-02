@@ -881,6 +881,8 @@ export function createForkInboxActions(
       /** The words are the message's from now on, so the box can let go of them. */
       onLeave?: () => void,
       box?: ForkInboxReplyBox,
+      /** The answer that was pressed on an invite. `text` starts with it. */
+      pick?: string,
     ) {
       // oxlint-disable-next-line effecttsgo/global-date -- when the user pressed Send, outside Effect
       const typedAt = Date.now();
@@ -894,6 +896,7 @@ export function createForkInboxActions(
         ...(edited === undefined ? {} : { draftText: edited }),
         ...(draft?.text.trim() ? { draft } : {}),
         ...(times ? { times } : {}),
+        ...(pick === undefined ? {} : { pick }),
       };
       const attachments = typeof ready === "function" ? undefined : ready.attachments;
       const jobOf = (prepared: ForkInboxPreparedReply) => {
@@ -906,7 +909,8 @@ export function createForkInboxActions(
         return "error" in job ? job : { ...job, typedAt, talk: { ...talk, text: prepared.text } };
       };
       submitEntry(entry, "reply", map(ready, jobOf), {
-        words: wordsOf(text, jobOf),
+        // What was pressed is no text to go on editing.
+        words: pick === undefined ? wordsOf(text, jobOf) : null,
         message: {
           about: forkInboxEntryId({ ...entry, key: item.forkTalk?.id ?? entry.key }),
           messageId,
@@ -914,6 +918,7 @@ export function createForkInboxActions(
           // oxlint-disable-next-line effecttsgo/global-date -- a client stamps what it shows, outside Effect
           at: new Date().toISOString(),
           ...(attachments?.length ? { attachments } : {}),
+          ...(pick === undefined ? {} : { pick }),
         },
         onLeave,
         ...box,
