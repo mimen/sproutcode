@@ -1793,7 +1793,7 @@ it.effect(
             draftId: "draft-new-1",
             updatedAt: 500,
             platform: "imessage",
-            recipient: { name: "Nozu", address: "(805) 555-0199" },
+            recipient: { name: "(805) 555-0199", address: "(805) 555-0199" },
             attachments: [],
             path: "/new-chat?draftId=draft-new-1",
             baseline: { messageId: null, at: 500 },
@@ -1845,7 +1845,6 @@ it.effect(
       const prepared = yield* service.prepare(
         {
           to: "+18055550199",
-          recipientName: "Nozu",
           text: "Yo want to play Umbrella Weekend?",
           context: "First outreach to Nozu.",
         },
@@ -1853,7 +1852,7 @@ it.effect(
       );
       expect(prepared).toMatchObject({
         conversationId: "new:imessage:+18055550199",
-        recipient: "Nozu",
+        recipient: "(805) 555-0199",
         platform: "imessage",
         card: true,
         newConversation: true,
@@ -1862,7 +1861,6 @@ it.effect(
         route: "prepare",
         body: {
           to: "+18055550199",
-          recipientName: "Nozu",
           text: "Yo want to play Umbrella Weekend?",
         },
       });
@@ -1882,7 +1880,7 @@ it.effect(
       expect(hist).toEqual({ messages: [] });
       expect(calls.some((call) => call.route === "history")).toBe(false);
 
-      // Discard + restore re-prepares with recipientAddress + recipientName rather than the synthetic id.
+      // Discard + restore re-prepares with recipientAddress rather than the synthetic id.
       yield* service.act({
         threadId,
         turnItemId: created.id,
@@ -1899,7 +1897,6 @@ it.effect(
       const restorePrepare = calls.filter((call) => call.route === "prepare").at(-1)!;
       expect(restorePrepare.body).toEqual({
         to: "(805) 555-0199",
-        recipientName: "Nozu",
         text: "Yo want to play Umbrella Weekend?",
       });
 

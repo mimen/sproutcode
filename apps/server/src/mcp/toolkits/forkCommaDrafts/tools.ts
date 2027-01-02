@@ -21,12 +21,6 @@ export const CommaDraftInput = Schema.Struct({
       "A Comma conversation id (required for Slack), an iMessage chat GUID, or a phone number or iMessage email (works even when no conversation exists yet; Send starts a new iMessage or SMS thread). For email, use t3_gmail_draft.",
   }),
   text: Schema.String.annotate({ description: "The message, exactly as it would be sent." }),
-  recipientName: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(120)).annotate({
-      description:
-        "Display name for a new iMessage or SMS recipient when they are not in Contacts.",
-    }),
-  ),
   context: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)).annotate({
     description:
       "Private Inbox Markdown. Explain this recipient's request and why this reply fits. Opens with the answer to what the user asked about the draft. Never sent.",

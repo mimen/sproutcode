@@ -1433,7 +1433,7 @@ it("a new-thread iMessage draft shows recipient, new-thread indicator, skips his
     draftId: "draft-new-1",
     draftUpdatedAt: 1,
     platform: "imessage" as const,
-    recipientName: "Nozu",
+    recipientName: "(805) 555-0199",
     recipientAddress: "(805) 555-0199",
     newConversation: true,
     text: "Yo want to play Umbrella Weekend?",
@@ -1477,8 +1477,8 @@ it("a new-thread iMessage draft shows recipient, new-thread indicator, skips his
   await router.load();
   await using _app = await render(<AppRoot router={router} />, { router: false });
 
-  await expect.element(page.getByText("Nozu")).toBeVisible();
   await expect.element(page.getByText("(805) 555-0199")).toBeVisible();
+  expect(page.getByText("(805) 555-0199").all()).toHaveLength(1);
   await expect.element(page.getByText("New thread")).toBeVisible();
   await expect
     .element(page.getByText("Send starts a new thread via iMessage or SMS."))
@@ -1486,7 +1486,7 @@ it("a new-thread iMessage draft shows recipient, new-thread indicator, skips his
   await expect.element(page.getByRole("button", { name: "Conversation" })).not.toBeInTheDocument();
   expect(historyCalls).toBe(0);
 
-  const message = page.getByLabelText("Message to Nozu");
+  const message = page.getByLabelText("Message to (805) 555-0199");
   await message.fill("Yo! Want to play Umbrella Weekend?");
   await userEvent.click(page.getByTestId("composer-editor"));
   await vi.waitFor(() => expect(acts).toHaveLength(1));

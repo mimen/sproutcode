@@ -135,7 +135,6 @@ export interface CommaConfig {
 export interface PrepareDraftInput {
   readonly to: string;
   readonly text: string;
-  readonly recipientName?: string | undefined;
   readonly context?: string | undefined;
   readonly title?: string | undefined;
   readonly gist?: string | undefined;
@@ -803,7 +802,6 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           {
             to: input.to,
             text: input.text,
-            ...(input.recipientName === undefined ? {} : { recipientName: input.recipientName }),
             ...(input.note === undefined ? {} : { note: input.note }),
             ...(attachments.length === 0 ? {} : { attachments }),
             ...(input.force === true ? { force: true } : {}),
@@ -1804,11 +1802,6 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
             {
               to: item.newConversation === true ? item.recipientAddress : item.conversationId,
               text: item.text,
-              ...(item.newConversation === true &&
-              item.recipientName.trim() !== "" &&
-              item.recipientName !== item.recipientAddress
-                ? { recipientName: item.recipientName }
-                : {}),
             },
             decodePrepare,
           );
