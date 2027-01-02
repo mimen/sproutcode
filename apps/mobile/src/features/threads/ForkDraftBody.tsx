@@ -37,6 +37,7 @@ import { type CommaDraftItem, useOpenDraft } from "./useOpenDraft";
 const LINE = 24;
 /** The field's `pt-2.5` and `pb-1`. */
 const FIELD_PADDING = 14;
+const PROBED = 10;
 const TEXT = "px-3 pb-1 pt-2.5";
 /** The field's outline, and the room under it. */
 const FIELD_FRAME = 12;
@@ -123,8 +124,8 @@ export function ForkDraftBody(props: {
   const { isWriting, rests, watch: watchField } = useWriting(props.onWriting);
   const { fontScale } = useWindowDimensions();
   const [sizes, setSizes] = useState({
-    /** One line as the field draws it, with what is above and below the text. */
-    oneLine: LINE * fontScale + FIELD_PADDING,
+    /** Lines as the field draws them. One alone is rounded, which several in a field would miss. */
+    probe: LINE * fontScale * PROBED + FIELD_PADDING,
     text: 0,
     buttons: 0,
     header: 0,
@@ -138,9 +139,10 @@ export function ForkDraftBody(props: {
     (part: keyof typeof sizes) =>
     ({ nativeEvent }: LayoutChangeEvent) =>
       keep(part, nativeEvent.layout.height);
-  const line = sizes.oneLine - FIELD_PADDING;
+  const line = (sizes.probe - FIELD_PADDING) / PROBED;
   const isLarge = fontScale > 1.4;
   const [ccExpanded, setCcExpanded] = useState(false);
+  const [isSubjectOpen, setSubjectOpen] = useState(false);
   const isReplying = !page && !isWriting && lead === "off";
   const hasNote = Boolean(props.about) && !isWriting && !isReplying;
   const room =
@@ -189,10 +191,18 @@ export function ForkDraftBody(props: {
       />
     </DraftRow>
   );
+  const subjectField = watch("subject");
+  const subject = {
+    ...subjectField,
+    onBlur: () => {
+      subjectField.onBlur();
+      setSubjectOpen(false);
+    },
+  };
   const showsCc = ccExpanded || draft.ccText.trim() !== "";
   return (
     <View className="shrink">
-      {/* One line of the field, out of sight, since no style says how tall the system draws it. */}
+      {/* Lines of the field, out of sight, since no style says how tall the system draws them. */}
       <View
         pointerEvents="none"
         accessibilityElementsHidden
@@ -201,11 +211,11 @@ export function ForkDraftBody(props: {
       >
         <AppTextInput
           key={fontScale}
-          value="A"
+          value={"A\n".repeat(PROBED - 1) + "A"}
           multiline
           editable={false}
           className={cn(DRAFT_FIELD, TEXT)}
-          onLayout={measure("oneLine")}
+          onLayout={measure("probe")}
         />
       </View>
       {hasNote ? (
@@ -259,19 +269,38 @@ export function ForkDraftBody(props: {
               : null}
             {item.subject !== undefined ? (
               <DraftRow label={gt`Subject`}>
-                <AppTextInput
-                  accessibilityLabel={gt`Subject`}
-                  value={draft.subject}
-                  // It wraps like text, but a subject is one line.
-                  multiline
-                  submitBehavior="blurAndSubmit"
-                  editable={!disabled}
-                  onChangeText={(next) => draft.change({ subject: next.replace(/\s*\n\s*/g, " ") })}
-                  className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
-                  // Two whole lines of it, where large text would leave none for the message.
-                  style={isLarge && !page ? { maxHeight: Math.ceil(2 * line + 8) } : undefined}
-                  {...watch("subject")}
-                />
+                {isLarge && !page && !isSubjectOpen ? (
+                  // A field would show some part of a long one. This shows how it starts.
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Subject` + ", " + draft.subject}
+                    accessibilityHint={gt`Edits the subject`}
+                    disabled={disabled}
+                    className="py-1"
+                    onPress={() => setSubjectOpen(true)}
+                  >
+                    <AppText numberOfLines={2} className="font-t3-medium text-foreground">
+                      {draft.subject}
+                    </AppText>
+                  </Pressable>
+                ) : (
+                  <AppTextInput
+                    accessibilityLabel={gt`Subject`}
+                    value={draft.subject}
+                    // It wraps like text, but a subject is one line.
+                    multiline
+                    submitBehavior="blurAndSubmit"
+                    editable={!disabled}
+                    onChangeText={(next) =>
+                      draft.change({ subject: next.replace(/\s*\n\s*/g, " ") })
+                    }
+                    className={cn(DRAFT_FIELD, "py-1 font-t3-medium")}
+                    // Two whole lines of it, where large text would leave none for the message.
+                    style={isLarge && !page ? { maxHeight: Math.ceil(2 * line + 8) } : undefined}
+                    autoFocus={isSubjectOpen}
+                    {...subject}
+                  />
+                )}
               </DraftRow>
             ) : null}
           </View>
