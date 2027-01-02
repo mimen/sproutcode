@@ -104,6 +104,7 @@ type CardFields = Pick<
   | "fromAccount"
   | "externalLabel"
   | "gmailThreadId"
+  | "newConversation"
   | "text"
   | "attachments"
   | "url"
@@ -134,6 +135,7 @@ export interface CommaConfig {
 export interface PrepareDraftInput {
   readonly to: string;
   readonly text: string;
+  readonly recipientName?: string | undefined;
   readonly context?: string | undefined;
   readonly title?: string | undefined;
   readonly gist?: string | undefined;
@@ -196,6 +198,8 @@ export interface PrepareDraftResult {
   /** The card it is on now. Every rewrite makes a new one. */
   readonly requestId?: string;
   readonly card: boolean;
+  /** True when no Comma conversation existed yet and Send will start a new thread. */
+  readonly newConversation?: boolean;
 }
 
 export interface GoAheadInput {
@@ -251,6 +255,12 @@ export class CommaDrafts extends Context.Service<
   }
 >()("t3/forkCommaDrafts/CommaDrafts") {}
 
+const PromotionSchemaFields = {
+  conversationId: Schema.optional(Schema.String),
+  path: Schema.optional(Schema.String),
+  newConversation: Schema.optional(Schema.Boolean),
+} as const;
+
 const PrepareResponse = Schema.Struct({
   conversationId: Schema.String,
   draftId: Schema.String,
@@ -265,10 +275,12 @@ const PrepareResponse = Schema.Struct({
   attachments: Schema.Array(Schema.Struct({ filename: Schema.String })),
   path: Schema.String,
   baseline: Schema.optional(ForkCommaDraftBaseline),
+  newConversation: Schema.optional(Schema.Boolean),
 });
 const ExistingSend = Schema.Struct({
   status: Schema.Literal("existing"),
   delivery: ForkCommaDraftDelivery,
+  ...PromotionSchemaFields,
 });
 const decodeStatuses = Schema.decodeUnknownEffect(CommaDraftStatuses);
 const Reply = Schema.Struct({
@@ -288,25 +300,31 @@ const decodeRead = Schema.decodeUnknownEffect(
 );
 const decodeUpdate = Schema.decodeUnknownEffect(
   Schema.Union([
-    Schema.Struct({ status: Schema.Literal("saved"), updatedAt: Schema.Number }),
+    Schema.Struct({
+      status: Schema.Literal("saved"),
+      updatedAt: Schema.Number,
+      ...PromotionSchemaFields,
+    }),
     Schema.Struct({ status: Schema.Literal("gone") }),
     ExistingSend,
   ]),
 );
 const decodeSend = Schema.decodeUnknownEffect(
   Schema.Union([
-    Schema.Struct({ status: Schema.Literal("queued") }),
+    Schema.Struct({ status: Schema.Literal("queued"), ...PromotionSchemaFields }),
     Schema.Struct({ status: Schema.Literal("gone") }),
     Schema.Struct({
       status: Schema.Literal("changed"),
       text: Schema.String,
       updatedAt: Schema.Number,
+      ...PromotionSchemaFields,
     }),
     Schema.Struct({
       status: Schema.Literal("conversation_changed"),
       by: Schema.Literals(["me", "them"]),
       at: Schema.Number,
       senderName: Schema.optional(Schema.String),
+      ...PromotionSchemaFields,
     }),
     ExistingSend,
   ]),
@@ -317,6 +335,7 @@ const decodeDiscard = Schema.decodeUnknownEffect(
 const decodeError = Schema.decodeUnknownOption(
   Schema.Struct({
     error: Schema.String,
+    detail: Schema.optional(Schema.String),
     existingNote: Schema.optional(Schema.String),
   }),
 );
@@ -358,7 +377,7 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 
 const failed = (detail: string) => new ForkCommaDraftError({ reason: "comma_failed", detail });
 const NO_CONVERSATION =
-  "Comma has no conversation for this `to`, so retrying it will not help. A phone number or email only finds an iMessage chat. For Gmail or Slack, look up the conversation id and pass that. If there is no conversation yet, Comma cannot draft one: show the user the text with t3_ask_user.";
+  "Comma has no conversation for this `to`. For a new iMessage or SMS thread, pass a phone number or iMessage email instead of a conversation id or name. For Slack, look up the conversation id and pass that. For email, use t3_gmail_draft.";
 /** Comma answered, but not to this key. */
 const keyRefused = (status: number) =>
   new ForkCommaDraftError({
@@ -455,6 +474,14 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       if (error._tag === "Some" && error.value.error === "no_conversation") {
         return yield* new ForkCommaDraftError({ reason: "comma_failed", detail: NO_CONVERSATION });
       }
+      if (error._tag === "Some" && error.value.error === "invalid_recipient") {
+        const message = error.value.detail?.trim() || "Invalid phone number or email.";
+        return yield* new ForkCommaDraftError({
+          reason: "comma_failed",
+          detail: message,
+          summary: message,
+        });
+      }
       return yield* failed(error._tag === "Some" ? error.value.error : `HTTP ${response.status}`);
     }
     return yield* decode(response.body).pipe(
@@ -535,9 +562,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     ...(prepared.subject === undefined ? {} : { subject: prepared.subject }),
     text,
     attachments: prepared.attachments.map((attachment) => attachment.filename),
-    url: `${appOrigin}${prepared.path}`,
+    url: prepared.path === "" ? "" : `${appOrigin}${prepared.path}`,
     draftStatus,
     ...(prepared.baseline === undefined ? {} : { baseline: prepared.baseline }),
+    ...(prepared.newConversation === true ? { newConversation: true } : {}),
   });
 
   /**
@@ -775,6 +803,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           {
             to: input.to,
             text: input.text,
+            ...(input.recipientName === undefined ? {} : { recipientName: input.recipientName }),
             ...(input.note === undefined ? {} : { note: input.note }),
             ...(attachments.length === 0 ? {} : { attachments }),
             ...(input.force === true ? { force: true } : {}),
@@ -804,6 +833,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           platform: prepared.platform,
           card: target !== undefined,
           ...(target === undefined ? {} : { requestId: cardId }),
+          ...(prepared.newConversation === true ? { newConversation: true } : {}),
         };
       }),
     );
@@ -824,13 +854,15 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           decodeRead,
         );
         if (saved.baseline !== undefined) reportsDelivery = true;
+        const expectedPath =
+          saved.newConversation === true ? `/new-chat?draftId=${draftId}` : `/c/${conversationId}`;
         if (
           saved.conversationId !== conversationId ||
           saved.draftId !== draftId ||
           saved.updatedAt !== updatedAt ||
           !recipientAddress.trim() ||
           saved.recipient.address !== recipientAddress ||
-          saved.path !== `/c/${conversationId}`
+          saved.path !== expectedPath
         )
           return yield* failed("The saved draft or recipient changed.");
         const { appOrigin } = yield* getConfig;
@@ -879,6 +911,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           recipient: saved.recipient.name,
           platform: saved.platform,
           card: true,
+          ...(saved.newConversation === true ? { newConversation: true } : {}),
         };
       }),
     );
@@ -1174,30 +1207,39 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
         for (const item of batch) {
           const answer = answers.get(item.id);
           if (answer === undefined) continue;
-          const change = cardChange(item, answer, now);
+          const promoted = applyPromotion(item, answer, config?.appOrigin);
+          const change = cardChange(promoted.item, answer, now);
           const last = answers.get(lastMessageKey(item));
           // Anything else Comma says of the card comes first, and this again with the next sync.
           if (change === null && last !== undefined) {
             yield* applyIfCurrent(item, (target) =>
-              record(target, item.id, { ...cardOf(item), forkLastMessage: lastMessageOf(last) }),
+              record(target, item.id, {
+                ...cardOf(promoted.item),
+                forkLastMessage: lastMessageOf(last),
+              }),
             );
             continue;
           }
           if (change !== null) {
-            yield* applyIfCurrent(item, (target) => applyChange(target, item, change));
+            yield* applyIfCurrent(item, (target) => applyChange(target, promoted.item, change));
           } else if (
-            item.draftStatus === "open" &&
-            item.draftDelivery?.state === "failed" &&
-            item.failureTold !== true &&
-            now - item.draftDelivery.at > FAILURE_NOTE_AFTER_MS
+            promoted.item.draftStatus === "open" &&
+            promoted.item.draftDelivery?.state === "failed" &&
+            promoted.item.failureTold !== true &&
+            now - promoted.item.draftDelivery.at > FAILURE_NOTE_AFTER_MS
           ) {
             yield* applyIfCurrent(item, (target) =>
-              record(target, item.id, { ...cardOf(item), failureTold: true }).pipe(
+              record(target, item.id, { ...cardOf(promoted.item), failureTold: true }).pipe(
                 Effect.andThen(
-                  tellFailureOnce(item, "The user has not sent it again. Its card is still open."),
+                  tellFailureOnce(
+                    promoted.item,
+                    "The user has not sent it again. Its card is still open.",
+                  ),
                 ),
               ),
             );
+          } else if (promoted.changed) {
+            yield* applyIfCurrent(item, (target) => record(target, item.id, cardOf(promoted.item)));
           }
         }
       }
@@ -1332,6 +1374,10 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       if (!account) return { messages: [] };
       const client = yield* requireGog();
       return yield* client.threadHistory(account, item.gmailThreadId);
+    }
+    if (item.newConversation === true) {
+      if (input.cursor === undefined) yield* syncOnView(input.threadId);
+      return { messages: [] };
     }
     if (input.cursor === undefined) yield* syncOnView(input.threadId);
     // Comma deleted the draft as it sent, and only shows history beside a draft.
@@ -1512,13 +1558,14 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     const seenAt = unread ? null : shownAt;
 
     const refuse = Effect.fn("CommaDrafts.refuseSend")(function* (
+      subjectItem: CommaDraftItem,
       moved: ForkCommaDraftMoved,
       change: CardChange,
     ) {
       yield* applyChange(
         target,
         {
-          ...item,
+          ...subjectItem,
           kept: base.kept,
           ...(action.seenMovedAt === undefined ? { refusedAt: moved.at } : {}),
         },
@@ -1526,7 +1573,7 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       );
       // An app from before `moved` has nowhere to show it but the error.
       if (action.seenMovedAt === undefined) {
-        lineShown.set(item.id, { at: moved.at, since: yield* nowMillis });
+        lineShown.set(subjectItem.id, { at: moved.at, since: yield* nowMillis });
         const who =
           moved.by === "me" ? "You replied here" : `${moved.senderName ?? "Someone"} wrote again`;
         return yield* failed(
@@ -1557,14 +1604,26 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
 
     const now = yield* nowMillis;
     const status = answers.get(item.id);
-    let attempt = (item.draftDelivery?.attempt ?? 0) + 1;
+    const currentItem =
+      status === undefined ? item : applyPromotion(item, status, config?.appOrigin).item;
+    const currentBase: CardFields = {
+      ...cardOf(currentItem),
+      ...(edited ? { kept: "edited" } : {}),
+    };
+    const currentNext: CardFields = {
+      ...currentBase,
+      ...(pressed ? { goAhead: { ...currentItem.goAhead!, pressed: true } } : {}),
+      text: action.text,
+      ...(action.subject === undefined ? {} : { subject: action.subject }),
+    };
+    let attempt = (currentItem.draftDelivery?.attempt ?? 0) + 1;
     let allowChanged = seenAt !== undefined && seenAt !== null;
     if (status !== undefined) {
       if (status.delivery !== null) {
         if (status.delivery.state !== "failed") {
           // An earlier press went through and its answer was lost.
-          yield* recordDelivery(target, item, status.delivery);
-          yield* followSend(item);
+          yield* recordDelivery(target, currentItem, status.delivery);
+          yield* followSend(currentItem);
           return { outcome: "sent" as const };
         }
         attempt = (status.delivery.attempt ?? 1) + 1;
@@ -1573,21 +1632,25 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
       // Comma refuses over a reply that is still going out before its status counts it, so a line the
       // user saw stands until something newer turns up.
       allowChanged &&= moved === undefined || (seenAt ?? 0) >= moved.at;
-      const change = cardChange({ ...item, kept: base.kept }, status, now);
+      const change = cardChange({ ...currentItem, kept: currentBase.kept }, status, now);
       if (change?.type === "replaced") {
-        yield* applyChange(target, { ...item, ...next }, change);
+        yield* applyChange(target, { ...currentItem, ...currentNext }, change);
         return { outcome: "gone" as const };
       }
       if (moved !== undefined && !allowChanged) {
-        return yield* refuse(moved, change?.type === "replied" ? change : { type: "moved", moved });
+        return yield* refuse(
+          currentItem,
+          moved,
+          change?.type === "replied" ? change : { type: "moved", moved },
+        );
       }
     }
 
     const sent = yield* call(
       "send",
       {
-        ...sendBody(item, next),
-        baseline: baselineOf(item),
+        ...sendBody(currentItem, currentNext),
+        baseline: baselineOf(currentItem),
         attempt,
         ...(allowChanged ? { allowChanged } : {}),
       },
@@ -1595,50 +1658,64 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
     ).pipe(
       // Comma may have taken it before the answer got lost. Keep these words, so the card shows what went out.
       Effect.tapError(() =>
-        (edited || pressed ? record(target, item.id, next) : Effect.void).pipe(
-          Effect.andThen(followSend(item)),
+        (edited || pressed ? record(target, currentItem.id, currentNext) : Effect.void).pipe(
+          Effect.andThen(followSend(currentItem)),
           Effect.ignore,
         ),
       ),
     );
     switch (sent.status) {
-      case "changed":
-        yield* record(target, item.id, {
-          ...base,
+      case "changed": {
+        const promoted = applyPromotion(currentItem, sent, config?.appOrigin).item;
+        yield* record(target, currentItem.id, {
+          ...cardOf(promoted),
           text: sent.text,
           draftUpdatedAt: sent.updatedAt,
           kept: "edited",
         });
         return { outcome: "changed" as const };
+      }
       case "conversation_changed": {
+        const promoted = applyPromotion(currentItem, sent, config?.appOrigin).item;
         const moved: ForkCommaDraftMoved = {
           by: sent.by,
           at: sent.at,
           ...(sent.senderName ? { senderName: sent.senderName } : {}),
         };
-        return yield* refuse(moved, { type: "moved", moved });
+        return yield* refuse(promoted, moved, { type: "moved", moved });
       }
-      case "existing":
-        yield* recordDelivery(target, item, sent.delivery);
+      case "existing": {
+        const promoted = applyPromotion(currentItem, sent, config?.appOrigin).item;
+        yield* recordDelivery(target, promoted, sent.delivery);
         if (sent.delivery.state === "failed") return yield* failed("It did not go out. Try again.");
-        yield* followSend(item);
+        yield* followSend(promoted);
         return { outcome: "sent" as const };
+      }
       case "gone":
-        if (item.draftDelivery !== undefined)
+        if (currentItem.draftDelivery !== undefined)
           return yield* failed("It no longer has this message.");
-        yield* record(target, item.id, { ...withoutSnooze(next), draftStatus: "discarded" });
+        yield* record(target, currentItem.id, {
+          ...withoutSnooze(currentNext),
+          draftStatus: "discarded",
+        });
         return { outcome: "gone" as const };
-      case "queued":
-        yield* record(target, item.id, {
-          ...withoutSnooze(next),
+      case "queued": {
+        const promoted = applyPromotion(
+          { ...currentItem, ...currentNext },
+          sent,
+          config?.appOrigin,
+        ).item;
+        yield* record(target, currentItem.id, {
+          ...withoutSnooze(cardOf(promoted)),
           draftStatus: "sent",
           draftDelivery: { state: "sending", at: now, attempt },
           moved: undefined,
           failureTold: undefined,
           refusedAt: undefined,
         });
-        yield* followSend(item);
+        yield* followSend(promoted);
         return { outcome: "sent" as const };
+      }
     }
   });
 
@@ -1724,7 +1801,15 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
           const { appOrigin } = yield* getConfig;
           const prepared = yield* call(
             "prepare",
-            { to: item.conversationId, text: item.text },
+            {
+              to: item.newConversation === true ? item.recipientAddress : item.conversationId,
+              text: item.text,
+              ...(item.newConversation === true &&
+              item.recipientName.trim() !== "" &&
+              item.recipientName !== item.recipientAddress
+                ? { recipientName: item.recipientName }
+                : {}),
+            },
             decodePrepare,
           );
           yield* record(target, item.id, {
@@ -1848,12 +1933,13 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
                 }
               : yield* call("update", { ...ids, text: action.text }, decodeUpdate);
             if (saved.status === "existing") {
+              const promoted = applyPromotion(item, saved, config?.appOrigin).item;
               // Words typed after a failure are for the next try; after a success, the card shows what went out.
               yield* recordDelivery(
                 target,
                 saved.delivery.state === "failed"
-                  ? { ...item, text: action.text, kept: "edited" }
-                  : item,
+                  ? { ...promoted, text: action.text, kept: "edited" }
+                  : promoted,
                 saved.delivery,
               );
               return { outcome: "gone" as const };
@@ -1862,8 +1948,9 @@ export const make = Effect.fn("CommaDrafts.make")(function* (
               yield* record(target, item.id, { ...withoutSnooze(base), draftStatus: "discarded" });
               return { outcome: "gone" as const };
             }
+            const promoted = applyPromotion(item, saved, config?.appOrigin).item;
             yield* record(target, item.id, {
-              ...base,
+              ...cardOf(promoted),
               text: action.text,
               draftUpdatedAt: saved.updatedAt,
               kept: "edited",
@@ -2007,6 +2094,7 @@ function cardOf(item: CommaDraftItem): CardFields {
     ...(item.fromAccount === undefined ? {} : { fromAccount: item.fromAccount }),
     ...(item.externalLabel === undefined ? {} : { externalLabel: item.externalLabel }),
     ...(item.gmailThreadId === undefined ? {} : { gmailThreadId: item.gmailThreadId }),
+    ...(item.newConversation === true ? { newConversation: true } : {}),
     text: item.text,
     attachments: item.attachments,
     url: item.url,
@@ -2027,6 +2115,53 @@ function cardOf(item: CommaDraftItem): CardFields {
 }
 
 const sameCard = (a: CommaDraftItem, b: CommaDraftItem) => Equal.equals(cardOf(a), cardOf(b));
+
+type PromotionFields = {
+  readonly conversationId?: string | undefined;
+  readonly path?: string | undefined;
+  readonly newConversation?: boolean | undefined;
+};
+
+function applyPromotion(
+  item: CommaDraftItem,
+  promotion: PromotionFields,
+  appOrigin: string | undefined,
+): { readonly item: CommaDraftItem; readonly changed: boolean } {
+  const nextConversationId = promotion.conversationId ?? item.conversationId;
+  const nextUrl =
+    promotion.path !== undefined
+      ? promotion.path === ""
+        ? ""
+        : appOrigin
+          ? `${appOrigin}${promotion.path}`
+          : item.url
+      : item.url;
+  const cleared =
+    promotion.newConversation === false ||
+    (promotion.conversationId !== undefined && promotion.conversationId !== item.conversationId);
+  const nextNewConversation = cleared
+    ? undefined
+    : promotion.newConversation === true
+      ? true
+      : item.newConversation;
+  if (
+    nextConversationId === item.conversationId &&
+    nextUrl === item.url &&
+    nextNewConversation === item.newConversation
+  ) {
+    return { item, changed: false };
+  }
+  const { newConversation: _dropped, ...rest } = item;
+  return {
+    item: {
+      ...rest,
+      conversationId: nextConversationId,
+      url: nextUrl,
+      ...(nextNewConversation === true ? { newConversation: true } : {}),
+    },
+    changed: true,
+  };
+}
 
 function withoutSnooze(fields: CardFields): CardFields {
   const { forkSnoozedUntil: _ignored, ...rest } = fields;

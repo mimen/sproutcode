@@ -99,6 +99,8 @@ export const ForkCommaDraftFields = {
   externalLabel: Schema.optional(Schema.String),
   /** Gmail thread id for gog-backed reply drafts, used for thread history and restore. */
   gmailThreadId: Schema.optional(Schema.String),
+  /** True when no Comma conversation exists yet; Send starts a new iMessage or SMS thread. */
+  newConversation: Schema.optional(Schema.Boolean),
   text: Schema.String,
   attachments: Schema.Array(Schema.String),
   /** Opens the conversation in Comma. */

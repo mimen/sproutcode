@@ -522,6 +522,9 @@ function OpenDraft(props: {
             <DraftFiles names={item.attachments} />
           </View>
         ) : null}
+        {item.newConversation === true && moved === null && failure === null ? (
+          <DraftNotice>{gt`Send starts a new thread via iMessage or SMS.`}</DraftNotice>
+        ) : null}
         {moved !== null ? <DraftNotice>{moved}</DraftNotice> : null}
         {props.editedInComma && props.error === null ? (
           <DraftNotice>{gt`Edited in Comma`}</DraftNotice>

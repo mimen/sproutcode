@@ -38,14 +38,16 @@ export function isEditableEmailDraft(item: {
   return item.platform === "gmail" && item.to !== undefined;
 }
 
-/** Whether the card should skip conversation history lookups (e.g. standalone direct Gmail drafts). */
+/** Whether the card should skip conversation history lookups (e.g. standalone direct Gmail or new-thread drafts). */
 export function shouldSkipCommaConversation(item: {
   readonly platform: ForkCommaDraftPlatform;
   readonly conversationId: string;
   readonly to?: readonly string[] | undefined;
   readonly gmailThreadId?: string | undefined;
+  readonly newConversation?: boolean | undefined;
   readonly url: string;
 }): boolean {
+  if (item.newConversation === true) return true;
   if (item.conversationId.startsWith("gmail:")) return item.gmailThreadId === undefined;
   if (isEditableEmailDraft(item) && isGmailExternalUrl(item.url)) {
     return item.gmailThreadId === undefined;
