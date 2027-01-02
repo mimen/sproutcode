@@ -2572,8 +2572,10 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           agents={ctx.stale ? undefined : row.agents}
           label={error ? `${row.label} · ${error}` : row.label}
         />
-        <FoldedRules environmentId={ctx.threadRef?.environmentId} rules={row.forkRules} />{" "}
-        {/* fork: rules */}
+        <FoldedRules // fork: rules
+          environmentId={ctx.threadRef?.environmentId}
+          rules={row.forkRules}
+        />
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}
