@@ -79,6 +79,75 @@ const answers = () =>
     command.type === "runtime-request.respond" ? [command.answers] : [],
   );
 
+it("accepts an invite as a press, which words can never be", async () => {
+  const key = "fork:inbox:invite:0";
+  const event = (title: string, start: string, end: string) => ({ title, start, end });
+  const invite = {
+    ...item,
+    id: "item:invite",
+    requestId: key,
+    questions: [
+      {
+        id: "decision-2",
+        forkRevision: 3,
+        header: "Invite",
+        question: "Will you walk through the hall?",
+        options: ["Accept", "Decline"].map(option),
+        forkFacts: { accepts: "Accept" },
+        forkInvite: {
+          id: "evt-walk",
+          by: "Priya Nair",
+          timeZone: "America/Los_Angeles",
+          readAt: AT,
+          from: "2099-01-05",
+          to: "2099-01-05",
+          event: event("Hall walkthrough", "2099-01-05T14:00", "2099-01-05T15:00"),
+          others: [event("Staff review", "2099-01-05T14:30", "2099-01-05T15:30")],
+        },
+      },
+    ],
+  };
+  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
+  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
+    Effect.succeed({
+      rows: [{ ...row, key, title: "Accept the walkthrough" }],
+      updates: [],
+      more: 0,
+    }),
+  );
+  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
+    Effect.succeed({ item: invite, responseCapability: "message", talks: true }),
+  );
+  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
+    acceptCommands: true,
+  });
+  await page.viewport(1280, 900);
+  await using _app = await openApp("/bots/questions");
+  await refreshForkInbox(ENVIRONMENT_ID);
+  await userEvent.click(page.getByText("Accept the walkthrough").first());
+
+  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  await expect.element(accept).toBeEnabled();
+  await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
+  await expect.element(page.getByText("Priya hears your yes.")).toBeVisible();
+
+  const box = page.getByTestId("composer-editor");
+  await userEvent.click(box);
+  await expect.element(box).toHaveFocus();
+  await userEvent.keyboard("yes");
+  await expect.element(accept).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+
+  await userEvent.click(accept);
+  inboxSession.flush();
+  const talks = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
+    );
+  await expect.poll(talks).toMatchObject([{ pick: "Accept", revision: 3 }]);
+  expect(answers()).toEqual([]);
+});
+
 it("ships by its own button, and never with words still in the box", async () => {
   using _list = answerRpc(WS_METHODS.forkInboxList, () =>
     Effect.succeed({
@@ -140,71 +209,4 @@ it("ships by its own button, and never with words still in the box", async () =>
   await userEvent.click(page.getByRole("menuitem", { name: /^Ship on Monday/ }));
   inboxSession.flush();
   await expect.poll(answers).toEqual([{ "decision-1": "Ship on Monday" }]);
-});
-
-it("accepts an invite as a press, which words can never be", async () => {
-  const key = "fork:inbox:invite:0";
-  const event = (title: string, start: string, end: string) => ({ title, start, end });
-  const invite = {
-    ...item,
-    id: "item:invite",
-    requestId: key,
-    questions: [
-      {
-        id: "decision-2",
-        forkRevision: 3,
-        header: "Invite",
-        question: "Will you walk through the hall?",
-        options: ["Accept", "Decline"].map(option),
-        forkFacts: { accepts: "Accept" },
-        forkInvite: {
-          id: "evt-walk",
-          by: "Priya Nair",
-          timeZone: "America/Los_Angeles",
-          readAt: AT,
-          from: "2099-01-05",
-          to: "2099-01-05",
-          event: event("Hall walkthrough", "2099-01-05T14:00", "2099-01-05T15:00"),
-          others: [event("Staff review", "2099-01-05T14:30", "2099-01-05T15:30")],
-        },
-      },
-    ],
-  };
-  const row = { threadId, botId: "scheduler", type: "question", category: "date", createdAt: AT };
-  using _list = answerRpc(WS_METHODS.forkInboxList, () =>
-    Effect.succeed({
-      rows: [{ ...row, key, title: "Accept the walkthrough" }],
-      updates: [],
-      more: 0,
-    }),
-  );
-  using _item = answerRpc(WS_METHODS.forkInboxItem, () =>
-    Effect.succeed({ item: invite, responseCapability: "message", talks: true }),
-  );
-  using _environment = installFakeEnvironment([threadWithHistory("tickets", 1)], {
-    acceptCommands: true,
-  });
-  await page.viewport(1280, 900);
-  await using _app = await openApp("/bots/questions");
-  await refreshForkInbox(ENVIRONMENT_ID);
-  await userEvent.click(page.getByText("Accept the walkthrough").first());
-
-  const accept = page.getByRole("button", { name: "Accept", exact: true });
-  await expect.element(accept).toBeEnabled();
-  await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
-  await expect.element(page.getByText("Priya hears your yes.")).toBeVisible();
-
-  await userEvent.click(page.getByTestId("composer-editor"));
-  await userEvent.keyboard("yes");
-  await expect.element(accept).toBeDisabled();
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
-
-  await userEvent.click(accept);
-  inboxSession.flush();
-  const talks = () =>
-    dispatchedCommands().flatMap((command) =>
-      command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
-    );
-  await expect.poll(talks).toMatchObject([{ pick: "Accept", revision: 3 }]);
-  expect(answers()).toEqual([]);
 });
