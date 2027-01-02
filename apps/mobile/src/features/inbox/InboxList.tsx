@@ -245,7 +245,6 @@ function InboxListAt(props: InboxListProps) {
             bots={bots}
             working={inbox.bots.includes(line.entry)}
             selected={line.id === selected}
-            aged={group === "bot"}
             nowMs={nowMs}
             width={width}
             backgroundColor={colors["--color-screen"]}
@@ -405,7 +404,7 @@ function InboxListAt(props: InboxListProps) {
               renderItem={({ item }) => renderRow(item)}
               keyExtractor={(line) => line.id}
               getItemType={(line) => line.type}
-              estimatedItemSize={56}
+              estimatedItemSize={58}
               drawDistance={400}
               recycleItems
               extraData={[nowMs, unfolded, openFoot, inbox, selected, group]}

@@ -3,6 +3,7 @@ import {
   type ForkInboxRowView,
   forkInboxRowView,
 } from "@t3tools/client-runtime/state/fork-inbox-row";
+import { forkInboxPlaceColor } from "@t3tools/client-runtime/state/fork-inbox-folders";
 import type { ForkInboxEntry } from "@t3tools/client-runtime/state/fork-inbox-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useLocale, useMessages } from "gt-react";
@@ -16,12 +17,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { useAssetUrlState } from "../../assets/assetUrls";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { AccessLogo } from "../chat/ForkAccessSurface";
+import { kindTone } from "./InboxPlaceIcon";
 import { PaymentIcon } from "./InboxServiceIcon";
+import { useInboxPreview } from "./useInboxPreview";
 
 const ICONS: Record<ForkInboxRowIcon, readonly [LucideIcon, string]> = {
   passed: [CheckIcon, "text-success-foreground"],
@@ -41,24 +43,17 @@ function Note({ note }: { note: NonNullable<ForkInboxRowView["tail"]> }) {
   );
 }
 
+/** The color of its tile, dark enough to read at this size. */
+const TILE_DAY = { color: "color-mix(in oklab, currentColor 60%, var(--foreground))" } as const;
+
 /** The first picture of a request. Lines off the screen are not drawn, so they load none. */
 function Preview(props: {
   environmentId: EnvironmentId;
   preview: NonNullable<ForkInboxRowView["preview"]>;
 }) {
-  const { attachmentId, mimeType, name } = props.preview;
-  const asset = useAssetUrlState(props.environmentId, {
-    _tag: "attachment",
-    attachmentId,
-    mimeType,
-    ...(name ? { fileName: name } : {}),
-    disposition: "inline",
-  });
-  // A renewed link to the same file would load it all over.
-  const [src, setSrc] = useState<string | null>(null);
+  const { src, failed } = useInboxPreview(props.environmentId, props.preview);
   const [isBroken, setBroken] = useState(false);
-  if (src === null && asset._tag === "Success") setSrc(asset.url);
-  if (isBroken || asset._tag === "Failure") return null;
+  if (isBroken || failed) return null;
   return (
     <span className="h-10.5 w-15 shrink-0 self-center overflow-hidden rounded-md bg-muted">
       {src && (
@@ -139,9 +134,12 @@ export function InboxRowContent(props: {
         <>
           {due && <span className="flex h-5 shrink-0 items-center self-end text-xs">{due}</span>}
           {tile ? (
-            <span className="flex h-10.5 w-17.5 shrink-0 flex-col items-center justify-center self-center rounded-md bg-info/12 text-xs leading-4 font-medium tabular-nums">
-              <span className="text-info-foreground">{tile.day}</span>
-              {tile.time && <span>{tile.time}</span>}
+            <span
+              style={kindTone(forkInboxPlaceColor("scheduling"))}
+              className="flex h-10.5 w-17.5 shrink-0 flex-col items-center justify-center self-center rounded-md bg-current/12 text-xs leading-4 font-medium tabular-nums"
+            >
+              <span style={TILE_DAY}>{tile.day}</span>
+              {tile.time && <span className="text-foreground">{tile.time}</span>}
             </span>
           ) : (
             <Preview
