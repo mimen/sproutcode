@@ -40,6 +40,7 @@ import {
 import * as ForkUpdateContents from "../../../orchestration-v2/ForkUpdateContents.ts";
 import {
   currentDraft,
+  isDraftKey,
   talkRevision,
   unansweredWords,
 } from "../../../orchestration-v2/ForkInboxTalk.ts";
@@ -578,6 +579,21 @@ const sendDraft = Effect.fn("ForkInbox.sendDraft")(function* (
   };
 });
 
+const withdrawDraft = Effect.fn("ForkInbox.withdrawDraft")(function* (input: typeof Update.Type) {
+  const refuse = (message: string) =>
+    new OrchestratorMcpFailure({ code: "invalid_request", message });
+  const { thread } = yield* McpInvocationContext.McpInvocationContext;
+  if (!thread || thread.subagent) return yield* refuse("Withdraw a draft from its owning thread.");
+  const drafts = yield* ForkDraftSender;
+  const result = yield* drafts
+    .withdrawDraft({ threadId: thread.threadId, requestId: input.requestId })
+    .pipe(Effect.mapError((error) => refuse(error.message)));
+  return {
+    requestId: RuntimeRequestId.make(result.requestId),
+    open: false,
+  };
+});
+
 export const inboxHandlers = {
   t3_ask_user: McpToolAccess.actsAsCaller((input: typeof ask.Type) =>
     Effect.gen(function* () {
@@ -754,6 +770,15 @@ export const inboxHandlers = {
   t3_update_request: McpToolAccess.actsAsCaller((input: typeof Update.Type, activeRunId) =>
     Effect.gen(function* () {
       if (input.sendDraft) return yield* sendDraft(input, activeRunId);
+      if (
+        isDraftKey(input.requestId) &&
+        input.withdrawReason !== undefined &&
+        !input.replacement &&
+        !input.settledAs &&
+        !input.work
+      ) {
+        return yield* withdrawDraft(input);
+      }
       if (isForkSecretCardId(input.requestId)) return yield* withdrawSecretCard(input);
       const { sendDraft: _send, replacement, ...change } = input;
       const media = replacement?.media && (yield* takeMedia(replacement.media));
