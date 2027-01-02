@@ -356,11 +356,16 @@ it("does not send when the window closes in that time, and leaves it for the nex
   window.dispatchEvent(new PageTransitionEvent("pagehide"));
   await expect.element(undo).toBeVisible();
   expect(drafts.acts).toEqual([]);
+  // An earlier test can have left one that nobody confirmed.
   const left = Object.keys(localStorage)
     .filter((key) => key.startsWith("t3code:inbox:unsent:"))
-    .map((key) => JSON.parse(localStorage.getItem(key)!));
+    .map((key) => JSON.parse(localStorage.getItem(key)!))
+    .flatMap(({ left, submissions }) =>
+      submissions.map((one: { job: { threadId: string } }) => ({ left, ...one })),
+    )
+    .filter(({ job }) => job.threadId === "draft-closing");
   expect(left).toMatchObject([
-    { left: true, submissions: [{ kind: "send", attempted: false, job: { type: "draft" } }] },
+    { left: true, kind: "send", attempted: false, job: { type: "draft" } },
   ]);
 });
 
