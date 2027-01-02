@@ -7,9 +7,16 @@ import {
 } from "@t3tools/client-runtime/state/fork-item";
 import { normalizeSelectedOptionValues } from "@t3tools/client-runtime/state/pending-user-input";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
+import { withoutForkFacts } from "@t3tools/contracts/forkInboxFacts";
 import { Link } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+} from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "../../lib/utils";
@@ -19,7 +26,8 @@ import { ForkPullRequestCard } from "../inbox/ForkPullRequestCard";
 import { InboxMedia } from "../inbox/InboxMedia";
 import { useThreadCwd } from "../inbox/useThreadCwd";
 import { InboxKindIcon, useInboxKinds } from "../inbox/InboxFacts";
-import { ShipAction } from "../inbox/ItemAction";
+import { ItemActionButton, ItemActionHint, ShipAction } from "../inbox/ItemAction";
+import { TaskFacts } from "../inbox/InboxTaskCard";
 import { InboxNews } from "../inbox/InboxTalk";
 import { useUnconfirmedSend } from "../inbox/useUnconfirmedSend";
 import { Button } from "../ui/button";
@@ -80,6 +88,13 @@ export function ForkAnswerPanel({ questions: here }: { questions: Questions }) {
             <ThreadDraft key={request.requestId} questions={questions} request={request} />
           ) : request && current?.onComposer && isAboutDays(request, questions) ? (
             <ThreadDays key={request.requestId} questions={questions} request={request} />
+          ) : request && current?.onComposer && request.questions[0]!.forkTask ? (
+            <ThreadTask
+              key={request.questions[0]!.id}
+              questions={questions}
+              request={request}
+              title={current.entry.title}
+            />
           ) : request && current?.onComposer ? (
             <ForkAnswerQuestion
               key={request.questions[0]!.id}
@@ -149,6 +164,56 @@ function ThreadSignIn({ questions, request }: { questions: Questions; request: P
   );
 }
 
+/** Something only the user can do: what they need for it, and the button for when it is done. */
+function ThreadTask({
+  questions,
+  request,
+  title,
+}: {
+  questions: Questions;
+  request: PendingUserInput;
+  title: string;
+}) {
+  const gt = useGT();
+  const question = request.questions[0]!;
+  const lead = forkItemLead(useHolds(questions, request));
+  const facts = question.forkFacts?.facts;
+  return (
+    <>
+      <ForkAnswerQuestion
+        questions={questions}
+        request={request}
+        isNamed={question.question === title}
+        about={
+          <>
+            <About questions={questions} request={request} />
+            {facts && (
+              <dl className="flex flex-col gap-3 pt-3 empty:hidden">
+                <TaskFacts facts={facts} />
+              </dl>
+            )}
+          </>
+        }
+      />
+      <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm">
+        <ItemActionHint lead={lead} />
+        <ItemActionButton
+          lead={lead}
+          disabled={
+            !questions.canOperate ||
+            questions.conflict !== null ||
+            questions.answers.isLeaving(request)
+          }
+          onPress={() => questions.finishTask(request, questions.onAnswer)}
+        >
+          {gt`Mark done`}
+          <CheckIcon aria-hidden />
+        </ItemActionButton>
+      </div>
+    </>
+  );
+}
+
 /** It is about the user's days, which only the opened request has. A thread names its kind. */
 const isAboutDays = (request: PendingUserInput, { answers }: Questions) => {
   if (request.questions[0]?.forkFacts?.category !== "date") return false;
@@ -195,7 +260,8 @@ function Header({ questions }: { questions: Questions }) {
       );
     });
   const topic =
-    (isDraft || (request && !isShelved && isAboutDays(request, questions))
+    (isDraft ||
+    (request && (request.questions[0]?.forkTask || (!isShelved && isAboutDays(request, questions))))
       ? current?.entry.title
       : current?.topic) ||
     (request && forkItemTopic(request)) ||
@@ -256,18 +322,7 @@ function Header({ questions }: { questions: Questions }) {
         )}
       >
         {listed && <DraftAppIcon item={listed} />}
-        {current?.itemId ? (
-          <button
-            type="button"
-            aria-label={gt`Show ${{ topic }} in the chat`}
-            onClick={() => questions.onOpen(current)}
-            className="flex min-w-0 items-center gap-1.5 rounded outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {heading}
-          </button>
-        ) : (
-          heading
-        )}
+        {heading}
       </h3>
       {listed && <DraftTo item={listed} showAddress={!!ambiguous} />}
       {owner && <ForkShownFrom threadRef={owner} />}
@@ -460,7 +515,13 @@ function About({ questions, request }: { questions: Questions; request: PendingU
   const ships = questions.shipsOf(request);
   const threadRef = questions.answers.ownerOf(request.requestId)!;
   const item = questions.answers.itemOf(request);
-  const context = request.questions[0]!.forkContext;
+  const question = request.questions[0]!;
+  // Older apps read the facts in the text. Under a task they have rows of their own.
+  const hasRows = question.forkTask && !asksForAccess(question);
+  const context =
+    question.forkContext && hasRows
+      ? withoutForkFacts(question.forkContext, question.forkFacts?.facts)
+      : question.forkContext;
   return (
     <div className="flex flex-col gap-3 pt-1.5 text-sm empty:hidden">
       <ForkRequestExchange questions={questions} request={request} />
@@ -619,22 +680,18 @@ export function ForkAnswerQuestion({
   );
 }
 
-/** One whose content and buttons are somewhere else. */
+/** One that could not be read here. */
 function Elsewhere({ item }: { item: ForkRequestItem }) {
   const gt = useGT();
   return (
     <div className="flex items-center gap-2 px-4 pb-1.5 text-xs text-muted-foreground">
-      {item.itemId ? (
-        gt`Answer it in the chat`
-      ) : (
-        <Button
-          size="xs"
-          variant="outline"
-          render={<Link to="/bots/questions" search={{ item: forkInboxEntryId(item.entry) }} />}
-        >
-          {gt`Open in Inbox`}
-        </Button>
-      )}
+      <Button
+        size="xs"
+        variant="outline"
+        render={<Link to="/bots/questions" search={{ item: forkInboxEntryId(item.entry) }} />}
+      >
+        {gt`Open in Inbox`}
+      </Button>
     </div>
   );
 }
