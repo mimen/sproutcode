@@ -466,7 +466,14 @@ export const isBrowserTest = (path: string) => /\.browser\.test\.tsx?$/.test(pat
 const ownNetwork = (): ReadonlyArray<string> => {
   const join = "unshare --user --map-current-user --net --keep-caps sh -c".split(" ");
   const own = [...join, 'ip link set lo up && exec "$@"', "sh"];
-  return NodeChildProcess.spawnSync(own[0]!, [...own.slice(1), "true"]).status === 0 ? own : [];
+  const has = NodeChildProcess.spawnSync(own[0]!, [...own.slice(1), "true"]).status === 0;
+  // oxlint-disable-next-line effecttsgo/global-console -- the check's own log, read by a person
+  console.log(
+    has
+      ? "Browser tests: in a private network"
+      : "Browser tests: no private network here, so a container that starts can fail them",
+  );
+  return has ? own : [];
 };
 
 /** Server tests run one at a time whatever `workers` says, unless `together`. */
