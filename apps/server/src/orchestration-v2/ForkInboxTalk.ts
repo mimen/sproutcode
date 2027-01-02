@@ -385,7 +385,7 @@ export const settlingWords = (item: TalkItem) => lastFromUser(item.forkTalk);
  * that is only updated keeps what is on it, since Comma knows nothing of it.
  */
 function draftTalk(
-  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows" | "runId">,
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
 ): Pick<DraftItem, "forkTalk" | "forkQuestion" | "forkSettledAs" | "forkFollows"> {
@@ -414,8 +414,8 @@ function draftTalk(
   )
     return {};
   // Its bot names the request once. Another draft to the same person can be about anything, so only
-  // one that is written on words about this one, or in the same run, still carries the request out.
-  const goesOn = previous.forkTalk.waitingSince !== undefined || previous.runId === command.runId;
+  // one that is written on words about this one still carries the request out.
+  const goesOn = previous.forkTalk.waitingSince !== undefined;
   const follows = command.forkFollows ?? (goesOn ? previous.forkFollows : undefined);
   return {
     ...(follows ? { forkFollows: follows } : {}),
@@ -441,7 +441,7 @@ function draftTalk(
  * whose place in the Inbox it then has.
  */
 export const carriedInboxTalk = Effect.fn("ForkInboxTalk.carried")(function* (
-  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows" | "runId">,
+  command: Pick<DraftItem, "conversationId" | "draftStatus" | "forkFollows">,
   existing: OrchestrationV2TurnItem | undefined,
   items: readonly OrchestrationV2TurnItem[],
   { threadId, store }: { readonly threadId: ThreadId; readonly store: Store },

@@ -197,20 +197,13 @@ it.effect("takes the times once, and the message draft has the item's place", ()
       assert.ok(found?.type === "comma_draft");
       assert.deepEqual(found.forkTalk, { id: key, messages: [], news: "changed" });
     }),
-    // What Comma says later names no request, and a rewrite in the same run need not either.
+    // What Comma says later names no request, and the draft still has it.
     Story.when(draft("one", { text: "Tuesday from 2?" })),
     follows("one", key),
+    // Another to the same person can be about anything, also in the same run.
     Story.when(draft("one", { draftStatus: "superseded" })),
     Story.when(draft("two")),
-    follows("two", key),
-    Story.emit(Provider.turnCompleted(bot)),
-    // To the same person in another run, which can be about anything.
-    Story.when(draft("two", { draftStatus: "superseded" })),
-    Story.when(Thread.send(bot, "Ask where to park")),
-    Story.turnStarts(bot),
-    Story.when(draft("three")),
-    follows("three", undefined),
-    Story.emit(Provider.turnCompleted(bot)),
+    follows("two", undefined),
   );
 });
 
