@@ -66,8 +66,7 @@ import { inboxSession } from "../inbox/inboxSession";
 import { hasActiveVoiceInput } from "../../speech/voiceInputSession";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { COMPOSER_TYPING_IDLE_MS } from "./composerTypingGuard";
-import { showInChat, useForkChatPlace } from "./forkChatPlace";
-import { isOnCard } from "./forkComposerRequests";
+import { useForkChatPlace } from "./forkChatPlace";
 import { closeQuestion, isQuestionClosed } from "./forkClosedQuestions";
 import { focusAccessField, forgetWriting, noteTyping } from "./forkAccessFocus";
 import { asksForAccess } from "./ForkAccessQuestion";
@@ -111,8 +110,6 @@ export interface ForkRequestItem extends AnsweringItem<PendingUserInput> {
   readonly news: string | undefined;
   /** A secure card, which is drawn on the composer and keeps what is typed to itself. */
   readonly secret: SecretRequestItem | null;
-  /** Where it is in the chat. Null for one the composer shows, which is not there. */
-  readonly itemId: string | null;
 }
 
 const NO_INPUTS: PendingUserInput[] = [];
@@ -126,9 +123,6 @@ const writes = ({ key, ctrlKey, metaKey }: KeyboardEvent) =>
 
 /** What came back to the user that has opened by itself, so that closing it keeps it closed. */
 const openedNews = new Set<string>();
-
-/** What an entry whose question is not read yet is answered on, by its category. */
-const CARD_KINDS: ReadonlySet<string> = new Set(["task"]);
 
 export function useForkQuestions(
   input: {
@@ -272,20 +266,14 @@ export function useForkQuestions(
       entry,
       request,
       secret,
-      onComposer: question
-        ? !isOnCard(question)
-        : secret !== null ||
-          ((isReportedQuestion(entry) || entry.answeredIn !== undefined) &&
-            !CARD_KINDS.has(entry.category)),
+      // One that is not read yet is opened to be read.
+      onComposer:
+        question !== undefined ||
+        secret !== null ||
+        isReportedQuestion(entry) ||
+        entry.answeredIn !== undefined,
       topic: request ? forkItemTopic(request) : "",
       news: request ? answers.newsOf(request) : entry.talk?.news,
-      itemId: question
-        ? isOnCard(question)
-          ? `item:${entry.key}`
-          : null
-        : secret
-          ? null
-          : (card?.id ?? null),
     };
   });
 
@@ -299,11 +287,7 @@ export function useForkQuestions(
     request !== null &&
     !isDone(request.requestId) &&
     requestHoldsText(threadRef, request);
-  const goTo = (key: string) => {
-    const item = items.find((one) => one.key === key);
-    if (threadRef && item?.itemId) showInChat(threadRef, item.itemId);
-  };
-  /** Goes to what is in the chat, and reads what is not in the thread yet, and the one after it. */
+  /** Reads what is not in the thread yet, and the one after it. */
   const show = (key: string) => {
     const item = items.find((one) => one.key === key);
     if (item && isReportedQuestion(item.entry))
@@ -311,9 +295,7 @@ export function useForkQuestions(
         // The panel links to the Inbox instead. One that is gone leaves the list, and closes with it.
         if (!isRead) return void refreshForkInbox(item.entry.environmentId);
         drawReportedItem(item.entry);
-        goTo(key);
       });
-    else goTo(key);
     const next = items[items.findIndex((one) => one.key === key) + 1];
     if (next && isReportedQuestion(next.entry)) void readReportedItem(next.entry);
   };
@@ -453,10 +435,8 @@ export function useForkQuestions(
   const sought =
     threadKey !== null && place && scopedThreadKey(place.threadRef) === threadKey
       ? items.find(
-          ({ key, request, secret, itemId }) =>
-            (request || secret) &&
-            !itemId &&
-            (place.itemId === key || place.itemId === `item:${key}`),
+          ({ key, request, secret }) =>
+            (request || secret) && (place.itemId === key || place.itemId === `item:${key}`),
         )
       : undefined;
   const openSought = useStableCallback(() => {
@@ -475,7 +455,6 @@ export function useForkQuestions(
     const request = inline.find((one) => answers.versionOf(one) === version);
     if (!request) return;
     set(openAnswering(read(), { key: request.requestId, request }));
-    goTo(request.requestId);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Undo is pressed on a line or a key that knows no thread, and what it brought back opens where it was
   useEffect(() => {
@@ -619,10 +598,7 @@ export function useForkQuestions(
     reported: [
       // Nobody asked an open one here, so the chat has no place for it until it is over.
       ...reported.filter(
-        ({ item, request }) =>
-          item.status !== "waiting" ||
-          answers.doneAs(request) !== null ||
-          isOnCard(request.questions[0]!),
+        ({ item, request }) => item.status !== "waiting" || answers.doneAs(request) !== null,
       ),
       ...drawn,
     ],
@@ -704,6 +680,15 @@ export function useForkQuestions(
       answers.accept(request, label);
       spendInboxClicks(view, true);
     }),
+    /** Says that a task is done, and never with words still in the composer. */
+    finishTask: (
+      request: PendingUserInput,
+      answer: (request: PendingUserInput, task: ForkTaskClick) => void,
+    ) => {
+      if (isInboxSettling(view) || holdsWords(request)) return;
+      const { requestId, questions } = request;
+      answer(request, { requestId, questionId: questions[0]!.id, done: true });
+    },
     /** Hands the picked times to the bot, which writes the message. */
     offerTimes: useStableCallback(
       (request: PendingUserInput, windows: ForkWindows, labels: readonly string[]) => {
@@ -770,7 +755,7 @@ const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret
 
 const takesComposer = (request: PendingUserInput) => {
   const question = request.questions[0]!;
-  return takesReply(request) || (!isOnCard(question) && !asksForAccess(question));
+  return takesReply(request) || !asksForAccess(question);
 };
 
 /** Each step of a sign-in is another one, which the user has not put away yet. */
