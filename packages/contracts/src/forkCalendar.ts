@@ -49,13 +49,18 @@ export const ForkCalendarInput = Schema.Struct({
    * names and says which ones it takes.
    */
   invite: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /**
+   * For a clash, what an answer does to an event: `option` (its label), `id` of the event, and its
+   * new `start` and `end`, or neither where it goes. Checked by the server, as `invite` is.
+   */
+  moves: Schema.optional(Schema.Array(Schema.Record(Schema.String, Schema.String))),
 });
 export type ForkCalendarInput = typeof ForkCalendarInput.Type;
 
 /** Said once, on asking. A revision takes the same shape. */
 export const ForkCalendarField = Schema.optional(ForkCalendarInput).annotate({
   description:
-    "Only to offer someone times for a meeting of this many minutes, with options []. (invite is for the scheduler bot.) The user edits the times on their own week and you get the final ones back to write the message with. events: every event from `from` to `to` (dates, up to 35 days), read just now (readAt), as Google gives them: date-times, or dates if all day, with the hex color. Set answered:false on an invite not answered yet, busy:false if shown as free. offers: 2 or 3 windows, each within a day, best on one. Never over a busy event or an unanswered invite. gone:true crosses out a time already offered that stopped working.",
+    "Only to offer someone times for a meeting of this many minutes, with options []. (invite and moves are for the scheduler bot.) The user edits the times on their own week and you get the final ones back to write the message with. events: every event from `from` to `to` (dates, up to 35 days), read just now (readAt), as Google gives them: date-times, or dates if all day, with the hex color. Set answered:false on an invite not answered yet, busy:false if shown as free. offers: 2 or 3 windows, each within a day, best on one. Never over a busy event or an unanswered invite. gone:true crosses out a time already offered that stopped working.",
 });
 
 /** `2026-12-29T14:00` in the calendar's own time zone. */

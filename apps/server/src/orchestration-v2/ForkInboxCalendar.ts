@@ -322,15 +322,15 @@ export function changedTimes(
 
 /** An older wording stays readable. The calendar it was asked on is of no use any more. */
 export function withoutCalendar<Q extends OrchestrationV2UserInputQuestion>(question: Q): Q {
-  if (!question.forkCalendar && !question.forkInvite) return question;
-  const { forkCalendar: _calendar, forkInvite: _invite, ...rest } = question;
+  if (!question.forkCalendar && !question.forkInvite && !question.forkClash) return question;
+  const { forkCalendar: _calendar, forkInvite: _invite, forkClash: _clash, ...rest } = question;
   return rest as Q;
 }
 
 /** Threads carry the wording and the options. Only the opened Inbox item carries the calendar. */
 export function withoutItemCalendar(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   return item.type === "user_input_request" &&
-    item.questions.some((q) => q.forkCalendar || q.forkInvite)
+    item.questions.some((q) => q.forkCalendar || q.forkInvite || q.forkClash)
     ? { ...item, questions: item.questions.map(withoutCalendar) }
     : item;
 }
@@ -360,7 +360,12 @@ export function withoutCalendarInput(value: unknown, depth = 0): unknown {
       Predicate.isObject(entry) &&
       "events" in entry &&
       ("offers" in entry || "readAt" in entry)
-        ? { ...entry, events: HIDDEN, ...("invite" in entry ? { invite: HIDDEN } : {}) }
+        ? {
+            ...entry,
+            events: HIDDEN,
+            ...("invite" in entry ? { invite: HIDDEN } : {}),
+            ...("moves" in entry ? { moves: HIDDEN } : {}),
+          }
         : withoutCalendarInput(entry, depth + 1);
     changed ||= next !== entry;
     return [key, next] as const;

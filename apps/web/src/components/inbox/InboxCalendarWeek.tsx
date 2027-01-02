@@ -23,6 +23,7 @@ import {
   forkTimeLabel,
   forkWeekdayLabel,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkMoved } from "@t3tools/client-runtime/state/fork-clash";
 import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
@@ -63,6 +64,12 @@ const FILLED =
 const OPEN =
   "bg-card text-(color:--fill) shadow-[inset_0_0_0_1px_var(--fill)] dark:text-(color:--fill-dark) dark:shadow-[inset_0_0_0_1px_var(--fill-dark)]";
 const look = (event: ForkCalendarEvent) => (event.answered === false ? OPEN : FILLED);
+/** Where an event was, and where a picked answer puts it. */
+const LEFT =
+  "border border-dashed border-(color:--fill) bg-transparent text-muted-foreground line-through shadow-none dark:border-(color:--fill-dark) dark:bg-transparent dark:text-muted-foreground dark:shadow-none";
+const PUT = "ring-2 ring-primary ring-offset-1 ring-offset-card";
+const mark = (event: ForkCalendarEvent, moved: ForkMoved | undefined) =>
+  moved?.from.has(event) ? LEFT : moved?.to.has(event) ? PUT : undefined;
 function paint(event: ForkCalendarEvent) {
   const [light, dark] = [forkEventPaint(event.color, false), forkEventPaint(event.color, true)];
   return {
@@ -83,8 +90,13 @@ function Named(props: { name: string; children: ReactElement }) {
   );
 }
 
-function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWords }) {
-  const { placed, words } = props;
+function CalendarEvent(props: {
+  placed: ForkPlacedEvent;
+  words: ForkCalendarWords;
+  moved: ForkMoved | undefined;
+}) {
+  const gt = useGT();
+  const { placed, words, moved } = props;
   const { event, from, to, lane, lanes } = placed;
   const beside = lanes > 1;
   const height = Math.max(13, ((to - from) / 60) * HOUR - 2);
@@ -96,6 +108,7 @@ function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWord
       className={cn(
         "absolute z-[5] overflow-hidden rounded-md text-2xs leading-3.5 tracking-tight hyphens-auto wrap-break-word",
         look(event),
+        mark(event, moved),
         beside ? "px-0.75 text-3xs leading-3.25 tracking-tighter" : "px-1.5",
         height < 16 && "text-3xs leading-3.25",
         height < 24 ? "flex items-center" : height >= 34 && "py-0.75",
@@ -127,7 +140,20 @@ function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWord
       )}
     </div>
   );
-  return <Named name={`${event.title}, ${forkRangeLabel(placed, words)}`}>{block}</Named>;
+  const name = `${event.title}, ${forkRangeLabel(placed, words)}`;
+  return (
+    <Named
+      name={
+        moved?.from.has(event)
+          ? gt`${{ event: name }}, before`
+          : moved?.to.has(event)
+            ? gt`${{ event: name }}, after`
+            : name
+      }
+    >
+      {block}
+    </Named>
+  );
 }
 
 function AllDayEvent({ placed }: { placed: ForkAllDay }) {
@@ -169,6 +195,8 @@ export function InboxCalendarWeek(props: {
   windows: ForkWindows;
   /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
   hours?: ForkHours;
+  /** What a picked answer would move, to draw where it was and where it goes. */
+  moved?: ForkMoved;
   now: { readonly day: string; readonly minutes: number };
   words: ForkCalendarWords;
   disabled: boolean;
@@ -201,7 +229,7 @@ export function InboxCalendarWeek(props: {
   useLayoutEffect(() => {
     toMorning();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- once for each page of days
-  }, [first, last]);
+  }, [first, last, props.hours?.from]);
 
   const live = drag?.moved ? drag : null;
   const shown = live
@@ -452,6 +480,7 @@ export function InboxCalendarWeek(props: {
                         key={`${placed.event.start}${placed.event.title}${placed.lane}`}
                         placed={placed}
                         words={words}
+                        moved={props.moved}
                       />
                     ) : (
                       <Time

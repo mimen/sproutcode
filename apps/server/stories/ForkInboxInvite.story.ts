@@ -287,3 +287,116 @@ it.effect("says what is wrong with an invite, and who may ask", () =>
     Story.emit(Provider.turnCompleted(bot)),
   ),
 );
+
+const REVIEW = { ...WALK, id: "evt-review", title: "Staff review", answered: true };
+const CALL = {
+  ...WALK,
+  id: "evt-call",
+  title: "Printer call",
+  answered: true,
+  end: "2040-01-03T14:30:00-08:00",
+};
+const FRIDAY = { start: "2040-01-06T10:00:00-08:00", end: "2040-01-06T10:30:00-08:00" };
+const inTheWay = {
+  ...asked,
+  title: "Two meetings clash on Tuesday",
+  question: "Which one should move?",
+  context: "Only Omar is on the printer call.",
+  options: [
+    { label: "Move the printer call", description: "I write to Omar, and you see it first." },
+    { label: "Keep both", description: "You join the review late." },
+  ],
+  calendar: {
+    ...calendar,
+    events: [
+      LUNCH,
+      REVIEW,
+      CALL,
+      {
+        ...LUNCH,
+        id: "evt-far",
+        start: "2040-01-05T12:00:00-08:00",
+        end: "2040-01-05T13:00:00-08:00",
+      },
+    ],
+    invite: undefined,
+    moves: [{ option: "Move the printer call", id: "evt-call", ...FRIDAY }],
+  },
+};
+const answer = (pick: string) =>
+  does(`answers ${pick}`, (threadId, commandId) => ({
+    type: "runtime-request.respond",
+    commandId,
+    threadId,
+    requestId: key,
+    answers: { "decision-1": pick },
+    createdBy: "user",
+    creationSource: "web",
+  }));
+
+it.effect("a clash is a plain question that shows what an answer moves", () =>
+  story(
+    ...opened(inTheWay),
+    item((found) => {
+      const [question] = found.questions;
+      assert.deepEqual(
+        question?.options.map(({ label }) => label),
+        ["Move the printer call", "Keep both"],
+      );
+      assert.deepEqual(question?.forkClash?.days, ["2040-01-03", "2040-01-06"]);
+      // Days nobody is asked about stay out of it.
+      assert.deepEqual(
+        question?.forkClash?.events.map(({ title }) => title),
+        ["Supplier lunch", "Staff review", "Printer call"],
+      );
+      assert.deepEqual(question?.forkClash?.moves, [
+        {
+          option: "Move the printer call",
+          id: "evt-call",
+          event: 2,
+          to: { start: "2040-01-06T10:00", end: "2040-01-06T10:30" },
+        },
+      ]);
+      // A thread and its record never carry someone's plans.
+      for (const view of [projectTurnItemForWire(found), projectTurnItemForDetail(found)])
+        assert.notInclude(JSON.stringify(view), "Staff review");
+    }),
+    Story.when(answer("Move the printer call")),
+    Story.turnStarts(
+      bot,
+      /evt-call moves to Fri, Jan 6, 10 to 10:30 AM \(2040-01-06T10:00-08:00[\s\S]*approves no message[\s\S]*Move the printer call/,
+    ),
+    item((_found, status) => assert.equal(status, "resolved")),
+    Story.emit(Provider.turnCompleted(bot)),
+  ),
+);
+
+it.effect("says what is wrong with a clash, and who may ask", () => {
+  const moves = (...given: Record<string, string>[]) => ({
+    ...inTheWay,
+    calendar: { ...inTheWay.calendar, moves: given },
+  });
+  const move = { option: "Move the printer call", id: "evt-call", ...FRIDAY };
+  return story(
+    ...Story.runningTurn(bot, "Look at my week"),
+    Story.when(becomes("talk-bot")),
+    wrong("clash elsewhere", inTheWay),
+    Story.rejected("OrchestratorDispatchError", /Only the scheduler bot/),
+    Story.when(becomes("scheduler")),
+    wrong("no answer", moves({ ...move, option: "Move it" })),
+    Story.rejected("OrchestratorDispatchError", /names no answer in options/),
+    wrong("half a time", moves({ option: move.option, id: move.id, start: move.start })),
+    Story.rejected("OrchestratorDispatchError", /does not read/),
+    wrong(
+      "unread day",
+      moves({ ...move, start: "2040-02-06T10:00:00-08:00", end: "2040-02-06T10:30:00-08:00" }),
+    ),
+    Story.rejected("OrchestratorDispatchError", /a day you did not read/),
+    wrong("a whole day", {
+      ...moves({ ...move, id: "evt-friday" }),
+      calendar: { ...calendar, invite: undefined, moves: [{ ...move, id: "evt-friday" }] },
+    }),
+    Story.rejected("OrchestratorDispatchError", /moves an all-day event/),
+    Story.emit(Provider.turnCompleted(bot)),
+  );
+});

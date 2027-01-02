@@ -10,6 +10,7 @@ import { forkLandingApproval } from "@t3tools/contracts/forkInboxPullRequest";
 import { forkPickNotes } from "../forkTasks/forkTaskText.ts";
 import { inboxReplyLabel } from "./ForkInbox.ts";
 import { readOffer } from "./ForkInboxCalendar.ts";
+import { clashNote } from "./ForkInboxClash.ts";
 import { inviteOrder, pressedOnInvite } from "./ForkInboxInvite.ts";
 import { readLanding } from "./ForkInboxLanding.ts";
 import { answeredIn } from "./ForkInboxTalk.ts";
@@ -97,7 +98,10 @@ export const readInboxAnswer = Effect.fn("ForkInboxAnswer.read")(function* (
             ? [forkLandingApproval(landing)]
             : invite
               ? [inviteOrder(invite, pick, { words: typed.join("\n\n"), open: false })]
-              : pickNotes(asked, command)),
+              : [
+                  ...pickNotes(asked, command),
+                  ...(asked.forkClash && isPick ? [clashNote(asked.forkClash, pick)] : []),
+                ]),
         ].join("\n"),
       })),
   };

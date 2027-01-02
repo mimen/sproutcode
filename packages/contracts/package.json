@@ -49,6 +49,7 @@
     "./forkMessageSender": "./src/forkMessageSender.ts",
     "./forkFleetSearch": "./src/forkFleetSearch.ts",
     "./forkInbox": "./src/forkInbox.ts",
+    "./forkClash": "./src/forkClash.ts",
     "./forkInvite": "./src/forkInvite.ts",
     "./forkMedia": "./src/forkMedia.ts",
     "./forkInboxFacts": "./src/forkInboxFacts.ts",
