@@ -140,7 +140,12 @@ it("makes an answer whole when it is picked, and moves nothing when it is", () =
   expect(offsetToSee(decline, view, 0)).toBe(4);
   expect(offsetToSee(decline, view, 30)).toBe(30);
   expect(offsetToSee({ top: 0, height: 64 }, view, 30)).toBe(0);
-  expect(offsetToSee({ top: 60, height: 200 }, view, 0)).toBe(60);
+  // One that is taller than the view stays at the line it was tapped on.
+  const tall = { top: 60, height: 300 };
+  const long = { height: 190, content: 600 };
+  expect(offsetToSee(tall, long, 0)).toBe(60);
+  expect(offsetToSee(tall, long, 120)).toBe(120);
+  expect(offsetToSee(tall, long, 300)).toBe(170);
 });
 
 it("keeps the picked answer whole while the keyboard leaves room for less", () => {

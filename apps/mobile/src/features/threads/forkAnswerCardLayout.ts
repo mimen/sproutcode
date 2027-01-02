@@ -120,10 +120,11 @@ export function offsetToSee(
   view: { readonly height: number; readonly content: number },
   offset: number,
 ): number {
-  const end = row.top + row.height;
-  if (row.top >= offset && end <= offset + view.height) return offset;
-  // One that is taller than what is in sight starts at its name.
-  const to = row.top < offset ? row.top : Math.min(row.top, end - view.height);
+  const atTop = row.top;
+  const atEnd = row.top + row.height - view.height;
+  // One that is taller than the view stays where it was tapped, as long as it fills the view.
+  const to = Math.max(Math.min(atTop, atEnd), Math.min(offset, Math.max(atTop, atEnd)));
+  if (to === offset) return offset;
   return Math.max(0, Math.min(to, view.content - view.height));
 }
 
