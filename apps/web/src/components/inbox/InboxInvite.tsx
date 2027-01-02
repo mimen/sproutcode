@@ -24,7 +24,7 @@ import { ItemActionButton, ItemActionHint } from "./ItemAction";
 
 const nothing = () => undefined;
 /** Hours that fit: fewer look empty, and with more the button leaves the page. */
-const ROOM = { least: 6.5, most: 9 };
+const ROOM = { least: 5, most: 9 };
 
 function Fact({ icon, children }: { icon: ReactNode; children: string }) {
   return (
@@ -51,8 +51,7 @@ export function InviteFacts({ invite }: { invite: ForkInvite }) {
 }
 
 /**
- * The day of an invite with the invite in it, and the button that accepts it. The press goes to the
- * scheduler, which answers in the user's calendar. T3 changes nothing there itself.
+ * The day of an invite with the invite in it, and what accepts it. The press goes to the scheduler, which answers in the user's calendar. T3 changes nothing there itself.
  */
 export function InboxInvite(props: {
   invite: ForkInvite;
@@ -63,9 +62,9 @@ export function InboxInvite(props: {
   progress: string | null;
   /** The scheduler has it now, so there is nothing to press. */
   isWaiting: boolean;
-  /** The button's own word. */
-  label: string;
-  onAccept: () => void;
+  /** The answers that accept it. The first is the one most people want. */
+  accepts: readonly string[];
+  onAccept: (label: string) => void;
 }) {
   const { invite, nowMs, progress, isWaiting } = props;
   const gt = useGT();
@@ -120,17 +119,25 @@ export function InboxInvite(props: {
             </span>
           ) : (
             <span className="text-muted-foreground">
-              {isPast ? gt`This is already over` : forkInviteTells(invite, words.m)}
+              {isPast ? gt`This is already over` : forkInviteTells(invite, props.accepts, words.m)}
             </span>
           )}
         </div>
         {!isWaiting && !isPast && (
           <>
             <ItemActionHint lead={props.lead} />
-            <ItemActionButton lead={props.lead} disabled={props.disabled} onPress={props.onAccept}>
-              {props.label}
-              <CheckIcon aria-hidden />
-            </ItemActionButton>
+            {props.accepts.toReversed().map((label) => (
+              <ItemActionButton
+                key={label}
+                lead={props.lead}
+                isSecond={label !== props.accepts[0]}
+                disabled={props.disabled}
+                onPress={() => props.onAccept(label)}
+              >
+                {label}
+                {label === props.accepts[0] && <CheckIcon aria-hidden />}
+              </ItemActionButton>
+            ))}
           </>
         )}
       </div>

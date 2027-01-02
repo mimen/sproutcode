@@ -35,7 +35,7 @@ import * as Schema from "effect/Schema";
 import { askAgain } from "./ForkInboxAgain.ts";
 import { calendarOptions, readCalendar, withoutCalendar } from "./ForkInboxCalendar.ts";
 import { inviteOptions, onlyFromScheduler, readInvite } from "./ForkInboxInvite.ts";
-import { forkAcceptLabel } from "@t3tools/contracts/forkInvite";
+import { forkAcceptLabels } from "@t3tools/contracts/forkInvite";
 import { duplicateInboxQuestion } from "./ForkInboxDecisions.ts";
 import {
   answerDraftTalk,
@@ -176,7 +176,7 @@ const question = Effect.fn("ForkInbox.question")(function* (
     ...forkInboxFacts({ ...facts, pullRequest, words: words.length ? words : undefined }),
     ...forkReplyLink(replyConversationId, previous?.facts, now),
     ...(calendar || invite ? { category: "date" } : {}),
-    ...(invite ? { accepts: forkAcceptLabel(invite) } : {}),
+    ...(invite ? { accepts: forkAcceptLabels(invite) } : {}),
     ...(claim?.agreedAt ? { agreedAt: claim.agreedAt } : {}),
   };
   return {

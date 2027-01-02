@@ -544,8 +544,8 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
-  const { accept } = question;
-  const invite = accept ? single?.forkInvite : undefined;
+  const { accepts } = question;
+  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
   // A card has the picture beside it.
   const { text, picture } = onReplyBox
     ? { text: context, picture: null }
@@ -677,7 +677,7 @@ function QuestionItem(
           )
         }
       />
-      {invite && accept && (
+      {invite && (
         <InboxInvite
           key={`invite:${single?.id}`}
           invite={invite}
@@ -685,11 +685,11 @@ function QuestionItem(
           disabled={!answerable}
           lead={question.lead}
           progress={forkInviteProgress(
-            { talk: item.forkTalk, invite, bot, revision: single?.forkRevision },
+            { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
             m,
           )}
           isWaiting={exchange.workingSince !== null}
-          label={accept.label}
+          accepts={accepts}
           onAccept={question.onAccept}
         />
       )}

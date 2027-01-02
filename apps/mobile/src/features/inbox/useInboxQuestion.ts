@@ -107,14 +107,15 @@ export function useInboxQuestion(input: {
     sendFromReplyBox(draftKey, (box) =>
       inboxActions.say(entry, item, words, { text: words, attachments }, undefined, box, pick),
     );
-    if (single && pick !== undefined && picked.includes(pick)) answer.select(single, pick);
+    // Whatever else was picked is answered with it, and must not go out later.
+    if (single && pick !== undefined) for (const old of picked) answer.select(single, old);
     if (input.onSaid) input.onSaid();
     else onClosed();
   };
   /** Accepts the invite as it stands on screen. Nothing typed goes along. */
-  const onAccept = () => {
-    if (answer.accept && answer.draftKey && answerable && answer.lead !== "off")
-      say(answer.draftKey, answer.accept.label);
+  const onAccept = (label: string) => {
+    if (answer.accepts.includes(label) && answer.draftKey && answerable && answer.lead !== "off")
+      say(answer.draftKey, label);
   };
   return {
     ...answer,
@@ -132,7 +133,7 @@ export function useInboxQuestion(input: {
     /** What the reply box does: write to the bot, or answer where only an answer will do. */
     reply() {
       // An invite stays with its bot until the answer is in the calendar.
-      if (answer.accept && answer.draftKey && answerable && picked.length > 0)
+      if (answer.accepts.length > 0 && answer.draftKey && answerable && picked.length > 0)
         say(answer.draftKey, picked[0]);
       else if (
         talks &&

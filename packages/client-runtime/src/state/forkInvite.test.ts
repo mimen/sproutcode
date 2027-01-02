@@ -94,12 +94,16 @@ it("says where a press stands, and nothing of typed words", () => {
     ],
     ...more,
   });
-  const says = (given: object, revision = 1) =>
-    forkInviteProgress({ talk: given as never, invite: {}, bot: "Scheduler", revision }, words.m);
+  const says = (given: object, revision = 1, accepts = ["Accept"]) =>
+    forkInviteProgress({ talk: given as never, accepts, bot: "Scheduler", revision }, words.m);
   const waiting = { waitingSince: "2040-01-02T17:00:00.000Z" };
   expect(says(talk(waiting, "Accept"))).toMatch(/Accepted/);
   expect(says(talk(waiting, "Decline"))).not.toMatch(/Accepted/);
   expect(says(talk(waiting))).toBeNull();
+  // One date of a series is not the series.
+  expect(says(talk(waiting, "Accept Jan 3"), 1, ["Accept all", "Accept Jan 3"])).toMatch(
+    /“Accept Jan 3”/,
+  );
   expect(says(talk({ news: "unfinished" }, "Accept"))).toMatch(/hasn’t said/);
   // Also once it was opened. A new version of the invite has no answer yet.
   expect(says(talk({}, "Accept"))).toMatch(/hasn’t said/);

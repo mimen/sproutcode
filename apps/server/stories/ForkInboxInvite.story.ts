@@ -139,7 +139,7 @@ it.effect("a press goes to the scheduler, which says when it is done", () =>
           "Decline: Priya sees your no.",
         ],
       );
-      assert.equal(question?.forkFacts?.accepts, "Accept");
+      assert.deepEqual(question?.forkFacts?.accepts, ["Accept"]);
       assert.equal(question?.forkFacts?.category, "date");
       assert.isUndefined(question?.forkCalendar);
       const { forkInvite: invite } = question!;
@@ -225,26 +225,74 @@ it.effect("comes back when the scheduler says nothing, or says it changed", () =
   ),
 );
 
-it.effect("typed words never accept, whatever they say", () =>
+it.effect("typed words go out with the invite they are about, and a pick takes words along", () =>
   story(
     ...opened(),
     Story.when(sends("yes", "Yes, accept it")),
     Story.turnStarts(
       bot,
-      /still open\]\nYes, accept it\n\n\[T3 Code: these words answer no invite/,
+      /still open\]\nYes, accept it\n\n\[T3 Code: a clear yes or no to this invite counts as pressing it\. It is evt-walk from Priya Nair, Tue, Jan 3, 2 to 3 PM /,
     ),
     item((found) => assert.isUndefined(found.forkTalk?.messages.at(-1)?.pick)),
     Story.emit(Provider.turnCompleted(bot)),
     isOpen("unfinished"),
-    Story.when(sends("beside", "Accept\n\nand tell her I may be late", "Accept")),
-    Story.rejected("OrchestratorCommandRejectedError", /Accept goes out alone/),
+    Story.when(sends("beside", "Accept\n\nI may be late", "Accept")),
+    Story.turnStarts(
+      bot,
+      /They pressed "Accept"[\s\S]*With these words, a note to you:\nI may be late/,
+    ),
+    Story.emit(Provider.turnCompleted(bot)),
     Story.when(press("invented", "Maybe")),
     Story.rejected("OrchestratorCommandRejectedError", /does not take that answer/),
     Story.when(sends("decline", "Decline\n\nI'm away that week", "Decline")),
-    Story.turnStarts(bot, /They pressed "Decline"[\s\S]*With these words:\nI'm away that week/),
+    Story.turnStarts(
+      bot,
+      /They pressed "Decline"[\s\S]*With these words, a note to you:\nI'm away that week/,
+    ),
     Story.emit(Provider.turnCompleted(bot)),
   ),
 );
+
+it.effect("one date of a series is accepted by its own id, and all of them by the series'", () => {
+  const weekly = { ...calendar.invite, repeats: "Every Tuesday" };
+  const options = (labels: string[]) =>
+    item((found) =>
+      assert.deepEqual(
+        found.questions[0]?.options.map(({ label }) => label),
+        [...labels, "Ask for another time", "Decline"],
+      ),
+    );
+  return story(
+    ...opened({ calendar: { ...calendar, invite: { ...weekly, series: "evt-series" } } }),
+    options(["Accept all", "Accept Jan 3"]),
+    Story.when(press("one", "Accept Jan 3")),
+    Story.turnStarts(
+      bot,
+      /pressed "Accept Jan 3" on the invite evt-walk from [\s\S]*approves accepting this one date of a series/,
+    ),
+    Story.emit(Provider.turnCompleted(bot)),
+    Story.when(press("all", "Accept all")),
+    Story.turnStarts(
+      bot,
+      /pressed "Accept all" on the invite evt-series from [\s\S]*approves accepting every date/,
+    ),
+    Story.emit(Provider.turnCompleted(bot)),
+    Story.when(sends("plain", "yes")),
+    Story.turnStarts(bot, /every date is evt-series, this one evt-walk\. Unless they say/),
+    Story.when(
+      update("no series", {
+        revision: 1,
+        replacement: { ...asked, calendar: { ...calendar, invite: weekly } },
+      }),
+    ),
+    // Without the series' id there is no telling the two apart.
+    options(["Accept all"]),
+    Story.emit(Provider.turnCompleted(bot)),
+    Story.when(sends("late", "yes, all of them")),
+    Story.turnStarts(bot, /written about v1[\s\S]*their words do not answer it/),
+    Story.emit(Provider.turnCompleted(bot)),
+  );
+});
 
 it.effect("an app from before invites answers it as any question", () =>
   story(
@@ -282,6 +330,10 @@ it.effect("says what is wrong with an invite, and who may ask", () =>
       calendar: { ...calendar, invite: { id: "evt-walk", organizer: "Priya Nair" } },
     }),
     Story.rejected("OrchestratorDispatchError", /takes texts: id of one of calendar\.events, from/),
+    wrong("series alone", {
+      calendar: { ...calendar, invite: { ...calendar.invite, series: "evt-series" } },
+    }),
+    Story.rejected("OrchestratorDispatchError", /With repeats, series is the id/),
     wrong("id", { calendar: { ...calendar, invite: { id: "evt-other", from: "Priya" } } }),
     Story.rejected("OrchestratorDispatchError", /No event in calendar\.events has that id/),
     Story.emit(Provider.turnCompleted(bot)),

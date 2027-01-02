@@ -79,8 +79,9 @@ const answers = () =>
     command.type === "runtime-request.respond" ? [command.answers] : [],
   );
 
-it("accepts an invite as a press, which words can never be", async () => {
-  const key = "fork:inbox:invite:0";
+it.each(["button", "answer"])("accepts one date of a series once, by its %s", async (by) => {
+  // The session remembers what was answered.
+  const key = `fork:inbox:invite-${by}:0`;
   const event = (title: string, start: string, end: string) => ({ title, start, end });
   const invite = {
     ...item,
@@ -92,11 +93,13 @@ it("accepts an invite as a press, which words can never be", async () => {
         forkRevision: 3,
         header: "Invite",
         question: "Will you walk through the hall?",
-        options: ["Accept", "Decline"].map(option),
-        forkFacts: { accepts: "Accept" },
+        options: ["Accept all", "Accept Jan 5", "Decline"].map(option),
+        forkFacts: { accepts: ["Accept all", "Accept Jan 5"] },
         forkInvite: {
           id: "evt-walk",
           by: "Priya Nair",
+          series: "evt-series",
+          repeats: "Every Monday",
           timeZone: "America/Los_Angeles",
           readAt: AT,
           from: "2099-01-05",
@@ -126,10 +129,14 @@ it("accepts an invite as a press, which words can never be", async () => {
   await refreshForkInbox(ENVIRONMENT_ID);
   await userEvent.click(page.getByText("Accept the walkthrough").first());
 
-  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  const accept = page
+    .getByRole("region", { name: "Invite" })
+    .getByRole("button", { name: "Accept Jan 5" });
   await expect.element(accept).toBeEnabled();
   await expect.element(page.getByText("At the same time as Staff review")).toBeVisible();
-  await expect.element(page.getByText("Priya sees your yes.")).toBeVisible();
+  await expect
+    .element(page.getByText("Every date, or only this one. Priya sees your yes."))
+    .toBeVisible();
 
   const box = page.getByTestId("composer-editor");
   await userEvent.click(box);
@@ -138,13 +145,29 @@ it("accepts an invite as a press, which words can never be", async () => {
   await expect.element(accept).toBeDisabled();
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
 
-  await userEvent.click(accept);
+  if (by === "button") {
+    // What was picked before does not go out as well.
+    await userEvent.click(page.getByRole("button", { name: /^Decline/ }));
+    await userEvent.click(accept);
+  } else {
+    await userEvent.click(page.getByRole("button", { name: /^Accept Jan 5/ }).last());
+    await userEvent.click(box);
+    await userEvent.keyboard("I may be late");
+    await expect.element(accept).toBeDisabled();
+    await userEvent.click(page.getByRole("button", { name: "Send reply" }));
+  }
   inboxSession.flush();
   const talks = () =>
     dispatchedCommands().flatMap((command) =>
       command.type === "message.dispatch" ? [command.forkInboxTalk] : [],
     );
-  await expect.poll(talks).toMatchObject([{ pick: "Accept", revision: 3 }]);
+  await expect.poll(talks).toMatchObject([
+    {
+      pick: "Accept Jan 5",
+      revision: 3,
+      text: by === "button" ? "Accept Jan 5" : "Accept Jan 5\n\nI may be late",
+    },
+  ]);
   expect(answers()).toEqual([]);
 });
 

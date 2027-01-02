@@ -18,17 +18,13 @@ import type {
   OrchestrationV2TurnItem,
   OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
-import {
-  FORK_PRESSED_HEADING,
-  type ForkInvite,
-  forkAcceptLabel,
-} from "@t3tools/contracts/forkInvite";
+import { FORK_PRESSED_HEADING, type ForkInvite } from "@t3tools/contracts/forkInvite";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { forkBotOriginRun } from "./ForkBotLimits.ts";
 import { changedTimes } from "./ForkInboxCalendar.ts";
-import { inviteOrder, pressedOnInvite } from "./ForkInboxInvite.ts";
+import { inviteOrder, pressedOnInvite, wordsOnInvite } from "./ForkInboxInvite.ts";
 import { inboxDraftTitle, inboxQuestionTitle } from "./ForkInboxTitles.ts";
 import type {
   ProjectionRecordField,
@@ -146,10 +142,6 @@ export const findTalkItem = Effect.fn("ForkInboxTalk.find")(function* (
 
 const talkKey = (item: TalkItem) => (item.type === "comma_draft" ? item.id : item.requestId);
 
-/** Other people hear of an answer to an invite, so the rules for a typed go-ahead do not hold here. */
-const WORDS_ON_INVITE =
-  "\n\n[T3 Code: these words answer no invite, whatever they say. Only its buttons do. Put what they should know on the item, so they can press.]";
-
 /** The label tells a bot which item and which version, and that the words were typed, not picked. */
 function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   const revision = talkRevision(item);
@@ -164,12 +156,14 @@ function messageText(item: TalkItem, send: ForkInboxTalkSend, open: boolean) {
   ];
   const words = `[${parts.join(" · ")}]\n${send.text.trim()}`;
   if (send.undo) return words;
-  if (item.type !== "comma_draft")
+  if (item.type !== "comma_draft") {
+    const invite = open ? item.questions[0]?.forkInvite : undefined;
     return (
       words +
       changedTimes(item.questions[0], send.times) +
-      (item.questions[0]?.forkInvite ? WORDS_ON_INVITE : "")
+      (invite ? wordsOnInvite(invite, seen < revision) : "")
     );
+  }
   // The bot wrote the draft and never sees what the user made of it, so it would undo their edits.
   const edited = send.draftText ?? (item.kept === "edited" ? item.text : undefined);
   return edited === undefined
@@ -219,8 +213,6 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
       return yield* Effect.fail("Its bot already has your answer to this.");
     if (!send.text.trim().startsWith(send.pick))
       return yield* Effect.fail("A pressed answer starts with what was pressed.");
-    if (send.pick === forkAcceptLabel(invite) && send.text.trim() !== send.pick)
-      return yield* Effect.fail("Accept goes out alone. Send your words first.");
   }
   const talk = item.forkTalk ?? { id: talkKey(item), messages: [] };
   const shown =
@@ -239,7 +231,7 @@ export const sendInboxTalk = Effect.fn("ForkInboxTalk.send")(function* (
   };
 });
 
-/** A press reads as one. Words that say the same approve nothing, and never look like this. */
+/** A press reads as one, and typed words never look like it. */
 function pressedText(item: TalkItem, invite: ForkInvite, pick: string, text: string) {
   const words = text.trim().slice(pick.length).trim();
   const label = [

@@ -544,8 +544,8 @@ function QuestionItem(
     : (detail.context ?? []).join("\n\n");
   const calendar = task ? null : forkQuestionCalendar(single);
   const times = useForkTimes(entry, item);
-  const { accept } = question;
-  const invite = accept ? single?.forkInvite : undefined;
+  const { accepts } = question;
+  const invite = accepts.length > 0 ? single?.forkInvite : undefined;
   const [opened, setOpened] = useState<{ of: string; window: ForkTimeWindow } | null>(null);
   // Another version of the request has other times, and none of them is open.
   const openTime = calendar && answerable && opened?.of === single?.id ? opened!.window : null;
@@ -675,7 +675,7 @@ function QuestionItem(
         threadRef={threadRef}
         className="mb-3.5"
         // Where there is Ship, the answers fold instead.
-        staysClear={attached !== null && question.ships.length === 0 && !accept}
+        staysClear={attached !== null && question.ships.length === 0 && !invite}
       />
       <ForkPullRequestCard
         threadRef={threadRef}
@@ -693,7 +693,7 @@ function QuestionItem(
           ) : null
         }
       />
-      {invite && accept ? (
+      {invite ? (
         <InboxInvite
           key={`invite:${single?.id}`}
           invite={invite}
@@ -701,11 +701,11 @@ function QuestionItem(
           disabled={!answerable}
           lead={question.lead}
           progress={forkInviteProgress(
-            { talk: item.forkTalk, invite, bot, revision: single?.forkRevision },
+            { talk: item.forkTalk, accepts, bot, revision: single?.forkRevision },
             m,
           )}
           isWaiting={question.exchange.workingSince !== null}
-          label={accept.label}
+          accepts={accepts}
           onAccept={question.onAccept}
         />
       ) : null}
