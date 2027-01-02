@@ -62,7 +62,7 @@ export function InboxDayCard(props: {
   label: string;
   /** Over the calendar. */
   title: string;
-  /** Takes the title's place, which then stands beside it. */
+  /** Takes the title's place. That then stands beside it, unless the days below name themselves. */
   lead?: ReactNode;
   calendar: ForkCalendar;
   days: readonly string[];
@@ -84,16 +84,18 @@ export function InboxDayCard(props: {
     >
       <div className="flex min-h-11 items-center gap-2 px-4 py-2">
         {lead}
-        <h3
-          className={cn(
-            "tabular-nums",
-            lead
-              ? "ms-auto shrink-0 self-start text-sm leading-6 text-muted-foreground"
-              : "text-base font-medium tracking-tight",
-          )}
-        >
-          {props.title}
-        </h3>
+        {(!lead || days.length === 1) && (
+          <h3
+            className={cn(
+              "tabular-nums",
+              lead
+                ? "ms-auto shrink-0 self-start text-sm leading-6 text-muted-foreground"
+                : "text-base font-medium tracking-tight",
+            )}
+          >
+            {props.title}
+          </h3>
+        )}
         {zone && <span className="text-xs text-muted-foreground">{zone}</span>}
         {isForkCalendarOld(calendar, nowMs) && (
           <span className="text-xs text-muted-foreground">

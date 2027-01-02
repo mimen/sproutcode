@@ -84,6 +84,7 @@ import {
   InboxReportLink,
   InboxSettledDraftCard,
 } from "./InboxItemParts";
+import { InboxClash } from "./InboxClash";
 import { InboxInvite, InboxInviteFacts } from "./InboxInvite";
 import { InboxMedia } from "./InboxMedia";
 import { InboxPageFrame } from "./InboxPageFrame";
@@ -693,6 +694,14 @@ function QuestionItem(
           ) : null
         }
       />
+      {single?.forkClash ? (
+        <InboxClash
+          key={`clash:${single.id}`}
+          clash={single.forkClash}
+          pick={question.picked[0]}
+          nowMs={nowMs}
+        />
+      ) : null}
       {invite && accept ? (
         <InboxInvite
           key={`invite:${single?.id}`}

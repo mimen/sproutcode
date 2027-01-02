@@ -31,6 +31,7 @@ import {
   forkWindowLabel,
   forkWindowRange,
 } from "@t3tools/client-runtime/state/fork-calendar-text";
+import type { ForkMoved } from "@t3tools/client-runtime/state/fork-clash";
 import type { ForkHours } from "@t3tools/client-runtime/state/fork-invite";
 import {
   type ForkCalendar,
@@ -52,7 +53,6 @@ import { cn } from "../../lib/cn";
 const GUTTER = 48;
 /** Points an hour takes. A half-hour tile still fits its time. */
 export const HOUR = 42;
-const HEIGHT = 24 * HOUR;
 /** What a tap on a free spot adds. */
 const TAP_MINUTES = 60;
 /** How long a finger rests before it draws or moves a time instead of scrolling. */
@@ -63,7 +63,7 @@ export const TILE = 16;
 const FIXED = { allowFontScaling: false } as const;
 
 const minutesAt = (y: number) => (y / HOUR) * 60;
-const topOf = (minutes: number) => (minutes / 60) * HOUR;
+const topOf = (minutes: number, hour = HOUR) => (minutes / 60) * hour;
 
 /** Where in its day's column an offered time goes. Beside events it laps over them, or "12:30 PM" would not fit. */
 const acrossOf = ({ lane, lanes }: ForkPlacedOffer) => {
@@ -71,13 +71,23 @@ const acrossOf = ({ lane, lanes }: ForkPlacedOffer) => {
   return { left: Math.min(lane / lanes, 1 - width), width };
 };
 
-function EventText(props: { event: ForkCalendarEvent; color: string; lines: number }) {
+/** The color an event is known by, filled or outlined. */
+const forkEventFill = (box: { borderColor?: string; backgroundColor?: string }) =>
+  box.backgroundColor ?? box.borderColor;
+
+function EventText(props: {
+  event: ForkCalendarEvent;
+  color: string | undefined;
+  lines: number;
+  /** It is no longer there. */
+  struck?: boolean;
+}) {
   return (
     <AppText
       {...FIXED}
       numberOfLines={props.lines}
       ellipsizeMode="tail"
-      className="font-t3-medium text-3xs"
+      className={cn("font-t3-medium text-3xs", props.struck && "line-through")}
       style={{ color: props.color, lineHeight: 14 }}
     >
       {props.event.title}
@@ -96,33 +106,50 @@ function useEventLook() {
   };
 }
 
-function CalendarEvent(props: { placed: ForkPlacedEvent; words: ForkCalendarWords }) {
+function CalendarEvent(props: {
+  placed: ForkPlacedEvent;
+  words: ForkCalendarWords;
+  hourHeight: number;
+  moved: ForkMoved | undefined;
+}) {
+  const gt = useGT();
   const look = useEventLook();
+  const { moved, hourHeight } = props;
   const { event, from, to, lane, lanes } = props.placed;
-  const height = Math.max(14, topOf(to - from) - 2);
+  const height = Math.max(14, topOf(to - from, hourHeight) - 2);
   const { color, box } = look(event);
+  const name = `${event.title}, ${forkRangeLabel(props.placed, props.words)}`;
+  const left = moved?.from.has(event) === true;
+  const put = moved?.to.has(event) === true;
   return (
     <View
       accessible
-      accessibilityLabel={`${event.title}, ${forkRangeLabel(props.placed, props.words)}`}
+      accessibilityLabel={
+        left ? gt`${{ event: name }}, before` : put ? gt`${{ event: name }}, after` : name
+      }
       className={cn(
         "absolute overflow-hidden rounded-md",
         event.answered === false && "bg-card",
+        // Around where a picked answer puts it, in the one color no event has.
+        put && "border-2 border-primary",
         lanes > 1 ? "px-0.5" : "px-1.5",
         height < 28 ? "justify-center" : "pt-0.5",
       )}
       style={{
-        top: topOf(from) + 1,
+        top: topOf(from, hourHeight) + 1,
         height,
         left: `${(lane / lanes) * 100}%`,
         width: `${100 / lanes - 3}%`,
         marginLeft: 1,
-        ...box,
+        ...(left
+          ? { borderWidth: 1, borderStyle: "dashed", borderColor: forkEventFill(box) }
+          : box),
       }}
     >
       <EventText
         event={event}
-        color={color}
+        color={left ? forkEventFill(box) : color}
+        struck={left}
         lines={Math.max(1, Math.min(5, Math.floor((height - 2) / 14)))}
       />
     </View>
@@ -336,6 +363,10 @@ export function InboxCalendarDays(props: {
   readonly windows: ForkWindows;
   /** The hours to open on, as tall as they are. A single day then has its name over the calendar. */
   readonly hours?: ForkHours;
+  /** Less than usual where the days have to fit a small place. Only for days nobody draws on. */
+  readonly hourHeight?: number;
+  /** What a picked answer would move, to draw where it was and where it goes. */
+  readonly moved?: ForkMoved | undefined;
   readonly selected: ForkTimeWindow | null;
   readonly now: { readonly day: string; readonly minutes: number };
   readonly words: ForkCalendarWords;
@@ -383,7 +414,8 @@ export function InboxCalendarDays(props: {
   const rows = Math.max(0, ...allDay.map(({ row }) => row + 1));
   const isNamed = props.hours !== undefined && days.length === 1;
   const above = (isNamed ? 4 : 62) + rows * 23;
-  const height = props.hours ? above + props.hours.count * HOUR : (props.height ?? 0);
+  const { hourHeight = HOUR } = props;
+  const height = props.hours ? above + props.hours.count * hourHeight : (props.height ?? 0);
   const zone = forkForeignZone(calendar.timeZone, days[0]!, words.locale);
   const placedOf = days.map((day) => forkCalendarDay(day, calendar.events, shown));
   const [firstHour] = useState(() =>
@@ -611,9 +643,9 @@ export function InboxCalendarDays(props: {
         directionalLockEnabled
         showsVerticalScrollIndicator={false}
         scrollEnabled={drag === null}
-        contentOffset={{ x: 0, y: firstHour * HOUR }}
+        contentOffset={{ x: 0, y: (props.hours?.from ?? firstHour) * hourHeight }}
       >
-        <View style={{ height: HEIGHT }}>
+        <View style={{ height: 24 * hourHeight }}>
           {Array.from({ length: 23 }, (_, index) => index + 1).map((hour) => (
             <View
               key={hour}
@@ -621,7 +653,7 @@ export function InboxCalendarDays(props: {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
               className="absolute left-0 right-0 flex-row items-center"
-              style={{ top: topOf(hour * 60) - 7, height: 14 }}
+              style={{ top: topOf(hour * 60, hourHeight) - 7, height: 14 }}
             >
               <AppText
                 {...FIXED}
@@ -689,6 +721,8 @@ export function InboxCalendarDays(props: {
                         key={`${placed.event.start}${placed.event.title}${placed.lane}`}
                         placed={placed}
                         words={words}
+                        hourHeight={hourHeight}
+                        moved={props.moved}
                       />
                     ) : one ? (
                       <one.Time
@@ -722,7 +756,7 @@ export function InboxCalendarDays(props: {
                     <View
                       pointerEvents="none"
                       className="absolute left-0 right-0 h-0.5 bg-red-500"
-                      style={{ top: topOf(now.minutes) - 1 }}
+                      style={{ top: topOf(now.minutes, hourHeight) - 1 }}
                     >
                       <View className="absolute -left-1.5 -top-[5px] size-3 rounded-full bg-red-500" />
                     </View>
