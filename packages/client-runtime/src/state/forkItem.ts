@@ -66,13 +66,9 @@ export function withForkTimes<Request extends Pick<ThreadPendingUserInput, "ques
     : request;
 }
 
-/**
- * What still has its own card in the chat: a task, and on the phone for now an invite and times to
- * offer. Any other request is on the composer.
- */
-export const staysOnCard = ({ forkTask, forkPreparedAction, forkFacts, multiSelect }: Question) =>
-  (forkTask === true && forkPreparedAction === undefined) ||
-  (forkFacts?.category === "date" && (forkFacts.accepts !== undefined || multiSelect));
+/** What still has its own card in the chat: a task. Any other request is on the composer. */
+export const staysOnCard = ({ forkTask, forkPreparedAction }: Question) =>
+  forkTask === true && forkPreparedAction === undefined;
 
 /** A sign-in or a command prepared for one. */
 export const asksForAccess = (question: Question | null | undefined) =>

@@ -55,6 +55,7 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import type { ForkWindows } from "@t3tools/client-runtime/state/fork-calendar";
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -787,6 +788,24 @@ export function useForkQuestionAnswer(
       if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
         dismissInThread(questions.ref, request, questions.itemOf(request));
     },
+    /** Accepts an invite as it stands on screen. Words can never do that, so nothing typed goes along. */
+    accept: () => {
+      const label = question?.forkFacts?.accepts;
+      if (!questions?.ref || !request || !label || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
+        return;
+      const said = { text: label, attachments: [] };
+      sayInThread(questions.ref, request, questions.itemOf(request), said, undefined, label);
+      sentAt = performance.now();
+    },
+    /** Hands the picked times to the bot, which writes the message. */
+    offerTimes: (item: ForkInboxQuestionItem, windows: ForkWindows, labels: readonly string[]) => {
+      if (!questions?.ref || !request || !entry || !canAnswer(questions.ref)) return;
+      if (isSettling() || hasWords || !state.canSubmit() || questions.isDone(request.requestId))
+        return;
+      inboxActions.offerTimes(entry, item, windows, labels);
+      sentAt = performance.now();
+    },
     /** Sends a message draft as it is on screen. Only its own button does. */
     sendDraft: (action: ForkCommaDraftAction) => {
       if (!questions?.ref || !request || !canAnswer(questions.ref)) return;
@@ -839,15 +858,24 @@ export function useForkQuestionAnswer(
       };
       const both = picked.length > 0 && sendsChoice(question);
       const isDraft = questions.itemOf(request).type === "comma_draft";
+      // An invite stays with its bot until the answer is in the calendar.
+      const pressed = !isDraft && both && question.forkFacts?.accepts ? picked[0] : undefined;
       // Whatever is said about a draft goes to its agent, and only its own button sends it.
       if (isDraft && !hasWords && picked.length === 0) return false;
-      const said = isDraft && both ? choiceWithWords(picked, words) : words;
-      if (taskDone === undefined && (isDraft || (hasWords && !both && !answersWords))) {
+      const said = (isDraft || pressed) && both ? choiceWithWords(picked, words) : words;
+      if (taskDone === undefined && (isDraft || pressed || (hasWords && !both && !answersWords))) {
         const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
         const attachments = uploadedFiles(key, ref.environmentId);
         if (attachments === null || !state.canSubmit()) return attachments === null && notReady();
         sendFromReplyBox(key, (box) =>
-          sayInThread(ref, request, questions.itemOf(request), { text: said, attachments }, box),
+          sayInThread(
+            ref,
+            request,
+            questions.itemOf(request),
+            { text: said, attachments },
+            box,
+            pressed,
+          ),
         );
         sentAt = performance.now();
         return true;

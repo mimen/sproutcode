@@ -35,7 +35,7 @@ import {
   usePullAway,
 } from "./ForkAnswerCardParts";
 import { ForkAccessBody } from "./ForkAccessBody";
-import { type AnswersUnderDays, ForkClashBody } from "./ForkClashBody";
+import { type AnswersUnderDays, ForkDaysBody } from "./ForkDaysBody";
 import { ForkDraftBody } from "./ForkDraftBody";
 import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
@@ -93,16 +93,25 @@ export function ForkAnswerCard(props: {
           onWriting={props.onWriting}
         />
       ) : question?.forkFacts?.category === "date" ? (
-        <ForkClashBody
+        <ForkDaysBody
           key={question.id}
-          opened={props.answer.opened?.questions[0]}
-          pick={props.answer.picked[0]}
-          nowMs={questions.nowMs}
+          questions={questions}
+          answer={props.answer}
+          request={request!}
           isTyping={props.isTyping}
-          maxHeight={resting}
+          resting={resting}
+          now={now}
+          onWriting={props.onWriting}
         >
-          {(around) => <Body {...props} request={request!} around={around} {...around} />}
-        </ForkClashBody>
+          {(around) => (
+            <Body
+              {...props}
+              request={around.request}
+              around={around}
+              maxHeight={around.maxHeight}
+            />
+          )}
+        </ForkDaysBody>
       ) : draft ? (
         <ForkDraftBody
           key={draft.id}
@@ -468,7 +477,9 @@ function Body(props: {
           </>
         }
         action={
-          ships.length > 0 ? (
+          props.around?.action ? (
+            props.around.action
+          ) : ships.length > 0 ? (
             <View className="px-4 pb-1 pt-2">
               <InboxShipAction
                 ships={ships}
@@ -480,7 +491,8 @@ function Body(props: {
           ) : null
         }
         heading={
-          ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined
+          props.around?.heading ??
+          (ships.length > 0 && question.options.length > 0 ? gt`Instead of shipping` : undefined)
         }
         error={answer.error}
         sends={answer.hasWords && question.options.length > 0 ? sends : null}

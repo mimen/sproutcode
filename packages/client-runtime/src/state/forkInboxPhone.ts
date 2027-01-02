@@ -254,8 +254,18 @@ export function createForkInboxPhone(input: {
       item: ForkInboxTalkItem,
       prepared: ForkInboxPreparedReply,
       box?: ForkInboxReplyBox,
+      /** The answer that was pressed on an invite. */
+      pick?: string,
     ) =>
-      actions.say(entryInThread(ref, request, item), item, prepared.text, prepared, undefined, box),
+      actions.say(
+        entryInThread(ref, request, item),
+        item,
+        prepared.text,
+        prepared,
+        undefined,
+        box,
+        pick,
+      ),
     noticeAtom,
     countAtom: Atom.map(openAtom, (open) => open.length),
     /** What is open now, by bot thread, under the same count as the Inbox. */

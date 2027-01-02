@@ -28,7 +28,7 @@ import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { QUESTION_CARD } from "../threads/ForkQuestionCard";
 import { useCalendarWords } from "./InboxCalendar";
-import { HOUR, InboxCalendarDays } from "./InboxCalendarDays";
+import { HOUR, InboxCalendarDays, LOW_HEAD } from "./InboxCalendarDays";
 import { useInboxTime } from "./InboxFacts";
 import { InboxItemAction } from "./InboxItemAction";
 
@@ -150,6 +150,110 @@ export function InboxDayCard(props: {
       {props.children ? (
         <View className="gap-3 border-t border-border px-3 py-3">{props.children}</View>
       ) : null}
+    </View>
+  );
+}
+
+const LOW = { least: 5.5, most: 8 };
+/** Any shorter, and a half hour no longer holds its name. */
+const SHORTEST = 24;
+/** The time and the date over the day. */
+const LEAD = 60;
+const daysHead = (invite: ForkInvite) =>
+  LEAD +
+  (invite.from === invite.to ? 4 : LOW_HEAD + 4) +
+  ([...invite.others, invite.event].some(({ start }) => start.length === 10) ? 23 : 0);
+
+/** The least its day takes on the composer. */
+export const inviteKeeps = (invite: ForkInvite) =>
+  daysHead(invite) + forkInviteHours(invite, LOW).count * SHORTEST;
+
+/** What the user reads before pressing: when it is, and what is at that time already. */
+export function InviteWhen({
+  invite,
+  nowMs,
+  isSmall = false,
+}: {
+  readonly invite: ForkInvite;
+  readonly nowMs: number;
+  readonly isSmall?: boolean;
+}) {
+  const gt = useGT();
+  const over = forkInviteOver(invite);
+  return (
+    <View>
+      <AppText textRole={isSmall ? "footnote" : "body"} className="font-t3-medium tabular-nums">
+        {forkInviteWhen(invite, useCalendarWords())}
+      </AppText>
+      {over.length > 0 && !isForkInviteOver(invite, nowMs) ? (
+        <AppText textRole="footnote" className="text-warning-foreground">
+          {gt`At the same time as ${{ events: over.join(", ") }}`}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+/** The day of an invite on the composer, in the room that is left for it. */
+export function InviteDay(props: {
+  readonly invite: ForkInvite;
+  readonly nowMs: number;
+  readonly room: number;
+}) {
+  const { invite, nowMs, room } = props;
+  const words = useCalendarWords();
+  const { calendar, days } = forkInviteCalendar(invite);
+  const hours = forkInviteHours(invite, LOW);
+  return (
+    <InboxDayCard
+      isFlat
+      title={forkInviteDays(days, words)}
+      lead={<InviteWhen invite={invite} nowMs={nowMs} />}
+      calendar={calendar}
+      days={days}
+      hours={hours}
+      hourHeight={Math.floor(
+        Math.min(HOUR, Math.max(SHORTEST, (room - daysHead(invite)) / hours.count)),
+      )}
+      nowMs={nowMs}
+      words={words}
+    />
+  );
+}
+
+/** The button that accepts it, and who sees that. Without a button, where the press stands. */
+export function InviteAccept(props: {
+  readonly invite: ForkInvite;
+  readonly nowMs: number;
+  readonly disabled: boolean;
+  readonly lead: ForkItemLead;
+  readonly progress: string | null;
+  readonly isWaiting: boolean;
+  readonly label: string;
+  readonly onAccept: () => void;
+}) {
+  const { invite, nowMs, progress, isWaiting } = props;
+  const gt = useGT();
+  const { m } = useCalendarWords();
+  const isPast = isForkInviteOver(invite, nowMs);
+  return (
+    <View className="gap-1.5 px-4 pb-2 pt-1.5">
+      <AppText
+        textRole="footnote"
+        accessibilityLiveRegion="polite"
+        className={progress && !isWaiting ? undefined : "text-foreground-muted"}
+      >
+        {progress ?? (isPast ? gt`This is already over` : forkInviteTells(invite, m))}
+      </AppText>
+      {isWaiting || isPast ? null : (
+        <InboxItemAction
+          lead={props.lead}
+          icon="checkmark"
+          label={props.label}
+          disabled={props.disabled}
+          onPress={props.onAccept}
+        />
+      )}
     </View>
   );
 }
