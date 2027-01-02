@@ -161,7 +161,7 @@ export function ForkRequestLine({
 }
 
 /** What a request in the chat is about. */
-export function ForkRequestProse({
+function ForkRequestProse({
   text,
   from,
 }: {

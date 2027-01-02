@@ -1,5 +1,5 @@
 import { forkAnswerOutcome, splitChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkInboxKind, forkInboxLabel } from "@t3tools/client-runtime/state/thread-requests";
+import { forkInboxKind } from "@t3tools/client-runtime/state/thread-requests";
 import { forkInboxHistory } from "@t3tools/contracts/forkInbox";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { use, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { cn } from "../../lib/utils";
 import type { PendingUserInput } from "../../session-logic";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { readForkInboxRow } from "../../state/forkInbox";
@@ -23,24 +22,19 @@ import { InboxKindIcon } from "../inbox/InboxFacts";
 import { useInboxActions } from "../inbox/useInboxActions";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { asksForAccess, ForkAccessQuestion } from "./ForkAccessQuestion";
 import { ForkQuestionSnooze, SnoozeMenu } from "./ForkInboxSnooze";
 import { snoozedQuestionUntil } from "./ForkInboxSnooze.logic";
 import { isReportedQuestion } from "./forkOpenedItems";
-import { useForkInputColor } from "./forkInputColor";
-import { isOnCard } from "./forkComposerRequests";
-import { ForkRequestExchange } from "./ForkRequestExchange";
 import { ForkRequestIcon } from "./ForkRequestIdentity";
-import { ForkOpenLine, ForkRequestLine, ForkRequestProse } from "./ForkRequestLine";
+import { ForkOpenLine, ForkRequestLine } from "./ForkRequestLine";
 import { ForkShownFrom } from "./ForkShownFrom";
 import { ForkUnsentReply } from "./ForkPriorDrafts";
-import { QuestionBody } from "./ForkQuestionBody";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { type ForkQuestions, ForkQuestionsContext } from "./useForkQuestions";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { type: "user_input_request" }>;
 
-/** A request in the chat: a card while its buttons are on one, and one line otherwise. */
+/** A request in the chat: one line, which opens it on the composer, or what it was about. */
 export function ForkRequestRow({ item, children }: { item: QuestionItem; children: ReactNode }) {
   const gt = useGT();
   const questions = use(ForkQuestionsContext);
@@ -52,10 +46,8 @@ export function ForkRequestRow({ item, children }: { item: QuestionItem; childre
   const left = request && (questions?.answers.doneAs(request) ?? null);
   const wakes =
     questions && request ? snoozedQuestionUntil(question, Date.parse(questions.now)) : null;
-  if (questions && request && !left && !wakes && !isOnCard(question))
-    return <OpenQuestion item={item} request={request} questions={questions} />;
   if (questions && request && !left && !wakes)
-    return <OpenCard item={item} request={request} questions={questions} />;
+    return <OpenQuestion item={item} request={request} questions={questions} />;
   if (!record) return null;
   const sentTo = (questions && shownFrom(questions, item.requestId)) ?? undefined;
 
@@ -207,101 +199,6 @@ export function UnsentReply(props: {
         onMove={questions.onMoveToMessage}
       />
     )
-  );
-}
-
-/** An open request that is answered in the chat, where its buttons are. */
-function OpenCard({
-  item,
-  request,
-  questions,
-}: {
-  item: QuestionItem;
-  request: PendingUserInput;
-  questions: ForkQuestions;
-}) {
-  const tone = useForkInputColor();
-  const { threadRef } = questions;
-  const question = item.questions[0]!;
-  const listed = questions.items.find(({ key }) => key === item.requestId);
-  const isActive = questions.current?.key === item.requestId;
-  const disabled = !questions.canOperate || questions.answers.isLeaving(request);
-  const from = shownFrom(questions, item.requestId);
-  return (
-    <section
-      data-fork-request={item.requestId}
-      data-active={isActive || undefined}
-      className="relative my-3 ms-1 ps-4"
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute inset-y-0.5 start-0 w-0.5 rounded-full bg-current",
-          tone,
-          !isActive && "opacity-25",
-        )}
-      />
-      <h3
-        className={cn(
-          "flex min-h-7 min-w-0 items-center gap-1.5 text-sm leading-5 font-medium",
-          isActive ? tone : "text-foreground",
-        )}
-      >
-        <InboxKindIcon of={listed?.entry ?? { category: "decision" }} className="size-3.5" />
-        <span dir="auto" data-thread-find-text="true" className="min-w-0 wrap-anywhere">
-          {listed?.entry.title ??
-            question.forkFacts?.title ??
-            forkInboxLabel(request) ??
-            question.question}
-        </span>
-        {from && <ForkShownFrom threadRef={from} />}
-      </h3>
-      <ForkRequestProse text={question.forkContext} from={from ?? undefined} />
-      <div className="flex flex-col gap-2 pt-3 empty:hidden">
-        <ForkRequestExchange questions={questions} request={request} />
-      </div>
-      {threadRef && asksForAccess(question) ? (
-        <div className="mt-2">
-          <ForkAccessQuestion
-            threadRef={threadRef}
-            request={request}
-            disabled={disabled}
-            place={{
-              titled: true,
-              start: (
-                <ForkQuestionSnooze
-                  size="sm"
-                  environmentId={threadRef.environmentId}
-                  threadId={item.threadId}
-                  request={request}
-                />
-              ),
-              onDecline: request.dismissible
-                ? () => questions.onDismiss(request.requestId)
-                : undefined,
-              onDone: () =>
-                questions.onAnswer(request, {
-                  requestId: request.requestId,
-                  questionId: question.id,
-                  done: true,
-                }),
-            }}
-          />
-        </div>
-      ) : (
-        threadRef && (
-          <div className="mt-2 overflow-hidden rounded-2xl border bg-card shadow-xs">
-            <QuestionBody
-              questions={{ ...questions, onSelect: questions.onPick }}
-              request={request}
-              disabled={disabled}
-              context={undefined}
-              attached={questions.attached?.requestId === request.requestId}
-            />
-          </div>
-        )
-      )}
-    </section>
   );
 }
 

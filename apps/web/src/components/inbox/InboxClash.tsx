@@ -21,10 +21,11 @@ export function InboxClash(props: {
   /** The answer that is picked, by its label. */
   pick: string | undefined;
   nowMs: number;
-  /** What the composer has for the hours, in pixels. A page takes the height it needs. */
+  /**
+   * What the composer has for the hours, in pixels. There one line has to do for where something
+   * goes. A page takes the height it needs.
+   */
   space?: number | undefined;
-  /** One line has to do for where it goes. */
-  isShort?: boolean | undefined;
 }) {
   const { clash, pick, nowMs, space } = props;
   const gt = useGT();
@@ -34,7 +35,7 @@ export function InboxClash(props: {
     pick,
     space ? roomIn(space) : ROOM,
   );
-  const { lines, warning, note } = forkClashSays(clash, pick, words, props.isShort);
+  const { lines, warning, note } = forkClashSays(clash, pick, words, space !== undefined);
   return (
     <InboxDayCard
       label={gt`What is in the way`}

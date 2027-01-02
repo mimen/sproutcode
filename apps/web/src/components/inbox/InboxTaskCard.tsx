@@ -46,6 +46,21 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** What they need for it: a number to call, a place, the hours. */
+export const TaskFacts = ({ facts }: { facts: ForkInboxFacts["facts"] }) =>
+  forkInboxFactLines(facts).map(({ label, lines }) => (
+    <Fact key={label} label={label}>
+      {lines.map((line) => (
+        <span key={line} className="flex min-h-6 flex-wrap items-center gap-2">
+          <span dir="auto" className="wrap-anywhere">
+            {line}
+          </span>
+          <FactAction label={label} value={line} />
+        </span>
+      ))}
+    </Fact>
+  ));
+
 /** Something the user agreed to do: what they need for it, then a place to say how it went. */
 export function InboxTaskCard(props: {
   question: OrchestrationV2UserInputQuestion;
@@ -81,18 +96,7 @@ export function InboxTaskCard(props: {
         )}
       </header>
       <dl className="flex flex-col gap-3 px-4 pt-1.5 pb-3.5">
-        {forkInboxFactLines(facts.facts).map(({ label, lines }) => (
-          <Fact key={label} label={label}>
-            {lines.map((line) => (
-              <span key={line} className="flex min-h-6 flex-wrap items-center gap-2">
-                <span dir="auto" className="wrap-anywhere">
-                  {line}
-                </span>
-                <FactAction label={label} value={line} />
-              </span>
-            ))}
-          </Fact>
-        ))}
+        <TaskFacts facts={facts.facts} />
         {props.children}
         <Fact label={gt`Notes`}>
           <Textarea

@@ -1426,3 +1426,39 @@ it("a thread's card ships by its own button, and never with words still in the c
     .poll(sent)
     .toMatchObject([{ type: "runtime-request.respond", answers: { [question.id]: "Ship today" } }]);
 });
+
+it("a task is done by its own button, and never with words still in the composer", async () => {
+  const name = "thread-task";
+  const { asks, thread } = threadAskingAbout(name, ["Keys"]);
+  const { item } = asks[0]!;
+  const facts = [{ label: "Phone", value: "+1 555 010 7788" }];
+  const question = {
+    ...item.questions[0]!,
+    options: [],
+    forkTask: true,
+    forkContext: "Dana has the keys.\n\n- **Phone:** +1 555 010 7788",
+    forkFacts: { title: "Call Dana", facts },
+  };
+  const task = { ...item, questions: [question] };
+  const items = thread.items.map((one) => (one === item ? task : one));
+  await page.viewport(1440, 900);
+  using _environment = installFakeEnvironment([{ ...thread, items } as typeof thread], {
+    acceptCommands: true,
+  });
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${name}`);
+  const done = page.getByRole("button", { name: "Mark done" });
+  await expect.element(page.getByRole("heading", { name: "Call Dana" })).toBeVisible();
+  // The facts are also in the text, for apps that show only that.
+  expect(page.getByText("+1 555 010 7788").elements()).toHaveLength(1);
+
+  await settled();
+  await userEvent.click(editor);
+  await userEvent.keyboard("Who is Dana?");
+  await expect.element(done).toBeDisabled();
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.element(done).toBeEnabled();
+  expect(sent()).toEqual([]);
+  await userEvent.click(done);
+  inboxSession.flush();
+  await vi.waitFor(() => expect(sent()).toMatchObject([{ requestId: item.requestId }]));
+});
