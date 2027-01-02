@@ -47,8 +47,9 @@ export type ForkUpdateDetailInput = typeof ForkUpdateDetailInput.Type;
 export const ForkBotUpdateInput = Schema.Struct({
   text: text(160),
   url: Schema.optional(text(2000).check(Schema.isPattern(/^https?:\/\/\S+$/i))),
-  body: Schema.optional(text(1200)).annotate({
-    description: "Only if your own instructions ask for one, or to answer the user about it",
+  body: Schema.optional(text(2400)).annotate({
+    description:
+      "Only for a review, if your own instructions ask for one, or to answer the user about it",
   }),
   kinds: Schema.optional(Schema.Array(text(40)).check(Schema.isMaxLength(3))).annotate({
     description: 'Kinds of news the user could want less of, main one first, such as "Refunds"',
@@ -58,6 +59,14 @@ export const ForkBotUpdateInput = Schema.Struct({
   /** The open `decide` id or requestId it belongs beside. */
   request: Schema.optional(text(256)),
   detail: Schema.optional(ForkUpdateDetailInput),
+  review: Schema.optional(Schema.Boolean),
+  /** Shown in this order, as one set. */
+  media: Schema.optional(
+    Schema.Array(Schema.Struct({ path: text(4096), alt: text(300) })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(6),
+    ),
+  ),
 });
 export type ForkBotUpdateInput = typeof ForkBotUpdateInput.Type;
 export const ForkBotUpdateInputs = Schema.Array(ForkBotUpdateInput).check(Schema.isMaxLength(3));
@@ -69,6 +78,7 @@ export const ForkBotUpdateSent = Schema.Struct({
   kinds: ForkBotUpdateInput.fields.kinds,
   story: ForkBotUpdateInput.fields.story,
   request: ForkBotUpdateInput.fields.request,
+  review: Schema.optional(Schema.Literal(true)),
   id: Schema.optional(TrimmedNonEmptyString),
   detail: Schema.optional(TrimmedNonEmptyString),
   content: Schema.optional(Schema.Literal(true)),
@@ -97,6 +107,8 @@ export type ForkUpdateDetail = typeof ForkUpdateDetail.Type;
 export const ForkUpdateContent = Schema.Struct({
   body: Schema.optional(Schema.String),
   detail: Schema.optional(ForkUpdateDetail),
+  /** Pictures and videos, in the order they are looked at. */
+  media: Schema.optional(Schema.Array(ForkUpdateDetail)),
 });
 export type ForkUpdateContent = typeof ForkUpdateContent.Type;
 
@@ -111,8 +123,13 @@ const RowFields = {
   kinds: Schema.optional(Schema.Array(Schema.String)),
   story: Schema.optional(TrimmedNonEmptyString),
   request: Schema.optional(TrimmedNonEmptyString),
-  /** The type of its detail. */
+  /** The type of its detail, or `media`. */
   detail: Schema.optional(TrimmedNonEmptyString),
+  /**
+   * From a thread that is no bot: work it merged that the user has not seen. Without it, what such a
+   * thread still carries from when it was a bot would show.
+   */
+  review: Schema.optional(Schema.Literal(true)),
   /** The user gave it lower priority. It stays unread. */
   lowered: Schema.optional(Schema.Literal(true)),
 };
@@ -361,6 +378,8 @@ export function addForkUpdates(
             .slice(0, MAX_EARLIER),
         talk: prior?.talk && forkInboxHandled(prior.talk, "changed"),
         lowered: current?.lowered,
+        // Until it is read, what comes after it or answers it is part of it.
+        review: said.review ?? current?.review,
       }),
       ...holds,
       id,

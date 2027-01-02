@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts/forkBriefings";
 import {
   FORK_INBOX_THREAD_SOURCE,
+  isForkInboxThreadSource,
   type ForkInboxBriefingRow,
   type ForkInboxBriefingsInput,
   type ForkInboxBriefingsResult,
@@ -128,6 +129,9 @@ interface BotRow {
   readonly botId: string;
   readonly report: string;
 }
+/** What the list shows of a thread that is no bot, whose report holds nothing else. */
+const reviewsOf = (report: ForkBotReport | undefined) =>
+  (report?.updates ?? []).filter(({ review }) => review);
 const briefingRows = (
   { threadId, botId, report }: BotRow,
   pick: typeof pastForkBriefings,
@@ -227,11 +231,17 @@ export const makeForkInboxIndex = Effect.gen(function* () {
   // The list shows rows alone. What the user cleared never leaves the server.
   const listedReport = sql`json_remove(json_extract(t.payload_json, '$.botReport'), '$.pastUpdates')`;
   const wholeReport = sql`json_extract(t.payload_json, '$.botReport')`;
-  const botReports = (which: Statement.Fragment, report = wholeReport) => sql<BotRow>`
-    SELECT t.thread_id AS "threadId", json_extract(t.payload_json, '$.botId') AS "botId",
+  /** A review stays until the user has read it, and merging settles its thread. */
+  const hasReviews = sql`json_type(t.payload_json, '$.botReport.updates') = 'array'`;
+  const botReports = (
+    which: Statement.Fragment,
+    report = wholeReport,
+    whose: Statement.Fragment = isBot,
+  ) => sql<BotRow>`
+    SELECT t.thread_id AS "threadId", ${sourceId} AS "botId",
       coalesce(${report}, 'null') AS report
     FROM orchestration_v2_projection_threads t
-    WHERE ${keptThread} AND ${isBot} AND ${which}
+    WHERE ${keptThread} AND ${whose} AND ${which}
     ORDER BY json_extract(t.payload_json, '$.settledOverride') IS 'settled',
       json_extract(t.payload_json, '$.botReport.reportedAt') DESC`;
 
@@ -241,8 +251,10 @@ export const makeForkInboxIndex = Effect.gen(function* () {
     const [bots, questions, drafts, secrets] = yield* Effect.all([
       // A bot's live thread speaks for it even with nothing to report. A settled helper never does.
       botReports(
-        sql`json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'`,
+        sql`((${isBot} AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled')
+          OR (NOT ${isBot} AND ${hasReviews}))`,
         listedReport,
+        sql`1 = 1`,
       ),
       sql<QuestionRow & { readonly reportItemId: string | null; readonly talk: string | null }>`
         SELECT r.runtime_request_id AS key, r.thread_id AS "threadId",
@@ -336,6 +348,11 @@ export const makeForkInboxIndex = Effect.gen(function* () {
       seen.add(botId);
       const decoded = Option.getOrUndefined(decodeReport(report));
       const threadId = ThreadId.make(id);
+      if (isForkInboxThreadSource(botId)) {
+        for (const review of reviewsOf(decoded))
+          updates.push({ ...forkUpdateRow(review), threadId, botId });
+        continue;
+      }
       if (decoded?.today && (!today || today.at < decoded.today.at) && isToday(decoded.today, now))
         today = { ...decoded.today, threadId, botId };
       if (decoded?.resolvedItems?.length)
@@ -571,11 +588,16 @@ export const makeForkInboxIndex = Effect.gen(function* () {
 
   const item = Effect.fn("ForkInboxIndex.item")(function* (input: typeof ForkInboxItemInput.Type) {
     const { threadId } = input;
-    const [bot] = yield* botReports(sql`t.thread_id = ${threadId}`);
+    const [bot] = yield* botReports(
+      sql`t.thread_id = ${threadId}`,
+      wholeReport,
+      isForkUpdateKey(input.key) ? sql`1 = 1` : isBot,
+    );
     const report = bot && Option.getOrUndefined(decodeReport(bot.report));
     if (isForkUpdateKey(input.key)) {
       const update = findForkUpdate(report, input.key);
-      if (!update) return { item: null } satisfies ForkInboxItemResult;
+      if (!update || (!update.review && isForkInboxThreadSource(bot!.botId)))
+        return { item: null } satisfies ForkInboxItemResult;
       const { awaiting, waitingSince } = update.talk ?? {};
       const run = waitingSince && awaiting ? yield* talkRun(threadId, awaiting) : undefined;
       return {

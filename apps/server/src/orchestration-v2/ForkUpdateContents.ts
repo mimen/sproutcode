@@ -4,12 +4,14 @@ import { ForkBotReport } from "@t3tools/contracts/forkBots";
 import {
   type ForkBotUpdateInput,
   type ForkBotUpdateSent,
+  findForkUpdate,
   forkPaymentLine,
   forkUpdateBody,
   type ForkUpdateContent,
   forkUpdateContentIds,
   type ForkUpdateDetail,
   forkUpdateId,
+  forkUpdateKey,
 } from "@t3tools/contracts/forkUpdates";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -26,6 +28,7 @@ import * as ServerConfig from "../config.ts";
 import * as ForkBots from "./ForkBots.ts";
 import {
   decodeForkUpdateContent,
+  forkUpdateFiles,
   readForkUpdateContents,
   writeForkUpdateContent,
 } from "./forkUpdateContentsTable.ts";
@@ -42,7 +45,13 @@ interface Prepared {
   readonly notes: readonly string[];
 }
 
-const bare = ({ body: _body, detail: _detail, ...sent }: ForkBotUpdateInput) => sent;
+const bare = ({
+  body: _body,
+  detail: _detail,
+  media: _media,
+  review,
+  ...sent
+}: ForkBotUpdateInput) => ({ ...sent, ...(review ? { review: true as const } : {}) });
 
 export class ForkUpdateContents extends Context.Reference<{
   readonly prepare: (
@@ -71,17 +80,40 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
 
-  const removeFile = (content: ForkUpdateContent | undefined) => {
-    const { detail } = content ?? {};
-    const file =
-      detail?.type === "file" && detail.attachmentId
-        ? resolveAttachmentPathById({
-            attachmentsDir: config.attachmentsDir,
-            attachmentId: detail.attachmentId,
-          })
-        : null;
-    return file ? removeAttachmentFiles(fileSystem, file) : Effect.void;
-  };
+  const removeFiles = (ids: readonly string[]) =>
+    Effect.forEach(
+      ids,
+      (attachmentId) => {
+        const file = resolveAttachmentPathById({
+          attachmentsDir: config.attachmentsDir,
+          attachmentId,
+        });
+        return file ? removeAttachmentFiles(fileSystem, file) : Effect.void;
+      },
+      { discard: true },
+    );
+  const readReport = (threadId: ThreadId) =>
+    sql<{ readonly report: string | null }>`
+      SELECT json_extract(payload_json, '$.botReport') AS report
+      FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}`.pipe(
+      Effect.map(([thread]) => ({
+        isMissing: !thread?.report,
+        report: decodeReport(thread?.report ?? "null"),
+      })),
+    );
+
+  /** What the update showed that this one answers the user about, which the answer keeps. */
+  const answeredContent = Effect.fn("ForkUpdateContents.answered")(function* (
+    threadId: ThreadId,
+    { story }: ForkBotUpdateInput,
+  ) {
+    if (story === undefined) return undefined;
+    const report = Option.getOrUndefined((yield* readReport(threadId)).report);
+    const asked = findForkUpdate(report, forkUpdateKey({ id: story, story }));
+    return asked?.talk?.awaiting
+      ? (yield* readForkUpdateContents(sql, threadId, [asked.id])).get(asked.id)
+      : undefined;
+  });
 
   const workspaceRoot = (threadId: ThreadId) =>
     sql<{ readonly root: string | null }>`
@@ -136,21 +168,46 @@ const make = Effect.gen(function* () {
     const made: { readonly detail?: ForkUpdateDetail; readonly refused?: string } = update.detail
       ? yield* detailOf(threadId, update.detail)
       : {};
-    const notes = made.refused
-      ? [`${headline} went out without its ${update.detail!.type}. ${made.refused}`]
-      : [];
+    const shown = yield* Effect.forEach(update.media ?? [], (file) =>
+      Effect.map(
+        detailOf(threadId, { type: "file", ...file }),
+        (one): { readonly detail?: ForkUpdateDetail; readonly note?: string } =>
+          "detail" in one
+            ? { detail: one.detail }
+            : { note: `${headline} went out without ${file.path}. ${one.refused}` },
+      ),
+    );
+    const notes = [
+      ...(made.refused
+        ? [`${headline} went out without its ${update.detail!.type}. ${made.refused}`]
+        : []),
+      ...shown.flatMap(({ note }) => note ?? []),
+    ];
+    const media = shown.flatMap(({ detail }) => detail ?? []);
     const body = update.body && forkUpdateBody(update.body);
-    if (!body && !made.detail) return { update: sent, notes };
+    if (!body && !made.detail && !media.length) return { update: sent, notes };
     const previous = (yield* readForkUpdateContents(sql, threadId, [id])).get(id);
-    // Sent again without its file, it keeps the one it had.
-    const detail = made.detail ?? previous?.detail;
-    yield* writeForkUpdateContent(sql, threadId, id, {
+    // Sent again without its files it keeps those it had, and so does an answer about it.
+    const before = previous ?? (yield* answeredContent(threadId, update));
+    const isNew = made.detail !== undefined || media.length > 0;
+    const content: ForkUpdateContent = {
       ...(body ? { body } : {}),
-      ...(detail ? { detail } : {}),
-    }).pipe(Effect.onError(() => removeFile({ detail: made.detail }).pipe(Effect.ignore)));
-    if (made.detail) yield* removeFile(previous).pipe(Effect.ignore);
+      ...(isNew
+        ? { ...(made.detail ? { detail: made.detail } : {}), ...(media.length ? { media } : {}) }
+        : {
+            ...(before?.detail ? { detail: before.detail } : {}),
+            ...(before?.media ? { media: before.media } : {}),
+          }),
+    };
+    yield* writeForkUpdateContent(sql, threadId, id, content).pipe(
+      Effect.onError(() =>
+        (isNew ? removeFiles(forkUpdateFiles(content)) : Effect.void).pipe(Effect.ignore),
+      ),
+    );
+    if (isNew) yield* removeFiles(forkUpdateFiles(previous)).pipe(Effect.ignore);
+    const type = content.detail?.type ?? (content.media && "media");
     return {
-      update: { ...sent, content: true as const, ...(detail ? { detail: detail.type } : {}) },
+      update: { ...sent, content: true as const, ...(type ? { detail: type } : {}) },
       notes,
     };
   });
@@ -187,16 +244,23 @@ const make = Effect.gen(function* () {
           SELECT update_id AS id, content_json AS content FROM fork_update_contents
           WHERE thread_id = ${threadId} AND saved_at < ${before}`;
       if (!old.length) return;
-      const [thread] = yield* sql<{ readonly report: string | null }>`
-          SELECT json_extract(payload_json, '$.botReport') AS report
-          FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}`;
-      const report = decodeReport(thread?.report ?? "null");
+      const { isMissing, report } = yield* readReport(threadId);
       // A report that cannot be read may still point at every one of them.
-      if (thread?.report && Option.isNone(report)) return;
+      if (!isMissing && Option.isNone(report)) return;
       const used = forkUpdateContentIds(Option.getOrNull(report));
+      const keptFiles = new Set(
+        [...(yield* readForkUpdateContents(sql, threadId, [...used])).values()].flatMap(
+          forkUpdateFiles,
+        ),
+      );
       for (const { id, content } of old) {
         if (used.has(id)) continue;
-        yield* removeFile(Option.getOrUndefined(decodeForkUpdateContent(content)));
+        // An answer shows the files of the update it is about.
+        yield* removeFiles(
+          forkUpdateFiles(Option.getOrUndefined(decodeForkUpdateContent(content))).filter(
+            (file) => !keptFiles.has(file),
+          ),
+        );
         yield* sql`DELETE FROM fork_update_contents
             WHERE thread_id = ${threadId} AND update_id = ${id} AND saved_at < ${before}`;
       }

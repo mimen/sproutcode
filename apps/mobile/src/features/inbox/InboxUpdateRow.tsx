@@ -64,7 +64,7 @@ export function InboxUpdateRow(props: {
   const m = useMessages();
   const swipes = use(InboxRowsSwipe);
   const { fontScale } = useWindowDimensions();
-  const choices = useInboxUpdateChoices();
+  const choices = useInboxUpdateChoices(update);
   const canOperate = useEnvironmentScope(update.environmentId, AuthOrchestrationOperateScope);
   const swipeable = useRef<SwipeableMethods | null>(null);
   const id = forkInboxUpdateTalkId(update);
@@ -163,8 +163,8 @@ export function InboxUpdateRow(props: {
       </RowPressable>
     </Menu>
   );
-  if (offered.length === 0) return line;
-  const [gotIt, lower, ...rest] = choices;
+  const [gotIt, lower, ...rest] = offered;
+  if (!gotIt || !lower) return line;
   const more = gt({ context: "button that opens the rest of the actions" })`More`;
   return (
     <ReanimatedSwipeable

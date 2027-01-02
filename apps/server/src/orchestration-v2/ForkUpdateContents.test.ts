@@ -212,3 +212,63 @@ it.effect("keeps what a report points at, and removes the rest with its files", 
     assert.isEmpty(yield* rows);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
+
+it.effect("keeps a review's pictures in order, also when its thread settles or answers", () =>
+  Effect.gen(function* () {
+    const { sql, contents, folder, attachmentsDir, save } = yield* setUp;
+    const shot = (name: string) => {
+      NodeFS.writeFileSync(NodePath.join(folder, name), PNG);
+      return { path: NodePath.join(folder, name), alt: name };
+    };
+    const review = { text: "Orders show the right day", body: "It was wrong.", story: "orders" };
+    const first = yield* contents.prepare(threadId, [
+      {
+        ...review,
+        media: [shot("before.png"), { path: "/nowhere.png", alt: "?" }, shot("after.png")],
+      },
+    ]);
+    assert.lengthOf(first.notes, 1);
+    assert.include(first.notes[0], "/nowhere.png");
+    const mine = first.updates.map((update) => ({ ...update, review: true as const }));
+    /** A thread that is no bot, and finished. */
+    const plain = (change = {}) => sql`
+      UPDATE orchestration_v2_projection_threads SET payload_json = json_patch(
+        json_remove(payload_json, '$.botId'),
+        ${JSON.stringify({ settledOverride: "settled", ...change })}) WHERE thread_id = ${threadId}`;
+    yield* save([{ text: "From when it was a bot", id: "old" }, ...mine]);
+    yield* plain();
+
+    const index = yield* makeForkInboxIndex;
+    const source = `thread:${threadId}`;
+    const listed = (yield* index.list()).updates;
+    assert.deepEqual(
+      listed.map(({ text, botId, detail }) => ({ text, botId, detail })),
+      [{ text: review.text, botId: source, detail: "media" }],
+    );
+    assert.isNull((yield* index.item({ threadId, key: "update:old" })).item);
+    assert.notProperty(yield* index.item({ threadId, key: "update:old" }), "update");
+    const opened = Effect.map(index.item({ threadId, key: "update:orders" }), ({ update }) =>
+      update?.media?.map(({ alt }) => alt),
+    );
+    assert.deepEqual(yield* opened, ["before.png", "after.png"]);
+
+    // The user asks, and the answer is the same review in other words.
+    const talk = { id: "update:orders", messages: [], awaiting: "words" };
+    yield* plain({ botReport: { updates: [{ ...mine[0], at: AT, talk }] } });
+    const answer = yield* contents.prepare(threadId, [
+      { ...review, body: "Last month is as it was." },
+    ]);
+    yield* save(answer.updates.map((update) => ({ ...update, review: true as const })));
+    yield* plain();
+    yield* sql`UPDATE fork_update_contents SET saved_at = '1960-01-01T00:00:00.000Z'`;
+    yield* contents.sweep(threadId);
+    assert.lengthOf(yield* rows, 1);
+    assert.deepEqual(yield* opened, ["before.png", "after.png"]);
+    assert.lengthOf(NodeFS.readdirSync(attachmentsDir), 2);
+
+    // Read and gone, its pictures go with it.
+    yield* save([]);
+    yield* contents.sweep(threadId);
+    assert.isEmpty(NodeFS.readdirSync(attachmentsDir));
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
