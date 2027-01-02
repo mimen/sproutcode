@@ -94,6 +94,7 @@ const kind = (
 it("trusts the kinds bots use now, and not the word they once had for everything", () => {
   const yes = ["Yes", "No"];
   expect([
+    kind("Pay Hilltop Carts the deposit", yes, { category: "payment" }),
     kind("Approve Owen's extra hours", yes, { category: "money" }),
     // Never `access`: that is a credential, which its own thread alone shows.
     kind("Change the forum password", yes, { category: "access" }),
@@ -108,6 +109,7 @@ it("trusts the kinds bots use now, and not the word they once had for everything
     kind("Pick a new announce date", yes, { category: "decision" }),
     kind("Look at the poster", yes, { category: "review" }),
   ]).toEqual([
+    "payment",
     "money",
     "security",
     "review",

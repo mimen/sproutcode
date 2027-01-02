@@ -11,6 +11,7 @@ import { CommaServiceIcon } from "../threads/CommaServiceIcon";
 type Drawn = "imessage" | "gmail" | "slack" | "instagram" | "decisions";
 const SYMBOLS: Record<Exclude<ForkInboxPlace, Drawn>, AppSymbolName> = {
   inbox: "tray",
+  payments: "creditcard",
   money: "banknote",
   access: "key",
   scheduling: "calendar",

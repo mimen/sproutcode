@@ -179,6 +179,7 @@ export function inboxDraftTitle(draft: {
  */
 const SAID: Readonly<Record<string, string>> = {
   choice: "decision",
+  payment: "payment",
   money: "money",
   access: "security",
   content: "review",
