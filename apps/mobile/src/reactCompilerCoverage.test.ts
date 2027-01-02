@@ -215,6 +215,13 @@ describe("React Compiler coverage", () => {
     ).toEqual([true]);
   });
 
+  // fork: inbox. The thread's screen and its list render whenever what this hook returns is new.
+  it("caches what a thread asks", () => {
+    const file = "src/state/use-fork-questions.ts";
+    expect(compilerCachedCalls(file, "splitQuestions")).toEqual([true]);
+    expect(compilerCachedCalls(file, "answersInThread")).toEqual([true]);
+  });
+
   it("lists only files that exist", () => {
     expect(Object.keys(KNOWN_BAILOUTS).filter((file) => !sourceFiles.includes(file))).toEqual([]);
   });
