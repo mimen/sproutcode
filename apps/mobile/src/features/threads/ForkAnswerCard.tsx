@@ -1,7 +1,11 @@
 import { useNavigation } from "@react-navigation/native";
 import { isEditableEmailDraft } from "@t3tools/client-runtime/state/fork-bots";
 import { sendsChoice } from "@t3tools/client-runtime/state/fork-answering";
-import { forkItemTopic, forkShipRepeats } from "@t3tools/client-runtime/state/fork-item";
+import {
+  asksForAccess,
+  forkItemTopic,
+  forkShipRepeats,
+} from "@t3tools/client-runtime/state/fork-item";
 import { forkInboxEntryId } from "@t3tools/client-runtime/state/fork-inbox-list";
 import { type ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { useGT } from "gt-react-native";
@@ -30,6 +34,8 @@ import {
   useAnswerCardHeight,
   usePullAway,
 } from "./ForkAnswerCardParts";
+import { ForkAccessBody } from "./ForkAccessBody";
+import { ForkClashBody } from "./ForkClashBody";
 import { ForkDraftBody } from "./ForkDraftBody";
 import { DraftAppIcon, DraftTo } from "./ForkDraftTo";
 import type { CommaDraftItem } from "./useOpenDraft";
@@ -64,6 +70,8 @@ export function ForkAnswerCard(props: {
   const item = request && questions.itemOf(request);
   /** One its agent still asks about is answered as a question first. */
   const draft = item?.type === "comma_draft" && item.forkQuestion === undefined ? item : null;
+  const secret = current?.secret ?? null;
+  const question = request && (!current || current.onComposer) ? request.questions[0]! : null;
   if (!current && !request) return null;
   return (
     <Animated.View testID="fork-answer-card" style={style} {...pull}>
@@ -74,7 +82,30 @@ export function ForkAnswerCard(props: {
       ) : (
         <Head questions={questions} answer={props.answer} />
       )}
-      {isShelved ? null : draft ? (
+      {isShelved ? null : secret || asksForAccess(question) ? (
+        <ForkAccessBody
+          key={secret?.id ?? question!.id}
+          questions={questions}
+          answer={props.answer}
+          secret={secret}
+          isTyping={props.isTyping}
+          maxHeight={now - ANSWER_CARD_HEAD}
+          onWriting={props.onWriting}
+        />
+      ) : question?.forkFacts?.category === "date" ? (
+        <ForkClashBody
+          key={question.id}
+          opened={props.answer.opened?.questions[0]}
+          pick={props.answer.picked[0]}
+          nowMs={questions.nowMs}
+          isTyping={props.isTyping}
+          maxHeight={resting}
+        >
+          {(maxHeight, onHeight) => (
+            <Body {...props} request={request!} maxHeight={maxHeight} onHeight={onHeight} />
+          )}
+        </ForkClashBody>
+      ) : draft ? (
         <ForkDraftBody
           key={draft.id}
           environmentId={questions.ref!.environmentId}
@@ -119,7 +150,9 @@ function Head({ questions, answer }: { questions: ForkQuestions; answer: Answer 
   const kinds = useInboxKinds();
   const { current, request, isShelved } = questions;
   const category = current?.entry.category ?? "decision";
+  const isAboutDays = request?.questions[0]?.forkFacts?.category === "date" && !isShelved;
   const topic =
+    (isAboutDays && current?.entry.title) ||
     current?.topic ||
     (request && forkItemTopic(request)) ||
     (!request && current?.entry.title) ||
@@ -350,6 +383,8 @@ function Body(props: {
   readonly isTyping: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
+  /** How tall it would be with all there is to it. */
+  readonly onHeight?: (height: number) => void;
 }) {
   const gt = useGT();
   const { questions, answer, request, isTyping } = props;
@@ -399,6 +434,7 @@ function Body(props: {
         disabled={disabled}
         isTyping={isTyping}
         maxHeight={props.maxHeight - (answer.tags.length > 0 ? PICK_TAGS_HEIGHT : 0)}
+        onHeight={props.onHeight}
         onRead={questions.blur}
         onSelect={answer.select}
         renderPreview={(preview, value) => (

@@ -1,5 +1,5 @@
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type GestureResponderEvent,
   Platform,
@@ -177,6 +177,8 @@ export function AnswerCardBody(props: {
   readonly isTyping: boolean;
   /** With the keyboard down. */
   readonly maxHeight: number;
+  /** How tall it would be with all there is to it. */
+  readonly onHeight?: ((height: number) => void) | undefined;
   /** Puts the keyboard away. */
   readonly onRead: () => void;
   readonly onSelect: (value: string) => void;
@@ -208,6 +210,12 @@ export function AnswerCardBody(props: {
       })
     : null;
   const isCut = room !== null && heights.context > room + 1;
+  const whole = heights.above + (about === undefined ? 0 : heights.context) + heights.below;
+  const tell = useEffectEvent((height: number) => {
+    if (!isTyping) props.onHeight?.(height);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- how tall the answers are is known only once they are laid out, and what is over them gets the rest
+  useEffect(() => tell(whole), [whole]);
   const heading = props.heading ? (
     <AppText
       textRole="footnote"

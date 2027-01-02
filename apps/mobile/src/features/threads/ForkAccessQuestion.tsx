@@ -7,9 +7,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { ForkInboxSignIn } from "./ForkInboxSignIn";
 import { type AccessPlace, ForkPreparedAction } from "./ForkPreparedAction";
 
-export const asksForAccess = (question: ThreadUserInputQuestion | null | undefined) =>
-  question?.forkSignInInstanceId !== undefined || question?.forkPreparedAction !== undefined;
-
 export function ForkAccessQuestion(props: {
   readonly threadRef: ScopedThreadRef;
   readonly requestId: RuntimeRequestId;

@@ -1,8 +1,10 @@
 import { forkInboxReplyParts } from "@t3tools/client-runtime/work-log/fork-agent-messages";
+import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import type { ThreadFeedMessage } from "@t3tools/client-runtime/work-log/thread-feed";
 import { type ComponentProps, type ReactNode, use } from "react";
 
 import { ForkQuestionsContext } from "../../state/fork-questions-context";
+import { ForkAccessLine } from "./ForkAccessLine";
 import { CommaDraftCard } from "./CommaDraftCard";
 import { ForkDraftLine } from "./ForkDraftLine";
 import { ForkAgentMessageRow, ForkInboxReplyRow, ForkStretchLine } from "./ForkAgentRows";
@@ -89,6 +91,21 @@ function DraftRow(props: ComponentProps<typeof CommaDraftCard>) {
   );
 }
 
+/** A password or a code that is open on the composer, which is the one place it is typed in. */
+function SecretRow(props: {
+  readonly item: SecretRequestItem;
+  readonly threadId: string;
+  readonly children: ReactNode;
+}) {
+  const questions = use(ForkQuestionsContext);
+  const open = questions?.items.find(({ secret }) => secret?.id === props.item.id);
+  return questions?.ref && open ? (
+    <ForkAccessLine open={open} questions={questions} />
+  ) : (
+    props.children
+  );
+}
+
 /**
  * fork: inbox, comma-drafts, agent-messages. Draws a feed row with its question's mark and card, a
  * draft's card, or what agents sent each other.
@@ -118,6 +135,10 @@ export const renderForkFeedRow =
               environmentId={props.environmentId}
               projectedItem={only}
             />
+          ) : only?.item.type === "secret_request" ? (
+            <SecretRow item={only.item} threadId={props.threadId}>
+              {render(info, props)}
+            </SecretRow>
           ) : (
             (agentRow(info, props, render) ?? render(info, props))
           )}

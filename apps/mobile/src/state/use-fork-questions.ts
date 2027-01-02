@@ -34,11 +34,15 @@ import {
   forkPressedRequests,
   forkThreadQuestionItem,
   forkThreadRequestEntry,
+  forkThreadSecretEntry,
   isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
+  asksForAccess,
   forkItemLead,
   splitForkShips,
+  staysOnCard,
+  withForkTimes,
   forkItemTopic,
   withoutForkShips,
 } from "@t3tools/client-runtime/state/fork-item";
@@ -51,6 +55,7 @@ import {
   type ThreadPendingUserInput,
   userInputDraftKey,
 } from "@t3tools/client-runtime/state/thread-requests";
+import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
 import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   pendingThreadMessageJump,
@@ -66,7 +71,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
 import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -131,6 +135,8 @@ import { useQuietThreadStructure } from "./use-thread-detail";
 export interface ForkRequestItem extends AnsweringItem {
   readonly entry: ForkInboxEntry;
   readonly topic: string;
+  /** A password or a code, whose card keeps what is typed to itself. */
+  readonly secret: SecretRequestItem | null;
   /** Where it is in the chat. Null for one the composer shows, and for one only its bot reported. */
   readonly itemId: string | null;
 }
@@ -195,10 +201,11 @@ export function useForkQuestions(
   );
   const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
   // The pull request's card has the button that ships it, so nothing else here offers that.
-  const questions = requested.map(withoutForkShips);
+  const questions = requested.map(withoutForkShips).map(withForkTimes);
   const drafts = cards.flatMap(({ item }) =>
     item.type === "comma_draft" && item.forkSettledAs === undefined ? [item] : [],
   );
+  const secrets = cards.flatMap(({ item }) => (item.type === "secret_request" ? [item] : []));
   const draftOf = (requestId: string): ForkInboxDraftItem | undefined =>
     drafts.find(({ id }) => String(id) === requestId);
   const pending = [
@@ -213,7 +220,10 @@ export function useForkQuestions(
         snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
       })),
       ...cards.map(({ item }) => ({
-        snoozedUntil: item.type === "comma_draft" ? (item.forkSnoozedUntil ?? null) : null,
+        snoozedUntil:
+          item.type === "comma_draft" || item.type === "secret_request"
+            ? (item.forkSnoozedUntil ?? null)
+            : null,
       })),
     ]),
   );
@@ -257,6 +267,11 @@ export function useForkQuestions(
   };
   const isOver = (key: string) =>
     isDone(key) ||
+    // The list still has a secure card for a moment after it is answered.
+    projection?.turnItems.some(
+      (item) =>
+        item.type === "secret_request" && item.id === key && item.secretStatus !== "pending",
+    ) === true ||
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
   const isDraftSnoozed = (requestId: string) => {
@@ -287,21 +302,38 @@ export function useForkQuestions(
     ...listed,
     // Asked since the list was read.
     ...awake.filter(({ requestId }) => !listed.some(({ key }) => key === requestId)).map(entryOf),
+    ...secrets
+      .filter(
+        ({ id, forkSnoozedUntil }) =>
+          !listed.some(({ key }) => key === id) && !(Date.parse(forkSnoozedUntil ?? "") > nowMs),
+      )
+      .map((item) =>
+        forkThreadSecretEntry(
+          shownRef,
+          item,
+          DateTime.formatIso(item.startedAt ?? item.updatedAt),
+          undefined,
+        ),
+      ),
   ].map((entry): ForkRequestItem => {
     const request = awake.find(({ requestId }) => requestId === entry.key) ?? null;
     const question = request?.questions[0];
-    const onComposer = question !== undefined && !isAnsweredOnCard(question);
+    const secret = secrets.find(({ id }) => id === entry.key) ?? null;
+    const onComposer = question ? !staysOnCard(question) : secret !== null;
     return {
       key: entry.key,
       entry,
       request,
+      secret,
       onComposer,
       topic: request ? forkItemTopic(request) : "",
       itemId: question
         ? onComposer
           ? null
           : (loadedItem(request!.requestId)?.id ?? `item:${entry.key}`)
-        : (openDrafts.find(({ item }) => item.id === entry.key)?.item.id ?? null),
+        : secret
+          ? null
+          : (openDrafts.find(({ item }) => item.id === entry.key)?.item.id ?? null),
     };
   });
 
@@ -391,6 +423,7 @@ export function useForkQuestions(
   /** The user put the card away, so nothing on it opens by itself again. */
   const keepClosed = () => {
     if (ref) putAwayIds(ref, read().request, awake).forEach(closeQuestion);
+    for (const { secret } of items) if (secret) closeQuestion(secretId(secret));
   };
 
   /** The requests sheet is up. */
@@ -403,7 +436,10 @@ export function useForkQuestions(
   const sought =
     jump === null
       ? undefined
-      : items.find(({ key, onComposer }) => onComposer && jump === `item:${key}`);
+      : items.find(
+          ({ key, secret, onComposer }) =>
+            onComposer && (jump === `item:${key}` || (secret !== null && jump === key)),
+        );
   const openSought = useStableCallback(() => {
     endKeptJump(threadKey);
     if (sought) open(sought);
@@ -416,7 +452,7 @@ export function useForkQuestions(
       (request) =>
         jump === `item:${request.requestId}` &&
         !isDone(request.requestId) &&
-        !isAnsweredOnCard(request.questions[0]!) &&
+        !staysOnCard(request.questions[0]!) &&
         snoozedQuestionUntil(request.questions[0], nowMs) !== null,
     );
   const isSought = sought !== undefined || isSoughtAsleep;
@@ -460,6 +496,12 @@ export function useForkQuestions(
   const asks = items.flatMap((item) =>
     item.request && item.onComposer ? [{ item, id: answeringId(shownRef, item.request) }] : [],
   );
+  /** Access the agent cannot go on without, so it does not wait for its turn to end. */
+  const access = items.flatMap((item) => {
+    const { request, secret } = item;
+    if (!isAccess(item) || secret?.forkAccess?.waiting) return [];
+    return [{ item, id: secret ? secretId(secret) : answeringId(shownRef, request!) }];
+  });
   /** The turn that ended last. Null while the agent works. */
   const endedTurn =
     projection && resolveActiveThreadRun(projection) === null
@@ -480,8 +522,10 @@ export function useForkQuestions(
     const isReturn = visited.current !== threadKey;
     visited.current = threadKey;
     const due = dueToOpen({
-      news: news.filter(({ id }) => !openedNews.has(id)),
-      asks,
+      news: [...news, ...access.filter(({ id }) => !isQuestionClosed(id))].filter(
+        ({ id }) => !openedNews.has(id),
+      ),
+      asks: [...asks, ...access.filter(({ item }) => item.secret)],
       endedTurn,
       isReturn,
       isClosed: isQuestionClosed,
@@ -499,7 +543,7 @@ export function useForkQuestions(
     openedNews.add(first.id);
     open(first.item);
   });
-  const dueKey = [endedTurn, ...[...news, ...asks].map(({ id }) => id)].join("\n");
+  const dueKey = [endedTurn, ...[...news, ...asks, ...access].map(({ id }) => id)].join("\n");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the system says when the app is back in front
   useEffect(() => {
     const subscription = AppState.addEventListener("change", openByItself);
@@ -575,8 +619,7 @@ export function useForkQuestions(
     onComposerIds: pending
       .filter(
         (request) =>
-          !isAnsweredOnCard(request.questions[0]!) &&
-          !session.submitted.has(answers.versionOf(request)),
+          !staysOnCard(request.questions[0]!) && !session.submitted.has(answers.versionOf(request)),
       )
       .map(({ requestId }) => requestId)
       .join("\n"),
@@ -651,9 +694,18 @@ export function useForkQuestions(
   };
 }
 
-/** A sign-in is done on its card alone, and has no words to type. */
-const takesComposer = (request: ThreadPendingUserInput) =>
-  takesReply(request) || !isAnsweredOnCard(request.questions[0]!);
+/** A password, a code or a sign-in. It is done on its card alone, and has no words to type. */
+const isAccess = ({ request, secret }: Pick<ForkRequestItem, "request" | "secret">) =>
+  secret !== null || (request !== null && asksForAccess(request.questions[0]!));
+
+const takesComposer = (request: ThreadPendingUserInput) => {
+  const question = request.questions[0]!;
+  return takesReply(request) || (!staysOnCard(question) && !asksForAccess(question));
+};
+
+/** Each step of a sign-in is another one, which the user has not put away yet. */
+const secretId = ({ threadId, id, forkRevision }: SecretRequestItem) =>
+  JSON.stringify(["secret", threadId, id, forkRevision]);
 
 export type ForkQuestions = ReturnType<typeof useForkQuestions>;
 
@@ -695,6 +747,11 @@ export function useForkQuestionAnswer(
   const detail = useForkInboxItem(entry).data;
   const answersWords = detail?.item != null && detail.talks !== true;
   return {
+    /** The request with its days, which a thread never carries. Null until it is read. */
+    opened:
+      detail?.item?.type === "user_input_request" && detail.item.requestId === request?.requestId
+        ? detail.item
+        : null,
     draft,
     picked,
     hasWords,

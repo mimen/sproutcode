@@ -33,6 +33,26 @@ const rowsOf = ({ events }: ForkClash) =>
 export const inboxClashKeeps = (clash: ForkClash) =>
   HEAD + rowsOf(clash) + forkClashCalendar(clash, undefined, HOURS).hours.count * SHORTEST;
 
+/** Its days on the composer, in the room the answers leave, and never less than they take. */
+export function ClashDays(props: {
+  readonly clash: ForkClash;
+  readonly pick: string | undefined;
+  readonly nowMs: number;
+  readonly room: number;
+}) {
+  const { clash, room } = props;
+  const count = forkClashCalendar(clash, undefined, HOURS).hours.count;
+  return (
+    <Days
+      {...props}
+      isFlat
+      hourHeight={Math.floor(
+        Math.min(HOUR, Math.max(SHORTEST, (room - HEAD - rowsOf(clash)) / count)),
+      )}
+    />
+  );
+}
+
 /**
  * The days of events that are in each other's way. The answers are on the reply box, and picking one
  * shows here what it would move. While they are open the day takes the room they leave, so that
@@ -44,14 +64,12 @@ export function InboxClash(props: {
   readonly pick: string | undefined;
   readonly nowMs: number;
 }) {
-  const { clash, pick, nowMs } = props;
-  const words = useCalendarWords();
+  const { clash, pick } = props;
   const room = use(InboxRoom);
   const page = use(PageScroller);
   const { height } = useWindowDimensions();
   const card = useRef<ViewInstance>(null);
-  const { calendar, days, hours, moved } = forkClashCalendar(clash, pick, HOURS);
-  const { lines, warning, note } = forkClashSays(clash, pick, words, true);
+  const { hours } = forkClashCalendar(clash, pick, HOURS);
   const above = HEAD + rowsOf(clash);
   // The tag of a picked answer makes the box taller. Counted from the start, or the day would jump.
   const left = room === null ? null : room - (pick === undefined ? PICK_TAGS_HEIGHT : 0);
@@ -82,34 +100,51 @@ export function InboxClash(props: {
   }, [pick, covered]);
   return (
     <View ref={card} collapsable={false}>
-      <InboxDayCard
-        title={forkClashDays(days, words)}
-        calendar={calendar}
-        days={days}
-        hours={hours}
-        hourHeight={hourHeight}
-        moved={moved}
-        nowMs={nowMs}
-        words={words}
-        lead={
-          <View accessibilityLiveRegion="polite">
-            {lines.map((line) => (
-              <AppText key={line} textRole="body" className="font-t3-medium tabular-nums">
-                {line}
-              </AppText>
-            ))}
-            {warning ? (
-              <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
-                {warning}
-              </AppText>
-            ) : note ? (
-              <AppText textRole="footnote" className="text-foreground-muted">
-                {note}
-              </AppText>
-            ) : null}
-          </View>
-        }
-      />
+      <Days {...props} hourHeight={hourHeight} />
     </View>
+  );
+}
+
+function Days(props: {
+  readonly clash: ForkClash;
+  readonly pick: string | undefined;
+  readonly nowMs: number;
+  readonly hourHeight: number;
+  readonly isFlat?: boolean;
+}) {
+  const { clash, pick, nowMs, hourHeight, isFlat } = props;
+  const words = useCalendarWords();
+  const { calendar, days, hours, moved } = forkClashCalendar(clash, pick, HOURS);
+  const { lines, warning, note } = forkClashSays(clash, pick, words, true);
+  return (
+    <InboxDayCard
+      isFlat={isFlat === true}
+      title={forkClashDays(days, words)}
+      calendar={calendar}
+      days={days}
+      hours={hours}
+      hourHeight={hourHeight}
+      moved={moved}
+      nowMs={nowMs}
+      words={words}
+      lead={
+        <View accessibilityLiveRegion="polite">
+          {lines.map((line) => (
+            <AppText key={line} textRole="body" className="font-t3-medium tabular-nums">
+              {line}
+            </AppText>
+          ))}
+          {warning ? (
+            <AppText textRole="footnote" className="tabular-nums text-warning-foreground">
+              {warning}
+            </AppText>
+          ) : note ? (
+            <AppText textRole="footnote" className="text-foreground-muted">
+              {note}
+            </AppText>
+          ) : null}
+        </View>
+      }
+    />
   );
 }

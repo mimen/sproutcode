@@ -70,6 +70,8 @@ export function InboxInviteFacts({ invite }: { readonly invite: ForkInvite }) {
 export function InboxDayCard(props: {
   /** Over the calendar, unless the days below name themselves. */
   readonly title: string;
+  /** On the composer, whose panel is the card. */
+  readonly isFlat?: boolean;
   /** What to say there first. */
   readonly lead?: ReactNode;
   readonly calendar: ForkCalendar;
@@ -90,9 +92,11 @@ export function InboxDayCard(props: {
   const small = lead !== undefined;
   return (
     <View
-      className={QUESTION_CARD}
+      className={props.isFlat ? undefined : QUESTION_CARD}
       // The border is inside the measured width.
-      onLayout={({ nativeEvent }) => setWidth(Math.floor(nativeEvent.layout.width) - 2)}
+      onLayout={({ nativeEvent }) =>
+        setWidth(Math.floor(nativeEvent.layout.width) - (props.isFlat ? 0 : 2))
+      }
     >
       <View className="min-h-12 justify-center px-4 py-1.5">
         {lead}
