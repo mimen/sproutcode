@@ -33,6 +33,8 @@ const LINE = 24;
 /** The field's `pt-2.5` and `pb-1`. */
 const FIELD_PADDING = 14;
 const PROBED = 10;
+/** The days of a message as one line, with its borders. */
+const DAYS_LINE = 46;
 const TEXT = "px-3 pb-1 pt-2.5";
 /** The field's outline, and the room under it. */
 const FIELD_FRAME = 12;
@@ -84,6 +86,8 @@ export function ForkDraftBody(props: {
     note: 0,
     newest: 0,
     days: 0,
+    /** All of the message, also what is out of sight. */
+    content: 0,
   });
   const [areDaysOpen, setDaysOpen] = useState(false);
   const keep = (part: keyof typeof sizes, height: number) =>
@@ -117,6 +121,14 @@ export function ForkDraftBody(props: {
           newest: sizes.newest,
           note: hasNote ? sizes.note : 0,
         });
+  const daysKeep = props.days ? draftDaysKeep(props.days.of) : 0;
+  /** With the days open at least two lines of the message stay, or they stay one line. */
+  const hasDaysRoom =
+    maxHeight === null ||
+    maxHeight -
+      (sizes.header + sizes.notices + sizes.buttons + FIELD_FRAME + DAYS_LINE + daysKeep) >=
+      Math.min(sizes.content, 2 * line) + FIELD_PADDING;
+  const hasMore = room !== null && !isWriting && sizes.content > room.fieldMax + 2;
   const showsNote = room === null || room.showsNote;
   const watch = (name: string) => {
     const own = watchField(name);
@@ -271,7 +283,7 @@ export function ForkDraftBody(props: {
             days={props.days.of}
             nowMs={props.days.nowMs}
             // Words this large leave the message no room beside them.
-            room={isWriting || isLarge ? null : draftDaysKeep(props.days.of)}
+            room={isWriting || isLarge || !hasDaysRoom ? null : daysKeep}
             isOpen={areDaysOpen}
             onOpen={setDaysOpen}
           />
@@ -331,9 +343,21 @@ export function ForkDraftBody(props: {
           style={{ maxHeight: room?.fieldMax }}
           onLayout={measure("text")}
           onTouchStart={keepsDrag}
-          onContentSizeChange={page?.reveal}
+          onContentSizeChange={({ nativeEvent }) => {
+            keep("content", nativeEvent.contentSize.height);
+            page?.reveal();
+          }}
           {...watch("text")}
         />
+        {hasMore ? (
+          // More follows. Nobody should send what they have not read to the end.
+          <View
+            testID="fork-draft-more"
+            pointerEvents="none"
+            className="absolute inset-x-0 bg-linear-to-t from-card to-card/0"
+            style={{ bottom: sizes.buttons, height: Math.round(line * 0.8) }}
+          />
+        ) : null}
         <View onLayout={measure("buttons")}>
           {item.attachments.length > 0 ? (
             <View className="px-3 pt-1">

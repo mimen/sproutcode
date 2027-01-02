@@ -23,7 +23,8 @@ const SHORTEST = 24;
 /** On the composer, where the answers need the room more. A half hour still holds its name there. */
 const LOWEST = 22;
 /** What stands over the hours: two lines, the days, and a row for events that last all day. */
-const HEAD = 56 + LOW_HEAD + 4;
+const SAID = 56;
+const HEAD = SAID + LOW_HEAD + 4;
 const ROW = 23;
 const GAP = 12;
 
@@ -36,8 +37,11 @@ export const inboxClashKeeps = (clash: ForkClash) =>
   HEAD + rowsOf(clash) + forkClashCalendar(clash, undefined, HOURS).hours.count * SHORTEST;
 
 /** The least its days take on the composer. */
-export const clashKeepsOnComposer = (clash: ForkClash) =>
-  HEAD + rowsOf(clash) + forkClashCalendar(clash, undefined, HOURS).hours.count * LOWEST;
+export const clashKeepsOnComposer = (clash: ForkClash, isSaid = false) =>
+  HEAD -
+  (isSaid ? SAID : 0) +
+  rowsOf(clash) +
+  forkClashCalendar(clash, undefined, HOURS).hours.count * LOWEST;
 
 /** Its days on the composer, in the room the answers leave, and never less than they take. */
 export function ClashDays(props: {
@@ -47,16 +51,17 @@ export function ClashDays(props: {
   readonly room: number;
   /** On a page, where it is a card of its own. */
   readonly isCard?: boolean;
+  /** What is above it has said what moves. */
+  readonly isSaid?: boolean;
 }) {
-  const { clash, room } = props;
+  const { clash, room, isSaid = false } = props;
   const count = forkClashCalendar(clash, undefined, HOURS).hours.count;
+  const head = HEAD - (isSaid ? SAID : 0) + rowsOf(clash);
   return (
     <Days
       {...props}
       isFlat={props.isCard !== true}
-      hourHeight={Math.floor(
-        Math.min(HOUR, Math.max(LOWEST, (room - HEAD - rowsOf(clash)) / count)),
-      )}
+      hourHeight={Math.floor(Math.min(HOUR, Math.max(LOWEST, (room - head) / count)))}
     />
   );
 }
@@ -150,6 +155,7 @@ function Days(props: {
   readonly nowMs: number;
   readonly hourHeight: number;
   readonly isFlat?: boolean;
+  readonly isSaid?: boolean;
 }) {
   const { clash, pick, nowMs, hourHeight, isFlat } = props;
   const words = useCalendarWords();
@@ -165,7 +171,7 @@ function Days(props: {
       moved={moved}
       nowMs={nowMs}
       words={words}
-      lead={<ClashSays clash={clash} pick={pick} />}
+      lead={props.isSaid ? null : <ClashSays clash={clash} pick={pick} />}
     />
   );
 }

@@ -72,7 +72,10 @@ export function ForkAnswerCard(props: {
   const { request, current, isShelved } = questions;
   const { style, resting, now } = useAnswerCardHeight({
     ...props,
-    share: request?.questions[0]?.forkFacts?.category === "date" ? DAYS_SHARE : undefined,
+    share:
+      request?.questions[0]?.forkFacts?.category === "date" || props.answer.days
+        ? DAYS_SHARE
+        : undefined,
   });
   const pull = usePullAway(props.isRowFolded, questions.blur);
   const [headHeight, setHeadHeight] = useState(ANSWER_CARD_HEAD);

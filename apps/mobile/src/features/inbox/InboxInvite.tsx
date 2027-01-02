@@ -76,7 +76,7 @@ export function InboxDayCard(props: {
   readonly title: string;
   /** On the composer, whose panel is the card. */
   readonly isFlat?: boolean;
-  /** What to say there first. */
+  /** What to say there first. Null where what is above has said it. */
   readonly lead?: ReactNode;
   readonly calendar: ForkCalendar;
   readonly days: readonly string[];
@@ -104,7 +104,7 @@ export function InboxDayCard(props: {
         setWidth(Math.floor(nativeEvent.layout.width) - (props.isFlat ? 0 : 2))
       }
     >
-      <View className="min-h-12 justify-center px-4 py-1.5">
+      <View className={lead === null ? "px-4" : "min-h-12 justify-center px-4 py-1.5"}>
         {lead}
         {!small || days.length === 1 ? (
           <AppText
@@ -138,6 +138,7 @@ export function InboxDayCard(props: {
           calendar={calendar}
           days={days}
           windows={props.windows ?? []}
+          isPicked
           hours={hours}
           hourHeight={hourHeight}
           moved={props.moved}

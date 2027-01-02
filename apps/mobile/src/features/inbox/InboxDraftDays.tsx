@@ -1,12 +1,12 @@
 // fork: inbox. The days a message is about, as they were when the user answered: the times they
 // picked, or what their answer moves. Only to look at.
-import { forkOfferedLabels } from "@t3tools/client-runtime/state/fork-calendar-text";
+import { forkLongDay, forkOfferedLabels } from "@t3tools/client-runtime/state/fork-calendar-text";
 import {
   forkHoursAround,
   forkHoursOf,
   forkWholeHours,
 } from "@t3tools/client-runtime/state/fork-invite";
-import { forkWallDay } from "@t3tools/contracts/forkCalendar";
+import { type ForkCalendarEvent, forkWallDay } from "@t3tools/contracts/forkCalendar";
 import type { ForkDraftDays } from "@t3tools/contracts/forkDraftDays";
 import { useGT } from "gt-react-native";
 import { View } from "react-native";
@@ -20,11 +20,15 @@ import { InboxDayCard } from "./InboxInvite";
 const DAYS = 3;
 const HOURS = { least: 5, most: 7 };
 const LOWEST = 22;
-const HEAD = 56 + LOW_HEAD + 4;
+/** The names of the days, and over them the heading on a page. */
+const NAMES = LOW_HEAD + 4;
+const HEADING = 56;
+/** Room over the first picked hour and under the last, so that their names are whole. */
+const EDGE = 0.35;
 
 /** About what they take at their lowest. */
 export const draftDaysKeep = ({ clash }: ForkDraftDays) =>
-  clash ? clashKeepsOnComposer(clash.clash) : HEAD + HOURS.most * LOWEST;
+  clash ? clashKeepsOnComposer(clash.clash, true) : NAMES + HOURS.most * LOWEST;
 
 export function InboxDraftDays(props: {
   readonly days: ForkDraftDays;
@@ -34,7 +38,8 @@ export function InboxDraftDays(props: {
   readonly isCard?: boolean;
 }) {
   const { clash, times } = props.days;
-  if (clash) return <ClashDays {...props} clash={clash.clash} pick={clash.pick} />;
+  if (clash)
+    return <ClashDays {...props} isSaid={!props.isCard} clash={clash.clash} pick={clash.pick} />;
   return times && times.offered.windows.length > 0 ? (
     <PickedTimes {...props} times={times} />
   ) : null;
@@ -62,33 +67,51 @@ function PickedTimes({
     const day = forkWallDay(event.start);
     return event.start.length > 10 && days.includes(day) ? [forkHoursOf(event, day)] : [];
   });
-  const hours = forkWholeHours(forkHoursAround(picked, picked, HOURS), beside, picked, HOURS.most);
+  const whole = forkWholeHours(forkHoursAround(picked, picked, HOURS), beside, picked, HOURS.most);
+  const from = Math.max(0, Math.min(whole.from, Math.min(...picked.map((one) => one.from)) - EDGE));
+  const to = Math.min(
+    24,
+    Math.max(whole.from + whole.count, Math.max(...picked.map((one) => one.to)) + EDGE),
+  );
+  const hours = { from, count: to - from };
+  /** In the room at the edge, the end of something that is over would only be a sliver. */
+  const isInSight = (event: ForkCalendarEvent) => {
+    const day = forkWallDay(event.start);
+    if (event.start.length === 10 || !days.includes(day)) return true;
+    const block = forkHoursOf(event, day);
+    return block.to > whole.from && block.from < whole.from + whole.count;
+  };
+  const head = NAMES + (isCard ? HEADING : hidden.length > 0 ? 24 : 0);
   return (
     <InboxDayCard
       isFlat={!isCard}
-      title={gt`The times you picked`}
+      title={days.length === 1 ? forkLongDay(days[0]!, words.locale) : gt`The times you picked`}
       lead={
-        <View>
-          <AppText textRole="body" className="font-t3-medium">
-            {gt`The times you picked`}
-          </AppText>
-          {hidden.length > 0 ? (
-            <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
-              {gt`Also ${{
-                times: forkOfferedLabels(
-                  { timeZone: calendar.timeZone, windows: hidden },
-                  words,
-                ).join("; "),
-              }}`}
-            </AppText>
-          ) : null}
-        </View>
+        isCard || hidden.length > 0 ? (
+          <View>
+            {isCard ? (
+              <AppText textRole="body" className="font-t3-medium">
+                {gt`The times you picked`}
+              </AppText>
+            ) : null}
+            {hidden.length > 0 ? (
+              <AppText textRole="footnote" className="tabular-nums text-foreground-muted">
+                {gt`Also ${{
+                  times: forkOfferedLabels(
+                    { timeZone: calendar.timeZone, windows: hidden },
+                    words,
+                  ).join("; "),
+                }}`}
+              </AppText>
+            ) : null}
+          </View>
+        ) : null
       }
       // What the bot liked best no longer matters. These are the user's.
-      calendar={{ ...calendar, offers: [] }}
+      calendar={{ ...calendar, offers: [], events: calendar.events.filter(isInSight) }}
       days={days}
       hours={hours}
-      hourHeight={Math.floor(Math.min(HOUR, Math.max(LOWEST, (room - HEAD) / hours.count)))}
+      hourHeight={Math.floor(Math.min(HOUR, Math.max(LOWEST, (room - head) / hours.count)))}
       windows={shown}
       nowMs={nowMs}
       words={words}
