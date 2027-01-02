@@ -13,7 +13,12 @@ import {
   forkTaskResized,
   forkTaskTimeAt,
 } from "./forkTaskPlan.ts";
-import { forkTaskConfirmLabel, forkTaskTimeLabel, forkTaskTimeNote } from "./forkTaskPlanText.ts";
+import {
+  forkTaskConfirmLabel,
+  forkTaskStatusLabel,
+  forkTaskTimeLabel,
+  forkTaskTimeNote,
+} from "./forkTaskPlanText.ts";
 import { arrangeForkTasks, type ForkTaskEntry, forkTaskKey } from "./forkTasks.ts";
 
 const mini = EnvironmentId.make("mini");
@@ -126,6 +131,12 @@ it("offers the free time that is long enough and before the deadline", () => {
   const before = { ...choice, window: { start: "2027-01-14T10:30", end: "2027-01-14T11:45" } };
   expect(forkTaskResized(before, choosing.calendar, 90)?.end).toBe("2027-01-14T12:00");
   expect(forkTaskResized(before, choosing.calendar, 120)).toBeNull();
+});
+
+it("names a time nobody confirmed apart from one that could not be booked", () => {
+  const label = (more: Partial<ForkTaskBlock>) =>
+    forkTaskStatusLabel(groupsOf(block("one", { state: "failed", ...more }))[0]!, mSource);
+  expect([label({}), label({ unconfirmed: true })]).toEqual(["Not booked", "Not confirmed"]);
 });
 
 it("takes the same time again where nobody knows whether it was booked", () => {

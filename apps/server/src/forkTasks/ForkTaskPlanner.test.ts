@@ -237,6 +237,7 @@ it.effect("says what was in the way, and a change of mind still frees the event"
       const ref = { blockId: block.id, version: block.version };
       yield* say({ failed: [{ ...ref, reason: "A call was booked there." }] });
       assert.deepInclude((yield* shown)![0], { state: "failed" });
+      assert.isUndefined((yield* shown)![0]!.unconfirmed);
       const [again] = (yield* say({
         suggest: [{ taskIds: [brackets.id], ...at("14:00", "14:15") }],
       })).blocks;
@@ -353,7 +354,7 @@ it.effect("says so once the scheduler never confirmed a time, and a late report 
       assert.deepInclude((yield* shown)![0], { state: "booking", version: 1 });
       yield* wait("3 minutes");
       const [late] = (yield* shown)!;
-      assert.deepInclude(late, { state: "failed", version: 2 });
+      assert.deepInclude(late, { state: "failed", unconfirmed: true, version: 2 });
       assert.include(late!.problem!, "hasn't confirmed");
       assert.equal(sent.length, 1);
       // It reports the version it was asked for, twice.
@@ -362,6 +363,7 @@ it.effect("says so once the scheduler never confirmed a time, and a late report 
       assert.deepEqual(first.notes, []);
       assert.deepInclude(first.blocks[0], { state: "scheduled", eventId: "event-1" });
       assert.isUndefined(first.blocks[0]!.problem);
+      assert.isUndefined(first.blocks[0]!.unconfirmed);
       const again = yield* say({ booked });
       assert.deepEqual([again.notes, again.blocks], [[], first.blocks]);
       yield* wait("2 days");

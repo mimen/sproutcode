@@ -50,6 +50,8 @@ export const ForkTaskBlock = Schema.Struct({
   reason: Schema.optional(Schema.String),
   /** What kept the last pick off the calendar. */
   problem: Schema.optional(Schema.String),
+  /** `failed` only because the scheduler never said how it went, so nobody knows. */
+  unconfirmed: Schema.optional(Schema.Boolean),
   /** The event it is on the calendar as. */
   eventId: Schema.optional(Schema.String),
   eventUrl: Schema.optional(Schema.String),

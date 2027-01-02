@@ -222,11 +222,19 @@ const make = Effect.gen(function* () {
       readonly tellAt?: string | null;
       /** The scheduler said how it went, so nothing is open between it and T3. */
       readonly answered?: boolean;
+      /** It failed only because the scheduler never said so much. Any other change ends that. */
+      readonly unconfirmed?: boolean | undefined;
     } = {},
   ) {
     const at = DateTime.formatIso(yield* DateTime.now);
     const version = (last?.block.version ?? 0) + 1;
-    const block: ForkTaskBlock = { ...next, version, updatedAt: at };
+    const { unconfirmed: _unconfirmed, ...rest } = next;
+    const block: ForkTaskBlock = {
+      ...rest,
+      ...(keep.unconfirmed ? { unconfirmed: true } : {}),
+      version,
+      updatedAt: at,
+    };
     const json = yield* encodeBlock(block);
     const before = keep.before === undefined ? null : yield* encodeBefore(keep.before);
     const tellAt = keep.tellAt ?? null;
@@ -567,7 +575,7 @@ const make = Effect.gen(function* () {
         other.block.taskIds.some((id) => before.taskIds.includes(id)),
     );
     if (taken) return yield* fail("changed");
-    return yield* save(saved, before);
+    return yield* save(saved, before, { unconfirmed: before.unconfirmed });
   });
 
   const plan: ForkTaskPlanner["Service"]["plan"] = Effect.fn("ForkTaskPlanner.plan")(
@@ -744,7 +752,11 @@ const make = Effect.gen(function* () {
         yield* sql`
           UPDATE fork_task_blocks SET asked_json = ${yield* encodeBlock(asked)}
           WHERE block_id = ${block.id} AND version = ${block.version}`;
-      yield* save(saved, { ...block, state: "failed", problem: forkTaskUnconfirmed(asked) });
+      yield* save(
+        saved,
+        { ...block, state: "failed", problem: forkTaskUnconfirmed(asked) },
+        { unconfirmed: true },
+      );
     }
     if (found) yield* changed;
     return next;
