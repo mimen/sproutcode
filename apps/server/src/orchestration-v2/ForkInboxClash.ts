@@ -132,7 +132,7 @@ export function clashNote(clash: ForkClash, pick: string) {
   return [
     shown.length
       ? `With that answer their calendar showed: ${shown.join("; ")}. Nothing has moved yet.`
-      : "With that answer nothing moves on their calendar.",
+      : "With that answer nothing moves on their calendar. That settles it, so do not ask again.",
     ...(shown.length ? [LIMITS] : []),
   ].join("\n");
 }
