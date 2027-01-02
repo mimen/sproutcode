@@ -17,16 +17,23 @@ import {
   stepAnswering,
 } from "@t3tools/client-runtime/state/fork-answering";
 import { isForkCommaDraftSnoozed } from "@t3tools/client-runtime/state/fork-bots";
-import { forkInboxExchange } from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import {
+  forkInboxExchange,
+  type ForkInboxTalkItem,
+} from "@t3tools/client-runtime/state/fork-inbox-exchange";
+import { forkItemRequest } from "@t3tools/client-runtime/state/fork-shown-requests";
 import {
   type ForkInboxEntry,
   forkInboxTalkId,
 } from "@t3tools/client-runtime/state/fork-inbox-list";
-import type { ForkInboxQuestionItem } from "@t3tools/client-runtime/state/fork-inbox-text";
+import type {
+  ForkInboxDraftItem,
+  ForkInboxQuestionItem,
+} from "@t3tools/client-runtime/state/fork-inbox-text";
 import {
   forkPressedRequests,
-  forkThreadEntry,
   forkThreadQuestionItem,
+  forkThreadRequestEntry,
   isForkQuestionWithAgent,
 } from "@t3tools/client-runtime/state/fork-thread-answers";
 import {
@@ -60,8 +67,10 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isAnsweredOnCard } from "@t3tools/contracts/forkInbox";
+import type { ForkCommaDraftAction } from "@t3tools/contracts/forkCommaDrafts";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
@@ -94,6 +103,7 @@ import {
   inboxActions,
   inboxSession,
   sayInThread,
+  sendDraftInThread,
   useForkInbox,
   useForkInboxItem,
 } from "./fork-inbox-list";
@@ -185,10 +195,26 @@ export function useForkQuestions(
   );
   const { inline: requested, forms } = splitQuestions(requests?.userInputs ?? []);
   // The pull request's card has the button that ships it, so nothing else here offers that.
-  const pending = requested.map(withoutForkShips);
+  const questions = requested.map(withoutForkShips);
+  // One its agent still asks something about has that question on its card in the chat.
+  const drafts = cards.flatMap(({ item }) =>
+    item.type === "comma_draft" &&
+    item.forkSettledAs === undefined &&
+    item.forkQuestion === undefined
+      ? [item]
+      : [],
+  );
+  const draftOf = (requestId: string): ForkInboxDraftItem | undefined =>
+    drafts.find(({ id }) => String(id) === requestId);
+  const pending = [
+    ...questions,
+    ...drafts.map((draft) =>
+      forkItemRequest(draft, DateTime.formatIso(draft.startedAt ?? draft.updatedAt)),
+    ),
+  ];
   const nowMs = Date.parse(
     useThreadListNow([
-      ...pending.map((request) => ({
+      ...questions.map((request) => ({
         snoozedUntil: request.questions[0]?.forkSnoozedUntil ?? null,
       })),
       ...cards.map(({ item }) => ({
@@ -196,16 +222,17 @@ export function useForkQuestions(
       })),
     ]),
   );
-  const answers = answersInThread(session, shownRef);
+  const answers = answersInThread(session, shownRef, draftOf);
   const all = useForkInbox();
 
   /** The question as the server keeps it, with what was said about it. */
-  const loadedItem = (requestId: RuntimeRequestId) =>
+  const loadedItem = (requestId: RuntimeRequestId): ForkInboxTalkItem | undefined =>
+    draftOf(requestId) ??
     projection?.turnItems.findLast(
       (item): item is ForkInboxQuestionItem =>
         item.type === "user_input_request" && item.requestId === requestId,
     );
-  const itemOf = (request: ThreadPendingUserInput) =>
+  const itemOf = (request: ThreadPendingUserInput): ForkInboxTalkItem =>
     loadedItem(request.requestId) ?? forkThreadQuestionItem(shownRef, request);
   const aboutOf = (request: ThreadPendingUserInput) =>
     forkInboxTalkId({
@@ -237,8 +264,15 @@ export function useForkQuestions(
     isDone(key) ||
     projection?.runtimeRequests.some(({ id, status }) => id === key && status !== "pending") ===
       true;
+  const isDraftSnoozed = (requestId: string) => {
+    const draft = draftOf(requestId);
+    return draft !== undefined && isForkCommaDraftSnoozed(draft, nowMs);
+  };
   const awake = pending.filter(
-    (request) => !isDone(request.requestId) && !snoozedQuestionUntil(request.questions[0], nowMs),
+    (request) =>
+      !isDone(request.requestId) &&
+      !snoozedQuestionUntil(request.questions[0], nowMs) &&
+      !isDraftSnoozed(request.requestId),
   );
   const openDrafts = cards.filter(
     ({ item }) => item.type !== "comma_draft" || !isForkCommaDraftSnoozed(item, nowMs),
@@ -249,8 +283,11 @@ export function useForkQuestions(
     entry.threadId === ref.threadId &&
     !isOver(entry.key);
   const listed = all.open.filter(belongs);
-  const entryOf = (request: ThreadPendingUserInput) =>
-    listed.find(({ key }) => key === request.requestId) ?? forkThreadEntry(shownRef, request, null);
+  const entryOf = (request: ThreadPendingUserInput) => {
+    const draft = draftOf(request.requestId);
+    const known = listed.find(({ key }) => key === request.requestId);
+    return known && !draft ? known : forkThreadRequestEntry(shownRef, request, draft, known);
+  };
   const items = [
     ...listed,
     // Asked since the list was read.
@@ -528,7 +565,10 @@ export function useForkQuestions(
       .filter(
         (request) =>
           !isAnsweredOnCard(request.questions[0]!) &&
-          !session.submitted.has(answers.versionOf(request)),
+          // On its way out, a draft has no second card to send it from.
+          (draftOf(request.requestId) !== undefined
+            ? !isDraftSnoozed(request.requestId)
+            : !session.submitted.has(answers.versionOf(request))),
       )
       .map(({ requestId }) => requestId)
       .join("\n"),
@@ -674,7 +714,17 @@ export function useForkQuestionAnswer(
     error: request && questions ? questions.errorOf(request) : null,
     dismiss: async () => {
       if (questions?.ref && request && canAnswer(questions.ref) && state.canSubmit())
-        dismissInThread(questions.ref, request);
+        dismissInThread(questions.ref, request, questions.itemOf(request));
+    },
+    /** Sends a message draft as it is on screen, or throws it away. Only its own buttons do. */
+    actOnDraft: (action: ForkCommaDraftAction | "discard") => {
+      if (!questions?.ref || !request || !canAnswer(questions.ref)) return;
+      const item = questions.itemOf(request);
+      if (isSettling() || item.type !== "comma_draft" || questions.isDone(request.requestId))
+        return;
+      if (action === "discard") dismissInThread(questions.ref, request, item);
+      else sendDraftInThread(questions.ref, request, item, action);
+      sentAt = performance.now();
     },
     /** Only Send sends it. */
     select: (value: string) => {
@@ -704,7 +754,10 @@ export function useForkQuestionAnswer(
         return false;
       };
       const both = picked.length > 0 && sendsChoice(question);
-      if (taskDone === undefined && hasWords && !both && !answersWords) {
+      const isDraft = questions.itemOf(request).type === "comma_draft";
+      // Whatever is said about a draft goes to its agent, and only its own button sends it.
+      if (isDraft && !hasWords) return false;
+      if (taskDone === undefined && hasWords && !both && (isDraft || !answersWords)) {
         const key = replyDraftKey(ref, { requestId: request.requestId, questionId: question.id });
         const attachments = uploadedFiles(key, ref.environmentId);
         if (attachments === null || !state.canSubmit()) return attachments === null && notReady();

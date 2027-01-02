@@ -63,6 +63,17 @@ export const forkThreadDraftEntry = (
   version: String(item.draftUpdatedAt),
 });
 
+/** What a thread asks, a question or a draft, as its Inbox entry. */
+export const forkThreadRequestEntry = (
+  ref: ScopedThreadRef,
+  request: ThreadPendingUserInput,
+  draft: ForkInboxDraftItem | undefined,
+  listed: Partial<ForkInboxEntry> | null | undefined,
+) =>
+  draft
+    ? forkThreadDraftEntry(ref, draft, request.createdAt, listed)
+    : forkThreadEntry(ref, request, listed);
+
 /** The question as a turn item. An old one can be open while its page of history is not loaded. */
 export const forkThreadQuestionItem = (
   { threadId }: ScopedThreadRef,
@@ -121,10 +132,14 @@ export function forkThreadAnswers(
   ref: ScopedThreadRef,
   /** The question as the list last read has it. */
   listedOf: (requestId: RuntimeRequestId) => Partial<ForkInboxEntry> | null | undefined,
+  /** The message draft a request stands for, which has versions of its own. */
+  draftOf: (requestId: RuntimeRequestId) => ForkInboxDraftItem | undefined = () => undefined,
 ) {
   const idOf = (requestId: string) => `${forkInboxEntryId({ ...ref, key: requestId })}\n`;
   const versionOf = (request: ThreadPendingUserInput) =>
-    forkInboxVersionId(forkThreadEntry(ref, request, listedOf(request.requestId)));
+    forkInboxVersionId(
+      forkThreadRequestEntry(ref, request, draftOf(request.requestId), listedOf(request.requestId)),
+    );
   return {
     versionOf,
     /** Answered or dismissed, whichever version it was. */

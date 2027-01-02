@@ -27,6 +27,7 @@ import {
   AnswerCardTopic,
   useAnswerCardHeight,
 } from "./ForkAnswerCardParts";
+import { ForkDraftBody } from "./ForkDraftBody";
 import { ForkPriorAnswers } from "./ForkPriorAnswers";
 import { ForkPickTags, PICK_TAGS_HEIGHT } from "./ForkPickTags";
 import { QuestionMarkdown } from "./ForkQuestionCard";
@@ -45,15 +46,46 @@ export function ForkAnswerCard(props: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** The user writes in a field of the card, and the composer's row is away. */
+  readonly isRowFolded: boolean;
+  readonly onWriting: (isWriting: boolean) => void;
 }) {
   const { questions } = props;
   const { request, current, isShelved } = questions;
   const { style, resting } = useAnswerCardHeight(props);
+  const item = request && questions.itemOf(request);
   if (!current && !request) return null;
   return (
     <Animated.View testID="fork-answer-card" style={style}>
       <Head questions={questions} answer={props.answer} />
-      {isShelved ? null : request && (!current || current.onComposer) ? (
+      {isShelved ? null : item?.type === "comma_draft" ? (
+        <ForkDraftBody
+          key={item.id}
+          environmentId={questions.ref!.environmentId}
+          item={item}
+          disabled={
+            !questions.canOperate || questions.conflict !== null || questions.isDone(item.id)
+          }
+          lead={props.answer.lead}
+          error={props.answer.error}
+          maxHeight={resting}
+          onAction={props.answer.actOnDraft}
+          onWriting={props.onWriting}
+          about={
+            <View className="gap-2 px-4">
+              <ForkRequestTalk questions={questions} request={request!} />
+              {item.forkContext ? (
+                <QuestionMarkdown
+                  value={item.forkContext}
+                  {...questions.ref!}
+                  workspaceRoot={props.workspaceRoot}
+                  scale={0.94}
+                />
+              ) : null}
+            </View>
+          }
+        />
+      ) : request && (!current || current.onComposer) ? (
         <Body key={request.questions[0]!.id} {...props} request={request} maxHeight={resting} />
       ) : (
         <Elsewhere questions={questions} />
@@ -328,7 +360,9 @@ function Body(props: {
             {question.forkContext ? (
               <QuestionMarkdown value={question.forkContext} {...place} scale={0.94} />
             ) : null}
-            <ForkPullRequestCard threadRef={ref} item={item} />
+            {item.type === "user_input_request" ? (
+              <ForkPullRequestCard threadRef={ref} item={item} />
+            ) : null}
             {(question.forkRevision ?? 0) > 1 && !questions.conflict ? (
               <ForkPriorAnswers disabled={disabled} {...ref} request={request} />
             ) : null}

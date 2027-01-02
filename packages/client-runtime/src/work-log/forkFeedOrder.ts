@@ -54,7 +54,8 @@ export function hideForkRequests<Row extends { readonly type: string }>(
     const item = activity?.projectedItem.item;
     return !(
       activity?.forkAsked ||
-      (item?.type === "user_input_request" && ids.has(item.requestId))
+      (item?.type === "user_input_request" && ids.has(item.requestId)) ||
+      (item?.type === "comma_draft" && ids.has(item.id))
     );
   });
   return shown.length === rows.length ? rows : shown;

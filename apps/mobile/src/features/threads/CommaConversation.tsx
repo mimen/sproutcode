@@ -22,7 +22,13 @@ import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 const MAX_HEIGHT = 240;
 
 /** The message being answered lies behind the reply, as the sheet under it, and opens upward. */
-export function CommaConversation(props: ConversationProps) {
+export function CommaConversation(
+  props: ConversationProps & {
+    /** Flat above the draft's field on the composer, where it gives way to what is written. */
+    readonly onComposer?: boolean;
+  },
+) {
+  const { onComposer = false } = props;
   const gt = useGT();
   const focused = useIsFocused();
   const sidebar = usePaneRole() === "sidebar";
@@ -38,46 +44,48 @@ export function CommaConversation(props: ConversationProps) {
   const latest = messages.find(({ isFromMe }) => !isFromMe) ?? messages[0];
   if (!history.allowed || (!latest && !loading && !failed && !hasOlder)) return null;
   return (
-    <View className="-mb-4 mx-2.5 rounded-t-[20px] bg-foreground/5 pb-4">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityHint={gt`Conversation`}
-        accessibilityState={{ expanded: open }}
-        className="min-h-[44px] flex-row items-center gap-2 px-3 active:opacity-60"
-        onPress={() => setOpen(!open)}
-      >
-        {open || !latest ? (
-          <Text className="flex-1 text-sm tabular-nums text-foreground-muted">
-            {!latest
-              ? gt`Conversation`
-              : hasOlder
-                ? gt`${{ count: messages.length }}+ messages`
-                : gt`${plural(messages.length, {
-                    one: part`${{ count: messages.length }} message`,
-                    other: part`${{ count: messages.length }} messages`,
-                  })}`}
-          </Text>
-        ) : (
-          <>
-            {latest.isFromMe || !isPerson(latest.sender) ? null : <Face name={latest.sender} />}
-            <Text
-              numberOfLines={1}
-              className="max-w-[40%] font-t3-medium text-base text-foreground"
-            >
-              {latest.isFromMe ? gt`You` : firstName(latest.sender)}
+    <View className={onComposer ? "shrink" : "-mb-4 mx-2.5 rounded-t-[20px] bg-foreground/5 pb-4"}>
+      {onComposer && open && props.item.platform !== "gmail" ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={gt`Conversation`}
+          accessibilityState={{ expanded: open }}
+          className="min-h-[44px] flex-row items-center gap-2 px-3 active:opacity-60"
+          onPress={() => setOpen(!open)}
+        >
+          {open || !latest ? (
+            <Text className="flex-1 text-sm tabular-nums text-foreground-muted">
+              {!latest
+                ? gt`Conversation`
+                : hasOlder
+                  ? gt`${{ count: messages.length }}+ messages`
+                  : gt`${plural(messages.length, {
+                      one: part`${{ count: messages.length }} message`,
+                      other: part`${{ count: messages.length }} messages`,
+                    })}`}
             </Text>
-            <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground-muted">
-              {latest.text || latest.attachments.join(", ")}
-            </Text>
-          </>
-        )}
-        <SymbolView
-          name={open ? "chevron.up" : "chevron.down"}
-          size={13}
-          weight="medium"
-          tintColorClassName="accent-foreground-muted"
-        />
-      </Pressable>
+          ) : (
+            <>
+              {latest.isFromMe || !isPerson(latest.sender) ? null : <Face name={latest.sender} />}
+              <Text
+                numberOfLines={1}
+                className="max-w-[40%] font-t3-medium text-base text-foreground"
+              >
+                {latest.isFromMe ? gt`You` : firstName(latest.sender)}
+              </Text>
+              <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground-muted">
+                {latest.text || latest.attachments.join(", ")}
+              </Text>
+            </>
+          )}
+          <SymbolView
+            name={open ? "chevron.up" : "chevron.down"}
+            size={13}
+            weight="medium"
+            tintColorClassName="accent-foreground-muted"
+          />
+        </Pressable>
+      )}
       {open && failed ? (
         <View className="flex-row flex-wrap items-center gap-x-2 px-3">
           <Text accessibilityLiveRegion="polite" className="shrink text-sm text-foreground-muted">
@@ -100,7 +108,7 @@ export function CommaConversation(props: ConversationProps) {
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
           contentInsetAdjustmentBehavior="never"
-          style={{ maxHeight: MAX_HEIGHT, transform: [{ scaleY: -1 }] }}
+          style={{ maxHeight: MAX_HEIGHT, flexShrink: 1, flexGrow: 0, transform: [{ scaleY: -1 }] }}
           contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 8 }}
           scrollEventThrottle={64}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {

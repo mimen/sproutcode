@@ -110,6 +110,18 @@ export function ForkOneShotToggle(props: {
   );
 }
 
+/** fork: inbox. What the thread asks, on its composer. */
+export interface ForkAsks {
+  /** The open one, over the editor. */
+  readonly card: ReactNode;
+  /** The way to all of them. */
+  readonly button: ReactNode;
+  /** The editor's row makes room for a field of the card, and keeps what it holds. */
+  readonly isRowFolded: boolean;
+}
+export const forkRowStyle = (asks: ForkAsks | undefined) =>
+  asks?.isRowFolded ? ({ display: "none" } as const) : undefined;
+
 /** fork: inbox. The draft is an answer to a question instead of a message. */
 export interface ForkReply {
   readonly settingsDraftKey: string | undefined;

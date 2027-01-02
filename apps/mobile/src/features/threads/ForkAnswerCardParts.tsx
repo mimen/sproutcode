@@ -23,8 +23,10 @@ export function useAnswerCardHeight(input: {
   readonly rowHeight: SharedValue<number | null> | undefined;
   readonly filesHeight: number;
   readonly bottomInset: number;
+  /** The composer's row is away, which leaves its room to the card. */
+  readonly isRowFolded?: boolean;
 }) {
-  const { rowHeight } = input;
+  const { rowHeight, isRowFolded = false } = input;
   const insets = useSafeAreaInsets();
   const bar = useBarOverlap();
   // Android's screen starts under its bar, which the window's height does not know.
@@ -36,7 +38,7 @@ export function useAnswerCardHeight(input: {
     maxHeight: answerCardMaxHeight({
       ...limit,
       keyboardHeight: -keyboard.height.get(),
-      rowHeight: rowHeight?.get() ?? null,
+      rowHeight: isRowFolded ? 0 : (rowHeight?.get() ?? null),
     }),
   }));
   const [resting, setResting] = useState(() =>
