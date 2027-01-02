@@ -10,6 +10,7 @@ import {
 import {
   type ForkPullRequestBadge,
   type ForkPullRequestFact,
+  forkFollowersLine,
   forkPullRequestCard,
   forkPullRequestProgress,
   forkPullRequestSummary,
@@ -295,11 +296,11 @@ function Description(props: {
   );
 }
 
-function Shell(props: { readonly className: string | undefined; readonly children: ReactNode }) {
+function Shell(props: { readonly children: ReactNode }) {
   const colors = useColors();
   return (
     <View
-      className={cn("overflow-hidden rounded-xl border", props.className)}
+      className="overflow-hidden rounded-xl border"
       style={{ borderColor: colors.line, backgroundColor: colors.canvas }}
     >
       {props.children}
@@ -310,7 +311,7 @@ function Shell(props: { readonly className: string | undefined; readonly childre
 interface CardProps {
   readonly threadRef: ScopedThreadRef;
   readonly item: Pick<ForkInboxQuestionItem, "requestId" | "questions" | "forkLanding" | "status"> &
-    Partial<Pick<ForkInboxQuestionItem, "startedAt">>;
+    Partial<Pick<ForkInboxQuestionItem, "startedAt" | "forkFollowers">>;
   readonly className?: string;
   /** The pull request ended, here or elsewhere, and the request with it. */
   readonly onClosed?: () => void;
@@ -324,10 +325,22 @@ interface CardProps {
  * request, and one line once the request has its answer.
  */
 export function ForkPullRequestCard(props: CardProps) {
-  return props.item.questions[0]?.forkFacts?.pullRequest ? <NamedPullRequest {...props} /> : null;
+  const { className, ...card } = props;
+  const followers = forkFollowersLine(card.item, useMessages());
+  if (!card.item.questions[0]?.forkFacts?.pullRequest) return null;
+  return (
+    <View className={cn("gap-2", className)}>
+      <NamedPullRequest {...card} />
+      {followers ? (
+        <AppText textRole="footnote" className="px-1 text-foreground-muted">
+          {followers}
+        </AppText>
+      ) : null}
+    </View>
+  );
 }
 
-function NamedPullRequest({ threadRef, item, className, onClosed, action }: CardProps) {
+function NamedPullRequest({ threadRef, item, onClosed, action }: Omit<CardProps, "className">) {
   const gt = useGT();
   const m = useMessages();
   const colors = useColors();
@@ -371,7 +384,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
   ) : null;
   if (progress)
     return (
-      <Shell className={className}>
+      <Shell>
         <Pressable
           accessibilityRole="button"
           disabled={!params}
@@ -420,7 +433,7 @@ function NamedPullRequest({ threadRef, item, className, onClosed, action }: Card
     </Pressable>
   );
   return (
-    <Shell className={className}>
+    <Shell>
       <Pressable
         accessible={false}
         disabled={!card}
